@@ -82,9 +82,11 @@ class Entry {
 const unit: Range = [0, 1];
 
 function note(entry: Entry, steps: number): Note {
+  const alter = entry.at("alter"), half = alter.missing ? 0 : alter.whole([-1, 1]);
   return {
     at: entry.at("at").whole([0, steps - 1]),
     degree: entry.at("degree").whole(limits.degree),
+    ...(half ? { alter: half > 0 ? 1 : -1 } : {}),
     length: entry.at("length").number([0.25, limits.steps[1]]),
     force: entry.at("force").number([0.05, 1]),
   };

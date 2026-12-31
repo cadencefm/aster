@@ -550,11 +550,11 @@ export class Hands {
     };
   }
 
-  #hearNote(thing: Written, row: number, force: number) {
+  #hearNote(thing: Written, row: number, force: number, alter = 0) {
     if (thing.kind === "beat") return this.#desk.hear(thing.id, [60], force, row);
     const { song } = this.#desk.book;
     const { octave } = get(song, source(song, thing).id, "phrase");
-    this.#desk.hear(thing.id, [pitch(song, row, octave)], force);
+    this.#desk.hear(thing.id, [pitch(song, row, octave) + alter], force);
   }
 
   /** The degree or the drum at this distance from the middle. */
@@ -712,11 +712,11 @@ export class Hands {
     const { id } = source(kept, thing), notes = this.#together(strike), before = look.chosen;
     const group = notes === before.notes, steps = cycle(kept, thing), span = look.span!.span;
     const start = thing.kind === "beat" ? strike.piece : strike.degree;
-    const grip = where(ring, from).out - rowOf(kept, thing, span, strike);
+    const grip = where(ring, from).out - rowOf(kept, thing, span, { ...strike, alter: 0 });
     const turned = winding(ring, from), fresh = kept !== book.kept;
     let heard = start, leaving = false, moved = false;
     look.held = { notes, doing: "moving" };
-    if (!fresh) this.#hearNote(thing, heard, strike.force);
+    if (!fresh) this.#hearNote(thing, heard, strike.force, strike.alter);
     return {
       move: (at) => {
         moved ||= apart(from, at) > SLOP;
@@ -735,7 +735,7 @@ export class Hands {
             slice: slice && { ...slice, from: (((slice.from + later) % steps) + steps) % steps },
           };
         }
-        if (row !== heard && !leaving) this.#hearNote(thing, heard = row, strike.force);
+        if (row !== heard && !leaving) this.#hearNote(thing, heard = row, strike.force, strike.alter);
       },
       end: () => {
         if (moved || fresh) return book.keep(leaving ? takeOut(kept, id, notes) : book.song);
@@ -776,7 +776,8 @@ export class Hands {
       end: () => {
         book.keep();
         const row = thing.kind === "beat" ? strike.piece : strike.degree;
-        if (!this.#desk.player.playing) this.#hearNote(thing, row, between(strike.force + louder, 0.05, 1));
+        if (this.#desk.player.playing) return;
+        this.#hearNote(thing, row, between(strike.force + louder, 0.05, 1), strike.alter);
       },
     };
   }

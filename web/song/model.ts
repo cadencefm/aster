@@ -16,6 +16,8 @@ interface Named {
 export interface Note {
   readonly at: number;
   readonly degree: number;
+  /** Half a step above or below its degree, for a note the key doesn't have. */
+  readonly alter?: 1 | -1;
   readonly length: number;
   readonly force: number;
 }

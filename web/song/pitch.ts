@@ -30,9 +30,9 @@ export function tonicName(key: Key): string {
 }
 
 /** Spell a degree with the letter it has in this key, so D major has F♯ and never G♭. */
-export function noteName(key: Key, degree: number, octave?: number): string {
+export function noteName(key: Key, degree: number, octave?: number, alter = 0): string {
   const index = mod(letters.indexOf(tonicName(key)[0]!) + degree, 7);
-  const sounding = pitch(key, degree, octave ?? 0);
+  const sounding = pitch(key, degree, octave ?? 0) + alter;
   const off = mod(sounding - naturals[index]! + 6, 12) - 6;
   const sign = off > 0 ? "♯".repeat(off) : "♭".repeat(-off);
   const height = octave === undefined ? "" : String(Math.round((sounding - off - naturals[index]!) / 12) - 1);

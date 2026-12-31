@@ -28,6 +28,8 @@ export interface Strike {
   readonly at: number;
   readonly length: number;
   readonly degree: number;
+  /** Half steps above its degree, for a note outside the key. */
+  readonly alter: number;
   readonly pitch: number;
   readonly force: number;
   readonly piece: number;
@@ -78,7 +80,8 @@ function phraseStrikes(song: Song, phrase: Phrase): Strike[] {
     at: note.at,
     length: note.length,
     degree: note.degree,
-    pitch: pitch(song, note.degree, phrase.octave),
+    alter: note.alter ?? 0,
+    pitch: pitch(song, note.degree, phrase.octave) + (note.alter ?? 0),
     force: note.force,
     piece: 0,
     note: index,
@@ -99,7 +102,8 @@ function followStrikes(song: Song, follow: Follow): Strike[] {
         at,
         length: note.length,
         degree,
-        pitch: pitch(song, degree, phrase.octave),
+        alter: note.alter ?? 0,
+        pitch: pitch(song, degree, phrase.octave) + (note.alter ?? 0),
         force: note.force,
         piece: 0,
         note: index,
@@ -118,6 +122,7 @@ function chordStrikes(song: Song, chords: Chords): Strike[] {
       at: start,
       length: chord.steps,
       degree,
+      alter: 0,
       pitch: pitch(song, degree, chords.octave),
       force: 0.66,
       piece: 0,
@@ -143,6 +148,7 @@ export function strikes(song: Song, material: Material): readonly Strike[] {
         at: hit.at,
         length: 1,
         degree: 0,
+        alter: 0,
         pitch: 60,
         force: hit.force,
         piece: hit.piece,

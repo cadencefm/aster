@@ -12,7 +12,7 @@ import { blank, kindName, type Look, type Offer } from "./sky/look.ts";
 import { between, type Point } from "./sky/ring.ts";
 import { CORE } from "./sky/seats.ts";
 import { sample, sounding, voiceOf } from "./sky/workshop.ts";
-import { emptySong, type Made, rename } from "./song/edit.ts";
+import { alter, emptySong, type Made, rename } from "./song/edit.ts";
 import { firstLight } from "./song/example.ts";
 import { read, write } from "./song/file.ts";
 import {
@@ -23,6 +23,7 @@ import {
   isMaterial,
   isVoicing,
   limits,
+  type Phrase,
   sectionOn,
   type Song,
   soundsOf,
@@ -714,7 +715,25 @@ class App implements Desk {
   #chips(song: Song): void {
     const { look } = this;
     const thing = look.near ? find(song, look.near) : undefined;
-    let chips: { label: string; on: boolean; act: () => void }[] = [];
+    let chips: { label: string; says?: string; on: boolean; act: () => void }[] = [];
+    if ((thing?.kind === "phrase" || thing?.kind === "follow") && look.chosen.notes.length) {
+      const { id, notes } = source(song, thing) as Phrase, picked = look.chosen.notes;
+      const half = (by: 1 | 0 | -1, label: string, says: string) => ({
+        label,
+        says,
+        on: picked.every((index) => (notes[index]?.alter ?? 0) === by),
+        act: () => {
+          this.keep((song) => alter(song, id, picked, by));
+          const first = strikes(this.book.song, thing).find((strike) => strike.note === picked[0]);
+          if (first && !this.player.playing) this.hear(thing.id, [first.pitch], first.force);
+        },
+      });
+      chips = [
+        half(-1, "♭", "Half a step lower"),
+        half(0, "♮", "In the key"),
+        half(1, "♯", "Half a step higher"),
+      ];
+    }
     if (thing?.kind === "section") {
       const visits = song.visits.flatMap((visit, index) => visit.section === thing.id ? [index] : []);
       if (visits.length > 1) {
@@ -744,6 +763,7 @@ class App implements Desk {
       const each = document.createElement("button");
       each.type = "button";
       each.textContent = chip.label;
+      if (chip.says) each.title = each.ariaLabel = chip.says;
       each.setAttribute("aria-pressed", String(chip.on));
       each.onclick = chip.act;
       return each;

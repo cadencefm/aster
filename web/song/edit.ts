@@ -354,6 +354,7 @@ function tidy(note: Note, steps: number): Note {
   return {
     at: Math.round(clamp(note.at, 0, steps - 1)),
     degree: Math.round(clamp(note.degree, ...limits.degree)),
+    ...(note.alter ? { alter: note.alter } : {}),
     length: clamp(note.length, 0.25, limits.steps[1]),
     force: clamp(note.force, 0.05, 1),
   };
@@ -372,6 +373,17 @@ export function changeNote(song: Song, id: Id, index: number, change: Partial<No
   const phrase = get(song, id, "phrase");
   const note = tidy({ ...phrase.notes[index]!, ...change }, phrase.steps);
   return put(song, { ...phrase, notes: phrase.notes.with(index, note) });
+}
+
+/** Put notes half a step above or below their degree, or back in the key. */
+export function alter(song: Song, id: Id, notes: readonly number[], by: 1 | 0 | -1): Song {
+  const phrase = get(song, id, "phrase"), picked = new Set(notes);
+  return put(song, {
+    ...phrase,
+    notes: phrase.notes.map(({ alter: _, ...note }, index) =>
+      picked.has(index) ? (by ? { ...note, alter: by } : note) : phrase.notes[index]!
+    ),
+  });
 }
 
 /** A change to several notes or hits at once, and where they are in the list afterwards. */
@@ -405,6 +417,7 @@ export function shift(song: Song, id: Id, notes: readonly number[], by: Shift): 
     if (!steps && !up && !longer && !louder) return { song, notes };
     const change = (note: Note) =>
       tidy({
+        ...note,
         at: later(note.at),
         degree: note.degree + up,
         length: longer ? Math.max(1, note.length + longer) : note.length,
