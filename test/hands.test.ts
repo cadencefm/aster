@@ -82,9 +82,12 @@ function atMelody() {
 }
 
 Deno.test("you can tap the same note over and over, each beginning where the last one ends", () => {
-  const { press, spot, notes } = atMelody();
-  for (let at = 0; at < 16; at += 2) press(spot(at, 2));
-  assert.deepEqual(notes(), [0, 2, 4, 6, 8, 10, 12, 14].map((at) => [at, 2, 2]));
+  // Nobody presses exactly on a step.
+  for (const off of [0, -0.4, 0.4]) {
+    const { press, spot, notes } = atMelody();
+    for (let at = 0; at < 16; at += 2) press(spot(at + off, 2));
+    assert.deepEqual(notes(), [0, 2, 4, 6, 8, 10, 12, 14].map((at) => [at, 2, 2]), `${off} of a step off`);
+  }
 });
 
 Deno.test("a note's end is there to hold once you've chosen it, and dragging it changes its length", () => {

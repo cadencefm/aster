@@ -437,7 +437,8 @@ export class Hands {
       }
       const along = ((spot.turn - strike.at / steps + 1) % 1) * steps;
       const off = Math.abs(spot.out - out) * ring.r + 6;
-      if (along < strike.length && off < nearest) [best, nearest] = [{ strike, end: false }, off];
+      // A press nearer the step after a note writes there.
+      if (Math.round(along) < strike.length && off < nearest) [best, nearest] = [{ strike, end: false }, off];
     }
     return best;
   }
