@@ -1,18 +1,46 @@
 # Working on Aster
 
+Two questions settle most things here.
+
+**Can someone make the music in their head without stopping to think about Aster?**
+
+**If a good programmer opened this folder knowing none of our conversations, would the easiest way to make the
+next change also be the right one?**
+
 Read [how Aster works](ARCHITECTURE.md) before you change anything, and [contributing](CONTRIBUTING.md) for
 how we work. [Material and sound](docs/material-and-sound.md) has our notes on changing material and designing
 sounds in this sky. Read it before adding either, and add what you learn.
 
+## Before you write anything
+
 - Start from something a musician wants to do. Say what they should see and hear before you choose how.
-- Run `deno task check` before you commit, and `deno task browser` when you change the page, the sound or the
-  build.
-- Try what you changed in the browser while a song plays, at a small size too. Then try undoing it.
+- Find what already decides it. Where a ring sits, what a key offers and when a note plays are each worked out
+  in one place. Change that place, and don't work it out again beside it. If you have to get round it, it's
+  the wrong shape, so fix that first.
+- If you've been given one piece of something bigger, look a step either side of it: what calls this, and what
+  will the musician notice?
+
+## While you work
+
+- When something is easy to get wrong, change it so the mistake can't be made. A type that won't compile is
+  best, then a test of something a person would notice. A test that searches our source for words only teaches
+  people to use other words.
+- Name code and tests for what they do in Aster, not for the step, issue or review that asked for them. Code
+  and comments describe how things are now. What they used to be is in Git.
 - When a check fails, work out whether the code or the check is wrong, and fix that one. Never change code
   only to get past a check.
 - Aster hasn't been released, so replace what's wrong instead of keeping an old way working beside it.
-- Code and comments describe how things are now. What they used to be is in Git.
+- Fix what's bad in the code you're changing, in a commit of its own. If it's bigger than your change, say so
+  instead of working round it.
 - Only commit music and sounds that we made or can license. Keep anything else you test with out of the
   repository, and out of screenshots.
+
+## Before you call it done
+
+- Run `deno task check`, and `deno task browser` when you change the page, the sound or the build.
+- Try it in the browser while a song plays, at a small size too. Then try undoing it.
+- Have someone who didn't write it read all of it once, and try to break it. They pick the change someone is
+  likely to make next, take the most tempting wrong turn, and see whether anything stops them. They also ask
+  what was changed only to satisfy a check.
 - Say what you checked and what you couldn't. A test can show that a sound stayed the same, but only listening
   says whether it's any good.

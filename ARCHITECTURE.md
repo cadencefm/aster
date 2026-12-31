@@ -48,11 +48,17 @@ worked out from a song can be kept until there's a new one.
   `pen.ts`. `loudness.ts` is how brightly a line glows for how loud it is. `shaped.ts` turns a shape into a
   line round a ring, and a place in the ring back into a corner.
 - `web/book.ts` owns the current song, undo and saving. A gesture tries a change with `attempt`, then calls
-  `keep` or `drop`.
+  `keep` or `drop`. A saved song it can't read is set aside, and comes back once it can.
 - `web/desk.ts` is what the compass, the hands and the page can ask of each other.
 - `web/app.ts` joins them to the page.
 - `tools/serve.ts` is the server you work with, and `tools/build.ts` makes the files we publish. `browser/`
   uses those files in a real Chrome.
+
+## A new kind of thing
+
+Add it to `Thing` in `model.ts` and follow the type errors. They take you to how it's drawn, its keys and
+dials, how it sounds, how it's read from a file and what it points at. They can't tell what else might point
+at it, so look at `connect` in `file.ts`, and at `movable` in `shape.ts` if a shape should be able to move it.
 
 ## What to hold on to
 
@@ -72,8 +78,8 @@ worked out from a song can be kept until there's a new one.
 - Show what comes next, not everything that's possible.
 - Offer rings to choose from, not a list of names. A choice is the song you'd have, so its picture, what you
   hear and what you keep are always the same thing. A broken rim means it isn't yours yet.
-- No packages, and nothing to build while you work. Browsers can't read TypeScript, so types are erased on the
-  way out and nothing else changes. Ask before adding either.
+- No packages, and nothing to build while you work. Browsers can't read TypeScript, so its types are erased on
+  the way out. Ask before adding either.
 - A file is checked completely before it's opened, and a bad one leaves the current song alone. When a change
   means older songs can't be read, raise `version` in `file.ts` so they say so.
 
@@ -92,6 +98,9 @@ worked out from a song can be kept until there's a new one.
 
 ## Publishing
 
-`deno task build` erases the types and writes plain files to `dist/`. Everything except the page itself goes
-in a folder named after what's in it, so a browser never mixes modules from two versions. `deno task browser`
-builds the site, then writes and plays music in it.
+`deno task build` erases the types, points each import at the file's new name and writes plain files to
+`dist/`. Everything except the page itself goes in a folder named after what's in it, so a browser never mixes
+modules from two versions. `deno task browser` builds the site, then writes and plays music in it.
+
+Nothing is published yet. When it is, earlier folders have to stay for a while. A page fetches its sound the
+first time you press play, so one that was opened before a new version still needs the old files.
