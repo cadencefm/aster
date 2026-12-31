@@ -712,12 +712,6 @@ export function sectionOn(section: Section, visit?: Visit): Section {
   return visit ? { ...section, parts: section.parts.map((part) => partOn(part, visit)) } : section;
 }
 
-/** Whether one visit has a mix of its own for a part. */
-export function remixed(part: Part, visit: Visit): boolean {
-  const { level, through } = visit.changes[part.id] ?? {};
-  return level !== undefined || through !== undefined;
-}
-
 /** How a part plays on one visit, or everywhere when no visit is given. */
 export function partOn(part: Part, visit?: Visit): Part {
   const change = visit?.changes[part.id];

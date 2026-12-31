@@ -136,7 +136,7 @@ Deno.test("one visit can differ, and still hears later changes to its section", 
 
 Deno.test("one visit can have its own mix, and what it leaves alone still comes from the section", () => {
   const { song, section } = small(), part = get(song, section, "section").parts[0]!;
-  assert.equal(plan(song, "song").tracks.length, 1);
+  assert.ok(plan(song, "song").tracks.every(({ level }) => level === part.level));
   const quiet = changePart(song, section, part.id, { level: 0.1 }, 1);
   const loud = changePart(quiet, section, part.id, { level: 2 });
   const { tracks, cues } = plan(loud, "song");

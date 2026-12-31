@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import { firstLight } from "../web/song/example.ts";
-import type { Song } from "../web/song/model.ts";
+import { changePart, removePart } from "../web/song/edit.ts";
+import { find, get, playedBy, type Song } from "../web/song/model.ts";
 import type { Patch } from "../web/song/patch.ts";
+import { strips } from "../web/song/mixing.ts";
 import { plan, replayed } from "../web/song/play.ts";
 import { kit, presets } from "../web/song/sounds.ts";
+import { put } from "../web/song/things.ts";
 import { Engine, kits } from "../web/sound/engine.ts";
 import { Tables } from "../web/sound/tables.ts";
 import { Voice } from "../web/sound/voice.ts";
@@ -181,7 +184,7 @@ Deno.test("while music plays, trying something else cuts only the notes it takes
     ),
   };
   const after = plan(without, "song"), gone = replayed(before, after);
-  assert.equal(gone.length, 1);
+  assert.equal(gone.length, song.visits.filter((visit) => visit.section === section.id).length);
   assert.deepEqual(replayed(before, plan({ ...song, level: 0.5 }, "song")), []);
   const [cut, rings] = [true, false].map((cuts) => {
     const engine = playing(song);
@@ -280,4 +283,43 @@ Deno.test("a note that makes room for another fades from where it was", () => {
   };
   const before = jump(at - 2000, at - 1), then = jump(at - 1, at + 64);
   assert.ok(then < before * 1.5, `jumps by ${then}, and by ${before} before`);
+});
+
+/** The small song's chords on their own, once and dry, and the part that plays them. */
+function chordsAlone(): { song: Song; section: string; part: string } {
+  let song: Song = firstLight();
+  song = { ...song, visits: song.visits.slice(0, 1) };
+  const section = song.visits[0]!.section, { parts } = get(song, section, "section");
+  const pad = parts.find((part) => playedBy(part).some((id) => find(song, id)!.kind === "chords"))!;
+  for (const { id } of parts) if (id !== pad.id) song = removePart(song, section, id);
+  for (const strip of strips(song)) song = put(song, { ...strip, through: [], sends: [] });
+  return { song, section, part: pad.id };
+}
+const power = (samples: Float32Array) =>
+  10 * Math.log10(samples.reduce((sum, value) => sum + value * value, 0) / samples.length + 1e-12);
+
+Deno.test("silencing a part lets go of its whole chord, the way pausing does", () => {
+  const { song, section, part } = chordsAlone();
+  const after = (change: (engine: Engine) => void) => {
+    const engine = playing(song);
+    render(engine, perStep(song) * 4);
+    assert.ok(engine.voices > 2, "a chord is sounding");
+    change(engine);
+    return render(engine, rate).left;
+  };
+  const paused = after((engine) => engine.send({ pause: true }));
+  const silenced = after((engine) =>
+    engine.send({ plan: plan(changePart(song, section, part, { silent: true }), "song") })
+  );
+  same(silenced, paused);
+});
+
+Deno.test("turning a part up on one visit reaches the chord that's sounding", () => {
+  const { song, section, part } = chordsAlone(), engine = playing(song);
+  render(engine, perStep(song) * 4);
+  const before = power(render(engine, perStep(song)).left);
+  const { level } = get(song, section, "section").parts[0]!;
+  engine.send({ plan: plan(changePart(song, section, part, { level: level * 2 }, 0), "song") });
+  render(engine, perStep(song));
+  assert.ok(power(render(engine, perStep(song)).left) > before + 4);
 });

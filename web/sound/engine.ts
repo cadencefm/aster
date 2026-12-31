@@ -356,14 +356,13 @@ export class Engine {
       channel.out = track.out === null ? null : buses[track.out]!;
       this.#channels.push(channel);
     }
+    // One that's gone keeps its gains until the last of its notes has rung out.
+    const wanted = this.#channels.length;
+    this.#channels.push(...before.filter((each) => !this.#channels.includes(each) && !each.settled));
     for (const voice of this.#voices) {
       if (!voice.active) continue;
-      const kept = this.#channels.indexOf(before[voice.track]!);
-      // A channel that has gone keeps its gains until its last note has rung out.
-      if (kept < 0) {
-        voice.release();
-        voice.track = this.#channels.push(before[voice.track]!) - 1;
-      } else voice.track = kept;
+      voice.track = this.#channels.indexOf(before[voice.track]!);
+      if (voice.track >= wanted) voice.release();
     }
     this.#plan = plan;
     if (plan.steps > 0) this.position %= plan.steps;

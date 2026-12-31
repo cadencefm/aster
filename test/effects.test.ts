@@ -90,7 +90,7 @@ Deno.test("one visit can go through a drive the others don't, and stops being di
   assert.deepEqual(beadsOn(made.song, 0), []);
   assert.deepEqual(beadsOn(made.song, 1).map(({ all }) => all), [[there]]);
   const { tracks } = plan(made.song, "song");
-  assert.deepEqual(tracks.map((track) => track.through.length).toSorted(), [0, 0, 1]);
+  assert.deepEqual(tracks.filter((track) => track.through.length).map((track) => track.through.length), [1]);
   assert.deepEqual(takeOff(made.song, made.id, [there]), song);
   assert.deepEqual(remove(made.song, made.id), song);
 });

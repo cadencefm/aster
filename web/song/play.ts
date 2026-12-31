@@ -19,7 +19,6 @@ import {
   type Phrase,
   type Played,
   playedBy,
-  remixed,
   runsIn,
   type Section,
   sections,
@@ -441,7 +440,8 @@ export function plan(song: Song, playing: Playing): Plan {
   const lay = (section: Section, start: number, visit?: Song["visits"][number]) => {
     for (const written of section.parts) {
       const part = partOn(written, visit), heard = passages(song, section, part);
-      const key = `${section.id}/${part.id}${visit && remixed(written, visit) ? `/${visit.id}` : ""}`;
+      // Each visit has its own, so changing one of them reaches a note that's already sounding.
+      const key = `${section.id}/${part.id}${visit ? `/${visit.id}` : ""}`;
       if (part.silent) continue;
       for (const { from, to, plays } of heard) {
         if (plays?.kind === "shape") rides.push(ride(plays, start + from, start + to));
