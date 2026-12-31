@@ -78,7 +78,6 @@ export interface Corner {
   readonly height: number;
 }
 
-/** What a shape moves, and how far at its highest: octaves for a filter, and semitones for a wave. */
 /** Something to move besides what a thing is for: how loud it comes out, which side it's on, or how much it sends somewhere. */
 export type Dial = "level" | "side" | { readonly sends: Id };
 /** Something a shape can move. Where a thing has more than one, `dial` says which. */
@@ -86,6 +85,7 @@ export interface Target {
   readonly of: Id;
   readonly dial?: Dial;
 }
+/** What a shape moves, and how far at its highest. */
 export interface Move extends Target {
   /** How far the top of the shape moves it. Octaves for a filter, semitones for a wave, and dB for a level, a drive's push or where a compressor starts. */
   readonly by: number;
@@ -196,7 +196,6 @@ export interface Echo extends Named {
   readonly again: number;
 }
 
-/** What a part or a strip can go through. A part only goes through what shapes it. */
 /** Turns things down when something gets loud. */
 export interface Compressor extends Named {
   readonly kind: "compressor";
@@ -212,6 +211,7 @@ export interface Compressor extends Named {
   /** The sound or kit it goes by, before anything else is done to that. Without one, it goes by what goes through it. */
   readonly by?: Id;
 }
+/** What a part or a strip can go through. A part only goes through what shapes it. */
 export type Effect = Drive | Room | Echo | Compressor;
 
 /** How much of a strip goes to another, as well as on its way out. */
