@@ -33,6 +33,7 @@ import {
   find,
   get,
   type Id,
+  isEffect,
   isMaking,
   isMaterial,
   isPlayed,
@@ -53,7 +54,7 @@ import { type Turn, turned } from "../song/shape.ts";
 import { couldMove, wireTo } from "../song/shaping.ts";
 import { type Chosen, isWritten, nothing, source, type Written } from "./chosen.ts";
 import { type Compass, MANY, rings } from "./choices.ts";
-import { driveIt, driving, waysThrough } from "./drives.ts";
+import { driveIt, driving, waysThrough } from "./effects.ts";
 import { CORE } from "./seats.ts";
 import { workshop } from "./workshop.ts";
 
@@ -484,7 +485,7 @@ export function takeAway(desk: Desk): void {
     desk.keep((song) => remove(song, thing.id));
     if (desk.book.song === song) return;
     // Without a wave or a filter you're still working on the sound it was in.
-    desk.go(isMaking(thing) || thing.kind === "drive" ? users(song, thing.id)[0] ?? null : null);
+    desk.go(isMaking(thing) || isEffect(thing) ? users(song, thing.id)[0] ?? null : null);
     const others = before - desk.book.song.things.length - 1;
     desk.say(
       `Removed ${thing.name}${others > 0 ? ` and ${others} that needed it` : ""}. Undo brings it back.`,

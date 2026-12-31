@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { addBeat, addChords, addPhrase, emptySong, follow, setHit } from "../web/song/edit.ts";
-import { addDrive, wherePlayed } from "../web/song/driving.ts";
+import { addEffect, wherePlayed } from "../web/song/effects.ts";
 import { firstLight } from "../web/song/example.ts";
 import { read } from "../web/song/file.ts";
 import { isMaterial, needs, type Song } from "../web/song/model.ts";
@@ -108,7 +108,7 @@ Deno.test("near the end of a loop, the beginning is already on its way", () => {
 
 Deno.test("what goes through a drive says so all the way to its sound", () => {
   const cell = named(fivefold, "Five-step Cell"), where = wherePlayed(fivefold, cell).slice(0, 1);
-  const { song, id } = addDrive(fivefold, where), { steps, cues, tracks } = plan(song, "song");
+  const { song, id } = addEffect(fivefold, where), { steps, cues, tracks } = plan(song, "song");
   const sound = needs(song, cell)[0]!;
   for (const cue of cues.filter((each) => tracks[each.track]!.sound === sound)) {
     const driven = tracks[cue.track]!.through.length > 0;

@@ -1,6 +1,17 @@
 // What gathers around the ring you're at, and where each of those things sits.
-import { find, get, type Id, kept, needs, outermost, shapesOn, type Song, users } from "../song/model.ts";
-import { alongOne, drivenBy } from "../song/driving.ts";
+import {
+  find,
+  get,
+  type Id,
+  isEffect,
+  kept,
+  needs,
+  outermost,
+  shapesOn,
+  type Song,
+  users,
+} from "../song/model.ts";
+import { alongOne, goingThrough } from "../song/effects.ts";
 import { type Point, TAU } from "./ring.ts";
 
 /** The ring in the middle, where the whole song comes together. It holds the visits, so it isn't one of the things. */
@@ -14,10 +25,10 @@ export function neighbours(song: Song, id: Id): Id[] {
   const moving = thing?.kind === "shape"
     ? outermost(song, thing.moves.map(({ of }) => of))
     : [id, ...inside].flatMap((each) => shapesOn(song, each)).map((each) => each.id);
-  // What goes through a drive sits on one side of it and where it goes on the other. A drive on one line stays on it.
-  const driven = thing?.kind === "drive" ? drivenBy(song, id) : [];
+  // What goes through an effect sits on one side of it and where it goes on the other. An effect on one line stays on it.
+  const through = thing && isEffect(thing) ? goingThrough(song, id) : [];
   const beads = alongOne(song);
-  return [...new Set([...users(song, id), ...needs(song, id), ...inside, ...moving, ...driven])]
+  return [...new Set([...users(song, id), ...needs(song, id), ...inside, ...moving, ...through])]
     .filter((each) => !beads.has(each));
 }
 

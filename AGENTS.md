@@ -9,7 +9,7 @@ Run `deno task check` before you commit. It covers formatting, lint, types and t
   what they're made from, and `things.ts` for what both do, like copying a thing with everything it needs.
   `patch.ts` turns a sound into the list of stages a voice runs. `swing.ts` bends time between how music is
   written and how it's heard. `shape.ts` is a shape's line and what it does to it, and `shaping.ts` wires it
-  to what it moves. `driving.ts` puts parts through drives, and says which bead is on which line.
+  to what it moves. `effects.ts` puts parts through effects, and says which bead is on which line.
   `triggers.ts` says what sets off what while the song plays, from the core out to the sounds.
 - `web/sound/` turns a plan of notes into sound. It runs on the audio thread, so it makes no garbage while it
   plays. Each part has a strip of its own, which goes through its drives and then to its level.
@@ -18,7 +18,7 @@ Run `deno task check` before you commit. It covers formatting, lint, types and t
   its sections, what they play, then what makes the sound, `paths.ts` the shape of a wire, `seats.ts` what
   gathers around a ring, `camera.ts` how the view travels, `chosen.ts` which notes you have chosen and where
   their handles are, `compass.ts` what the four keys offer, `workshop.ts` what they offer inside a sound,
-  `drives.ts` what they offer for drives, and `fan.ts` where choices open. `beads.ts` says where a bead sits
+  `effects.ts` what they offer for effects, and `fan.ts` where choices open. `beads.ts` says where a bead sits
   on its line, for both the painter and your hands. `draw.ts` paints the sky, `voicing.ts` the rings of sounds
   and what they're made from, and both use the marks in `pen.ts`. `shaped.ts` turns a shape into a line round
   a ring, and a place in the ring back into a corner.

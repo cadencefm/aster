@@ -7,6 +7,7 @@
 import {
   find,
   type Id,
+  isEffect,
   isMaterial,
   isPlayed,
   keepers,
@@ -96,7 +97,7 @@ export function orbits(song: Song): Orbits {
   const inOrder = [...heard].toSorted((a, b) => a[1] - b[1]).map(([id]) => id);
   const usedBy = (id: Id) => outermost(song, users(song, id));
   const parts = things.filter((thing) =>
-    (isMaterial(thing) || thing.kind === "drive") && usedBy(thing.id).some((to) => shells.get(to) === 1)
+    (isMaterial(thing) || isEffect(thing)) && usedBy(thing.id).some((to) => shells.get(to) === 1)
   );
   const bus = 30 + TRACK * parts.length;
 

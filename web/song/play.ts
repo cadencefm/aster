@@ -2,11 +2,12 @@
 // and the sound engine all read the same strikes.
 import {
   type Chords,
-  type Drive,
+  type Effect,
   find,
   type Follow,
   get,
   type Id,
+  isEffect,
   isMaterial,
   isPlayed,
   type Material,
@@ -218,7 +219,7 @@ export interface Track {
   readonly side: number;
   readonly room: number;
   readonly echo: number;
-  readonly through: readonly Drive[];
+  readonly through: readonly Effect[];
 }
 
 export interface Cue {
@@ -292,8 +293,8 @@ const ways = once((song: Song): ReadonlyMap<Id, readonly Id[]> => {
   }
   return first;
 });
-/** The first thing that goes through a drive, and everything on its way. A drive by itself is heard on that. */
-export function firstThrough(song: Song, drive: Id): { of: Played; through: readonly Id[] } | undefined {
+/** The first thing that goes through an effect, and everything on its way. An effect by itself is heard on that. */
+export function firstThrough(song: Song, effect: Id): { of: Played; through: readonly Id[] } | undefined {
   const written = sections(song).flatMap(({ id, parts }) =>
     parts.flatMap((part) => [
       part,
@@ -301,7 +302,7 @@ export function firstThrough(song: Song, drive: Id): { of: Played; through: read
     ])
   );
   for (const part of written) {
-    if (!part.through.includes(drive)) continue;
+    if (!part.through.includes(effect)) continue;
     const of = playedBy(part).map((id) => find(song, id)!).find(isPlayed);
     if (of) return { of, through: part.through };
   }
@@ -315,8 +316,8 @@ export interface ByItself {
 export function byItself(song: Song, playing: Playing): ByItself {
   const each = (material: Material) => ({ material, through: usual(song, material.id) });
   if (playing === "song") return { materials: arranged(song) ? [] : sky(song).map(each) };
-  const driven = firstThrough(song, playing);
-  if (driven) return { materials: [{ material: driven.of, through: driven.through }] };
+  const first = firstThrough(song, playing);
+  if (first) return { materials: [{ material: first.of, through: first.through }] };
   const thing = find(song, playing);
   if (thing?.kind === "section") return { section: thing, materials: [] };
   if (!thing || !isMaterial(thing)) return { materials: [] };
@@ -324,8 +325,8 @@ export function byItself(song: Song, playing: Playing): ByItself {
   return { materials: [thing, ...(thing.kind === "shape" ? movedBy(song, thing) : [])].map(each) };
 }
 
-export function drives(song: Song, through: readonly Id[]): Drive[] {
-  return through.map((id) => get(song, id, "drive"));
+export function effects(song: Song, through: readonly Id[]): Effect[] {
+  return through.map((id) => find(song, id)).filter((each) => each !== undefined).filter(isEffect);
 }
 
 /** A strike as it's heard. What swings is where it falls in the song, so a ring of five steps alternates. */
@@ -341,7 +342,7 @@ export function plan(song: Song, playing: Playing): Plan {
   const lay = (section: Section, start: number, visit?: Song["visits"][number]) => {
     for (const written of section.parts) {
       const part = partOn(written, visit), { level, side, room, echo } = part;
-      const through = drives(song, part.through);
+      const through = effects(song, part.through);
       const heard = passages(song, section, part);
       // Each sound in a part needs a channel, because a channel plays through one sound.
       const tracked = heard.map(({ plays }) => {
@@ -366,7 +367,7 @@ export function plan(song: Song, playing: Playing): Plan {
   };
   const layAlone = (material: Material, end: number, way: readonly Id[]) => {
     if (material.kind === "shape") return void rides.push({ from: 0, to: end, shape: material });
-    const through = drives(song, way);
+    const through = effects(song, way);
     const track = tracks.push({
       key: `alone/${material.id}`,
       sound: soundOf(song, material),

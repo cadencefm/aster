@@ -6,6 +6,7 @@ import {
   type Follow,
   get,
   type Id,
+  isEffect,
   isMaterial,
   isPlayed,
   type Material,
@@ -24,7 +25,7 @@ import {
 } from "../song/model.ts";
 import { chordName, chordNumeral, chordTones, noteName } from "../song/pitch.ts";
 import { chordSteps, cycle, partStrikes, passages, spots, type Strike, strikes } from "../song/play.ts";
-import { alongOne } from "../song/driving.ts";
+import { alongOne } from "../song/effects.ts";
 import { HOP, LANDED, type Trigger } from "../song/triggers.ts";
 import { levelAt } from "../song/shape.ts";
 import { swingOf, writtenAt } from "../song/swing.ts";
@@ -88,7 +89,7 @@ const VERBS: Readonly<Record<Wire["verb"], string>> = {
   fades: "how hard",
   opens: "opens it",
   moves: "moves",
-  drives: "",
+  through: "",
 };
 
 /** How heavy a part's line is where it only passes a section, and where it plays. */
@@ -97,7 +98,7 @@ const PASSING = 0.7, PLAYING = 1.9;
 const SOUNDING = 2.1;
 /** The colour of sounds, for the point where notes turn into one. */
 const SOUND = "#7fdcca";
-/** How far along a line to a drive the notes turn into sound. */
+/** How far along a line to an effect the notes turn into sound. */
 const TURNS = 0.24;
 /** How many places behind a light its tail is drawn, and how far apart they are. */
 const TAIL = 5, BEHIND = 0.035;
@@ -183,7 +184,7 @@ export class Painter {
   /** A wire to something still out of sight stops at the ring that keeps it. */
   #wire(frame: Frame, wire: Wire, rest: number) {
     const { layout } = frame;
-    if (wire.verb === "drives") return this.#driveWire(frame, wire, rest);
+    if (wire.verb === "through") return this.#effectWire(frame, wire, rest);
     const ends = [wire.from, wire.to] as const;
     const out = Math.min(...ends.map((id) => layout.ring(id)?.out ?? 0));
     if (out > 0) this.#strand(frame, wire, ends, rest, out);
@@ -209,7 +210,7 @@ export class Painter {
       keeper && keeper === layout.keeper(ends[1]) ? layout.gathering(keeper) : 0,
     );
     const quiet = mix(sounding ? 0.85 : rest, 0.4, layout.gathered);
-    // At a drive, what goes through it is drawn going through it.
+    // At an effect, what goes through it is drawn going through it.
     const through = wire.verb === "in" ? this.#throughAt(frame, wire) : 0;
     const light = Math.min(from.light, to.light) * (pointed ? 1 : mix(quiet, 1, mine)) * share *
       (1 - through);
@@ -234,7 +235,7 @@ export class Painter {
     }
   }
 
-  /** Up close to a drive, the line into it starts out carrying notes and ends up carrying sound. */
+  /** Up close to an effect, the line into it starts out carrying notes and ends up carrying sound. */
   #carry(path: readonly Point[], hex: string, light: number, near: number) {
     const [notes, sound] = split(path, TURNS);
     this.#thread(notes, hex, light, near, 1);
@@ -243,31 +244,31 @@ export class Painter {
   }
   readonly #turns: { at: Point; light: number }[] = [];
 
-  /** How far you've come to a drive that's on this line. */
+  /** How far you've come to an effect that's on this line. */
   #throughAt({ layout }: Frame, { from, to }: Wire): number {
     return Math.max(
       0,
       ...layout.beads.filter(({ bead }) => bead.from === from && bead.to === to)
-        .map(({ bead }) => layout.gathering(bead.drive)),
+        .map(({ bead }) => layout.gathering(bead.effect)),
     );
   }
 
   /**
-   * A shared drive is wired to each of its beads. When you're at a drive, the
+   * A shared effect is wired to each of its beads. When you're at an effect, the
    * sections that ask for it are on one side, and on the other what comes in to
    * go through it.
    */
-  #driveWire(frame: Frame, wire: Wire, rest: number) {
-    const { song, look, layout, moment } = frame, { from: drive, to: section } = wire;
-    const from = layout.ring(drive), to = layout.ring(section), here = layout.gathering(drive);
-    const beads = layout.beads.filter(({ bead }) => bead.drive === drive && bead.to === section);
+  #effectWire(frame: Frame, wire: Wire, rest: number) {
+    const { song, look, layout, moment } = frame, { from: effect, to: section } = wire;
+    const from = layout.ring(effect), to = layout.ring(section), here = layout.gathering(effect);
+    const beads = layout.beads.filter(({ bead }) => bead.effect === effect && bead.to === section);
     if (!from || !to) return;
-    const itself = alongOne(song).has(drive), hex = colour(song, find(song, drive)!);
-    const pointed = look.hover === drive || look.hover === section;
+    const itself = alongOne(song).has(effect), hex = colour(song, find(song, effect)!);
+    const pointed = look.hover === effect || look.hover === section;
     const near = Math.max(here, layout.gathering(section));
     const light = Math.min(from.light, to.light) * (pointed ? 1 : mix(rest, 1, near));
     if (!itself || here > 0) {
-      const sky = this.#path(frame, from, to, [drive, section]);
+      const sky = this.#path(frame, from, to, [effect, section]);
       const paths = beads.length && here < 1
         ? beads.map((bead) => blend(blend(sky, across(from, bead), ease(near)), across(from, to), ease(here)))
         : [sky];
@@ -276,9 +277,9 @@ export class Painter {
         for (const path of paths) {
           this.#thread(path, hex, lit, pointed ? 1 : near, mix(PASSING, 1, here));
         }
-        // In the open sky, a section sets off its drive along with what goes through it.
+        // In the open sky, a section sets off its effect along with what goes through it.
         for (const trigger of moment.triggers) {
-          if (trigger.from !== section || !trigger.through.includes(drive)) continue;
+          if (trigger.from !== section || !trigger.through.includes(effect)) continue;
           this.#light(frame, paths[0]!.toReversed(), trigger, lit * (1 - here));
         }
       }
@@ -289,17 +290,17 @@ export class Painter {
       if (!ring || !isPlayed(source)) continue;
       const path = across(ring, from), lit = Math.min(ring.light, from.light) * here;
       this.#carry(path, colour(song, source), lit, here);
-      // A section asks for the drive, and every note it asked for goes into it.
+      // A section asks for the effect, and every note it asked for goes into it.
       for (const trigger of moment.triggers) {
         const { plays, through } = trigger;
-        if (trigger.section !== section || plays !== source.id || !through.includes(drive)) continue;
+        if (trigger.section !== section || plays !== source.id || !through.includes(effect)) continue;
         if (trigger.from === section) this.#light(frame, across(to, from), trigger, lit);
         else if (trigger.to === soundOf(song, source)) this.#light(frame, path, trigger, lit);
       }
     }
   }
 
-  /** The drives on every line, and the points where notes turn into sound. */
+  /** The effects on every line, and the points where notes turn into sound. */
   #beads({ song, look, layout, moment }: Frame) {
     for (const { at, light } of this.#turns) {
       this.#pen.disc(at, 5, sheer("#0b1020", light));
@@ -307,13 +308,13 @@ export class Painter {
     }
     this.#turns.length = 0;
     for (const hung of layout.beads) {
-      const { bead: { drive, from, to }, light, r, itself } = hung;
+      const { bead: { effect, from, to }, light, r, itself } = hung;
       if (itself && r > 5) continue;
-      const lit = look.hover === drive || look.hover === from || look.hover === to;
+      const lit = look.hover === effect || look.hover === from || look.hover === to;
       const playing = moment.playing && moment.heads.has(from) && moment.heads.has(to);
-      const shine = light * (lit || playing ? 1 : 0.85) * (1 - layout.gathering(drive));
+      const shine = light * (lit || playing ? 1 : 0.85) * (1 - layout.gathering(effect));
       if (shine < 0.01) continue;
-      const hex = colour(song, find(song, drive)!);
+      const hex = colour(song, find(song, effect)!);
       if (lit || playing) this.#pen.glow(hung, r * 2.6, hex, 0.5 * shine);
       this.#pen.disc(hung, r + Math.min(1.6, r * 0.4), sheer("#0b1020", shine));
       this.#pen.disc(hung, r * (r > 5 ? 0.45 : 1), sheer(hex, shine));
@@ -321,9 +322,9 @@ export class Painter {
     }
   }
 
-  /** The drive in your hand, still tied to where it was. */
+  /** The effect in your hand, still tied to where it was. */
   #pulled({ song, layout }: Frame, { bead, at, verb }: NonNullable<Look["pulled"]>) {
-    const from = layout.beads.find((each) => same(each, bead)), hex = colour(song, find(song, bead.drive)!);
+    const from = layout.beads.find((each) => same(each, bead)), hex = colour(song, find(song, bead.effect)!);
     if (from) {
       this.#c.setLineDash([3, 5]);
       this.#pen.line(from, at, sheer(hex, 0.6), 1.2);
@@ -423,7 +424,7 @@ export class Painter {
     }
   }
 
-  /** One thing setting off the next. It turns the colour of a drive where it picks one up, and lands with a flash. */
+  /** One thing setting off the next. It turns the colour of an effect where it picks one up, and lands with a flash. */
   #light(frame: Frame, path: readonly Point[], trigger: Trigger, light: number) {
     const { along: gone, force, through, section, plays } = trigger;
     const strength = light * (0.45 + force * 0.55);
@@ -437,7 +438,7 @@ export class Painter {
     // Before its bead, it's still only a part of the section.
     const bead = driven && trigger.from === section && trigger.to === plays
       ? frame.layout.beads.find(({ bead }) =>
-        bead.drive === last && bead.from === plays && bead.to === section
+        bead.effect === last && bead.from === plays && bead.to === section
       )
       : undefined;
     const met = bead ? nearest(path, bead).along : 0;
@@ -515,9 +516,9 @@ export class Painter {
     c.save();
     c.globalAlpha = ring.light;
     const lit = look.hover === thing.id || look.join?.onto === thing.id;
-    const live = head !== undefined || thing.kind === "drive" && moment.playing &&
-        frame.layout.beads.some(({ bead: { drive, from, to } }) =>
-          drive === thing.id && moment.heads.has(from) && moment.heads.has(to)
+    const live = head !== undefined || isEffect(thing) && moment.playing &&
+        frame.layout.beads.some(({ bead: { effect, from, to } }) =>
+          effect === thing.id && moment.heads.has(from) && moment.heads.has(to)
         );
     this.#pen.plate(ring, hex, open, lit, live, offered);
     switch (thing.kind) {
@@ -1292,8 +1293,8 @@ export class Painter {
   }
 }
 
-function same({ bead: { drive, from, to } }: Hung, other: Hung["bead"]): boolean {
-  return drive === other.drive && from === other.from && to === other.to;
+function same({ bead: { effect, from, to } }: Hung, other: Hung["bead"]): boolean {
+  return effect === other.effect && from === other.from && to === other.to;
 }
 
 /** The night itself. Drawn once for each size of window. */
