@@ -195,7 +195,10 @@ async function run(chrome: string, home: string, use: (socket: WebSocket) => Pro
     }
   };
   const said = running.stderr.pipeThrough(new TextDecoderStream()).getReader();
-  const late = setTimeout(stop, 20_000);
+  const late = setTimeout(() => {
+    stop();
+    said.cancel();
+  }, 20_000);
   try {
     let text = "", address: string | undefined;
     while (!(address = text.match(/DevTools listening on (ws:\S+)/)?.[1])) {
