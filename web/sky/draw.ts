@@ -1,5 +1,6 @@
 // Draws the sky. A ring is the same drawing at every size: coming closer only
 // makes room for the detail.
+import type { Choice } from "../desk.ts";
 import { faded } from "../song/fader.ts";
 import {
   type Chords,
@@ -32,6 +33,7 @@ import { HOP, LANDED, type Trigger } from "../song/triggers.ts";
 import { dialOf, levelAt } from "../song/shape.ts";
 import { swingOf, writtenAt } from "../song/swing.ts";
 import { DIAL_TURN, dialSize, handled, headOf, knobOf, rowOf, type Written } from "./chosen.ts";
+import type { Way } from "./fan.ts";
 import type { Hung, Layout, Shown } from "./layout.ts";
 import { colour, type Look, type Moment, nowhere } from "./look.ts";
 import type { Line } from "./orbits.ts";
@@ -686,16 +688,17 @@ export class Painter {
     const { look, layout, moment } = frame, { offer } = look, { choices } = layout;
     const near = look.near === null ? undefined : layout.ring(look.near);
     if (!offer || !near) return;
-    const each = offer.choices.map((choice, i) => {
+    const each = offer.choices.flatMap((choice, i) => {
+      if (choices[i]!.light < 0.02) return [];
       const thing = find(choice.song, choice.shows)!;
       const feel = isMaterial(thing) ? feelOf(choice.song, thing) : {};
-      return {
+      return [{
         choice,
         thing,
         ring: { ...choices[i]!, ...feel },
         hex: colour(choice.song, thing),
         aimed: offer.aim === i,
-      };
+      }];
     });
     for (const { ring, hex, aimed } of each) {
       if (apart(near, ring) > near.r + ring.r) {
@@ -719,6 +722,7 @@ export class Painter {
       this.#ring({ song, layout, moment: heard, look: inside }, thing, ring, true);
       if (thing.kind === "sound") drawSource(this.#pen, song, thing, ring, hex);
     }
+    if (layout.turns) return this.#alongside(offer.way, near, each);
     this.#c.font = `500 13px ${PLAIN}`;
     const names = each.map(({ choice, ring }) => {
       const wide = this.#c.measureText(choice.label).width, far = Math.max(1, apart(near, ring));
@@ -731,6 +735,28 @@ export class Painter {
       const at = beyond ? names[i]! : { x: ring.x, y: ring.y + ring.r + 13 };
       this.#pen.label(choice.label, at, ring.light * (aimed ? 1 : 0.86), 13);
     });
+  }
+
+  /** Names round a wheel, each as big as its ring allows. With no room outside they go inside. */
+  #alongside(way: Way, near: Ring, each: readonly { choice: Choice; ring: Shown }[]) {
+    const upright = way === "left" || way === "right";
+    for (const { choice: { label }, ring } of each) {
+      const large = between(ring.r * 0.36, 11, 16), far = Math.max(1, apart(near, ring));
+      const x = (ring.x - near.x) / far, y = (ring.y - near.y) / far;
+      const outside = (x < 0 ? ring.x : this.#width - ring.x) - ring.r - 18;
+      const out = upright && outside < 90 ? -1 : 1;
+      // Along the top or bottom, the one in the middle stands clear of its neighbours, so its name can be longer.
+      const above = ring.r * 2 + 12 + between((ring.light - 0.8) / 0.2) * 120;
+      const most = !upright ? above : out > 0 ? outside : 150;
+      this.#c.font = `500 ${large}px ${PLAIN}`;
+      const full = this.#c.measureText(label).width, size = Math.max(11, large * Math.min(1, most / full));
+      const wide = Math.min(most, full * size / large);
+      const at = {
+        x: ring.x + out * x * (ring.r + 10 + wide / 2),
+        y: ring.y + out * y * (ring.r + 13),
+      };
+      this.#pen.label(label, at, ring.light, size, most);
+    }
   }
 
   readonly #named: { thing: Thing; ring: Ring; size: number; light: number }[] = [];

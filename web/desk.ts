@@ -45,6 +45,8 @@ export interface Desk {
   hear(id: Id, pitches: readonly number[], force?: number, piece?: number): void;
   /** Try one of the open choices, or none of them. You see and hear it without keeping it. */
   consider(index: number | null): void;
+  /** Turn through choices that don't all fit. You try the one that comes to rest in the middle. */
+  turn(by: number, gliding?: boolean): void;
   /** Keep the choice you're trying. */
   decide(): void;
   /** Put the choices away and leave the song as it was. */

@@ -5,7 +5,7 @@ import { type Id, isMaterial, type Song } from "../song/model.ts";
 import { alongOne, type Bead, beadsOn } from "../song/effects.ts";
 import { onLane, onLine } from "./beads.ts";
 import { between as distance, part, type View } from "./camera.ts";
-import { fan, reachOf, type Way } from "./fan.ts";
+import { fan, notch, past, reachOf, turns, type Way } from "./fan.ts";
 import { apart, between, ease, feelOf, mix, type Point, type Ring, TAU } from "./ring.ts";
 import { besides, type Orbits, orbits, sizes } from "./orbits.ts";
 import { CORE, directions, type Seat, seats } from "./seats.ts";
@@ -82,8 +82,13 @@ export class Layout {
   readonly #slips = new Map<Id, Point>();
   /** The core waits in the corner while you're somewhere else in it. */
   #docked = 0;
-  /** Choices open beside the ring you're at, how far each has come out, and how much room everything else makes. */
-  #fan: { readonly way: Way; readonly out: number[] } | null = null;
+  /**
+   * Choices open beside the ring you're at and how far each has come out. When
+   * there are too many to see at once, which one is in the middle and which is
+   * on its way there.
+   */
+  #fan: { readonly way: Way; readonly out: number[]; turned: number; to: number } | null = null;
+  /** How much room everything else makes for them. */
   #room = 0;
   #shown = new Map<Id, Shown>();
   #strung: readonly Bead[] = [];
@@ -203,32 +208,66 @@ export class Layout {
 
   // ---- Choosing ---------------------------------------------------------
 
-  /** Open this many choices on one side of the ring you're at. */
-  open(way: Way, count: number): void {
-    this.#fan = { way, out: Array(count).fill(0) };
+  /** Open this many choices on one side of the ring you're at. If they have to turn, one starts in the middle. */
+  open(way: Way, count: number, first = 0): void {
+    this.#fan = { way, out: Array(count).fill(0), turned: first, to: first };
   }
   fold(): void {
     this.#fan = null;
+  }
+
+  /** Whether there are too many choices to see at once, so you turn through them. */
+  get turns(): boolean {
+    return this.#fan !== null && turns(this.#fan.out.length);
+  }
+  /** How far you move across the choices to turn them by one. */
+  get notch(): number {
+    return notch(this.#stage);
+  }
+  /** The choice in the middle, or the one that's about to be. */
+  get facing(): number {
+    const { to, out } = this.#fan!, count = out.length;
+    return ((Math.round(to) % count) + count) % count;
+  }
+  /** Turn them by this much, under your hand or gliding on by themselves. */
+  turn(by: number, gliding = false): void {
+    if (!this.#fan) return;
+    this.#fan.to += by;
+    if (!gliding) this.#fan.turned = this.#fan.to;
+  }
+  /** Turn one to the middle, the short way round. */
+  face(index: number): void {
+    if (this.#fan) this.#fan.to = Math.round(this.#fan.to + past(index, this.#fan.to, this.#fan.out.length));
+  }
+
+  #seats(ring: Ring) {
+    const { way, out, turned } = this.#fan!;
+    return fan(way, out.length, ring, this.#stage, turned);
   }
 
   /** Where each choice is on its way out from the ring. */
   get choices(): readonly Shown[] {
     const ring = this.#near === null ? undefined : this.#shown.get(this.#near);
     if (!this.#fan || !ring) return [];
-    const { way, out } = this.#fan;
-    return fan(way, out.length, ring, this.#stage).map((seat, i) => {
+    const { out } = this.#fan;
+    return this.#seats(ring).map((seat, i) => {
       const t = out[i]!, far = Math.max(1, apart(ring, seat)), rim = ring.r / far;
       const from = { x: mix(ring.x, seat.x, rim), y: mix(ring.y, seat.y, rim), r: seat.r * 0.3 };
-      return { ...blend(from, seat, t), light: t, out: 1 };
+      return { ...blend(from, seat, t), light: t * seat.light, out: 1 };
     });
   }
   /** The choice here, by where it will be once it's all the way out. */
   choiceAt(at: Point): number | null {
     const ring = this.#near === null ? undefined : this.#shown.get(this.#near);
     if (!this.#fan || !ring) return null;
-    const seats = fan(this.#fan.way, this.#fan.out.length, ring, this.#stage);
-    const nearest = seats.reduce((a, seat, i) => apart(seat, at) < apart(seats[a]!, at) ? i : a, 0);
-    return apart(seats[nearest]!, at) <= reachOf(seats[nearest]!) ? nearest : null;
+    let best: number | null = null, nearest = Infinity;
+    this.#seats(ring).forEach((seat, i) => {
+      const far = apart(seat, at);
+      if (seat.light > 0.1 && far <= reachOf(seat) && far - seat.r < nearest) {
+        [best, nearest] = [i, far - seat.r];
+      }
+    });
+    return best;
   }
 
   // ---- Looking around ---------------------------------------------------
@@ -394,10 +433,15 @@ export class Layout {
     this.#gather(song, nearer);
 
     this.#room = nearer(this.#room, this.#fan ? 1 : 0, 300);
-    this.#fan?.out.forEach((out, i, all) => {
-      // They open from the middle outwards.
-      if (this.#room > Math.abs(i - (all.length - 1) / 2) * 0.05) all[i] = nearer(out, 1, 300);
-    });
+    if (this.#fan) {
+      const { out: all, turned, to } = this.#fan;
+      all.forEach((out, i) => {
+        // They open from the middle outwards.
+        const far = this.turns ? past(i, turned, all.length) : i - (all.length - 1) / 2;
+        if (this.#room > Math.min(Math.abs(far) * 0.05, 0.9)) all[i] = nearer(out, 1, 300);
+      });
+      this.#fan.turned = nearer(turned, to, 100);
+    }
 
     for (const [id, slip] of this.#slips) {
       const left = times(slip, 1 - quick);

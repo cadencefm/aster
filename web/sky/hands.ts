@@ -316,6 +316,10 @@ export class Hands {
     const from = this.#at(event);
     this.#pointer = event.pointerId;
     this.#canvas.setPointerCapture(event.pointerId);
+    if (!opened && this.#desk.layout.turns) {
+      this.#gesture = this.#spin(from);
+      return this.#desk.refresh();
+    }
     // Letting go anywhere else puts them away, unless that press opened them or began on one.
     const stays = opened || this.#desk.layout.choiceAt(from) !== null;
     // A tap that opens them leaves them open, even when one comes out right under it.
@@ -334,6 +338,42 @@ export class Hands {
       cancel: () => this.#desk.consider(null),
     };
     this.#desk.refresh();
+  }
+
+  /** Drag choices past, or flick them. A press without a drag keeps the one it's on. */
+  #spin(from: Point): Gesture {
+    const desk = this.#desk, { way } = desk.look.offer!, { notch } = desk.layout;
+    const across = (at: Point) => -(way === "left" || way === "right" ? at.y : at.x) / notch;
+    // The last tenth of a second says how fast it was going when you let go.
+    const recent = [{ at: across(from), when: performance.now() }];
+    let dragged = false;
+    this.#consider(from);
+    return {
+      move: (at) => {
+        dragged ||= apart(from, at) > SLOP;
+        if (!dragged) return;
+        const now = { at: across(at), when: performance.now() };
+        this.#past(now.at - recent.at(-1)!.at);
+        recent.push(now);
+        while (recent.length > 2 && now.when - recent[1]!.when > 100) recent.shift();
+      },
+      end: (at) => {
+        if (dragged) {
+          const [first, last] = [recent[0]!, recent.at(-1)!], took = performance.now() - first.when;
+          if (performance.now() - last.when < 60) {
+            this.#past((last.at - first.at) / Math.max(took, 16) * 180, true);
+          }
+        } else if (desk.layout.choiceAt(at) !== null) desk.decide();
+        else desk.close();
+      },
+      cancel: () => desk.consider(null),
+    };
+  }
+
+  /** Whatever comes under a hand that's turning choices past isn't what it's pointing at. */
+  #past(by: number, gliding = false) {
+    this.#pointed = null;
+    this.#desk.turn(by, gliding);
   }
 
   #hover(at: Point) {
@@ -1276,6 +1316,10 @@ export class Hands {
     if (this.#gesture) return;
     const { look, layout, book } = this.#desk;
     const at = this.#at(event), closer = event.ctrlKey || event.metaKey, wider = event.shiftKey;
+    if (look.offer && layout.turns && !closer) {
+      const { deltaX, deltaY } = event;
+      return this.#past((Math.abs(deltaX) > Math.abs(deltaY) ? deltaX : deltaY) / layout.notch);
+    }
     const thing = look.near !== null && look.near !== CORE && !look.offer && layout.within(look.near)
       ? find(book.song, look.near)
       : undefined;

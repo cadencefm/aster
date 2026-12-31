@@ -91,12 +91,15 @@ export class Pen {
     c.textAlign = "center";
     c.textBaseline = "middle";
     c.fillStyle = fill;
+    c.fillText(this.#short(text, most), at.x, at.y);
+  }
+  /** As much of some words as there's room for, in the size the pen is set to. */
+  #short(text: string, most = Infinity): string {
+    const c = this.c;
+    if (c.measureText(text).width <= most) return text;
     let shown = text;
-    if (most && c.measureText(text).width > most) {
-      while (shown.length > 1 && c.measureText(`${shown}…`).width > most) shown = shown.slice(0, -1);
-      shown = `${shown.trimEnd()}…`;
-    }
-    c.fillText(shown, at.x, at.y);
+    while (shown.length > 1 && c.measureText(`${shown}…`).width > most) shown = shown.slice(0, -1);
+    return `${shown.trimEnd()}…`;
   }
 
   /** What each circle in a ring is for, just before the top, once they're far enough apart to read. */
@@ -138,7 +141,7 @@ export class Pen {
   }
 
   /** Small words lying on a wire, with a little night around them so they stay readable. */
-  label(text: string, at: Point, light: number, size = 11) {
+  label(text: string, at: Point, light: number, size = 11, most?: number) {
     const c = this.c;
     c.save();
     c.globalAlpha = light;
@@ -147,9 +150,10 @@ export class Pen {
     c.textBaseline = "middle";
     c.strokeStyle = "#10162bee";
     c.lineWidth = 6;
-    c.strokeText(text, at.x, at.y);
+    const shown = this.#short(text, most);
+    c.strokeText(shown, at.x, at.y);
     c.fillStyle = "#cfd6ee";
-    c.fillText(text, at.x, at.y);
+    c.fillText(shown, at.x, at.y);
     c.restore();
   }
 

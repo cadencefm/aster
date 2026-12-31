@@ -4,7 +4,7 @@ import type { Choice, Desk } from "../desk.ts";
 import { addReturn, characters, type Fresh, otherKinds } from "../song/effects.ts";
 import { returns, sendersTo, sendTo, strips } from "../song/mixing.ts";
 import { type Effect, find, type Id, type Song, type Strip } from "../song/model.ts";
-import { type Compass, MANY, rings } from "./choices.ts";
+import { type Compass, rings } from "./choices.ts";
 import { waysThrough } from "./effects.ts";
 import { moveIt } from "./moving.ts";
 
@@ -46,7 +46,7 @@ function comingBack(desk: Desk, strip: Strip): Compass {
           asks: "What else should go to it?",
           choices: () =>
             rings(
-              others.slice(0, MANY).map((each) => () => ({
+              others.map((each) => () => ({
                 label: each.name,
                 song: sendTo(song, each.id, id, SOME),
                 shows: each.id,

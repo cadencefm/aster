@@ -36,6 +36,8 @@ export interface Command {
   /** Start from this step. */
   readonly play?: number;
   readonly pause?: true;
+  /** Stop at once instead of ringing out: everything, or what's on these tracks and played by hand. */
+  readonly cut?: "all" | readonly string[];
   readonly touch?: Touch;
 }
 
@@ -234,6 +236,9 @@ export class Engine {
   readonly #level = new Gain();
   #ears: Ear[] = [];
   #presses: Press[] = [];
+  /** The last thing you heard, and what was cut short, fading while whatever is next starts. */
+  readonly #last = { left: 0, right: 0 };
+  readonly #rest = { left: 0, right: 0 };
   readonly #around: Around & { step: number };
   readonly #restFade: number;
 
@@ -297,6 +302,8 @@ export class Engine {
       this.playing = false;
       this.#letGo();
     }
+    if (command.cut === "all") this.#silence();
+    else if (command.cut) this.#cut(command.cut);
     if (command.play !== undefined) {
       this.#letGo();
       this.position = this.#plan.steps > 0 ? command.play % this.#plan.steps : 0;
@@ -403,11 +410,40 @@ export class Engine {
     for (const voice of this.#voices) if (voice.active) voice.release();
   }
 
+  /** Stop the notes on some tracks and those played by hand. Everything else goes on. */
+  #cut(keys: readonly string[]): void {
+    for (const voice of this.#voices) {
+      if (!voice.active) continue;
+      const channel = this.#channels[voice.track]!;
+      if (voice.track === 0 || keys.includes(channel.key)) this.#end(voice);
+    }
+  }
+  /** Stop everything, echoes and all. */
+  #silence(): void {
+    for (const voice of this.#voices) voice.stop();
+    for (const channel of this.#channels) {
+      channel.chain.clear();
+      channel.rest = 0;
+      channel.quiet = Infinity;
+    }
+    for (const bus of this.#buses) {
+      bus.chain.clear();
+      bus.quiet = Infinity;
+    }
+    this.#rest.left = this.#last.left;
+    this.#rest.right = this.#last.right;
+  }
+  /** Stop a note where it is. Its track fades it out too fast to hear, and without a click. */
+  #end(voice: Voice): void {
+    this.#channels[voice.track]!.rest += voice.last;
+    voice.stop();
+  }
+
   #start(patch: Patch, pitch: number, force: number, gate: number, track: number): void {
     let voice = this.#voices.find((each) => !each.active);
     if (!voice) {
       voice = this.#voices.reduce((quietest, each) => each.loudness < quietest.loudness ? each : quietest);
-      this.#channels[voice.track]!.rest += voice.last;
+      this.#end(voice);
     }
     voice.start(patch, pitch, force, gate);
     voice.track = track;
@@ -506,13 +542,19 @@ export class Engine {
     for (const bus of this.#buses) this.#pass(bus, left, right, from, count, glide, around);
     this.#level.set(this.#plan.level);
     this.#level.aim(glide, count);
+    const rest = this.#rest;
     for (let i = from; i < from + count; i++) {
       this.#level.now += this.#level.step;
-      left[i]! *= this.#level.now;
-      right[i]! *= this.#level.now;
+      left[i] = left[i]! * this.#level.now + rest.left;
+      right[i] = right[i]! * this.#level.now + rest.right;
+      rest.left *= this.#restFade;
+      rest.right *= this.#restFade;
       this.left = Math.max(this.left, Math.abs(left[i]!));
       this.right = Math.max(this.right, Math.abs(right[i]!));
     }
+    if (Math.abs(rest.left) + Math.abs(rest.right) < SILENT) rest.left = rest.right = 0;
+    this.#last.left = left[from + count - 1]!;
+    this.#last.right = right[from + count - 1]!;
   }
 
   /** Take what a strip has heard through its effects and its level, and on to wherever it goes. */
