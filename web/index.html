@@ -14,7 +14,7 @@
     <canvas id="sky" tabindex="0" aria-label="The song, as rings you can open"></canvas>
 
     <header>
-      <button type="button" id="menu" aria-haspopup="true">
+      <button type="button" id="menu" popovertarget="files">
         <img src="./aster.svg" alt="" width="24" height="24"><span id="title">New song</span>
       </button>
       <div class="transport">
@@ -54,7 +54,12 @@
       <button type="button" data-way="down"><kbd>S</kbd><span></span></button>
       <button type="button" data-way="right"><kbd>D</kbd><span></span></button>
     </nav>
-    <div id="choices" role="menu" hidden></div>
+    <div id="files" popover>
+      <button type="button" id="new" popovertarget="files">New song</button>
+      <button type="button" id="first" popovertarget="files">Open First light</button>
+      <button type="button" id="open" popovertarget="files">Open a file…</button>
+      <button type="button" id="save" popovertarget="files">Save to a file</button>
+    </div>
 
     <footer>
       <div id="chips"></div>
@@ -62,7 +67,7 @@
         <div class="who">
           <span id="kind"></span>
           <input id="name" aria-label="Name" maxlength="40" spellcheck="false">
-          <span id="reach"></span>
+          <span id="reach" aria-live="polite"></span>
         </div>
         <div id="sliders"></div>
         <div class="does">

@@ -1,6 +1,6 @@
 // Pointer gestures. Each one tries its change as you move, keeps it when you
 // let go and puts everything back if it's interrupted.
-import type { Desk } from "../desk.ts";
+import type { Choice, Desk } from "../desk.ts";
 import {
   addNote,
   changeChord,
@@ -117,6 +117,8 @@ export class Hands {
   /** What you're pinching towards, and how far you've pinched. It lasts until the pointer moves or the fingers lift. */
   #aim: { readonly onto: Id | null; by: number } | null = null;
   #settling: ReturnType<typeof setTimeout> | undefined;
+  /** The choice your pointer is on, so a hand that rests there leaves the keys alone. */
+  #pointed: { readonly of: readonly Choice[]; readonly at: number | null } | null = null;
 
   constructor(canvas: HTMLCanvasElement, desk: Desk) {
     this.#desk = desk;
@@ -138,14 +140,17 @@ export class Hands {
       this.#pointer = -1;
       gesture?.end(this.#at(event));
       this.#release();
-      this.#hover(this.#at(event));
+      // A finger that has lifted isn't pointing at anything.
+      if (event.pointerType !== "touch") this.#hover(this.#at(event));
     });
     canvas.addEventListener("pointercancel", (event) => {
       this.#lift(event);
       this.cancel();
     });
     canvas.addEventListener("pointerleave", () => {
-      if (!this.#gesture) this.#desk.look.hover = this.#desk.look.rim = null;
+      if (this.#gesture) return;
+      desk.look.hover = desk.look.rim = null;
+      if (desk.look.offer) this.#consider(null);
       desk.refresh();
     });
     canvas.addEventListener("dblclick", (event) => this.#double(this.#at(event)));
@@ -210,8 +215,49 @@ export class Hands {
     return (this.#desk.layout.ring(id)?.light ?? 0) < 0.4;
   }
 
+  // ---- Choosing ---------------------------------------------------------
+
+  #consider(at: Point | null) {
+    const { look, layout } = this.#desk, of = look.offer?.choices;
+    if (!of) return;
+    const on = at && layout.choiceAt(at), before = this.#pointed?.of === of ? this.#pointed.at : null;
+    this.#pointed = { of, at: on };
+    if (on !== before) this.#desk.consider(on);
+  }
+
+  /** Slide across the choices to try them, and let go on one to keep it. */
+  choose(event: PointerEvent, opened = false): void {
+    const from = this.#at(event);
+    this.#pointer = event.pointerId;
+    this.#canvas.setPointerCapture(event.pointerId);
+    // Letting go anywhere else puts them away, unless that press opened them or began on one.
+    const stays = opened || this.#desk.layout.choiceAt(from) !== null;
+    // A tap that opens them leaves them open, even when one comes out right under it.
+    let meant = !opened;
+    if (meant) this.#consider(from);
+    this.#gesture = {
+      move: (at) => {
+        meant ||= apart(from, at) > SLOP;
+        if (meant) this.#consider(at);
+      },
+      end: (at) => {
+        if (meant) this.#consider(at);
+        if (meant && this.#desk.layout.choiceAt(at) !== null) this.#desk.decide();
+        else if (!stays) this.#desk.close();
+      },
+      cancel: () => this.#desk.consider(null),
+    };
+    this.#desk.refresh();
+  }
+
   #hover(at: Point) {
     const { look, book, layout } = this.#desk;
+    if (look.offer) {
+      look.hover = look.rim = null;
+      this.#consider(at);
+      this.#canvas.style.cursor = layout.choiceAt(at) === null ? "default" : "pointer";
+      return;
+    }
     const found = this.#under(at);
     look.hover = found === look.near ? null : found;
     look.rim = null;
@@ -338,6 +384,7 @@ export class Hands {
       if (this.#fingers.size > 1) return;
     }
     if (event.button !== 0 || this.#gesture) return;
+    if (this.#desk.look.offer) return this.choose(event);
     const at = this.#at(event);
     const { look, layout } = this.#desk;
     this.#pointer = event.pointerId;
@@ -418,7 +465,7 @@ export class Hands {
           const { look } = this.#desk;
           if (look.item !== null) look.item = null;
           else if (look.chosen.notes.length) look.chosen = nothing;
-          else if (thing.kind === "sound") sample(this.#desk, thing);
+          else if (thing.kind === "sound") sample(this.#desk, thing.id);
           this.#desk.refresh();
         },
       };
@@ -795,7 +842,7 @@ export class Hands {
     const kept = book.song, { piece } = look;
     const patch = thing.pieces[piece]!.patch, at = handles(patch);
     const envelope = patch.stages[at.envelope], filter = patch.stages[at.filter];
-    const none: Gesture = { move: () => {}, end: () => sample(this.#desk, thing) };
+    const none: Gesture = { move: () => {}, end: () => sample(this.#desk, thing.id) };
     if (envelope?.kind !== "envelope") return none;
     const life = lifeOf(envelope);
     const marks = [
@@ -824,7 +871,7 @@ export class Hands {
       },
       end: () => {
         book.keep();
-        if (!this.#desk.player.playing) sample(this.#desk, thing);
+        if (!this.#desk.player.playing) sample(this.#desk, thing.id);
       },
     };
   }
@@ -849,6 +896,7 @@ export class Hands {
   #erase(at: Point) {
     const { look, layout, book } = this.#desk;
     if (this.#gesture) return this.cancel();
+    if (look.offer) return this.#desk.close();
     if (!look.near || look.near === CORE || !layout.within(look.near) || this.#under(at) !== look.near) {
       return;
     }
@@ -862,7 +910,7 @@ export class Hands {
     if (this.#gesture) return;
     const { look, layout, book } = this.#desk;
     const at = this.#at(event), closer = event.ctrlKey || event.metaKey, wider = event.shiftKey;
-    const thing = look.near !== null && look.near !== CORE && layout.within(look.near)
+    const thing = look.near !== null && look.near !== CORE && !look.offer && layout.within(look.near)
       ? find(book.song, look.near)
       : undefined;
     const note = !closer && !wider && this.#scroll !== "view" && isWritten(thing)

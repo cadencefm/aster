@@ -1,0 +1,171 @@
+import assert from "node:assert/strict";
+import type { Choice, Desk } from "../web/desk.ts";
+import { type Compass, compass } from "../web/sky/compass.ts";
+import { fan, type Way } from "../web/sky/fan.ts";
+import { Layout } from "../web/sky/layout.ts";
+import { blank } from "../web/sky/look.ts";
+import type { Ring } from "../web/sky/ring.ts";
+import { addBeat, addChord, addChords, addPhrase, addSection, bringIn, emptySong } from "../web/song/edit.ts";
+import { firstLight } from "../web/song/example.ts";
+import { read, write } from "../web/song/file.ts";
+import { find, get, type Id, isMaterial, limits, type Song } from "../web/song/model.ts";
+
+const ways: readonly Way[] = ["up", "right", "down", "left"];
+const apart = (a: Ring, b: Ring) => Math.hypot(a.x - b.x, a.y - b.y);
+
+/** What the four keys offer when you're at a ring, or at something inside it. */
+function at(song: Song, near: Id, item: number | null = null): Compass {
+  return compass({ book: { song }, look: { ...blank(), near, item } } as unknown as Desk);
+}
+
+function choicesOn(points: Compass, way: Way): readonly Choice[] {
+  const option = points[way];
+  assert.ok(option && "choices" in option, `nothing to choose between ${way}`);
+  return option.choices();
+}
+
+/** Every set of choices you could open anywhere in a song. */
+function* everyChoice(song: Song): Generator<readonly [string, readonly Choice[]]> {
+  for (const thing of song.things) {
+    const items = thing.kind === "chords"
+      ? thing.chords.length
+      : thing.kind === "section"
+      ? thing.parts.length
+      : 0;
+    for (const item of [null, ...Array(items).keys()]) {
+      const points = at(song, thing.id, item);
+      for (const way of ways) {
+        const option = points[way];
+        if (option && "choices" in option) yield [`${thing.name}: ${option.label}`, option.choices()];
+      }
+    }
+  }
+}
+
+const windows = [[1440, 900], [1124, 979], [900, 560], [375, 812]] as const;
+
+Deno.test("choices stay in the window and clear of each other, wherever the ring is", () => {
+  for (const [width, height] of windows) {
+    const stage = { width, height, top: 64, bottom: 112 };
+    const middle = { x: width / 2, y: (64 + height - 112) / 2 };
+    const around = [
+      { ...middle, r: Math.min(width, height) * 0.27 },
+      { ...middle, r: width * 2 },
+      { x: 0, y: height, r: 140 },
+    ];
+    for (const ring of around) {
+      for (const way of ways) {
+        for (const count of [1, 2, 3, 5, 7, 13, 24]) {
+          const seats = fan(way, count, ring, stage), what = `${count} ${way} in ${width}×${height}`;
+          assert.equal(seats.length, count);
+          seats.forEach((seat, i) => {
+            assert.ok(seat.r >= 12, `${what}: too small to press`);
+            assert.ok(seat.x - seat.r >= 0 && seat.x + seat.r <= width, `${what}: off the side`);
+            assert.ok(
+              seat.y - seat.r >= 64 && seat.y + seat.r <= height - 112,
+              `${what}: off the top or bottom`,
+            );
+            for (const other of seats.slice(i + 1)) {
+              assert.ok(apart(seat, other) >= seat.r + other.r, `${what}: two of them touch`);
+            }
+          });
+        }
+      }
+    }
+  }
+});
+
+Deno.test("choices read left to right or top to bottom, whichever side they open on", () => {
+  const stage = { width: 1124, height: 979, top: 64, bottom: 112 }, ring = { x: 562, y: 465, r: 253 };
+  for (const way of ways) {
+    const along = fan(way, 5, ring, stage).map((seat) => way === "up" || way === "down" ? seat.x : seat.y);
+    assert.deepEqual(along, along.toSorted((a, b) => a - b), way);
+  }
+});
+
+Deno.test("opening choices moves nothing else, and you can press each one while it's still coming out", () => {
+  Object.assign(globalThis, { matchMedia: () => ({ matches: false }) });
+  const layout = new Layout(),
+    song = firstLight(),
+    { id } = song.things.find((each) => each.kind === "chords")!;
+  layout.resize({ width: 1124, height: 979, top: 64, bottom: 112 });
+  const settle = () => {
+    for (let i = 0; i < 2000 && !layout.advance(song, null, 1 / 120); i++);
+  };
+  layout.go(id);
+  settle();
+  const before = song.things.map((each) => ({ ...layout.ring(each.id)! }));
+  layout.open("right", 7);
+  layout.advance(song, null, 1 / 120);
+  const seats = fan("right", 7, layout.ring(id)!, { width: 1124, height: 979, top: 64, bottom: 112 });
+  assert.deepEqual(seats.map((seat) => layout.choiceAt(seat)), [0, 1, 2, 3, 4, 5, 6]);
+  assert.equal(layout.choiceAt(layout.ring(id)!), null);
+  settle();
+  layout.choices.forEach((choice, i) => assert.ok(apart(choice, seats[i]!) < 1));
+  song.things.forEach((each, i) =>
+    assert.ok(apart(layout.ring(each.id)!, before[i]!) < 1, `${each.name} moved`)
+  );
+  layout.fold();
+  assert.equal(layout.choices.length, 0);
+  assert.equal(layout.choiceAt(seats[3]!), null);
+});
+
+Deno.test("every choice is a whole song you could keep, and points at a ring that's in it", async () => {
+  const fivefold = read(await Deno.readTextFile(new URL("./fivefold.aster.json", import.meta.url)));
+  for (const song of [firstLight(), fivefold]) {
+    const asked = new Set<string>();
+    for (const [what, choices] of everyChoice(song)) {
+      asked.add(what.split(": ")[1]!);
+      assert.ok(choices.length, what);
+      const different = new Set(choices.map((each) => write(each.song))).size;
+      assert.equal(different, choices.length, `${what}: two are the same`);
+      for (const choice of choices) {
+        assert.deepEqual(read(write(choice.song)), choice.song, `${what}: ${choice.label}`);
+        assert.notDeepEqual(choice.song, song, `${what}: ${choice.label} changes nothing`);
+        const shown = find(choice.song, choice.shows);
+        assert.ok(shown, `${what}: ${choice.label} shows nothing`);
+        if (choice.item !== undefined) assert.ok(shown.kind === "chords" && shown.chords[choice.item]);
+        if (choice.goes) assert.ok(find(choice.song, choice.goes), `${what}: ${choice.label} goes nowhere`);
+      }
+    }
+    for (const label of ["Another chord", "Another sound", "Another wave"]) {
+      assert.ok(asked.has(label), label);
+    }
+  }
+});
+
+Deno.test("the keys start on the chord you'd have been given without choosing", () => {
+  const { song, id } = addChords(emptySong()), last = get(song, id, "chords").chords.length - 1;
+  for (const [way, item, after] of [["left", null, last], ["right", 0, 0]] as const) {
+    const likely = choicesOn(at(song, id, item), way).filter((each) => each.likely);
+    assert.equal(likely.length, 1);
+    assert.deepEqual(likely[0]!.song, addChord(song, id, after));
+    assert.equal(likely[0]!.item, after + 1);
+  }
+});
+
+Deno.test("a section that has no room isn't offered, and says why when it's all there is", () => {
+  let made = addSection(emptySong());
+  const full = made.id;
+  let song = made.song;
+  for (let i = 0; i < limits.parts; i++) {
+    const beat = addBeat(song);
+    song = bringIn(beat.song, full, beat.id);
+  }
+  made = addSection(song);
+  const open = made.id;
+  const tune = addPhrase(made.song);
+  const into = choicesOn(at(tune.song, tune.id), "down");
+  assert.deepEqual(into.map((each) => each.goes === open || !find(tune.song, each.goes!)), [true, true]);
+  assert.throws(() => choicesOn(at(addPhrase(tune.song).song, full), "left"), /part/);
+});
+
+Deno.test("bringing in all of them leaves nothing outside the section", () => {
+  let song = addSection(emptySong()).song;
+  const { id } = song.things[0]!;
+  for (const add of [addPhrase, addBeat, addChords]) song = add(song).song;
+  const all = choicesOn(at(song, id), "left").at(-1)!;
+  const inside = get(all.song, id, "section").parts.map((part) => part.plays);
+  assert.deepEqual(new Set(inside), new Set(song.things.filter(isMaterial).map((each) => each.id)));
+  assert.equal(at(all.song, id).left, undefined);
+});

@@ -6,10 +6,27 @@ import type { Id, Song } from "./song/model.ts";
 import type { Layout } from "./sky/layout.ts";
 import type { Look } from "./sky/look.ts";
 
-export interface Option {
+/** A ring you could have. Its picture and its preview are both the song you'd get by keeping it. */
+export interface Choice {
   readonly label: string;
-  readonly act: () => void;
+  readonly song: Song;
+  /** The ring to show, and what to point out inside it. */
+  readonly shows: Id;
+  readonly item?: number;
+  /** Where you'd go next. Without it you stay where you are. */
+  readonly goes?: Id;
+  /** The keys start from this one. Without one they start in the middle. */
+  readonly likely?: boolean;
 }
+
+/** What a key does. It either does one thing straight away or opens choices beside the ring you're at. */
+export type Option =
+  & { readonly label: string }
+  & ({ readonly act: () => void } | {
+    /** What you're choosing, in a few words. */
+    readonly asks: string;
+    readonly choices: () => readonly Choice[];
+  });
 
 export interface Desk {
   readonly book: Book;
@@ -24,8 +41,12 @@ export interface Desk {
   make(change: (song: Song) => Made): void;
   /** Hear a material's own sound, whether or not anything is playing. */
   hear(material: Id, pitches: readonly number[], force?: number, piece?: number): void;
-  /** Offer a short list beside the compass. */
-  choose(title: string, options: readonly Option[]): void;
+  /** Try one of the open choices, or none of them. You see and hear it without keeping it. */
+  consider(index: number | null): void;
+  /** Keep the choice you're trying. */
+  decide(): void;
+  /** Put the choices away and leave the song as it was. */
+  close(): void;
   say(message: string): void;
   /** Something on screen changed without the song changing. */
   refresh(): void;

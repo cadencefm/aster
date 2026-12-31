@@ -1,6 +1,6 @@
 // The compass points at what you can do next with what you're holding. It starts
 // with three ways to begin, and every thing you make adds a direction.
-import type { Desk, Option } from "../desk.ts";
+import type { Choice, Desk, Option } from "../desk.ts";
 import {
   addBeat,
   addChord,
@@ -30,6 +30,7 @@ import {
   visit,
 } from "../song/edit.ts";
 import {
+  type Chords,
   find,
   get,
   type Id,
@@ -42,11 +43,13 @@ import {
   type Sound,
   type Wave,
 } from "../song/model.ts";
+import { chordName, chordNumeral, chordTones, pitch } from "../song/pitch.ts";
+import { heads } from "../song/play.ts";
 import { handles, presets } from "../song/sounds.ts";
 import { type Chosen, isWritten, nothing, source, type Written } from "./chosen.ts";
+import type { Way } from "./fan.ts";
 import { CORE } from "./seats.ts";
 
-export type Way = "up" | "left" | "down" | "right";
 export type Compass = Partial<Record<Way, Option>>;
 
 export function compass(desk: Desk): Compass {
@@ -67,6 +70,21 @@ export function compass(desk: Desk): Compass {
     default:
       return {};
   }
+}
+
+/** The rings you could have. One that can't be made is left out, unless none of them can. */
+function rings(makes: readonly (() => Choice)[]): Choice[] {
+  let why: unknown;
+  const made = makes.flatMap((make) => {
+    try {
+      return [make()];
+    } catch (error) {
+      why = error;
+      return [];
+    }
+  });
+  if (!made.length) throw why;
+  return made;
 }
 
 function begin(desk: Desk): Compass {
@@ -97,27 +115,64 @@ function holds(song: Song, section: Section, id: Id): boolean {
 }
 
 function intoSection(desk: Desk, thing: Material): Option {
-  const { song } = desk.book;
-  const fresh = () =>
-    desk.make((song) => {
-      const made = addSection(song);
-      return { song: bringIn(made.song, made.id, thing.id), id: made.id };
-    });
-  const open = sections(song).filter((each) => !holds(song, each, thing.id));
+  const { song } = desk.book, all = sections(song);
+  const fresh = (song: Song) => {
+    const made = addSection(song);
+    return { song: bringIn(made.song, made.id, thing.id), id: made.id };
+  };
+  const open = all.filter((each) => !holds(song, each, thing.id));
   if (!open.length) {
-    return { label: sections(song).length ? "In a new section" : "Into a section", act: fresh };
+    return { label: all.length ? "In a new section" : "Into a section", act: () => desk.make(fresh) };
   }
-  const put = (into: Section) => () => {
-    desk.keep((song) => bringIn(song, into.id, thing.id));
-    desk.go(into.id);
+  const only = all.length === 1 ? all[0] : undefined;
+  if (only) {
+    return {
+      label: `Into ${only.name}`,
+      act: () => desk.make((song) => ({ song: bringIn(song, only.id, thing.id), id: only.id })),
+    };
+  }
+  return {
+    label: "Into a section",
+    asks: "Which section should play it?",
+    choices: () =>
+      rings([
+        ...open.map((each) => () => ({
+          label: each.name,
+          song: bringIn(song, each.id, thing.id),
+          shows: each.id,
+          goes: each.id,
+        })),
+        () => {
+          const made = fresh(song);
+          return { label: "A new section", song: made.song, shows: made.id, goes: made.id };
+        },
+      ]),
+  };
+}
+
+/** Seven chords the next one could be, the highest first. */
+function nextChord(desk: Desk, thing: Chords, after: number): Option {
+  const { song } = desk.book, next = after + 1;
+  const make = (root?: number) => {
+    const made = addChord(song, thing.id, after, root);
+    return { song: made, chord: get(made, thing.id, "chords").chords[next]! };
   };
   return {
-    label: open.length === 1 ? `Into ${open[0]!.name}` : "Into a section",
-    act: open.length === 1 && sections(song).length === 1 ? put(open[0]!) : () =>
-      desk.choose("Put it in", [
-        ...open.map((each) => ({ label: each.name, act: put(each) })),
-        { label: "A new section", act: fresh },
-      ]),
+    label: "Another chord",
+    asks: "Where should it go next?",
+    choices: () => {
+      const likely = make().chord.root;
+      return rings([3, 2, 1, 0, -1, -2, -3].map((root) => () => {
+        const { song, chord } = make(root);
+        return {
+          label: `${chordName(song, chord)} · ${chordNumeral(song, chord)}`,
+          song,
+          shows: thing.id,
+          item: next,
+          likely: root === likely,
+        };
+      }));
+    },
   };
 }
 
@@ -173,13 +228,7 @@ function material(desk: Desk, thing: Material): Compass {
         act: () => desk.keep((song) => changeChord(song, thing.id, item, { seventh: !chord.seventh })),
       },
       left: { label: "Split in two", act: () => desk.keep((song) => splitChord(song, thing.id, item)) },
-      right: {
-        label: "Another chord",
-        act: () => {
-          desk.keep((song) => addChord(song, thing.id, item));
-          desk.look.item = item + 1;
-        },
-      },
+      right: nextChord(desk, thing, item),
       ...(thing.chords.length > 1
         ? {
           down: { label: "Take it out", act: () => desk.keep((song) => removeChord(song, thing.id, item)) },
@@ -195,14 +244,12 @@ function material(desk: Desk, thing: Material): Compass {
       else if (chords.length > 1) {
         points.up = {
           label: "Follow chords",
-          act: () =>
-            desk.choose(
-              "Follow",
-              chords.map((each) => ({
-                label: each.name,
-                act: () => desk.make((song) => follow(song, thing.id, each.id)),
-              })),
-            ),
+          asks: "Which chords should it follow?",
+          choices: () =>
+            rings(chords.map((each) => () => {
+              const made = follow(song, thing.id, each.id);
+              return { label: each.name, song: made.song, shows: made.id, goes: made.id };
+            })),
         };
       } else {
         points.up = {
@@ -239,13 +286,7 @@ function material(desk: Desk, thing: Material): Compass {
         });
       points.up = { label: "A melody over them", act: sing("tune") };
       points.right = { label: "A bass under them", act: sing("bass") };
-      points.left = {
-        label: "Another chord",
-        act: () => {
-          desk.keep((song) => addChord(song, thing.id, thing.chords.length - 1));
-          desk.look.item = thing.chords.length;
-        },
-      };
+      points.left = nextChord(desk, thing, thing.chords.length - 1);
       return points;
     }
   }
@@ -256,56 +297,58 @@ function material(desk: Desk, thing: Material): Compass {
   return points;
 }
 
-const order: readonly Wave[] = ["sine", "triangle", "saw", "square"];
+const waves: Readonly<Record<Wave, string>> = {
+  sine: "Sine",
+  triangle: "Triangle",
+  saw: "Saw",
+  square: "Square",
+};
 
 function sound(desk: Desk, thing: Sound): Compass {
   const { song } = desk.book, { piece } = desk.look;
   const patch = thing.pieces[piece]?.patch ?? thing.pieces[0]!.patch;
   const wave = handles(patch).wave, stage = patch.stages[wave];
-  const users = song.things.filter((each) =>
-    isMaterial(each) && each.kind !== "follow" && each.sound === thing.id
-  );
+  const using = users(song, thing.id);
   const points: Compass = {};
   if (stage?.kind === "wave") {
-    const next = order[(order.indexOf(stage.wave) + 1) % order.length]!;
+    const others = (Object.keys(waves) as Wave[]).filter((each) => each !== stage.wave);
     points.up = {
-      label: `Try a ${next}`,
-      act: () => {
-        desk.keep((song) => changeStage(song, thing.id, piece, wave, "wave", { wave: next }));
-        sample(desk, thing);
-      },
+      label: "Another wave",
+      asks: "What should it be made from?",
+      choices: () =>
+        rings(others.map((each) => () => ({
+          label: waves[each],
+          song: changeStage(song, thing.id, piece, wave, "wave", { wave: each }),
+          shows: thing.id,
+        }))),
     };
   }
   if (thing.pieces.length === 1) {
-    const choices = presets.filter((each) => each.pieces.length === 1);
+    // The one it still is, untouched, wouldn't be another.
+    const now = JSON.stringify(thing.pieces);
+    const others = presets.filter((each) => each.pieces.length === 1 && JSON.stringify(each.pieces) !== now);
     points.right = {
       label: "Another sound",
-      act: () =>
-        desk.choose(
-          "Start from",
-          choices.map((each) => ({
-            label: each.name,
-            act: () => {
-              desk.keep((song) => setSound(song, thing.id, each));
-              sample(desk, thing);
-            },
-          })),
-        ),
+      asks: "Which sound should it start from?",
+      choices: () =>
+        rings(others.map((each) => () => ({
+          label: each.name,
+          song: setSound(song, thing.id, each),
+          shows: thing.id,
+        }))),
     };
   }
-  const user = users[0];
+  const user = using[0];
   if (user) {
-    if (users.length > 1) {
+    if (using.length > 1) {
       points.left = {
         label: "Split it off",
-        act: () =>
-          desk.choose(
-            "Its own copy for",
-            users.map((each) => ({
-              label: each.name,
-              act: () => desk.make((song) => ownSound(song, each.id)),
-            })),
-          ),
+        asks: "Which one should have its own copy?",
+        choices: () =>
+          rings(using.map((each) => () => {
+            const made = ownSound(song, each.id);
+            return { label: each.name, song: made.song, shows: each.id, goes: made.id };
+          })),
       };
     }
     points.down = { label: `Back to ${user.name}`, act: () => desk.go(user.id) };
@@ -313,14 +356,32 @@ function sound(desk: Desk, thing: Sound): Compass {
   return points;
 }
 
-/** Play a note through a sound, in the range of what uses it. */
-export function sample(desk: Desk, thing: Sound): void {
-  const user = desk.book.song.things.find((each) =>
-    isMaterial(each) && each.kind !== "follow" && each.sound === thing.id
+/** What plays through a sound. */
+function users(song: Song, sound: Id) {
+  return song.things.filter((each) => isMaterial(each) && each.kind !== "follow").filter((each) =>
+    each.sound === sound
   );
-  if (!user || user.kind === "sound" || user.kind === "section" || user.kind === "follow") return;
-  const octave = user.kind === "beat" ? 0 : user.octave;
-  desk.hear(user.id, [60 + octave * 12], 0.75, desk.look.piece);
+}
+
+/** Play the home note through a sound, in the range of what uses it. */
+export function sample(desk: Desk, sound: Id): void {
+  const { song } = desk.book, user = users(song, sound)[0];
+  if (!user) return;
+  const home = user.kind === "beat" ? 60 : pitch(song, 0, user.octave);
+  desk.hear(user.id, [home], 0.75, desk.look.piece);
+}
+
+/** Play one chord by itself. */
+export function strum(desk: Desk, chords: Id, item: number): void {
+  const { song } = desk.book, thing = get(song, chords, "chords");
+  desk.hear(chords, chordTones(thing.chords[item]!).map((tone) => pitch(song, tone, thing.octave)), 0.7);
+}
+
+/** Whether a thing is part of what's playing at this moment. */
+export function sounding({ book: { song }, player }: Desk, id: Id): boolean {
+  if (!player.playing) return false;
+  const now = heads(song, player.what, player.position);
+  return now.has(id) || users(song, id).some((each) => now.has(each.id));
 }
 
 function section(desk: Desk, thing: Section): Compass {
@@ -361,19 +422,22 @@ function section(desk: Desk, thing: Section): Compass {
     },
     down: { label: "Go to the core", act: () => desk.go(CORE, { item: at ?? Math.max(0, last) }) },
   };
-  if (outside.length) {
+  const [first, ...more] = outside;
+  if (first && !more.length) {
     points.left = {
-      label: "Bring in…",
-      act: () => {
-        const bring = (ids: readonly Id[]) => () =>
-          desk.keep((song) => ids.reduce((next, id) => bringIn(next, thing.id, id), song));
-        desk.choose("Bring in", [
-          ...outside.map((each) => ({ label: each.name, act: bring([each.id]) })),
-          ...(outside.length > 1
-            ? [{ label: "All of them", act: bring(outside.map((each) => each.id)) }]
-            : []),
-        ]);
-      },
+      label: `Bring in ${first.name}`,
+      act: () => desk.keep((song) => bringIn(song, thing.id, first.id)),
+    };
+  } else if (first) {
+    const bring = (ids: readonly Id[]) => ids.reduce((next, id) => bringIn(next, thing.id, id), song);
+    points.left = {
+      label: "Bring in",
+      asks: "What should it play?",
+      choices: () =>
+        rings([
+          ...outside.map((each) => () => ({ label: each.name, song: bring([each.id]), shows: each.id })),
+          () => ({ label: "All of them", song: bring(outside.map((each) => each.id)), shows: thing.id }),
+        ]),
     };
   }
   return points;

@@ -9,6 +9,7 @@ import {
   isMaterial,
   type Material,
   partOn,
+  type Piece,
   type Section,
   type Song,
   type Sound,
@@ -22,7 +23,7 @@ import { chordName, chordNumeral, chordTones, noteName } from "../song/pitch.ts"
 import { chordSteps, cycle, partStrikes, spots, type Strike, strikes } from "../song/play.ts";
 import { handles } from "../song/sounds.ts";
 import { DIAL_TURN, dialSize, handled, headOf, knobOf, rowOf, type Written } from "./chosen.ts";
-import type { Layout } from "./layout.ts";
+import type { Layout, Shown } from "./layout.ts";
 import { colour, type Look, type Moment } from "./look.ts";
 import type { Line } from "./orbits.ts";
 import { across, along, blend, round } from "./paths.ts";
@@ -122,7 +123,12 @@ export class Painter {
     }
     this.#names(frame);
     const top = last && find(song, last);
-    if (top) this.#thing(frame, top);
+    if (top) {
+      const trying = look.offer?.choices[look.offer.aim ?? -1];
+      const item = trying?.shows === last ? trying.item : undefined;
+      this.#thing(item === undefined ? frame : { ...frame, look: { ...look, item } }, top);
+    }
+    this.#offered(frame);
     const core = layout.ring(CORE);
     if (core) {
       this.#c.save();
@@ -222,11 +228,11 @@ export class Painter {
   }
 
   /** Small words lying on a wire, with a little night around them so they stay readable. */
-  #label(text: string, at: Point, light: number) {
+  #label(text: string, at: Point, light: number, size = 11) {
     const c = this.#c;
     c.save();
     c.globalAlpha = light;
-    c.font = `500 11px ${PLAIN}`;
+    c.font = `500 ${size}px ${PLAIN}`;
     c.textAlign = "center";
     c.textBaseline = "middle";
     c.strokeStyle = "#10162bee";
@@ -257,7 +263,9 @@ export class Painter {
     this.#thread(path, colour(song, source), light, pointed ? 1 : mine, thin);
     if (sounding && isMaterial(source)) this.#sparks(frame, path, source, head, light);
     const verb = { tune: "the tune", chords: "the chords", plays: "heard as", in: "" }[wire.verb];
-    if (verb && mine > 0.6) this.#label(verb, along(path, 0.5), (mine - 0.6) / 0.4);
+    if (verb && mine > 0.6) {
+      this.#label(verb, along(path, 0.5), (mine - 0.6) / 0.4 * Math.min(from.light, to.light));
+    }
   }
 
   /** The core's wires stay in the sky. They'd only cross what you're working on from its corner. */
@@ -367,9 +375,13 @@ export class Painter {
   // ---- Things -----------------------------------------------------------
 
   #thing(frame: Frame, thing: Thing) {
-    const { song, look, layout, moment } = frame;
-    const ring = layout.ring(thing.id);
-    if (!ring) return;
+    const ring = frame.layout.ring(thing.id);
+    if (ring) this.#ring(frame, thing, ring);
+  }
+
+  /** `offered` is a ring you could have but don't yet. */
+  #ring(frame: Frame, thing: Thing, ring: Shown, offered = false) {
+    const { song, look, moment } = frame;
     const { r } = ring, over = r * 1.7 + 30;
     if (ring.x < -over || ring.x > this.#width + over || ring.y < -over || ring.y > this.#height + over) {
       return;
@@ -380,7 +392,8 @@ export class Painter {
     const head = moment.playing ? moment.heads.get(thing.id) : undefined;
     c.save();
     c.globalAlpha = ring.light;
-    this.#plate(ring, hex, open, look.hover === thing.id || look.join?.onto === thing.id, head !== undefined);
+    const lit = look.hover === thing.id || look.join?.onto === thing.id;
+    this.#plate(ring, hex, open, lit, head !== undefined, offered);
     switch (thing.kind) {
       case "phrase":
       case "follow":
@@ -400,10 +413,66 @@ export class Painter {
         break;
     }
     const size = thing.kind === "sound" ? 11.5 : 13;
-    if (open < 0.6 && (ring.r > 7 || look.hover === thing.id)) {
+    if (open < 0.6 && !offered && (ring.r > 7 || look.hover === thing.id)) {
       this.#named.push({ thing, ring, size, light: ring.light * (1 - open / 0.6) });
     }
     c.restore();
+  }
+
+  /**
+   * Rings you could have. Each is drawn from the song you'd get by keeping it,
+   * and its edge is broken until you do.
+   */
+  #offered(frame: Frame) {
+    const { look, layout, moment } = frame, { offer } = look, { choices } = layout;
+    const near = look.near === null ? undefined : layout.ring(look.near);
+    if (!offer || !near) return;
+    const each = offer.choices.map((choice, i) => {
+      const thing = find(choice.song, choice.shows)!;
+      return { choice, thing, ring: choices[i]!, hex: colour(choice.song, thing), aimed: offer.aim === i };
+    });
+    for (const { ring, hex, aimed } of each) {
+      if (apart(near, ring) > near.r + ring.r) {
+        this.#thread(across(near, ring), hex, ring.light * (aimed ? 1 : 0.5), aimed ? 1 : 0);
+      }
+    }
+    this.#weave();
+    for (const { choice, thing, ring, hex, aimed } of each) {
+      const { song, shows, item } = choice;
+      // The one you're trying moves with what you hear.
+      const heard = aimed ? moment : { ...moment, playing: false, heads: new Map() };
+      const inside: Look = {
+        ...look,
+        near: shows,
+        item: item ?? null,
+        visit: null,
+        hover: aimed ? shows : null,
+      };
+      this.#ring({ song, layout, moment: heard, look: inside }, thing, ring, true);
+      if (thing.kind === "sound") this.#made(ring, thing.pieces[look.piece] ?? thing.pieces[0]!, hex);
+    }
+    this.#c.font = `500 13px ${PLAIN}`;
+    const names = each.map(({ choice, ring }) => {
+      const wide = this.#c.measureText(choice.label).width, far = Math.max(1, apart(near, ring));
+      const x = ring.x + (ring.x - near.x) / far * (ring.r + 10 + wide / 2);
+      return { x, y: ring.y + (ring.y - near.y) / far * (ring.r + 13), wide };
+    });
+    // Names go on the far side, clear of the next ring. In a narrow window they all go underneath instead.
+    const beyond = names.every(({ x, wide }) => x - wide / 2 > 8 && x + wide / 2 < this.#width - 8);
+    each.forEach(({ choice, ring, aimed }, i) => {
+      const at = beyond ? names[i]! : { x: ring.x, y: ring.y + ring.r + 13 };
+      this.#label(choice.label, at, ring.light * (aimed ? 1 : 0.86), 13);
+    });
+  }
+
+  /** What a sound starts from, in the middle of a ring too small for its handles. */
+  #made(ring: Shown, { patch }: Piece, hex: string) {
+    const stage = patch.stages[handles(patch).wave];
+    if (stage?.kind !== "wave") return;
+    this.#c.save();
+    this.#c.globalAlpha = ring.light;
+    this.#waveform(ring, stage.wave, hex, ring.r * 0.62);
+    this.#c.restore();
   }
 
   readonly #named: { thing: Thing; ring: Ring; size: number; light: number }[] = [];
@@ -461,13 +530,15 @@ export class Painter {
     this.#named.length = 0;
   }
 
-  #plate(ring: Ring, hex: string, open: number, lit: boolean, live: boolean) {
+  #plate(ring: Ring, hex: string, open: number, lit: boolean, live: boolean, broken = false) {
     this.#glow(ring, ring.r * mix(1.6, 1.22, open), hex, lit ? 0.4 : live ? 0.3 : 0.17);
     const fill = this.#c.createRadialGradient(ring.x, ring.y, ring.r * 0.2, ring.x, ring.y, ring.r);
     fill.addColorStop(0, sheer("#101526", mix(0.9, 0.82, open)));
     fill.addColorStop(1, sheer("#0b1020", mix(0.92, 0.66, open)));
     this.#disc(ring, ring.r, fill);
+    if (broken) this.#c.setLineDash([ring.r * TAU / 60, ring.r * TAU / 36 - ring.r * TAU / 60]);
     this.#circle(ring, ring.r, sheer(hex, lit ? 1 : 0.7), lit ? 2 : 1.3);
+    this.#c.setLineDash([]);
   }
 
   /** The name in the middle, once there's room for it. */
@@ -771,12 +842,14 @@ export class Painter {
     const steps = chordSteps(thing);
     const span = spanOf(song, thing);
     this.#clock(ring, steps, hex, open, false);
+    // Too small to read, the chosen chord is all that matters.
+    const others = look.near === thing.id && look.item !== null ? mix(0.3, 1, open) : 1;
     let at = 0;
     thing.chords.forEach((chord, index) => {
       const from = at / steps, to = (at + chord.steps) / steps;
       at += chord.steps;
       const live = head !== undefined && head / steps >= from && head / steps < to;
-      const chosen = open > 0.5 && look.near === thing.id && look.item === index;
+      const chosen = look.near === thing.id && look.item === index;
       const shade = live ? LIVE : hex;
       if (chosen || live) this.#wedge(ring, from, to, HUB, 0.985, sheer(shade, chosen ? 0.17 : 0.1));
       const gap = Math.min(mix(0.012, 0.006, open), (to - from) / 5);
@@ -787,8 +860,8 @@ export class Painter {
           from + gap,
           to - gap,
           outOf(span, tone),
-          sheer(shade, root ? 0.98 : 0.56),
-          mix(1.8, root ? 8 : 5, open),
+          sheer(shade, (root ? 0.98 : 0.56) * (chosen ? 1 : others)),
+          mix(chosen && root ? 3.4 : 1.8, root ? 8 : 5, open),
         );
       }
       if (open > 0.4) {
@@ -1011,8 +1084,8 @@ export class Painter {
     }
   }
 
-  #waveform(at: Point, wave: string, hex: string) {
-    const c = this.#c, width = 34, height = 6;
+  #waveform(at: Point, wave: string, hex: string, width = 34) {
+    const c = this.#c, height = width * 0.18;
     c.beginPath();
     for (let i = 0; i <= 48; i++) {
       const t = i / 24 % 1;

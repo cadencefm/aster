@@ -62,6 +62,21 @@ Your work stays in this browser, and **Save to a file** in the song's menu keeps
 | Remove a note or hit            | Right-click it, or drag it to the middle |
 | Change a ring's length          | Drag the handle at the top of its rim    |
 
+### Choose from rings
+
+A label with a broken ring on it, like **Another sound**, opens the rings you could have. Each one is a small
+picture of what you'd get. Point at one and you hear it, and see it in place in the ring you're at. Nothing is
+yours until you keep it, and if the song is playing you hear the choice in it as it goes.
+
+You can do it in one movement: press the label, slide onto a ring and let go. Or hold the key, point with your
+other hand and let go of the key.
+
+| To do this                    | With a mouse or finger | With the keys                               |
+| ----------------------------- | ---------------------- | ------------------------------------------- |
+| Try one                       | Point at it            | The same key, then the two keys either side |
+| Keep it                       | Press it               | The same key again                          |
+| Put them away, change nothing | Press anywhere else    | The opposite key, Q or Esc                  |
+
 ### Read the sky
 
 The **core** is in the middle. It's the whole song, and its sections go round it clockwise from the top, in

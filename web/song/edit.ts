@@ -497,7 +497,8 @@ export function changeChord(song: Song, id: Id, index: number, change: Partial<C
 /** Somewhere worth going from each root: home, six, four, five and home again. */
 const onward: Readonly<Record<number, number>> = { 0: -2, [-2]: 3, 3: -3, [-3]: 0, 1: -3, 2: 3, [-1]: 0 };
 
-export function addChord(song: Song, id: Id, after: number): Song {
+/** Another chord after this one. Without a root it goes somewhere worth going. */
+export function addChord(song: Song, id: Id, after: number, root?: number): Song {
   const chords = get(song, id, "chords");
   const from = chords.chords[after]!;
   const total = chords.chords.reduce((sum, chord) => sum + chord.steps, 0);
@@ -506,7 +507,7 @@ export function addChord(song: Song, id: Id, after: number): Song {
   }
   return put(song, {
     ...chords,
-    chords: chords.chords.toSpliced(after + 1, 0, { ...from, root: onward[from.root] ?? 0 }),
+    chords: chords.chords.toSpliced(after + 1, 0, { ...from, root: root ?? onward[from.root] ?? 0 }),
   });
 }
 

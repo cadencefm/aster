@@ -10,8 +10,9 @@ Run `deno task check` before you commit. It covers formatting, lint, types and t
   plays.
 - `web/sky/` draws the song and reads your hands. `layout.ts` owns where everything is, how you're looking at
   it and which ring you're at. `orbits.ts` works out every ring's place from the song, `paths.ts` the shape of
-  a wire, `seats.ts` what gathers around a ring, `camera.ts` how the view travels, and `chosen.ts` which notes
-  you have chosen and where their handles are.
+  a wire, `seats.ts` what gathers around a ring, `camera.ts` how the view travels, `chosen.ts` which notes you
+  have chosen and where their handles are, `compass.ts` what the four keys offer, and `fan.ts` where choices
+  open.
 - `web/book.ts` owns the current song, undo and saving. A gesture tries a change with `attempt`, then calls
   `keep` or `drop`.
 - `web/app.ts` joins them to the page.
@@ -28,6 +29,8 @@ Run `deno task check` before you commit. It covers formatting, lint, types and t
   again.
 - Following, moving and playing never change the size or spacing of a ring under your hand.
 - Show what comes next, not everything that's possible.
+- Offer rings to choose from, not a list of names. A choice is the song you'd have, so its picture, what you
+  hear and what you keep are always the same thing. A broken rim means it isn't yours yet.
 - No packages and no build step. Ask before adding either.
 - A file is checked completely before it's opened, and a bad one leaves the current song alone.
 

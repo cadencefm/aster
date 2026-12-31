@@ -157,7 +157,8 @@ header > * {
   background: #ffffff14;
 }
 #undo:disabled,
-#redo:disabled {
+#redo:disabled,
+#holding button:disabled {
   opacity: 0.28;
   cursor: default;
 }
@@ -244,38 +245,38 @@ header > * {
   backdrop-filter: blur(6px);
   transition: border-color 0.15s, background 0.15s;
 }
+/* It opens rings you could have, which have a broken edge until you keep one. */
+#compass button[data-opens]::after {
+  content: "";
+  width: 11px;
+  height: 11px;
+  border: 1.5px dashed var(--warm);
+  border-radius: 50%;
+}
 #compass button:hover {
   background: #2a2a3ce6;
   border-color: var(--warm);
 }
-#choices {
-  position: fixed;
-  z-index: 3;
+#files {
+  inset: 58px auto auto 24px;
   min-width: 176px;
-  max-height: 60vh;
-  overflow: auto;
+  margin: 0;
   padding: 7px;
+  color: inherit;
   border-radius: 16px;
   background: #11182dfa;
   border: 1px solid #f3d9a44d;
   box-shadow: 0 18px 50px #0009;
 }
-#choices p {
-  margin: 4px 10px 6px;
-  color: var(--soft);
-  font-size: 12.5px;
-}
-#choices button {
-  display: flex;
-  gap: 9px;
-  align-items: center;
+#files button {
+  display: block;
   width: 100%;
   padding: 8px 10px;
   text-align: left;
   border-radius: 10px;
 }
-#choices button:hover,
-#choices button:focus-visible {
+#files button:hover,
+#files button:focus-visible {
   background: #ffffff17;
 }
 
