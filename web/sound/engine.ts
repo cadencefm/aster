@@ -244,6 +244,7 @@ export class Engine {
     this.#around = {
       rate,
       step: rate * 60 / (still.tempo * 4),
+      lifts: this.#lifts,
       hear: (sound) => {
         const ear = this.#ears.find((each) => each.by === sound);
         return ear?.heard ? ear.sides : null;

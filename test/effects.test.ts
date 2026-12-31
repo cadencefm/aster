@@ -150,7 +150,7 @@ function driven(drives: readonly Drive[], input: (i: number) => number, frames: 
   const chain = drives.map((drive) => new Driven(drive, 1)), out = new Float32Array(frames);
   for (let at = 0; at < frames; at += block) {
     const strip = Float32Array.from({ length: block }, (_, i) => input(at + i));
-    for (const each of chain) each.run([strip], block, 0.2);
+    for (const each of chain) each.run([strip], block, 0.2, { lifts: new Map() });
     out.set(strip.subarray(0, Math.min(block, frames - at)), at);
   }
   return out;

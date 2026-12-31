@@ -3,6 +3,7 @@
 import { heldBack } from "../sound/compressor.ts";
 import { flatten } from "../sound/drive.ts";
 import {
+  clamp,
   type Compressor,
   type Drive,
   type Envelope,
@@ -344,11 +345,13 @@ const QUIET = limits.push[1];
 const WAVES = 18;
 
 /** A wave that gets louder as it goes round, until it reaches the ceiling and goes flat. */
-function drive({ pen, ring, hex, open }: Scene, { name, push, edge, level }: Drive) {
+function drive({ pen, moment, ring, hex, open }: Scene, { id, name, push, edge, level }: Drive) {
   const { c } = pen, top = ceilingOut(level) - LEVEL_OUT;
   const waves = open > 0.3 ? WAVES : 7, slices = waves * 24;
+  // The wave is as it's pushed right now. The knob stays where you put it.
+  const now = clamp(push + (moment.lifts.get(id) ?? 0), ...limits.push);
   const pushed = (turn: number) =>
-    10 ** ((push - QUIET * (1 - turn)) / 20) * Math.sin(turn * waves * 2 * Math.PI);
+    10 ** ((now - QUIET * (1 - turn)) / 20) * Math.sin(turn * waves * 2 * Math.PI);
   c.beginPath();
   trace(pen, ring, 0, 1, (turn) => LEVEL_OUT + top * flatten(pushed(turn), edge), slices);
   trace(pen, ring, 1, 0, () => LEVEL_OUT, slices);
@@ -376,7 +379,9 @@ export const brightTurn = (filter: Filter): number => filter.sweep ? 0.97 : 0;
 // how far that holds everything down, so the deeper the bite, the firmer it is.
 function compressor({ pen, song, moment, ring, hex, open }: Scene, thing: Compressor) {
   const { c } = pen, { name, over, ratio, by } = thing;
-  const outAt = (turn: number) => heldOut(heldBack(-pushFor(turn), thing));
+  // The curve starts wherever a shape has moved it to. The knobs stay where you put them.
+  const start = clamp(over + (moment.lifts.get(thing.id) ?? 0), ...limits.over);
+  const outAt = (turn: number) => heldOut(heldBack(-pushFor(turn), { over: start, ratio }));
   const from = loudTurn(-48), to = loudTurn(0), slices = open > 0.3 ? SLICES : 40;
   c.beginPath();
   trace(pen, ring, from, to, outAt, slices);

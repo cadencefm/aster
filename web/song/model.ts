@@ -87,7 +87,7 @@ export interface Target {
   readonly dial?: Dial;
 }
 export interface Move extends Target {
-  /** How far the top of the shape moves it. Octaves for a filter, semitones for a wave and dB for a level. */
+  /** How far the top of the shape moves it. Octaves for a filter, semitones for a wave, and dB for a level, a drive's push or where a compressor starts. */
   readonly by: number;
 }
 

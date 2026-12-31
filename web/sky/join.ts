@@ -19,7 +19,13 @@ import type { Slot } from "./ring.ts";
 import { CORE } from "./seats.ts";
 
 /** What a shape does to what you drop it on. */
-const VERBS = { filter: "opens", wave: "bends", strip: "fades" } as const;
+const VERBS = {
+  filter: "opens",
+  wave: "bends",
+  drive: "pushes",
+  compressor: "loosens",
+  strip: "fades",
+} as const;
 
 export interface Join {
   /** Shown over the target before you let go. */
@@ -45,7 +51,8 @@ export function join(
   }
   const target = find(song, onto);
   if (!target) return null;
-  if (isEffect(thing) || isEffect(target)) {
+  const shapes = thing.kind === "shape" || target.kind === "shape";
+  if (!shapes && (isEffect(thing) || isEffect(target))) {
     return through(song, thing, target, slot, visited);
   }
   if (thing.kind === "strip" && target.kind === "strip" && !target.hears.length) {

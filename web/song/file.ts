@@ -472,7 +472,7 @@ function connect(song: Song): void {
       case "shape":
         unique(each.moves.map(dialOf), "things a shape moves");
         for (const { of, dial } of each.moves) {
-          want(of, dial === undefined ? ["filter", "wave"] : ["strip"], each.name);
+          want(of, dial === undefined ? ["filter", "wave", "drive", "compressor"] : ["strip"], each.name);
           if (typeof dial !== "object") continue;
           want(dial.sends, ["strip"], each.name);
           if (!get(song, of, "strip").sends.some(({ to }) => to === dial.sends)) {

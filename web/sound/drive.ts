@@ -2,7 +2,8 @@
 // new harmonics, and some would fold back down as notes nobody played. So it runs
 // four times as fast as the sound around it, and works from the area under its
 // curve instead of single points on it.
-import type { Drive } from "../song/model.ts";
+import { clamp, type Drive, limits } from "../song/model.ts";
+import type { Around } from "./chain.ts";
 import { BLOCK } from "./voice.ts";
 
 /** As sharp as a corner gets. Straight off would have no curve to work from. */
@@ -177,8 +178,9 @@ export class Driven {
   }
 
   /** `glide` is how far settings move towards their goal in this time. */
-  run(sides: readonly Float32Array[], count: number, glide: number): void {
-    slide(this.#push, gain(this.#goal.push), glide);
+  run(sides: readonly Float32Array[], count: number, glide: number, { lifts }: Pick<Around, "lifts">): void {
+    const { id, push } = this.#goal;
+    slide(this.#push, gain(clamp(push + (lifts.get(id) ?? 0), ...limits.push)), glide);
     slide(this.#edge, this.#goal.edge, glide);
     slide(this.#level, this.#goal.level, glide);
     for (let i = 0; i < sides.length; i++) {

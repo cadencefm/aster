@@ -4,13 +4,17 @@ import { find, type Song, type Target } from "../song/model.ts";
 import { addShape, couldBeMovedBy, dials, movable, wireTo } from "../song/shaping.ts";
 import { MANY, rings } from "./choices.ts";
 
+/** What a shape does to each kind of thing it can move. */
+const DOES = { filter: "Open", wave: "Bend", drive: "Push", compressor: "Loosen" } as const;
+const does = (song: Song, of: string) => DOES[find(song, of)!.kind as keyof typeof DOES];
+
 /** What moving something does to it, like "Open Glow" or "Fade Bass". */
 export function moving(song: Song, { of, dial }: Target): string {
-  const { kind, name } = find(song, of)!;
+  const { name } = find(song, of)!;
   if (dial === "level") return `Fade ${name}`;
   if (dial === "side") return `Pan ${name}`;
   if (dial) return `Send ${name} to ${find(song, dial.sends)!.name}`;
-  return `${kind === "filter" ? "Open" : "Bend"} ${name}`;
+  return `${does(song, of)} ${name}`;
 }
 
 /** The same when it's plain what you're at. */
@@ -18,7 +22,7 @@ export function toMove(song: Song, { of, dial }: Target): string {
   if (dial === "level") return "A shape to fade it";
   if (dial === "side") return "A shape to pan it";
   if (dial) return `A shape to send it to ${find(song, dial.sends)!.name}`;
-  return `A shape to ${find(song, of)!.kind === "filter" ? "open" : "bend"} it`;
+  return `A shape to ${does(song, of).toLowerCase()} it`;
 }
 
 /** Put something under a shape: one you draw, or one that already plays when it does. */
