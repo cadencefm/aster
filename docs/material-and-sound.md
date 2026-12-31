@@ -56,9 +56,12 @@ places can be pulled out into a ring of its own.
 | One after another   | Two or more  | Drop a ring on another's rim                        | Yes, each slice is its own   |
 | All together        | Two or more  | Drop a ring on another's middle                     | Yes, each layer is its own   |
 
-The last two are already here under other names. The song is a chain of sections and a section is a stack of
-parts. If anything could be a chain or a stack, a verse and chorus could be one thing you place twice, and a
-melody could be an opening phrase and an answer that are written separately.
+The last two are already here under other names. The song is a chain of sections, a section is a stack of
+parts, and a part is a row of stretches that play one after another. A row belongs to its part, so it lives
+inside the section, the way a wave that only one sound uses lives inside that sound. A row worth using twice
+would move out into the sky and become a ring. If anything could be a chain or a stack, a verse and chorus
+could be one thing you place twice, and a melody could be an opening phrase and an answer that are written
+separately.
 
 ### A melody that answers itself
 

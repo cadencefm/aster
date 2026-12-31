@@ -23,10 +23,12 @@ import {
   isMaterial,
   isVoicing,
   limits,
+  sectionOn,
   type Song,
   soundsOf,
   STEPS_PER_BAR,
   STEPS_PER_BEAT,
+  stretchAt,
 } from "./song/model.ts";
 import { scales, tonicName } from "./song/pitch.ts";
 import { heads, heardIn, type Playing, spotAt, strikes } from "./song/play.ts";
@@ -92,6 +94,7 @@ class App implements Desk {
     if (id === null) this.#trail = [];
     look.near = id;
     look.item = inside.item ?? null;
+    look.bar = 0;
     look.chosen = nothing;
     look.visit = inside.visit ?? null;
     look.spot = id === null && !this.book.song.things.length ? { x: 0, y: 0 } : null;
@@ -294,6 +297,7 @@ class App implements Desk {
       ? song.visits.length
       : 0;
     if (look.item !== null && look.item >= inside) look.item = null;
+    if (near?.kind === "section") look.bar = Math.min(look.bar, near.bars - 1);
     if (look.visit !== null && song.visits[look.visit]?.section !== look.near) look.visit = null;
     if (!song.things.length && !look.spot) look.spot = { x: 0, y: 0 };
     if (this.player.what !== "song" && !this.#there(this.player.what)) {
@@ -673,7 +677,8 @@ class App implements Desk {
       return `${song.visits.length} ${song.visits.length === 1 ? "visit" : "visits"}. Drag one to move it.`;
     }
     if (thing.kind === "section") {
-      const part = look.item === null ? undefined : thing.parts[look.item];
+      const visit = look.visit === null ? undefined : song.visits[look.visit];
+      const part = look.item === null ? undefined : sectionOn(thing, visit).parts[look.item];
       const times = song.visits.filter((visit) => visit.section === thing.id).length;
       const how = look.visit === null
         ? times === 0
@@ -682,7 +687,9 @@ class App implements Desk {
           ? "Heard once"
           : `Heard ${times} times, all alike from here`
         : `Only ${this.#ordinal(song, look.visit)} time`;
-      return part ? `${find(song, part.plays)!.name}. ${how}` : how;
+      if (!part) return how;
+      const plays = part.stretches[stretchAt(part, look.bar)]!.plays;
+      return `${plays === null ? "A rest" : find(song, plays)!.name}. ${how}`;
     }
     const places = heardIn(song, thing.id).map((section) => {
       const times = song.visits.filter((visit) => visit.section === section.id).length;

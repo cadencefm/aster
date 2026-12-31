@@ -49,6 +49,19 @@ every repeat of the note lights up, because you wrote it once.
 | Add a run of drum hits                     | Press an empty step and drag round                |
 | Make a note or hit louder without choosing | Scroll over it                                    |
 
+### Play one thing after another
+
+A part in a section can move on to something else partway through, so a verse can change its beat without
+being a new section. Go to a section and press a bar in one of its parts. **W** now says **From bar 5**, and
+opens everything that part could play from there until its next change. **Nothing** leaves a rest.
+
+| To do this                     | Use                                                             |
+| ------------------------------ | --------------------------------------------------------------- |
+| Play something from a bar      | Press the bar, then W. Or drag a ring onto the bar.             |
+| Move where a stretch begins    | Drag the line where it starts. It covers what you drag it over. |
+| Take a stretch out             | Right-click it, or drag its beginning to the end                |
+| Change it only the second time | Pick **2nd** first                                              |
+
 ### Shape a sound
 
 A sound is made from rings too, and you get to them the way you get to anything: come closer. They go round

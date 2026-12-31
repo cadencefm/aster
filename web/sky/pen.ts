@@ -41,6 +41,25 @@ export class Pen {
     c.lineWidth = width;
     c.stroke();
   }
+  /** Many arcs of one colour in one stroke. */
+  arcs(
+    ring: Ring,
+    each: readonly { from: number; to: number; out: number }[],
+    stroke: string,
+    width: number,
+  ) {
+    if (!each.length) return;
+    const c = this.c;
+    c.beginPath();
+    for (const { from, to, out } of each) {
+      const start = on(ring, from, out);
+      c.moveTo(start.x, start.y);
+      c.arc(ring.x, ring.y, Math.max(0, out * ring.r), radians(from), radians(to));
+    }
+    c.strokeStyle = stroke;
+    c.lineWidth = width;
+    c.stroke();
+  }
   line(a: Point, b: Point, stroke: string, width = 1) {
     const c = this.c;
     c.beginPath();

@@ -12,7 +12,7 @@ import {
   follow,
 } from "../web/song/edit.ts";
 import { read } from "../web/song/file.ts";
-import { get, sections, type Song } from "../web/song/model.ts";
+import { get, playedBy, sections, type Song } from "../web/song/model.ts";
 import { apartBy, orbits } from "../web/sky/orbits.ts";
 import type { Point } from "../web/sky/ring.ts";
 import { CORE, neighbours } from "../web/sky/seats.ts";
@@ -69,7 +69,7 @@ Deno.test("no two rings touch, and what plays in a section is further out than i
     });
     const out = (id: string) => Math.hypot(at(id).x, at(id).y);
     for (const section of sections(song)) {
-      for (const part of section.parts) assert.ok(out(part.plays) > out(section.id));
+      for (const id of section.parts.flatMap(playedBy)) assert.ok(out(id) > out(section.id));
     }
   }
 });
@@ -79,7 +79,7 @@ Deno.test("a part's line plays through exactly the sections that use it, in the 
     const { lines, turn } = orbits(song);
     const heard = neighbours(song, CORE).map((id) => get(song, id, "section"));
     for (const { of: id, runs } of lines) {
-      const plays = heard.filter((section) => section.parts.some((part) => part.plays === id));
+      const plays = heard.filter((section) => section.parts.flatMap(playedBy).includes(id));
       assert.deepEqual(runs.flat(), plays.map((section) => section.id), id);
       runs.flat().slice(1).forEach((each, i) =>
         assert.ok(turn(runs.flat()[i]!, each) > 0, "always clockwise")

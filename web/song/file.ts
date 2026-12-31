@@ -10,7 +10,9 @@ import {
   type Making,
   type Note,
   type Part,
+  playedBy,
   type Song,
+  type Stretch,
   type Thing,
   type Visit,
   wires,
@@ -50,6 +52,9 @@ class Entry {
   whole(range: Range): number {
     const value = this.number(range);
     return Number.isInteger(value) ? value : this.fail("a whole number");
+  }
+  orNothing<T>(read: (entry: Entry) => T): T | null {
+    return this.#value === null ? null : read(this);
   }
   flag(): boolean {
     return typeof this.#value === "boolean" ? this.#value : this.fail("true or false");
@@ -156,10 +161,22 @@ function making(entry: Entry, kind: Making["kind"], named: { id: Id; name: strin
   }
 }
 
+function row(entry: Entry): Stretch[] {
+  const stretches = entry.list(limits.bars[1], (each): Stretch => ({
+    from: each.at("from").whole([0, limits.bars[1] - 1]),
+    plays: each.at("plays").orNothing((plays) => plays.text(limits.name)),
+  }));
+  if (stretches[0]?.from !== 0 || stretches.some(({ from }, i) => i && from <= stretches[i - 1]!.from)) {
+    entry.fail("in order, starting from 0");
+  }
+  if (stretches.every(({ plays }) => plays === null)) entry.fail("playing something");
+  return stretches;
+}
+
 function part(entry: Entry): Part {
   return {
     id: entry.at("id").text(limits.name),
-    plays: entry.at("plays").text(limits.name),
+    stretches: row(entry.at("stretches")),
     level: entry.at("level").number(unit),
     side: entry.at("side").number([-1, 1]),
     room: entry.at("room").number(unit),
@@ -262,10 +279,11 @@ function thing(entry: Entry): Thing {
 }
 
 function change(entry: Entry): Change {
-  const silent = entry.at("silent"), octave = entry.at("octave");
+  const silent = entry.at("silent"), octave = entry.at("octave"), stretches = entry.at("stretches");
   return {
     ...(silent.missing ? {} : { silent: silent.flag() }),
     ...(octave.missing ? {} : { octave: octave.whole(limits.octave) }),
+    ...(stretches.missing ? {} : { stretches: row(stretches) }),
   };
 }
 
@@ -314,6 +332,9 @@ function connect(song: Song): void {
       throw new Error(`This file can't be opened: ${from} is missing its ${options[0]}.`);
     }
   };
+  const playable = (all: readonly Change[], from: string) => {
+    for (const id of all.flatMap(playedBy)) want(id, ["phrase", "chords", "follow", "beat"], from);
+  };
   unique(song.things.map((each) => each.id), "things");
   unique(song.visits.map((each) => each.id), "visits");
   for (const each of song.things) {
@@ -334,7 +355,7 @@ function connect(song: Song): void {
         break;
       case "section":
         unique(each.parts.map((part) => part.id), "parts");
-        for (const part of each.parts) want(part.plays, ["phrase", "chords", "follow", "beat"], each.name);
+        playable(each.parts, each.name);
         break;
       case "kit":
         unique([...each.sounds], "drums");
@@ -357,7 +378,10 @@ function connect(song: Song): void {
         break;
     }
   }
-  for (const each of song.visits) want(each.section, ["section"], "the song");
+  for (const each of song.visits) {
+    want(each.section, ["section"], "the song");
+    playable(Object.values(each.changes), "a visit");
+  }
   runs(song);
 }
 
