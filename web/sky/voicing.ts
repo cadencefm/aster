@@ -1,5 +1,7 @@
 // The rings of sounds and what they're made from. Round is one note's life, or
 // one turn of it for a wave, and out is always more: louder, brighter, higher.
+import { faded } from "../song/fader.ts";
+import { dialOf } from "../song/shape.ts";
 import { heldBack } from "../sound/compressor.ts";
 import { flatten } from "../sound/drive.ts";
 import {
@@ -346,7 +348,8 @@ const WAVES = 18;
 
 /** A wave that gets louder as it goes round, until it reaches the ceiling and goes flat. */
 function drive({ pen, moment, ring, hex, open }: Scene, { id, name, push, edge, level }: Drive) {
-  const { c } = pen, top = ceilingOut(level) - LEVEL_OUT;
+  const loud = faded(level, moment.lifts.get(dialOf({ of: id, dial: "level" })) ?? 0);
+  const { c } = pen, top = ceilingOut(loud) - LEVEL_OUT;
   const waves = open > 0.3 ? WAVES : 7, slices = waves * 24;
   // The wave is as it's pushed right now. The knob stays where you put it.
   const now = clamp(push + (moment.lifts.get(id) ?? 0), ...limits.push);

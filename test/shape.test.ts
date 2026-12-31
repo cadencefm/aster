@@ -6,6 +6,7 @@ import { find, get, playedBy, type Shape, type Song, type Target } from "../web/
 import { heads, plan } from "../web/song/play.ts";
 import {
   dialOf,
+  dials,
   drawTo,
   levelAt,
   lifts,
@@ -14,9 +15,10 @@ import {
   settle,
   turned,
 } from "../web/song/shape.ts";
-import { addShape, couldBeMovedBy, couldMove, dials, outlet, setMove, wireTo } from "../web/song/shaping.ts";
+import { addShape, couldBeMovedBy, couldMove, outlet, setMove, wireTo } from "../web/song/shaping.ts";
 import { addEffect, addReturn, changeEffect, characters } from "../web/song/effects.ts";
 import { join } from "../web/sky/join.ts";
+import { put } from "../web/song/things.ts";
 import {
   changeStrip,
   comeOutAlone,
@@ -302,10 +304,17 @@ Deno.test("a shape can push a drive that a strip goes through, and stops when th
   const [before, after] = [plain, pushed].map((each) => hear(each, 5));
   near(loudness(after!, 0, 0.1) / loudness(before!, 0, 0.1), 1, 0.2);
   assert(loudness(after!, 3.5, 4.5) > loudness(before!, 3.5, 4.5) * 3);
-  assert(join(plain, made.id, drive) === null || join(made.song, made.id, drive) === null);
+  const level: Target = { of: drive, dial: "level" }, quieter = wireTo(pushed, made.id, level);
+  near(
+    loudness(hear(setMove(quieter, made.id, level, -20), 5), 3.95, 4.05) / loudness(after!, 3.95, 4.05),
+    0.1,
+    0.02,
+  );
   assert.equal(join(addShape(plain).song, made.id, drive)?.verb, "Shape pushes Warm");
-  assert.deepEqual(get(remove(pushed, drive), made.id, "shape").moves, []);
-  assert.deepEqual(read(write(pushed)), pushed);
+  assert.deepEqual(get(remove(quieter, drive), made.id, "shape").moves, []);
+  assert.deepEqual(read(write(quieter)), quieter);
+  const stray = { ...get(quieter, made.id, "shape"), moves: [{ of: drive, dial: "side" as const, by: 1 }] };
+  assert.throws(() => read(write(put(quieter, stray))), /isn't there/);
 });
 
 Deno.test("a shape can loosen a compressor, and only what it moves", () => {

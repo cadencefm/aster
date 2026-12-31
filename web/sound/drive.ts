@@ -3,6 +3,8 @@
 // four times as fast as the sound around it, and works from the area under its
 // curve instead of single points on it.
 import { clamp, type Drive, limits } from "../song/model.ts";
+import { faded } from "../song/fader.ts";
+import { dialOf } from "../song/shape.ts";
 import type { Around } from "./chain.ts";
 import { BLOCK } from "./voice.ts";
 
@@ -153,6 +155,8 @@ function slide(setting: Slide, goal: number, glide: number): void {
 /** One drive running on one part or one strip. */
 export class Driven {
   #goal: Drive;
+  /** What shapes that move its level move. */
+  readonly #dial: string;
   readonly #sides: Side[];
   readonly #push: Slide;
   readonly #edge: Slide;
@@ -160,6 +164,7 @@ export class Driven {
 
   constructor(drive: Drive, sides: number) {
     this.#goal = drive;
+    this.#dial = dialOf({ of: drive.id, dial: "level" });
     this.#sides = Array.from({ length: sides }, () => new Side());
     this.#push = begin(gain(drive.push));
     this.#edge = begin(drive.edge);
@@ -179,10 +184,10 @@ export class Driven {
 
   /** `glide` is how far settings move towards their goal in this time. */
   run(sides: readonly Float32Array[], count: number, glide: number, { lifts }: Pick<Around, "lifts">): void {
-    const { id, push } = this.#goal;
+    const { id, push, level } = this.#goal;
     slide(this.#push, gain(clamp(push + (lifts.get(id) ?? 0), ...limits.push)), glide);
     slide(this.#edge, this.#goal.edge, glide);
-    slide(this.#level, this.#goal.level, glide);
+    slide(this.#level, faded(level, lifts.get(this.#dial) ?? 0), glide);
     for (let i = 0; i < sides.length; i++) {
       this.#sides[i]!.run(sides[i]!, count, this.#push, this.#edge, this.#level);
     }

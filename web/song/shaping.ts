@@ -2,12 +2,9 @@
 import { bringIn } from "./edit.ts";
 import { LOUDEST, QUIETEST } from "./fader.ts";
 import { strips } from "./mixing.ts";
-import { dialOf } from "./shape.ts";
+import { dialOf, dials, movable } from "./shape.ts";
 import {
   clamp,
-  type Compressor,
-  type Drive,
-  type Filter,
   find,
   get,
   type Id,
@@ -19,43 +16,29 @@ import {
   type Shape,
   type Song,
   soundsOf,
-  type Strip,
   type Target,
-  type Thing,
-  type Wave,
 } from "./model.ts";
 import { heardIn } from "./play.ts";
 import { add, type Made, put } from "./things.ts";
 
-type Movable = Filter | Wave | Drive | Compressor | Strip;
-/** Whether a shape can move a thing. */
-export function movable(thing: Thing | undefined): thing is Movable {
-  return thing !== undefined && ["filter", "wave", "drive", "compressor", "strip"].includes(thing.kind);
-}
-
-/** Everything about a thing that a shape can move, starting with what you'd reach for first. */
-export function dials(thing: Movable): Target[] {
-  const { id: of } = thing;
-  if (thing.kind !== "strip") return [{ of }];
-  const sends = thing.sends.map(({ to }): Target => ({ of, dial: { sends: to } }));
-  return [{ of, dial: "level" }, ...sends, { of, dial: "side" }];
-}
-
 /** How far a shape moves something to begin with. What's quiet comes up, and what's loud goes down. */
 function start(song: Song, { of, dial }: Target): number {
-  const thing = find(song, of)!;
+  const thing = find(song, of);
+  if (!movable(thing)) return 0;
   if (thing.kind === "filter") return 3;
-  if (thing.kind === "drive") return thing.push > 24 ? -18 : 18;
+  if (thing.kind === "drive" && !dial) return thing.push > 24 ? -18 : 18;
   if (thing.kind === "compressor") return thing.over < -24 ? 18 : -18;
-  if (thing.kind !== "strip") return 12;
-  if (dial === "side") return thing.side > 0 ? -1 : 1;
-  if (typeof dial !== "object") return thing.level < 0.1 ? 24 : -24;
-  return thing.sends.find(({ to }) => to === dial.sends)!.level > 0.5 ? -24 : 18;
+  if (thing.kind === "wave") return 12;
+  const { level } = thing;
+  if (dial === "side") return "side" in thing && thing.side > 0 ? -1 : 1;
+  if (typeof dial !== "object") return level < 0.1 ? 24 : -24;
+  return get(song, of, "strip").sends.find(({ to }) => to === dial.sends)!.level > 0.5 ? -24 : 18;
 }
 
 /** How far a shape can move something either way. */
 export function reach(song: Song, { of, dial }: Target): number {
   if (dial === "side") return 2;
+  if (dial) return LOUDEST - QUIETEST;
   switch (find(song, of)!.kind) {
     case "filter":
       return 6;
