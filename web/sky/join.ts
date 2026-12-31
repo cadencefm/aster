@@ -1,6 +1,7 @@
 // What happens when you drop one thing on another.
 import { bringIn, follow, playFrom, playThrough, visit } from "../song/edit.ts";
 import { moves, share } from "../song/making.ts";
+import { movable, wireTo } from "../song/shaping.ts";
 import { find, type Id, isMaking, isMaterial, type Song } from "../song/model.ts";
 import type { Slot } from "./ring.ts";
 import { CORE } from "./seats.ts";
@@ -58,6 +59,14 @@ export function join(
         return { song: made.song, to: made.id };
       },
     };
+  }
+  const [shape, moved] = thing.kind === "shape" ? [thing, target] : [target, thing];
+  if (shape.kind === "shape") {
+    // On a whole sound, it's how bright it is that moves.
+    const onto = moved.kind === "sound" ? find(song, moved.through.at(-1) ?? "") : moved;
+    if (!movable(onto)) return null;
+    const verb = `${shape.name} ${onto.kind === "filter" ? "opens" : "bends"} ${moved.name}`;
+    return fits(song, verb, shape.id, (song) => wireTo(song, shape.id, onto.id));
   }
   const [player, sound] = isMaterial(target) ? [target, thing] : [thing, target];
   if ((sound.kind === "sound" || sound.kind === "kit") && isMaterial(player)) {

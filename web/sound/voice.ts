@@ -12,6 +12,10 @@ const CHUNK = 16;
 const DROP = Math.log(1000);
 const SILENT = 1e-4;
 
+/** How far each thing a shape moves is from where it rests, by its id in the song. */
+export type Lifts = ReadonlyMap<string, number>;
+const still: Lifts = new Map();
+
 const strips = Array.from({ length: STAGES }, () => new Float32Array(BLOCK));
 
 const RISING = 0, FALLING = 1, ENDING = 2;
@@ -75,8 +79,8 @@ export class Voice {
     this.patch = null;
   }
 
-  /** Fill `out` with the next samples. */
-  render(count: number): void {
+  /** Fill `out` with the next samples. `lifts` is where shapes have got to by the end of them. */
+  render(count: number, lifts: Lifts = still): void {
     const stages = this.patch!.stages;
     for (let index = 0; index < stages.length; index++) {
       const stage = stages[index]!;
@@ -87,13 +91,13 @@ export class Voice {
           this.#envelope(stage, strip, memory, count);
           break;
         case "wave":
-          this.#wave(stage, strip, memory, count);
+          this.#wave(stage, strip, memory, count, lifts);
           break;
         case "noise":
           this.#noise(stage.level, strip, count);
           break;
         case "filter":
-          this.#filter(stage, strip, memory, count);
+          this.#filter(stage, strip, memory, count, lifts);
           break;
         case "level":
           this.#level(stage, strip, count);
@@ -152,11 +156,22 @@ export class Voice {
     this.#memory[memory + 1] = phase;
   }
 
-  #wave(stage: Extract<Stage, { kind: "wave" }>, strip: Float32Array, memory: number, count: number) {
-    const hz = this.#hz * stage.ratio * 2 ** (stage.cents / 1200);
+  #wave(
+    stage: Extract<Stage, { kind: "wave" }>,
+    strip: Float32Array,
+    memory: number,
+    count: number,
+    lifts: Lifts,
+  ) {
+    const lifted = stage.moved === undefined ? 1 : 2 ** ((lifts.get(stage.moved) ?? 0) / 12);
+    const hz = this.#hz * stage.ratio * 2 ** (stage.cents / 1200) * lifted;
     const table = this.#tables.pick(stage.shape, stage.bend ? hz * 2 ** (stage.bend.semitones / 12) : hz);
     const size = table.length - 1;
-    const step = hz / this.#rate;
+    // It glides from where the shape had it. A new note starts where the shape is now.
+    const goal = hz / this.#rate;
+    let step = this.#memory[memory + 1]! || goal;
+    const change = (goal - step) / count;
+    this.#memory[memory + 1] = goal;
     const bend = stage.bend && strips[stage.bend.by]!;
     const shake = stage.shake && strips[stage.shake.by]!;
     const depth = (stage.shake?.depth ?? 0) / (2 * Math.PI);
@@ -169,6 +184,7 @@ export class Voice {
       const a = table[whole]!;
       strip[n] = stage.level * (a + (table[whole + 1]! - a) * (where - whole));
       phase += bend ? step * 2 ** (bend[n]! * semitones) : step;
+      step += change;
       if (phase >= 1) phase -= Math.floor(phase);
     }
     this.#memory[memory] = phase;
@@ -184,11 +200,17 @@ export class Voice {
   }
 
   // Zavalishin's state variable filter. It stays steady while the cutoff moves.
-  #filter(stage: Extract<Stage, { kind: "filter" }>, strip: Float32Array, memory: number, count: number) {
+  #filter(
+    stage: Extract<Stage, { kind: "filter" }>,
+    strip: Float32Array,
+    memory: number,
+    count: number,
+    lifts: Lifts,
+  ) {
     const sweep = stage.sweep && strips[stage.sweep.by]!;
     const octaves = stage.sweep?.octaves ?? 0;
     const base = Math.log2(stage.cutoff) + stage.track * (this.#pitch - 60) / 12 +
-      stage.touch * (this.#force - 0.7);
+      stage.touch * (this.#force - 0.7) + (stage.moved === undefined ? 0 : lifts.get(stage.moved) ?? 0);
     const top = Math.log2(this.#rate * 0.45);
     const damp = 2 * (1 - 0.94 * stage.peak);
     let low = this.#memory[memory]!, band = this.#memory[memory + 1]!;

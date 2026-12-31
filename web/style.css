@@ -357,7 +357,7 @@ footer > * {
 #sliders label {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  flex: 0 1 100px;
+  flex: 0 1 124px;
   min-width: 40px;
   gap: 3px;
   font-size: 12.5px;

@@ -1,6 +1,6 @@
 // What the compass offers inside a sound: what it could be made from, what else
 // could use the same piece, and how to give something a copy of its own.
-import type { Desk, Option } from "../desk.ts";
+import type { Choice, Desk, Option } from "../desk.ts";
 import {
   addFilter,
   addInside,
@@ -35,8 +35,9 @@ import { ownSound } from "../song/edit.ts";
 import { patchOf } from "../song/patch.ts";
 import { pitch } from "../song/pitch.ts";
 import { heads } from "../song/play.ts";
+import { addShape, couldBeMovedBy, outlet, wireTo } from "../song/shaping.ts";
 import { type Preset, presets } from "../song/sounds.ts";
-import { type Compass, rings } from "./choices.ts";
+import { type Compass, MANY, rings } from "./choices.ts";
 
 const shapes: Readonly<Record<WaveShape, string>> = {
   sine: "Sine",
@@ -91,6 +92,7 @@ function sound(desk: Desk, thing: Sound): Compass {
           () => added("Noise", addNoise(song, id)),
           () => added("A sound inside", addInside(song, id)),
           ...keysOf(passes).map((pass) => () => added(passes[pass], addFilter(song, id, pass))),
+          ...[outlet(song, id) ?? []].flat().map((piece) => () => drawn(toMove(song, piece), song, piece)),
         ]),
     },
     right: {
@@ -106,6 +108,32 @@ function sound(desk: Desk, thing: Sound): Compass {
         ),
     },
   };
+}
+
+const toMove = (song: Song, id: Id) => `A shape to ${find(song, id)?.kind === "filter" ? "open" : "bend"} it`;
+
+/** Put a piece under a shape: one you draw, or one that already plays when it does. */
+function shaped(desk: Desk, id: Id): Option {
+  const { song } = desk.book, label = toMove(song, id), ready = playing(song, id);
+  if (!ready.length) return { label, act: () => desk.make((song) => addShape(song, id)) };
+  return {
+    label,
+    asks: "Which shape should it follow?",
+    choices: () => rings([() => drawn("One you draw", song, id), ...ready]),
+  };
+}
+function playing(song: Song, id: Id): (() => Choice)[] {
+  return couldBeMovedBy(song, id).slice(0, MANY).map((each) => () => ({
+    label: each.name,
+    song: wireTo(song, each.id, id),
+    shows: each.id,
+  }));
+}
+
+/** A new shape that moves something. You go to it, because the next thing is to draw. */
+function drawn(label: string, song: Song, of: Id): Choice {
+  const made = addShape(song, of);
+  return { label, song: made.song, shows: made.id, goes: made.id };
 }
 
 function wave(desk: Desk, thing: Wave): Compass {
@@ -126,10 +154,10 @@ function wave(desk: Desk, thing: Wave): Compass {
   return {
     ...back(desk, id),
     ...elsewhere(desk, thing),
-    ...(thing.shake ? {} : { left: shaken }),
+    left: thing.shake ? shaped(desk, id) : shaken,
     ...split(desk, thing),
     up: {
-      label: "Another shape",
+      label: "Another wave",
       asks: "What shape should it be?",
       choices: () =>
         rings(
@@ -148,9 +176,19 @@ function filter(desk: Desk, thing: Filter): Compass {
   return {
     ...back(desk, id),
     ...elsewhere(desk, thing),
-    ...(thing.sweep
-      ? {}
-      : { left: { label: "An envelope to open it", act: () => desk.make((song) => addMover(song, id)) } }),
+    left: thing.sweep ? shaped(desk, id) : {
+      label: "Something to open it",
+      asks: "Should it open with each note, or over the music?",
+      choices: () =>
+        rings([
+          () => {
+            const made = addMover(song, id);
+            return { label: "An envelope, each note", song: made.song, shows: made.id, goes: made.id };
+          },
+          () => drawn("A shape you draw", song, id),
+          ...playing(song, id),
+        ]),
+    },
     ...split(desk, thing),
     up: {
       label: "Another kind",

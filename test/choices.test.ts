@@ -134,7 +134,7 @@ Deno.test("every choice is a whole song you could keep, and points at a ring tha
         "Another chord",
         "Another sound",
         "Add to it",
-        "Another shape",
+        "Another wave",
         "Another kind",
         "Move something",
         "Use it in",

@@ -48,8 +48,10 @@ import {
   users,
 } from "../song/model.ts";
 import { chordName, chordNumeral, chordTones, pitch } from "../song/pitch.ts";
+import { type Turn, turned } from "../song/shape.ts";
+import { couldMove, wireTo } from "../song/shaping.ts";
 import { type Chosen, isWritten, nothing, source, type Written } from "./chosen.ts";
-import { type Compass, rings } from "./choices.ts";
+import { type Compass, MANY, rings } from "./choices.ts";
 import { CORE } from "./seats.ts";
 import { workshop } from "./workshop.ts";
 
@@ -63,6 +65,7 @@ export function compass(desk: Desk): Compass {
     case "follow":
     case "beat":
     case "chords":
+    case "shape":
       return material(desk, thing);
     case "section":
       return section(desk, thing);
@@ -277,6 +280,37 @@ function material(desk: Desk, thing: Material): Compass {
       return points;
     }
   }
+  if (thing.kind === "shape") {
+    const turn = (label: string, how: Turn) => () => ({
+      label,
+      song: turned(song, thing.id, how),
+      shows: thing.id,
+    });
+    const still = couldMove(song, thing.id).slice(0, MANY).map((each) => find(song, each)!);
+    points.up = {
+      label: "Turn it",
+      asks: "Which way should it go?",
+      choices: () =>
+        rings([
+          turn("Upside down", "over"),
+          turn("Backwards", "back"),
+          turn("Twice as slow", "slower"),
+          turn("Twice as fast", "faster"),
+        ]),
+    };
+    if (still.length) {
+      points.right = {
+        label: "Move something",
+        asks: "What should it move?",
+        choices: () =>
+          rings(still.map((each) => () => ({
+            label: `${each.kind === "filter" ? "Open" : "Bend"} ${each.name}`,
+            song: wireTo(song, thing.id, each.id),
+            shows: each.id,
+          }))),
+      };
+    }
+  }
   points.left = {
     label: "Another like it",
     act: () => desk.make((song) => another(song, thing.id)),
@@ -290,18 +324,20 @@ export function strum(desk: Desk, chords: Id, item: number): void {
   desk.hear(chords, chordTones(thing.chords[item]!).map((tone) => pitch(song, tone, thing.octave)), 0.7);
 }
 
-/** How many rings you can still tell apart around another. */
-const MANY = 24;
-
 /** What a part could play from a bar onwards. */
 function fromHere(desk: Desk, thing: Section, part: Part, bar: number): Option {
   const { song } = desk.book, at = { section: thing.id, part: part.id, visit: desk.look.visit ?? undefined };
   const { plays: now } = part.stretches[stretchAt(part, bar)]!;
-  const through = new Set(playedBy(part).map((id) => soundOf(song, find(song, id) as Material)));
+  /** What it's heard through. For a shape, that's whatever it moves. */
+  const through = (id: Id): Id[] => {
+    const each = find(song, id) as Material;
+    return each.kind === "shape" ? each.moves.map(({ of }) => of) : [soundOf(song, each)];
+  };
+  const already = new Set(playedBy(part).flatMap(through));
   const all = [...new Set(song.things.filter(isMaterial).map((each) => heardAs(song, each.id)))]
     .filter((each) => each.id !== now);
   // Past what you can tell apart, only what plays through the same sound.
-  const some = all.length > MANY ? all.filter((each) => through.has(soundOf(song, each))) : all;
+  const some = all.length > MANY ? all.filter((each) => through(each.id).some((id) => already.has(id))) : all;
   const from = (plays: Id | null) => playFrom(song, at, bar, plays);
   return {
     label: bar ? `From bar ${bar + 1}` : "Something else",
@@ -322,7 +358,7 @@ function section(desk: Desk, thing: Section): Compass {
     const change = (what: Parameters<typeof changePart>[3]) => () =>
       desk.keep((song) => changePart(song, thing.id, part.id, what, at ?? undefined));
     const { plays } = now.stretches[stretchAt(now, bar)]!;
-    const pitched = playedBy(now).some((id) => find(song, id)!.kind !== "beat");
+    const pitched = playedBy(now).some((id) => !["beat", "shape"].includes(find(song, id)!.kind));
     const octaves = [["An octave up", now.octave + 1], ["An octave down", now.octave - 1]] as const;
     return {
       up: fromHere(desk, thing, now, bar),

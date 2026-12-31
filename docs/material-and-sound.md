@@ -181,15 +181,24 @@ differs is what turns it.
 | Each note's life  | An envelope             |
 | Its own free rate | A wobble                |
 
-So there might be one new material, a **shape**, that you draw in a ring like a melody without the note names.
-Wire it to a part's level, a filter or a sound's pitch, and choose its clock. Everything above would apply to
-it: follow, turn, chain, use in many places. That would make sound design and composing the same activity at
-different distances, which seems like the biggest prize here.
+The first two are in Aster. A **shape** is a line you draw round a ring, like a melody without the note names.
+A section plays it, so its clock is the section's bars. It can be placed twice, turned over, slowed down or
+split into stretches, because it's material like anything else. Building it settled a few things:
 
-There's a place for it now. Whatever opens a filter or bends a wave is a ring with a line to it, and an
-envelope is the only kind there is. A shape would be the second. It could be shared the same way, and with its
-clock set to a note it would do an envelope's job, so an envelope may turn out to be a shape that starts out
-drawn.
+- **It points at what it moves.** A melody points at its sound, and a shape points at a filter or a wave. How
+  far it moves each one belongs to that line, so one shape can open a filter an octave and bend a wave a
+  semitone.
+- **Neither needs the other.** Remove the shape and the filter stays where it was set. Remove the filter and
+  the shape is still a drawing you can wire to something else.
+- **It adds to what's there.** The middle means "as it was", so a shape that isn't playing changes nothing,
+  and two shapes on one filter add up.
+- **You see it at both ends.** The filter's edge moves in and out as the shape goes round, with a faint line
+  where it rests.
+
+What's left is the rest of the table. With its clock set to a note, a shape would do an envelope's job, so an
+envelope may turn out to be a shape that starts out drawn. A free clock would make it a wobble. Moving a
+part's level, side, room or echo is the other half, and it needs somewhere to draw the wire: those belong to a
+part in a section, not to a ring of their own.
 
 ### Notes jump, sound flows
 
@@ -235,10 +244,30 @@ Each is small and answers one question.
 | Start a beat later in one section, as a bead on its line | You can tell what's different from the whole sky, without opening it |
 | Give one visit its own last bar                          | You never wonder whether you've changed the others                   |
 | Let a tune take a beat's rhythm                          | You can write in the result and guess right about what will change   |
-| Draw a shape and wire it to one sound's brightness       | Drawing it feels like writing a melody                               |
 | Put one effect on one line                               | You can see it's there, hear it, and take it off in one move         |
 
-I'd do the shape first and then the bead. If those two hold up, most of the rest is more of the same.
+I'd do the bead next. Shapes are in, and drawing one can only be judged by hand.
+
+## What a fifteen-minute song showed
+
+We converted a 547-bar mix made in Cadence, with 32 sections and 77 patterns, to see what breaks at that size.
+It isn't in this repository, because we can't license the music.
+
+- **The sky holds up.** With about three hundred things in it you can still see which patterns come back, and
+  where. It needed sounds to stay inside what uses them, and lines between the same places to run together.
+- **A long song is mostly one thing after another.** Without stretches it would have needed a section for
+  every change of pattern.
+- **Drums are layers.** Most of the drums came out close once a sound could hold other sounds, and the hats
+  and cymbals could share one piece of metal. Snare wires, claps and cymbals are still the furthest off.
+- **A shape does what a hand on the knob did.** One bass line rides its filter for the whole piece. Drawn as
+  27 shapes, its brightness swings about as far as the original's, where one fixed setting hardly moved.
+
+What it still couldn't say, roughly in the order you'd miss it:
+
+1. Drive, and a filter that opens to a pattern. Both sit on a part, so they're the first two beads to try.
+2. Level, side and echo that move during a section, not only from one visit to the next.
+3. The same melody three semitones lower, without writing it again. That's a bead too.
+4. An echo that has a place and movement of its own.
 
 ## Tried and put aside
 

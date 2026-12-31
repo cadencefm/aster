@@ -41,7 +41,7 @@ export function add<T extends Thing>(
 /**
  * Copy things into a song, each with an id and a name of its own. What they point at
  * among themselves is copied with them, and everything else they point at is shared.
- * You get the id of the first.
+ * A shape that moves something moves its copy too. You get the id of the first.
  */
 export function copyIn(song: Song, things: readonly Thing[]): Made {
   const ids = new Map<Id, Id>();
@@ -56,7 +56,16 @@ export function copyIn(song: Song, things: readonly Thing[]): Made {
       }),
     song,
   );
-  return { song: next, id: ids.get(things[0]!.id)! };
+  const moved = next.things.map((thing) => {
+    if (thing.kind !== "shape" || !song.things.includes(thing)) return thing;
+    const also = thing.moves.flatMap(({ of, by }) => ids.has(of) ? [{ of: ids.get(of)!, by }] : []);
+    if (thing.moves.length + also.length > limits.moves) {
+      throw new Error(`${thing.name} can't move any more.`);
+    }
+    return also.length ? { ...thing, moves: [...thing.moves, ...also] } : thing;
+  });
+  const same = moved.every((thing, i) => thing === next.things[i]);
+  return { song: same ? next : { ...next, things: moved }, id: ids.get(things[0]!.id)! };
 }
 
 /** Sounds and what they're made from leave with the last thing that used them. */
@@ -66,9 +75,16 @@ export function prune(song: Song): Song {
   );
   // A set visits what's added to it on the way, so this reaches everything.
   for (const id of used) for (const each of needs(song, id)) used.add(each);
-  return used.size === song.things.length
-    ? song
-    : { ...song, things: song.things.filter((thing) => used.has(thing.id)) };
+  return used.size === song.things.length ? song : {
+    ...song,
+    things: song.things.filter((thing) => used.has(thing.id)).map((thing) => letGo(thing, used)),
+  };
+}
+
+/** A shape stops moving what has gone. */
+function letGo(thing: Thing, left: ReadonlySet<Id>): Thing {
+  if (thing.kind !== "shape" || thing.moves.every(({ of }) => left.has(of))) return thing;
+  return { ...thing, moves: thing.moves.filter(({ of }) => left.has(of)) };
 }
 
 export function rename(song: Song, id: Id, name: string): Song {

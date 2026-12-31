@@ -72,6 +72,30 @@ export interface Beat extends Named {
   readonly sound: Id;
 }
 
+/** A corner of a shape. The height is 0 at the bottom and 1 at the top. */
+export interface Corner {
+  readonly at: number;
+  readonly height: number;
+}
+
+/** What a shape moves, and how far at its highest: octaves for a filter, and semitones for a wave. */
+export interface Move {
+  readonly of: Id;
+  readonly by: number;
+}
+
+/**
+ * A line you draw. It moves other things while a section plays it, and the rest of
+ * the time they're where they were. A shape points at what it moves without keeping it.
+ */
+export interface Shape extends Named {
+  readonly kind: "shape";
+  readonly steps: number;
+  /** In order, with straight lines between them. Two on the same step make a jump. */
+  readonly corners: readonly Corner[];
+  readonly moves: readonly Move[];
+}
+
 export type WaveShape = "sine" | "triangle" | "saw" | "square";
 
 /** One wave, going round for as long as a note sounds. */
@@ -185,7 +209,10 @@ export interface Visit {
   readonly changes: Readonly<Record<Id, Change>>;
 }
 
-export type Material = Phrase | Chords | Follow | Beat;
+/** What has notes or hits, and a sound to play them through. */
+export type Played = Phrase | Chords | Follow | Beat;
+/** What a section can play. */
+export type Material = Played | Shape;
 /** What sounds are made from. */
 export type Making = Wave | Noise | Envelope | Filter;
 export type Thing = Material | Section | Sound | Kit | Making;
@@ -219,6 +246,9 @@ export const limits = {
   root: [-3, 3],
   chords: 32,
   notes: 512,
+  shape: [1, 512],
+  corners: 256,
+  moves: 64,
   parts: 12,
   visits: 512,
   things: 1024,
@@ -267,9 +297,12 @@ export function get<K extends Kind>(
   return thing as Extract<Thing, { kind: K }>;
 }
 
-export function isMaterial(thing: Thing): thing is Material {
+export function isPlayed(thing: Thing): thing is Played {
   return thing.kind === "phrase" || thing.kind === "chords" || thing.kind === "follow" ||
     thing.kind === "beat";
+}
+export function isMaterial(thing: Thing): thing is Material {
+  return isPlayed(thing) || thing.kind === "shape";
 }
 
 export function isMaking(thing: Thing): thing is Making {
@@ -296,7 +329,7 @@ export function stretchAt({ stretches }: Pick<Part, "stretches">, bar: number): 
 }
 
 /** The sound a material is heard through, or the kit for a beat. A follow borrows its phrase's. */
-export function soundOf(song: Song, material: Material): Id {
+export function soundOf(song: Song, material: Played): Id {
   return material.kind === "follow" ? get(song, material.phrase, "phrase").sound : material.sound;
 }
 
@@ -304,7 +337,17 @@ export interface Wire {
   readonly from: Id;
   readonly to: Id;
   /** Reads from `from` to `to`: "Melody is the tune of Follow", "Envelope opens Filter". */
-  readonly verb: "tune" | "chords" | "in" | "plays" | "drum" | "layer" | "filters" | "shapes" | Moves;
+  readonly verb:
+    | "tune"
+    | "chords"
+    | "in"
+    | "plays"
+    | "drum"
+    | "layer"
+    | "filters"
+    | "shapes"
+    | "moves"
+    | Moves;
 }
 type Moves = "bends" | "shakes" | "fades" | "opens";
 
@@ -319,6 +362,8 @@ export const wires = once((song: Song): readonly Wire[] => {
         return [{ from: to, to: thing.sound, verb: "plays" }];
       case "follow":
         return [{ from: thing.phrase, to, verb: "tune" }, { from: thing.chords, to, verb: "chords" }];
+      case "shape":
+        return thing.moves.map(({ of }) => ({ from: to, to: of, verb: "moves" }));
       case "section":
         return [
           ...new Set([
@@ -361,6 +406,8 @@ export function relinked(thing: Thing, link: (id: Id) => Id): Thing {
       return { ...thing, sound: link(thing.sound) };
     case "follow":
       return { ...thing, phrase: link(thing.phrase), chords: link(thing.chords) };
+    case "shape":
+      return { ...thing, moves: thing.moves.map((each) => ({ ...each, of: link(each.of) })) };
     case "section":
       return {
         ...thing,
@@ -396,11 +443,15 @@ export function relinked(thing: Thing, link: (id: Id) => Id): Thing {
   }
 }
 
-/** What each thing points at, and what points at it. A melody needs its sound, and a section what it plays. */
+/**
+ * What each thing points at, and what points at it. A melody needs its sound, and a section what it plays.
+ * A shape and what it moves can each do without the other.
+ */
 const links = once((song: Song) => {
   const needs = new Map<Id, Set<Id>>(song.things.map((thing) => [thing.id, new Set()]));
   const users = new Map<Id, Set<Id>>(song.things.map((thing) => [thing.id, new Set()]));
   for (const { from, to, verb } of wires(song)) {
+    if (verb === "moves") continue;
     const [user, used] = verb === "plays" ? [from, to] : [to, from];
     needs.get(user)!.add(used);
     users.get(used)!.add(user);
@@ -413,6 +464,19 @@ export function needs(song: Song, id: Id): Id[] {
 export function users(song: Song, id: Id): Id[] {
   return [...links(song).users.get(id) ?? []];
 }
+
+/** The shapes that move a thing. */
+export function shapesOn(song: Song, id: Id): Shape[] {
+  return movers(song).get(id) ?? [];
+}
+const movers = once((song: Song): ReadonlyMap<Id, Shape[]> => {
+  const all = new Map<Id, Shape[]>();
+  for (const thing of song.things) {
+    if (thing.kind !== "shape") continue;
+    for (const { of } of thing.moves) all.set(of, [...all.get(of) ?? [], thing]);
+  }
+  return all;
+});
 
 /** The closest sounds a thing is part of, by whatever way it gets there. */
 export function soundsOf(song: Song, id: Id): Id[] {
@@ -456,6 +520,13 @@ export const keepers = once((song: Song): ReadonlyMap<Id, Id> => {
     return keeper ? [[thing.id, keeper]] : [];
   }));
 });
+
+/** The rings in the open sky that these are, or are kept by. */
+export function outermost(song: Song, ids: readonly Id[]): Id[] {
+  const mine = keepers(song);
+  const out = (id: Id): Id => mine.has(id) ? out(mine.get(id)!) : id;
+  return [...new Set(ids.map(out))];
+}
 
 /** What a sound or a kit keeps to itself, in the order it runs. What moves something comes straight after it. */
 export function kept(song: Song, id: Id): Id[] {

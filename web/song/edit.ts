@@ -29,6 +29,7 @@ import {
 } from "./model.ts";
 import { addSound, copySound, isPart, takeApart } from "./making.ts";
 import { glass, halo, kit, round } from "./sounds.ts";
+import { stretched } from "./shape.ts";
 import { add, copyIn, fresh, type Made, prune, put } from "./things.ts";
 
 export { type Made, rename } from "./things.ts";
@@ -140,6 +141,8 @@ function mixFor(song: Song, material: Material): Omit<Part, "id" | "stretches"> 
   const quiet = { side: 0, octave: 0, silent: false };
   if (material.kind === "beat") return { level: 0.8, room: 0.06, echo: 0, ...quiet };
   if (material.kind === "chords") return { level: 0.6, room: 0.4, echo: 0, ...quiet };
+  // A shape is only heard in what it moves.
+  if (material.kind === "shape") return { level: 0.7, room: 0, echo: 0, ...quiet };
   const phrase = material.kind === "follow" ? get(song, material.phrase, "phrase") : material;
   return phrase.octave < 0
     ? { level: 0.75, room: 0.03, echo: 0, ...quiet }
@@ -162,7 +165,7 @@ export function heardAs(song: Song, id: Id): Material {
   const followed = song.things.find((each) => each.kind === "follow" && each.phrase === id);
   const material = followed ?? find(song, id);
   if (!material || !isMaterial(material)) {
-    throw new Error("Only a melody, chords or a beat can go in a section.");
+    throw new Error("Only a melody, chords, a beat or a shape can go in a section.");
   }
   return material;
 }
@@ -325,6 +328,8 @@ export function resize(song: Song, id: Id, length: number): Song {
       return put(song, { ...thing, steps, notes: thing.notes.filter((note) => note.at < steps) });
     case "beat":
       return put(song, { ...thing, steps, hits: thing.hits.filter((hit) => hit.at < steps) });
+    case "shape":
+      return put(song, stretched(thing, Math.round(clamp(length, ...limits.shape))));
     case "section":
       return put(song, { ...thing, bars: Math.round(clamp(length, ...limits.bars)) });
     case "chords": {

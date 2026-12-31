@@ -2,6 +2,7 @@
 // and every gain between a note and the speakers is one the song set.
 import type { Song } from "../song/model.ts";
 import { type Patch, patchOf } from "../song/patch.ts";
+import { levelAt } from "../song/shape.ts";
 import type { Plan } from "../song/play.ts";
 import { Echo, Room } from "./space.ts";
 import { Tables } from "./tables.ts";
@@ -66,7 +67,7 @@ class Channel {
   }
 }
 
-const still: Plan = { steps: 16, tempo: 120, level: 0.8, room: 2, echo: 3, tracks: [], cues: [] };
+const still: Plan = { steps: 16, tempo: 120, level: 0.8, room: 2, echo: 3, tracks: [], cues: [], rides: [] };
 
 export class Engine {
   /** Where the music is, in steps. */
@@ -83,6 +84,8 @@ export class Engine {
   #channels: Channel[] = [new Channel(HAND)];
   #loop = true;
   #cursor = 0;
+  /** How far each thing a shape moves is from where it rests. */
+  readonly #lifts = new Map<string, number>();
   #level = still.level;
   #quiet = Infinity;
   /** What a stolen note was doing, fading while the new one starts. */
@@ -228,10 +231,21 @@ export class Engine {
     return count;
   }
 
+  /** Let every shape that's playing move what it moves. */
+  #ride(): void {
+    this.#lifts.clear();
+    for (const { from, to, shape } of this.#plan.rides) {
+      if (this.position < from || this.position >= to) continue;
+      const height = levelAt(shape, (this.position - from) % shape.steps);
+      for (const { of, by } of shape.moves) this.#lifts.set(of, (this.#lifts.get(of) ?? 0) + by * height);
+    }
+  }
+
   #mix(left: Float32Array, right: Float32Array, from: number, count: number): void {
     left.fill(0, from, from + count);
     right.fill(0, from, from + count);
     let sounding = false;
+    this.#ride();
     const glide = 1 - Math.exp(-count / (this.#rate * 0.012));
     for (const channel of this.#channels) {
       for (let i = 0; i < 4; i++) channel.step[i] = (channel.goal[i]! - channel.now[i]!) * glide / count;
@@ -239,7 +253,7 @@ export class Engine {
     for (const voice of this.#voices) {
       if (!voice.active) continue;
       sounding = true;
-      voice.render(count);
+      voice.render(count, this.#lifts);
       const { now, step } = this.#channels[voice.track]!;
       let l = now[0]!, r = now[1]!, room = now[2]!, echo = now[3]!;
       let peak = 0;

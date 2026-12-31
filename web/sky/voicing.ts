@@ -167,8 +167,9 @@ function sound(scene: Scene, thing: Sound) {
   if (through && open > 0.1) {
     // Its own envelope can take longer or shorter, so line their ends up.
     const all = through.sweep ? lifeOf(get(song, through.sweep.by, "envelope")).end : end;
+    const lift = scene.moment.lifts.get(through.id) ?? 0;
     c.beginPath();
-    trace(pen, ring, 0, end, (turn) => edgeOut(song, through, turn * all / end));
+    trace(pen, ring, 0, end, (turn) => edgeOut(song, through, turn * all / end, lift));
     c.strokeStyle = sheer(colour(song, through), open * 0.9);
     c.setLineDash([2, 6]);
     c.lineWidth = 2.2;
@@ -279,7 +280,17 @@ const passes: Readonly<Record<Filter["pass"], string>> = {
 /** What gets through is filled in. Its edge moves in and out as the envelope opens it. */
 function filter(scene: Scene, thing: Filter) {
   const { pen, song, ring, hex, open } = scene, { c } = pen;
-  const edge = (turn: number) => edgeOut(song, thing, turn);
+  // While a shape moves it, a fainter line stays where it rests.
+  const lift = scene.moment.lifts.get(thing.id) ?? 0;
+  const edge = (turn: number) => edgeOut(song, thing, turn, lift);
+  if (lift && open > 0.3) {
+    c.beginPath();
+    trace(pen, ring, 0, 1, (turn) => edgeOut(song, thing, turn));
+    c.closePath();
+    c.strokeStyle = sheer(hex, open * 0.35);
+    c.lineWidth = 1;
+    c.stroke();
+  }
   const wide = mix(0.1, 0.03, thing.peak);
   const inner = (turn: number) =>
     thing.pass === "low" ? HUB : thing.pass === "high" ? edge(turn) : edge(turn) - wide;
