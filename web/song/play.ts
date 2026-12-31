@@ -319,11 +319,11 @@ function sky(song: Song): Material[] {
 
 /** What you hear a shape through when it goes round by itself: everything it moves. */
 function movedBy(song: Song, shape: Shape): Played[] {
-  const strips = shape.moves.flatMap(({ of, dial }) => dial === undefined ? [] : heardOn(song, of));
+  const heard = new Set(shape.moves.flatMap(({ of }) => heardThrough(song, of)));
   const runs = new Set(shape.moves.flatMap(({ of }) => runsIn(song, of)));
   return sky(song).filter(isPlayed).filter((each) => {
     const through = find(song, soundOf(song, each))!;
-    if (strips.includes(each.id)) return true;
+    if (heard.has(each.id)) return true;
     return through.kind === "kit" ? through.sounds.some((id) => runs.has(id)) : runs.has(through.id);
   });
 }
@@ -354,16 +354,26 @@ const ways = once((song: Song): ReadonlyMap<Id, readonly Id[]> => {
   }
   return first;
 });
-/** The first thing that goes through an effect, and everything on its way. An effect by itself is heard on that. */
-export function firstThrough(song: Song, effect: Id): { of: Played; through: readonly Id[] } | undefined {
-  const written = sections(song).flatMap(({ id, parts }) =>
+/** Every part that goes through an effect, whenever it plays or only on one visit. */
+function partsThrough(song: Song, effect: Id): Part[] {
+  return sections(song).flatMap(({ id, parts }) =>
     parts.flatMap((part) => [
       part,
       ...song.visits.filter(({ section }) => section === id).map((visit) => partOn(part, visit)),
     ])
-  );
-  for (const part of written) {
-    if (!part.through.includes(effect)) continue;
+  ).filter(({ through }) => through.includes(effect));
+}
+/** Everything you hear through a strip, or through an effect on parts or strips. */
+function heardThrough(song: Song, id: Id): Id[] {
+  const thing = find(song, id)!;
+  if (thing.kind === "strip") return heardOn(song, id);
+  if (!isEffect(thing)) return [];
+  const on = strips(song).filter(({ through }) => through.includes(id));
+  return [...partsThrough(song, id).flatMap(playedBy), ...on.flatMap((strip) => heardOn(song, strip.id))];
+}
+/** The first thing that goes through an effect, and everything on its way. An effect by itself is heard on that. */
+export function firstThrough(song: Song, effect: Id): { of: Played; through: readonly Id[] } | undefined {
+  for (const part of partsThrough(song, effect)) {
     const of = playedBy(part).map((id) => find(song, id)!).find(isPlayed);
     if (of) return { of, through: part.through };
   }

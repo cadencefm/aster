@@ -11,7 +11,16 @@ import {
 } from "../web/song/edit.ts";
 import { copySound } from "../web/song/making.ts";
 import { read, write } from "../web/song/file.ts";
-import { find, get, playedBy, type Shape, type Song, type Target } from "../web/song/model.ts";
+import {
+  type Compressor,
+  type Drive,
+  find,
+  get,
+  playedBy,
+  type Shape,
+  type Song,
+  type Target,
+} from "../web/song/model.ts";
 import { heads, plan } from "../web/song/play.ts";
 import {
   dialOf,
@@ -36,6 +45,7 @@ import {
   sendTo,
   stopSending,
   stripFor,
+  strips,
 } from "../web/song/mixing.ts";
 import { Engine, kits } from "../web/sound/engine.ts";
 import { same } from "./recordings.ts";
@@ -347,4 +357,23 @@ Deno.test("a shape can loosen a compressor, and only what it moves", () => {
   assert(loudness(held!, 3.95, 4.05) < loudness(free!, 3.95, 4.05) / 4);
   near(loudness(eased!, 3.95, 4.05) / loudness(free!, 3.95, 4.05), 1, 0.1);
   near(loudness(eased!, 0.1, 0.15) / loudness(held!, 0.1, 0.15), 1, 0.2);
+});
+
+Deno.test("a shape by itself is heard on everything that goes through what it moves", () => {
+  const { song, section } = held(), part = get(song, section, "section").parts[0]!.id;
+  const [note] = plan(song, section).cues, strip = strips(song).find(({ hears }) => hears.length)!.id;
+  for (const route of [{ section, part }, { strip }]) {
+    for (const like of [characters.drive[0]!, characters.compressor[0]!]) {
+      const { song: through, id } = addEffect(song, [route], like);
+      for (const target of dials(get(through, id, like.kind) as Drive | Compressor)) {
+        const shaped = addShape(through, target), { cues, rides } = plan(shaped.song, shaped.id);
+        assert.equal(rides.length, 1);
+        assert.equal(
+          cues[0]?.pitch,
+          note!.pitch,
+          `a ${like.kind} on ${"strip" in route ? "a strip" : "a part"}`,
+        );
+      }
+    }
+  }
 });
