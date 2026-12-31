@@ -216,6 +216,7 @@ function thing(entry: Entry): Thing {
         ...named,
         steps,
         octave: entry.at("octave").whole(limits.octave),
+        ...swing(entry),
         notes: entry.at("notes").list(limits.notes, (each) => note(each, steps)),
         sound: entry.at("sound").text(limits.name),
       };
@@ -246,6 +247,7 @@ function thing(entry: Entry): Thing {
         kind,
         ...named,
         steps,
+        ...swing(entry),
         hits: entry.at("hits").list(limits.notes, (each) => hit(each, steps)),
         sound: entry.at("sound").text(limits.name),
       };
@@ -282,6 +284,12 @@ function thing(entry: Entry): Thing {
   }
 }
 
+/** A song with no swing written plays straight, and anything in it goes along with the song. */
+function swing(entry: Entry): { swing?: number } {
+  const swing = entry.at("swing");
+  return swing.missing ? {} : { swing: swing.number(limits.swing) };
+}
+
 function change(entry: Entry): Change {
   const silent = entry.at("silent"), octave = entry.at("octave"), stretches = entry.at("stretches");
   const mix = (["level", "side", "room", "echo"] as const).filter((key) => !entry.at(key).missing);
@@ -316,6 +324,8 @@ export function read(text: string): Song {
     tempo: entry.at("tempo").number(limits.tempo),
     tonic: entry.at("tonic").whole([0, 11]),
     scale: entry.at("scale").choice(scales),
+    swing: 0,
+    ...swing(entry),
     level: entry.at("level").number(unit),
     room: entry.at("room").number([0.1, 20]),
     echo: entry.at("echo").number([0.25, 32]),

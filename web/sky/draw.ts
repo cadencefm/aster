@@ -21,6 +21,7 @@ import {
 } from "../song/model.ts";
 import { chordName, chordNumeral, chordTones, noteName } from "../song/pitch.ts";
 import { chordSteps, cycle, partStrikes, passages, spots, type Strike, strikes } from "../song/play.ts";
+import { swingOf, writtenAt } from "../song/swing.ts";
 import { DIAL_TURN, dialSize, handled, headOf, knobOf, rowOf, type Written } from "./chosen.ts";
 import type { Layout, Shown } from "./layout.ts";
 import { colour, type Look, type Moment } from "./look.ts";
@@ -35,6 +36,7 @@ import {
   between,
   detail,
   ease,
+  feelOf,
   HUB,
   mix,
   on,
@@ -363,7 +365,14 @@ export class Painter {
     if (!offer || !near) return;
     const each = offer.choices.map((choice, i) => {
       const thing = find(choice.song, choice.shows)!;
-      return { choice, thing, ring: choices[i]!, hex: colour(choice.song, thing), aimed: offer.aim === i };
+      const feel = isMaterial(thing) ? feelOf(choice.song, thing) : {};
+      return {
+        choice,
+        thing,
+        ring: { ...choices[i]!, ...feel },
+        hex: colour(choice.song, thing),
+        aimed: offer.aim === i,
+      };
     });
     for (const { ring, hex, aimed } of each) {
       if (apart(near, ring) > near.r + ring.r) {
@@ -894,18 +903,20 @@ export class Painter {
           this.#pen.arc(ring, start, end, middle, sheer(shade, dim * 0.6), Math.max(1, height));
           continue;
         }
+        const lane = { ...ring, ...feelOf(song, plays, steps) };
+        const played = head === undefined ? undefined : writtenAt(head, swingOf(song, plays));
         const quiet: { from: number; to: number; out: number }[] = [], loud: typeof quiet = [];
         for (; next < notes.length && notes[next]!.at < to; next++) {
           const { at, length, pitch, piece } = notes[next]!;
-          const live = head !== undefined && !part.silent && head >= at && head < at + length;
+          const live = played !== undefined && !part.silent && played >= at && played < at + length;
           (live ? loud : quiet).push({
             from: at / steps,
             to: Math.min(1, (at + Math.max(0.55, length * 0.9)) / steps),
             out: mix(inner + 0.012, outer - 0.012, (pitch + piece * 3 - low) / (high - low)),
           });
         }
-        this.#pen.arcs(ring, quiet, sheer(shade, dim * 0.86), mix(1.2, 3, open));
-        this.#pen.arcs(ring, loud, sheer(LIVE, dim), mix(1.2, 3, open));
+        this.#pen.arcs(lane, quiet, sheer(shade, dim * 0.86), mix(1.2, 3, open));
+        this.#pen.arcs(lane, loud, sheer(LIVE, dim), mix(1.2, 3, open));
       }
       if (open > 0.3 && changed) this.#pen.circle(ring, inner * ring.r, "#ffd27f", 1.6);
       if (chosen && look.bar) this.#mark(ring, look.bar / thing.bars, inner, outer);

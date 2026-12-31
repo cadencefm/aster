@@ -1,7 +1,19 @@
 // The sliders the ring you're at offers, for what a hand on the ring can't show.
 import { changePart, setOctave } from "../song/edit.ts";
 import { changeMaking, setLayer } from "../song/making.ts";
-import { type Filter, find, partOn, type Section, type Song, type Sound, type Wave } from "../song/model.ts";
+import { setSwing, swingOf } from "../song/swing.ts";
+import {
+  type Chords,
+  type Filter,
+  find,
+  limits,
+  partOn,
+  type Phrase,
+  type Section,
+  type Song,
+  type Sound,
+  type Wave,
+} from "../song/model.ts";
 import { CORE } from "./seats.ts";
 import type { Look } from "./look.ts";
 
@@ -20,14 +32,11 @@ export function controls(song: Song, look: Look): Slider[] {
   const thing = look.near ? find(song, look.near) : undefined;
   switch (thing?.kind) {
     case "phrase":
+      return [octave(thing), swing(swingOf(song, thing), (song, value) => setSwing(song, thing.id, value))];
     case "chords":
-      return [{
-        name: "Octave",
-        range: [-3, 3, 1],
-        value: thing.octave,
-        show: (value) => value > 0 ? `+${value}` : String(value),
-        set: (song, octave) => setOctave(song, thing.id, octave),
-      }];
+      return [octave(thing)];
+    case "beat":
+      return [swing(swingOf(song, thing), (song, value) => setSwing(song, thing.id, value))];
     case "section":
       return look.item === null ? [] : ofPart(song, thing, look.item, look.visit ?? undefined);
     case "sound":
@@ -41,8 +50,29 @@ export function controls(song: Song, look: Look): Slider[] {
   }
 }
 
-function ofSong({ level, room, echo }: Song): Slider[] {
+function octave({ id, octave }: Phrase | Chords): Slider {
+  return {
+    name: "Octave",
+    range: [-3, 3, 1],
+    value: octave,
+    show: (value) => value > 0 ? `+${value}` : String(value),
+    set: (song, octave) => setOctave(song, id, octave),
+  };
+}
+
+function swing(value: number, set: Slider["set"]): Slider {
+  return {
+    name: "Swing",
+    range: [...limits.swing, 0.01],
+    value,
+    show: (value) => value ? percent(value) : "straight",
+    set,
+  };
+}
+
+function ofSong({ swing: late, level, room, echo }: Song): Slider[] {
   return [
+    swing(late, (song, swing) => ({ ...song, swing })),
     {
       name: "Level",
       range: [0, 1, 0.01],

@@ -1,8 +1,9 @@
 // Turning music into places on a ring and back. Drawing and touch share these,
 // so what you see is what you can hold.
-import type { Filter, Section, Song, Thing, Wave, WaveShape } from "../song/model.ts";
+import type { Filter, Material, Section, Song, Thing, Wave, WaveShape } from "../song/model.ts";
 import { get } from "../song/model.ts";
-import { strikes } from "../song/play.ts";
+import { cycle, strikes } from "../song/play.ts";
+import { heardAt, swingOf, writtenAt } from "../song/swing.ts";
 
 export const TAU = 2 * Math.PI;
 
@@ -12,6 +13,14 @@ export interface Point {
 }
 export interface Ring extends Point {
   readonly r: number;
+  /** How the steps round it bend. */
+  readonly feel?: { readonly steps: number; readonly swing: number };
+}
+
+/** How a material's own steps bend. With an odd number, they swap over each time round, so it shows them even. */
+export function feelOf(song: Song, material: Material, steps = cycle(song, material)): Pick<Ring, "feel"> {
+  const swing = swingOf(song, material);
+  return swing && steps % 2 === 0 ? { feel: { steps, swing } } : {};
 }
 
 export const mix = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -24,18 +33,25 @@ export const detail = (r: number) => ease(between((r - 70) / 90));
 
 /** `turn` runs from 0 to 1, clockwise from the top. `out` is 0 at the centre and 1 at the rim. */
 export function on(ring: Ring, turn: number, out: number): Point {
-  const angle = turn * TAU;
+  const angle = bent(ring, turn) * TAU;
   return { x: ring.x + Math.sin(angle) * out * ring.r, y: ring.y - Math.cos(angle) * out * ring.r };
 }
 
 export function where(ring: Ring, at: Point): { turn: number; out: number } {
   const x = at.x - ring.x, y = at.y - ring.y;
-  const turn = Math.atan2(x, -y) / TAU;
-  return { turn: turn < 0 ? turn + 1 : turn, out: Math.hypot(x, y) / ring.r };
+  const turn = (Math.atan2(x, -y) / TAU + 1) % 1, { feel } = ring;
+  return {
+    turn: feel ? writtenAt(turn * feel.steps, feel.swing) / feel.steps : turn,
+    out: Math.hypot(x, y) / ring.r,
+  };
+}
+
+function bent({ feel }: Ring, turn: number): number {
+  return feel ? heardAt(turn * feel.steps, feel.swing) / feel.steps : turn;
 }
 
 /** The canvas angle for a turn. */
-export const radians = (turn: number) => (turn - 0.25) * TAU;
+export const radians = (ring: Ring, turn: number) => (bent(ring, turn) - 0.25) * TAU;
 
 /** The middle of every ring is kept clear for its name. */
 export const HUB = 0.29;

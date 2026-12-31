@@ -1,10 +1,10 @@
 // Where everything is right now, and where you're looking from. Going to a ring
 // only moves the camera. As a ring grows, what it's wired to drifts in to its
 // edge, and drifts home to its orbit again as you leave.
-import type { Id, Song } from "../song/model.ts";
+import { type Id, isMaterial, type Song } from "../song/model.ts";
 import { between as distance, part, type View } from "./camera.ts";
 import { fan, reachOf, type Way } from "./fan.ts";
-import { apart, between, ease, mix, type Point, type Ring, TAU } from "./ring.ts";
+import { apart, between, ease, feelOf, mix, type Point, type Ring, TAU } from "./ring.ts";
 import { besides, type Orbits, orbits, sizes } from "./orbits.ts";
 import { CORE, directions, type Seat, seats } from "./seats.ts";
 
@@ -77,7 +77,8 @@ export class Layout {
   #room = 0;
   #shown = new Map<Id, Shown>();
   readonly #visiting = new Set<Id>();
-  #sky: { readonly song: Song; readonly orbits: Orbits } | null = null;
+  #sky: { readonly song: Song; readonly orbits: Orbits; feels: ReadonlyMap<Id, Pick<Ring, "feel">> } | null =
+    null;
 
   #stage: Stage = { width: 800, height: 600, top: 64, bottom: 100 };
   readonly #calm = matchMedia("(prefers-reduced-motion: reduce)");
@@ -384,7 +385,10 @@ export class Layout {
   /** Bring every home towards its place in the song. */
   #settle(song: Song, nearer: (now: number, goal: number, scale?: number) => number): void {
     const { sky } = this.#spread, { zoom } = this.#camera;
-    if (this.#sky?.song !== song) this.#sky = { song, orbits: orbits(song) };
+    if (this.#sky?.song !== song) {
+      const feels = song.things.filter(isMaterial).map((each) => [each.id, feelOf(song, each)] as const);
+      this.#sky = { song, orbits: orbits(song), feels: new Map(feels) };
+    }
     const { places } = this.#sky.orbits;
     const kinds = new Map(song.things.map((thing) => [thing.id, thing.kind]));
     for (const id of this.#homes.keys()) if (!places.has(id)) this.#homes.delete(id);
@@ -514,7 +518,10 @@ export class Layout {
       const hushed = id === this.#near ? 1 : mix(1, HUSHED, this.#room);
       const light = (slip ? 1 : mix(1, FAINT, between(aside)) * hushed) * out;
       const shown = slip ? { x: ring.x + slip.x, y: ring.y + slip.y, r: ring.r } : ring;
-      return [id, id === CORE ? this.#corner(shown, light) : { ...shown, light, out }];
+      return [
+        id,
+        id === CORE ? this.#corner(shown, light) : { ...shown, light, out, ...this.#sky?.feels.get(id) },
+      ];
     }));
   }
 

@@ -22,6 +22,7 @@ import {
   type Thing,
   users,
 } from "./model.ts";
+import { heardAt, swingOf, writtenAt } from "./swing.ts";
 import { chordTones, pitch, through } from "./pitch.ts";
 
 /** One attack. `note` finds it again in the thing that wrote it. */
@@ -180,7 +181,7 @@ export function passages(song: Song, section: Section, part: Part): Passage[] {
 
 const rows = once((_: Song) => new Map<Part["stretches"], Map<string, readonly Strike[]>>());
 
-/** A part's strikes across its whole section. What it plays starts over with each stretch. */
+/** A part's strikes across its whole section, on the steps they're written. What it plays starts over with each stretch. */
 export function partStrikes(song: Song, section: Section, part: Part): readonly Strike[] {
   let known = rows(song).get(part.stretches);
   if (!known) rows(song).set(part.stretches, known = new Map());
@@ -253,6 +254,12 @@ function together(song: Song, materials: readonly Material[]): number {
 /** A thing on its own still needs a channel to be heard through. */
 export const alone = { level: 0.7, side: 0, room: 0.25, echo: 0.1 } as const;
 
+/** A strike as it's heard. What swings is where it falls in the song, so a ring of five steps alternates. */
+function cue({ at, length, pitch, force, piece }: Strike, start: number, swing: number, track: number): Cue {
+  const from = heardAt(start + at, swing);
+  return { at: from, length: heardAt(start + at + length, swing) - from, pitch, force, piece, track };
+}
+
 export function plan(song: Song, playing: Playing): Plan {
   const tracks: Track[] = [];
   const cues: Cue[] = [];
@@ -273,17 +280,17 @@ export function plan(song: Song, playing: Playing): Plan {
       });
       if (part.silent) continue;
       let now = 0;
-      for (const { at, length, pitch, force, piece } of partStrikes(song, section, part)) {
-        while (at >= heard[now]!.to) now++;
-        cues.push({ at: start + at, length, pitch, force, piece, track: through[now]! });
+      for (const strike of partStrikes(song, section, part)) {
+        while (strike.at >= heard[now]!.to) now++;
+        cues.push(cue(strike, start, swingOf(song, heard[now]!.plays!), through[now]!));
       }
     }
   };
   const layAlone = (material: Material, end: number) => {
     const track = tracks.push({ key: `alone/${material.id}`, sound: soundOf(song, material), ...alone }) - 1;
     for (let start = 0; start < end; start += cycle(song, material)) {
-      for (const { at, length, pitch, force, piece } of strikes(song, material)) {
-        if (start + at < end) cues.push({ at: start + at, length, pitch, force, piece, track });
+      for (const strike of strikes(song, material)) {
+        if (start + strike.at < end) cues.push(cue(strike, start, swingOf(song, material), track));
       }
     }
   };
@@ -330,11 +337,12 @@ export function spotAt(song: Song, step: number): Spot | undefined {
   return spots(song).findLast((spot) => spot.start <= step);
 }
 
-/** Where the music is inside each thing that is sounding. */
+/** Where the music is inside each thing that is sounding, in the steps it's written in. */
 export function heads(song: Song, playing: Playing, step: number): Map<Id, number> {
   const found = new Map<Id, number>();
   const enter = (thing: Thing, local: number) => {
-    found.set(thing.id, local % cycle(song, thing));
+    const step = isMaterial(thing) ? writtenAt(local, swingOf(song, thing)) : local;
+    found.set(thing.id, step % cycle(song, thing));
     if (thing.kind === "follow") {
       enter(get(song, thing.phrase, "phrase"), local);
       enter(get(song, thing.chords, "chords"), local);

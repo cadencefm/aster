@@ -63,6 +63,12 @@ opens everything that part could play from there until its next change. **Nothin
 | Take a stretch out             | Right-click it, or drag its beginning to the end                |
 | Change it only the second time | Pick **2nd** first                                              |
 
+### Make it swing
+
+The core has a **Swing** slider that brings every second step of the song in late. You see it as well as hear
+it: the off-beat spokes in each ring lean towards the next beat. A third gives the long and short of a
+triplet. A melody or beat can have its own swing, so the hats can lean while the kick stays straight.
+
 ### Shape a sound
 
 A sound is made from rings too, and you get to them the way you get to anything: come closer. They go round
