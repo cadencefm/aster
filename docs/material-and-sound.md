@@ -10,13 +10,28 @@ Four rules have held up so far. New ideas should keep them, or have a good reaso
 1. **Round is time.** One turn of a melody is its steps, one turn of a section its bars, one turn of the core
    the whole song, and one turn of a sound the life of a single note.
 2. **Out is more.** Higher in a melody, brighter or louder in a sound.
-3. **The middle is what you hear.** What it's made of is further out. Follow any line inwards and you end up
-   at the core.
+3. **The middle is where it starts.** Out is towards what you hear: the song, its sections, the notes they
+   play, then the sounds. Each has a shell of its own, so how far out a ring is tells you what it does.
 4. **Each thing is written once.** A line shows every place it's used: heavy where it plays, thin where it
    only passes.
 
-The sky is also a map of reuse. When a melody plays, its notes leave along every line that uses it at once, so
-you can see it's one idea in many places and not many copies.
+The sky is also a map of reuse. Everything sits by the first thing that uses it, and a line runs to it from
+everything else that does. Two sections that play one melody light the same ring, so you can see it's one idea
+in many places and not many copies.
+
+### Everything sets off what it points at
+
+The core holds sections, a section holds parts, and a part holds notes. Each is a thing that happens at a
+time, and what it does is set off the next one out. So one rule covers every light in the sky: **it goes from
+a thing to what that thing points at.** Building it settled a few things:
+
+- **Each shell has its own pace.** The core sets off a section once, a section sets off a part each time the
+  part comes round, and a part sets off its sound with every note. It's slow in the middle and busy at the
+  edge, and a five-step melody against a four-beat bar shows up as lights that drift apart.
+- **The lights leave early.** Every step out takes the same time, and the last one lands as you hear it. We
+  can do that because the song is already written. Something played live would have no light on the way in.
+- **Being read isn't being played.** A melody that follows chords asks the chords what they are, and its light
+  stops there. It goes on through the tune, which has notes to play.
 
 ## Changing material
 
@@ -130,13 +145,16 @@ it back in.
 ### A sound is part of the same sky
 
 There's no separate place for sound design. A sound's waves, filters and envelopes are things in the song, as
-much as a melody is. They follow the same rules: what you hear is in the middle, what it's made from is
-further out, and one turn is one note's life. You reach them by coming closer.
+much as a melody is. One turn is one note's life, and you reach them by coming closer.
 
 **What only one sound uses is inside it. What several use is outside.** Private pieces go round their sound
 like moons and stay out of sight until you're near. The moment a second sound uses one, it moves out into the
 open sky with a line to each. Nobody decides that or tidies it, so a song with fifty sounds looks calm until
 you've made something worth seeing from a distance: these four share a filter.
+
+Inside a sound the direction turns round: what you hear is in the middle and what it's made from is further
+out. That's still true to the rule that you come closer to find out what something is made of, but it's the
+one place where a line doesn't run out towards what you hear. It may turn out to be one exception too many.
 
 It nests as far as it needs to. A kit keeps its drums, each drum keeps its waves, and a filter two sounds
 share keeps the envelope that opens it. What two drums of one kit share stays with the kit. The rule is that a
@@ -156,9 +174,8 @@ they're made of the same metal, which a list of settings would never tell you.
 - **The sound itself.** Both sounds go into one filter that's running all the time, as they would into a room
   or an echo. Now they do affect each other: a loud kick can push everything else down.
 
-The recipe is material, so it belongs outside the sounds that use it. A shared room is somewhere the sound
-passes on its way to the core, so it belongs inside them. That's the opposite side of the same line, which may
-be enough to tell them apart.
+The recipe is material, so it sits among the sounds that use it. A shared room is somewhere the sound goes
+afterwards, so it belongs one shell further out. That may be enough to tell them apart.
 
 ### How much belongs to the line
 
@@ -217,38 +234,43 @@ part in a section, not to a ring of their own.
 
 ### Notes jump, sound flows
 
-Lines carry two different things. Notes are moments, and they already travel as sparks. Sound is continuous.
-Up close, a line is thin while it carries notes and thick once it carries sound, with a dot where one becomes
-the other. Beads for notes would go before the dot, and beads for sound go after it.
+Lines carry two different things. Notes are moments, and they travel as lights. Sound is continuous. With
+shells, the change from one to the other has a place: every line up to a sound carries moments, and every line
+out from it would carry sound. Those lines could be thick and glow with how loud they are right now, so you'd
+see where the sound goes quiet.
 
-The thick part could also glow with how loud it is right now, so you'd see where the sound goes quiet.
+A drive's bead is on the notes' side, on the line from a section to what it plays. That's where the choice is
+made: _play this, through that_. The driving itself happens out among the sounds, where the drive's own ring
+is. So a bead there is a request. When you're at the drive, you see the line come in as notes and turn into
+sound, with a dot where it does.
 
 ### Effects, shared rooms and feedback
 
 - An effect on one part has one input, so it's a **bead on its line**. Drive works that way.
-- A room or echo that many parts share could sit on an orbit between the core and its sections, since that's
-  what the sound passes on its way to the middle. How heavy a part's line is there would be how much it sends.
-- Every line runs clockwise. **Feedback could be the one line that runs the other way**, so you'd never
-  mistake it for anything else. It always needs a delay in it, and the delay would be something you can see on
-  the line. A melody that answers itself is the same shape, so one gesture could do both: send a line back to
+- A room or echo that many parts share could sit in a shell outside the sounds, since that's what the sound
+  passes on its way out. How heavy a line is there would be how much it sends.
+- Every line runs outwards. **Feedback could be the one line that runs the other way**, so you'd never mistake
+  it for anything else. It always needs a delay in it, and the delay would be something you can see on the
+  line. A melody that answers itself is the same shape, so one gesture could do both: send a line back to
   where it came from, then choose how much later.
 - Nothing hidden still applies. A filter that stops feedback building up is a bead you can see and take off.
   Today the echo feeds a little into the room by an amount you can't see or change, and that needs a line too.
 
 ### A mixer in the same sky
 
-The words a mixer uses for its wiring could all be lines and stops:
+Mixing is what happens to sound after it's made, so it has a natural place: the outermost shell, with what you
+hear as the edge of the sky. The words a mixer uses for its wiring could all be lines and stops:
 
 | In a mixer | Here                                                                     |
 | ---------- | ------------------------------------------------------------------------ |
 | Insert     | A bead on one line                                                       |
 | Send       | A line from a part to a shared ring, heavier the more it sends           |
-| Return     | That ring's own line in to the core                                      |
+| Return     | That ring's own line out to the edge                                     |
 | Group      | A ring that several lines go into and one comes out of                   |
 | Side-chain | A line from the kick to a bead on the bass, so you see what ducks what   |
 | Fader      | How heavy the line is, which you could pull on, with the number close by |
 
-A side-chain is the interesting one, because the line doesn't carry sound to the core. It carries how loud
+A side-chain is the interesting one, because the line doesn't carry sound to the edge. It carries how loud
 something is to something else, which is what an envelope or a shape does already. So a bead that something
 else moves might be all it takes.
 
@@ -258,8 +280,9 @@ show.
 
 ## What could go wrong
 
-- **The line shows a part going to its section, but its sound hangs off the outside.** The real path is notes,
-  then sound, then section. The dot on the line says where it turns into sound, but not which sound that is.
+- **One sound can be played by many parts, each at its own level.** A level belongs to a part in a section,
+  but the lines out of a sound start after every part has met there. The mixing shell will have to say whose
+  sound is whose, or give each part a line of its own from there on.
 - **Beads could crowd a line** the way names crowd a small sky. A part can have up to four, which fits. More
   would need to gather up when there's no room and spread out as you come closer.
 - **How hard something goes in isn't on the bead.** Two parts can share a drive and be pushed very
@@ -322,4 +345,8 @@ What it still couldn't say, roughly in the order you'd miss it:
   and zooming freely did more.
 - **An ellipse round the sections a part plays in.** Beautiful, but it covered the lines, which already said
   the same thing. Making the lines heavy and thin said it better.
+- **Everything as near the middle as its lines allowed.** Melodies, drives and filters ended up side by side
+  in one shell, and you had to read the names to tell what was what.
+- **Lights running in to the core.** They showed what each note was heard in, but a note reached the middle
+  after you'd heard it, and nothing in the sky ran the way the song does.
 - **A separate close-up mode.** Coming closer now does it by degrees, and there's nothing to leave.

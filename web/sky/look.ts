@@ -2,6 +2,7 @@
 import { get, type Id, once, type Song, type Thing } from "../song/model.ts";
 import type { Bead } from "../song/driving.ts";
 import type { Playing } from "../song/play.ts";
+import type { Trigger } from "../song/triggers.ts";
 import type { Choice } from "../desk.ts";
 import { type Chosen, nothing } from "./chosen.ts";
 import type { Way } from "./fan.ts";
@@ -68,11 +69,18 @@ export function blank(): Look {
   };
 }
 
+/** No playheads, for when nothing is playing. */
+export const nowhere: ReadonlyMap<Id, number> = new Map();
+
 export interface Moment {
   readonly playing: boolean;
   readonly what: Playing;
   readonly position: number;
   readonly heads: ReadonlyMap<Id, number>;
+  /** The same, without chords that are only being followed. Nobody hears those. */
+  readonly struck: ReadonlyMap<Id, number>;
+  /** What's on its way from one ring to the next. */
+  readonly triggers: readonly Trigger[];
   /** How far shapes have moved each thing from where it rests. */
   readonly lifts: ReadonlyMap<Id, number>;
   /** How loud each channel is, by section and part. */

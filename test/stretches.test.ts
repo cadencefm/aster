@@ -64,8 +64,8 @@ Deno.test("each stretch starts what it plays from the beginning", () => {
   const row = from(from(long, 1, b), 6, b), own = get(row, section, "section");
   const hits = partStrikes(row, own, own.parts[0]!).filter((strike) => strike.piece === 2);
   assert.deepEqual(hits.map((strike) => strike.at / STEPS_PER_BAR), [2, 5, 7]);
-  assert.equal(heads(row, section, 6.5 * STEPS_PER_BAR).get(b), STEPS_PER_BAR / 2);
-  assert.ok(!heads(from(row, 6, null), section, 6.5 * STEPS_PER_BAR).has(b), part);
+  assert.equal(heads(row, section, 6.5 * STEPS_PER_BAR).all.get(b), STEPS_PER_BAR / 2);
+  assert.ok(!heads(from(row, 6, null), section, 6.5 * STEPS_PER_BAR).all.has(b), part);
 });
 
 Deno.test("moving a stretch covers what it goes over, and moved to the end it's gone", () => {
@@ -141,7 +141,7 @@ Deno.test("one visit can play its own row, and what it needs is wired to the sec
   assert.ok(needs(fill, section).includes(c));
   assert.deepEqual(read(write(fill)), fill);
   assert.equal(plan(fill, "song").cues.filter((cue) => cue.piece === 2).length, 1);
-  const lit = (bar: number) => [b, c].filter((id) => heads(fill, "song", bar * 16).has(id));
+  const lit = (bar: number) => [b, c].filter((id) => heads(fill, "song", bar * 16).all.has(id));
   assert.deepEqual([lit(7), lit(15)], [[b], [c]], "what lights up is what's playing");
   assert.deepEqual(removeStretch(fill, second, 2), twice, "the same as everywhere is no change at all");
   assert.equal(row(remove(fill, c), 1), "aaaabbb.");

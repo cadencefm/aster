@@ -307,6 +307,23 @@ export function firstThrough(song: Song, drive: Id): { of: Played; through: read
   }
   return undefined;
 }
+/** What plays when the whole song doesn't: one section, or things going round by themselves and what they go through. */
+export interface ByItself {
+  readonly section?: Section;
+  readonly materials: readonly { readonly material: Material; readonly through: readonly Id[] }[];
+}
+export function byItself(song: Song, playing: Playing): ByItself {
+  const each = (material: Material) => ({ material, through: usual(song, material.id) });
+  if (playing === "song") return { materials: arranged(song) ? [] : sky(song).map(each) };
+  const driven = firstThrough(song, playing);
+  if (driven) return { materials: [{ material: driven.of, through: driven.through }] };
+  const thing = find(song, playing);
+  if (thing?.kind === "section") return { section: thing, materials: [] };
+  if (!thing || !isMaterial(thing)) return { materials: [] };
+  // A shape is heard on everything it moves.
+  return { materials: [thing, ...(thing.kind === "shape" ? movedBy(song, thing) : [])].map(each) };
+}
+
 export function drives(song: Song, through: readonly Id[]): Drive[] {
   return through.map((id) => get(song, id, "drive"));
 }
@@ -347,7 +364,7 @@ export function plan(song: Song, playing: Playing): Plan {
       }
     }
   };
-  const layAlone = (material: Material, end: number, way = usual(song, material.id)) => {
+  const layAlone = (material: Material, end: number, way: readonly Id[]) => {
     if (material.kind === "shape") return void rides.push({ from: 0, to: end, shape: material });
     const through = drives(song, way);
     const track = tracks.push({
@@ -362,11 +379,16 @@ export function plan(song: Song, playing: Playing): Plan {
       }
     }
   };
+  const { section, materials } = byItself(song, playing), first = materials[0]?.material;
   let steps = 0;
-  if (playing === "song" && !arranged(song)) {
-    const materials = sky(song);
-    if (materials.length) steps = together(song, materials);
-    for (const material of materials) layAlone(material, steps);
+  if (section) {
+    steps = cycle(song, section);
+    lay(section, 0);
+  } else if (first) {
+    steps = playing === "song"
+      ? together(song, materials.map(({ material }) => material))
+      : cycle(song, first);
+    for (const { material, through } of materials) layAlone(material, steps, through);
   } else if (playing === "song") {
     for (const visit of song.visits) {
       const section = get(song, visit.section, "section");
@@ -374,11 +396,8 @@ export function plan(song: Song, playing: Playing): Plan {
       steps += section.bars * STEPS_PER_BAR;
     }
   } else {
-    const driven = firstThrough(song, playing), thing = driven?.of ?? find(song, playing);
+    const thing = find(song, playing);
     if (thing) steps = cycle(song, thing);
-    if (thing?.kind === "section") lay(thing, 0);
-    else if (thing && isMaterial(thing)) layAlone(thing, steps, driven?.through);
-    if (thing?.kind === "shape") { for (const each of movedBy(song, thing)) layAlone(each, steps); }
   }
   cues.sort(byTime);
   const { tempo, level, room, echo } = song;
@@ -406,15 +425,24 @@ export function spotAt(song: Song, step: number): Spot | undefined {
   return spots(song).findLast((spot) => spot.start <= step);
 }
 
-/** Where the music is inside each thing that is sounding, in the steps it's written in. */
-export function heads(song: Song, playing: Playing, step: number): Map<Id, number> {
-  const found = new Map<Id, number>();
-  const enter = (thing: Thing, local: number) => {
+/**
+ * Where the music is inside each thing that's playing, in the steps it's written
+ * in. `struck` leaves out chords that are only being followed: they're read, but
+ * nobody hears them.
+ */
+export interface Heads {
+  readonly all: ReadonlyMap<Id, number>;
+  readonly struck: ReadonlyMap<Id, number>;
+}
+
+export function heads(song: Song, playing: Playing, step: number): Heads {
+  const all = new Map<Id, number>(), struck = new Map<Id, number>();
+  const enter = (thing: Thing, local: number, into = struck) => {
     const step = isMaterial(thing) ? writtenAt(local, swingOf(song, thing)) : local;
-    found.set(thing.id, step % cycle(song, thing));
+    for (const heads of [all, into]) heads.set(thing.id, step % cycle(song, thing));
     if (thing.kind === "follow") {
       enter(get(song, thing.phrase, "phrase"), local);
-      enter(get(song, thing.chords, "chords"), local);
+      enter(get(song, thing.chords, "chords"), local, all);
     }
   };
   const inside = (section: Section, local: number, visit?: Song["visits"][number]) => {
@@ -426,17 +454,14 @@ export function heads(song: Song, playing: Playing, step: number): Map<Id, numbe
       if (now?.plays) enter(now.plays, local - now.from);
     }
   };
-  if (playing === "song" && !arranged(song)) { for (const each of sky(song)) enter(each, step); }
-  else if (playing === "song") {
+  const { section, materials } = byItself(song, playing);
+  if (section) inside(section, step);
+  for (const { material } of materials) enter(material, step);
+  if (playing === "song" && !materials.length) {
     const spot = spotAt(song, step);
     if (spot) inside(spot.section, step - spot.start, song.visits[spot.index]);
-  } else {
-    const thing = firstThrough(song, playing)?.of ?? find(song, playing);
-    if (thing?.kind === "section") inside(thing, step);
-    else if (thing) enter(thing, step);
-    if (thing?.kind === "shape") { for (const each of movedBy(song, thing)) enter(each, step); }
   }
-  return found;
+  return { all, struck };
 }
 
 /** Every section that ends up playing a thing, by whatever way it gets there. */
@@ -453,8 +478,8 @@ export interface Sounding {
   readonly gate: number;
 }
 
-/** Every note a sound could still be playing, from where the music is. */
-export function notesThrough(song: Song, heads: ReadonlyMap<Id, number>, sound: Id): Sounding[] {
+/** Every note a sound could still be playing, from where the music has struck. */
+export function notesThrough(song: Song, struck: ReadonlyMap<Id, number>, sound: Id): Sounding[] {
   const perSecond = song.tempo * STEPS_PER_BEAT / 60;
   const { rings, loudness } = get(song, sound, "sound");
   const { rise, fall } = get(song, loudness, "envelope");
@@ -462,11 +487,11 @@ export function notesThrough(song: Song, heads: ReadonlyMap<Id, number>, sound: 
     const written = find(song, player);
     if (!written || !isMaterial(written)) return [];
     const heard = written.kind === "phrase"
-      ? song.things.find((each) => each.kind === "follow" && each.phrase === player && heads.has(each.id)) as
+      ? song.things.find((each) => each.kind === "follow" && each.phrase === player && struck.has(each.id)) as
         | Follow
         | undefined ?? written
       : written;
-    const head = heads.get(heard.id);
+    const head = struck.get(heard.id);
     if (head === undefined) return [];
     const turn = cycle(song, heard);
     return strikes(song, heard).filter((strike) => drum === null || strike.piece === drum).map((strike) => ({

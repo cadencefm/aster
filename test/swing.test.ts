@@ -60,7 +60,7 @@ Deno.test("what you press is the step you see, and the hand is on it when you he
   near(drawn.x, quarter.x);
   near(drawn.y, quarter.y);
   for (const cue of plan(swung, made.beat).cues) {
-    const written = heads(swung, made.beat, cue.at).get(made.beat)!;
+    const written = heads(swung, made.beat, cue.at).all.get(made.beat)!;
     near(written, Math.round(written));
   }
   assert.deepEqual(

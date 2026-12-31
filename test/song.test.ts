@@ -188,7 +188,7 @@ Deno.test("a shorter round never hides notes past its end", () => {
 Deno.test("the music is inside everything that's sounding, at its own place in the round", () => {
   const { song, tune, chords, section } = small();
   const made = follow(song, tune, chords);
-  const at = heads(made.song, "song", 64 + 20);
+  const at = heads(made.song, "song", 64 + 20).all;
   assert.equal(at.get(section), 20);
   assert.equal(at.get(tune), 4);
   assert.equal(at.get(chords), 20);
@@ -229,7 +229,7 @@ Deno.test("until there is a section, play sounds everything in the sky", () => {
     0,
     32,
   ], [1, 36]]);
-  assert.deepEqual([...heads(song, "song", 20)], [[tune.id, 4], [beat.id, 8]]);
+  assert.deepEqual([...heads(song, "song", 20).all], [[tune.id, 4], [beat.id, 8]]);
 });
 
 Deno.test("each new chord leads somewhere from the last", () => {

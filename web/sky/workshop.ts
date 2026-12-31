@@ -297,7 +297,7 @@ export function sample(desk: Desk, id: Id): void {
 /** Whether a thing is part of what's playing at this moment. */
 export function sounding({ book: { song }, player }: Desk, id: Id): boolean {
   if (!player.playing) return false;
-  const now = heads(song, player.what, player.position);
+  const now = heads(song, player.what, player.position).all;
   return now.has(id) || players(song, id).some((each) => now.has(each));
 }
 

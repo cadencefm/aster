@@ -565,7 +565,7 @@ export class Layout {
       const from = this.#shown.get(bead.from), to = this.#shown.get(bead.to);
       if (!from || !to || !sky) return [];
       const near = ease(Math.max(this.holding(bead.from), this.holding(bead.to)));
-      const straight = onLine(bead, from, to), { middle, scale, of } = sky;
+      const straight = onLine(bead, to, from), { middle, scale, of } = sky;
       // With nothing in the middle, lines go straight across the sky as well.
       const lane = near === 1 || apart(to, middle) < to.r || apart(from, middle) < from.r
         ? straight

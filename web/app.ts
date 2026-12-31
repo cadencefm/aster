@@ -8,7 +8,7 @@ import { night, Painter } from "./sky/draw.ts";
 import { opposite, type Way } from "./sky/fan.ts";
 import { Hands } from "./sky/hands.ts";
 import { Layout } from "./sky/layout.ts";
-import { blank, kindName, type Look, type Offer } from "./sky/look.ts";
+import { blank, kindName, type Look, nowhere, type Offer } from "./sky/look.ts";
 import { between, type Point } from "./sky/ring.ts";
 import { CORE } from "./sky/seats.ts";
 import { sample, sounding, voiceOf } from "./sky/workshop.ts";
@@ -36,6 +36,7 @@ import {
 import { isPart } from "./song/making.ts";
 import { scales, tonicName } from "./song/pitch.ts";
 import { lifts } from "./song/shape.ts";
+import { triggers } from "./song/triggers.ts";
 import { drives, firstThrough, heads, heardIn, type Playing, spotAt, strikes, usual } from "./song/play.ts";
 import { Player } from "./sound/player.ts";
 
@@ -533,7 +534,7 @@ class App implements Desk {
     const arrived = layout.advance(look.offer?.from ?? song, look.carried, seconds, look.visit);
     if (layout.near !== look.near) this.#arrive(layout.near);
     const { position } = player;
-    const sounding = player.playing ? heads(song, player.what, position) : new Map<Id, number>();
+    const sounding = player.playing ? heads(song, player.what, position) : { all: nowhere, struck: nowhere };
     this.#painter.draw({
       song,
       look,
@@ -542,8 +543,12 @@ class App implements Desk {
         playing: player.playing,
         what: player.what,
         position,
-        heads: sounding,
-        lifts: lifts(song, sounding),
+        heads: sounding.all,
+        struck: sounding.struck,
+        triggers: player.playing
+          ? triggers(song, player.what, { position, steps: player.steps, loop: player.loop })
+          : [],
+        lifts: lifts(song, sounding.all),
         peaks: player.peaks,
       },
     });
