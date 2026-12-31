@@ -390,7 +390,8 @@ class App implements Desk {
 
   #resize(): void {
     const density = Math.min(devicePixelRatio || 1, 2);
-    this.layout.resize({ width: innerWidth, height: innerHeight, top: 64, bottom: 112 });
+    const top = document.querySelector("header")!.offsetHeight;
+    this.layout.resize({ width: innerWidth, height: innerHeight, top, bottom: 112 });
     this.#painter.resize(innerWidth, innerHeight, density);
     night(by<HTMLCanvasElement>("night"), innerWidth, innerHeight, density);
     this.refresh();

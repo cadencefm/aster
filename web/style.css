@@ -425,6 +425,33 @@ footer > * {
     gap: 12px;
   }
 }
+@media (max-width: 640px) {
+  header {
+    height: 108px;
+    grid-template-columns: 1fr auto;
+    gap: 0 8px;
+    padding: 4px 10px;
+  }
+  #title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  #place {
+    min-width: 0;
+  }
+  #holding {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 8px 12px;
+  }
+  .settings {
+    grid-column: 1 / -1;
+    justify-self: stretch;
+    justify-content: space-between;
+    gap: 4px;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;
