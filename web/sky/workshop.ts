@@ -41,7 +41,7 @@ import { byItself, firstThrough, heads } from "../song/play.ts";
 import { outlet } from "../song/shaping.ts";
 import { drawn, playing, shaped, toMove } from "./moving.ts";
 import { type Preset, presets } from "../song/sounds.ts";
-import { asking, type Compass, MANY, nearest, rings } from "./choices.ts";
+import { type Compass, nearest, rings } from "./choices.ts";
 
 const shapes: Readonly<Record<WaveShape, string>> = {
   sine: "Sine",
@@ -233,7 +233,7 @@ function elsewhere({ book: { song } }: Desk, thing: Making): Compass {
   return {
     right: {
       label: "Use it in",
-      asks: asking("Which sound should share it?", others.length),
+      asks: "Which sound should share it?",
       choices: () =>
         rings(
           nearest(song, thing.id, others).map((each) => () => ({
@@ -256,15 +256,16 @@ function split({ book: { song }, came }: Desk, thing: Sound | Kit | Making): Com
       label: "Split it off",
       asks: "Which one should have its own copy?",
       choices: () =>
-        // The one you came from is the likeliest, however many there are.
-        rings(
-          using.toSorted((a, b) => Number(b === came) - Number(a === came)).slice(0, MANY).map(
-            (user) => () => {
-              const made = making ? unshare(song, thing.id, user) : ownSound(song, thing.id, user);
-              return { label: find(song, user)!.name, song: made.song, shows: made.id, goes: made.id };
-            },
-          ),
-        ),
+        rings(using.map((user) => () => {
+          const made = making ? unshare(song, thing.id, user) : ownSound(song, thing.id, user);
+          return {
+            label: find(song, user)!.name,
+            song: made.song,
+            shows: made.id,
+            goes: made.id,
+            likely: user === came,
+          };
+        })),
     },
   };
 }

@@ -3,7 +3,7 @@ import type { Choice, Desk, Option } from "../desk.ts";
 import { find, type Song, type Target } from "../song/model.ts";
 import { dials, movable } from "../song/shape.ts";
 import { addShape, couldBeMovedBy, wireTo } from "../song/shaping.ts";
-import { MANY, rings } from "./choices.ts";
+import { rings } from "./choices.ts";
 
 /** What a shape does to each kind of thing it can move. */
 const DOES = { filter: "Open", wave: "Bend", drive: "Push", compressor: "Loosen" } as const;
@@ -37,9 +37,9 @@ export function shaped(desk: Desk, target: Target): Option {
   };
 }
 
-/** The shapes that already play when it does, with room left for making something new. */
+/** The shapes that already play when it does. */
 export function playing(song: Song, target: Target, label?: string): (() => Choice)[] {
-  return couldBeMovedBy(song, target).slice(0, MANY - 2).map((each) => () => ({
+  return couldBeMovedBy(song, target).map((each) => () => ({
     label: label ? `${label}, with ${each.name}` : each.name,
     song: wireTo(song, each.id, target),
     shows: each.id,
@@ -64,7 +64,7 @@ export function moveIt({ book: { song } }: Desk, of: string): Option | undefined
       rings([
         ...still.map((target) => () => drawn(toMove(song, target), song, target)),
         ...still.flatMap((target) => playing(song, target, says(song, target))),
-      ].slice(0, MANY)),
+      ]),
   };
 }
 function says(song: Song, { dial }: Target): string {

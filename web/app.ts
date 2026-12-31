@@ -92,6 +92,8 @@ class App implements Desk {
   /** How many notes or hits the ring you're at had. If that changes, what you chose may have moved. */
   #count = 0;
   #hush: ReturnType<typeof setTimeout> | undefined;
+  /** Set while choices are still turning past. */
+  #spinning: ReturnType<typeof setTimeout> | undefined;
 
   start(): void {
     this.#page();
@@ -225,7 +227,7 @@ class App implements Desk {
       const choices = option.choices();
       this.look.offer = { way, asks: option.asks, choices, from: this.book.kept, aim: null };
       this.look.hover = null;
-      this.layout.open(way, choices.length);
+      this.layout.open(way, choices.length, Math.max(0, choices.findIndex((each) => each.likely)));
     } catch (error) {
       this.say(error instanceof Error ? error.message : String(error));
     }
@@ -239,8 +241,8 @@ class App implements Desk {
     this.#hushed();
     look.offer = { ...offer, aim: index };
     const choice = index === null ? undefined : offer.choices[index];
-    if (!choice) return this.book.drop();
-    this.book.attempt(choice.song);
+    player.swap(() => choice ? this.book.attempt(choice.song) : this.book.drop());
+    if (!choice) return;
     // What's playing already lets you hear it. Otherwise play it by itself.
     if (sounding(this, choice.shows)) return;
     if (isVoicing(find(choice.song, choice.shows)!)) return sample(this, choice.shows);
@@ -252,7 +254,27 @@ class App implements Desk {
     player.play(what, this.#from(choice.song, what));
   }
 
+  turn(by: number, gliding = false): void {
+    if (!this.look.offer) return;
+    this.layout.turn(by, gliding);
+    this.consider(null);
+    clearTimeout(this.#spinning);
+    this.#spinning = setTimeout(() => this.#rest(), 120);
+    this.refresh();
+  }
+
+  /** Try the choice you've turned to. */
+  #rest(): void {
+    clearTimeout(this.#spinning);
+    this.#spinning = undefined;
+    const { facing } = this.layout;
+    this.layout.face(facing);
+    this.consider(facing);
+    this.refresh();
+  }
+
   decide(): void {
+    if (this.#spinning !== undefined && this.look.offer?.aim === null) this.#rest();
     const { offer } = this.look, choice = offer?.choices[offer.aim ?? -1];
     if (!choice) return;
     this.#putAway();
@@ -270,6 +292,8 @@ class App implements Desk {
   }
 
   #putAway(): void {
+    clearTimeout(this.#spinning);
+    this.#spinning = undefined;
     this.#hushed();
     this.look.offer = null;
     this.layout.fold();
@@ -291,12 +315,15 @@ class App implements Desk {
     if (!offer) return;
     const { aim, choices } = offer, likely = choices.findIndex((each) => each.likely);
     if (way === opposite[offer.way]) return this.close();
-    if (aim === null) this.consider(likely < 0 ? Math.floor((choices.length - 1) / 2) : likely);
+    const { layout } = this, count = choices.length, on = way === "right" || way === "down" ? 1 : -1;
+    if (way === offer.way && this.#spinning !== undefined) this.decide();
+    else if (aim === null && layout.turns) this.consider(layout.facing);
+    else if (aim === null) this.consider(likely < 0 ? Math.floor((count - 1) / 2) : likely);
     else if (way === offer.way) this.decide();
-    else {
-      const next = aim + (way === "right" || way === "down" ? 1 : -1);
-      this.consider(Math.max(0, Math.min(choices.length - 1, next)));
-    }
+    else if (layout.turns) {
+      this.consider((aim + on + count) % count);
+      layout.face((aim + on + count) % count);
+    } else this.consider(Math.max(0, Math.min(count - 1, aim + on)));
   }
 
   say(message: string): void {
@@ -520,7 +547,7 @@ class App implements Desk {
         else if (this.#dials.busy) this.#dials.cancel();
         else if (this.look.offer) this.close();
         else this.#out();
-      } else if (event.repeat || this.#hands.busy) return;
+      } else if (this.#hands.busy || event.repeat && !this.#turning(way)) return;
       else if (event.code === "Space") this.#toggle();
       else if (this.#dials.busy) return;
       else if (way) {
@@ -743,10 +770,21 @@ class App implements Desk {
     if (document.activeElement !== field && field.value !== value) field.value = value;
   }
 
+  /** Does this key turn through choices, so that holding it goes on turning? */
+  #turning(way: Way | undefined): boolean {
+    const { offer } = this.look;
+    return offer !== null && this.layout.turns && way !== undefined && way !== offer.way &&
+      way !== opposite[offer.way];
+  }
+
   /** What you're choosing, or how to keep the one you're trying. */
   #asked({ way, asks, choices, aim }: Offer): string {
     const trying = choices[aim ?? -1], [key] = Object.entries(ways).find(([, each]) => each === way)!;
-    return trying ? `${trying.label}. Press it or ${key.slice(-1)} to keep it.` : asks;
+    return trying
+      ? `${trying.label}. Press it or ${key.slice(-1)} to keep it.`
+      : this.layout.turns
+      ? `${asks} Scroll or drag through all ${choices.length}.`
+      : asks;
   }
 
   /** Say how far a change made here would be heard. */
