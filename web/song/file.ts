@@ -11,6 +11,7 @@ import {
   type Hit,
   type Id,
   isVoicing,
+  type Kind,
   type Layer,
   limits,
   type Making,
@@ -29,6 +30,8 @@ import { patchOf, STAGES } from "./patch.ts";
 import { scales } from "./pitch.ts";
 
 const format = "aster";
+/** Goes up when songs saved before a change can't be read after it. One without a number is the first. */
+const version = 1;
 type Range = readonly [number, number];
 
 /** One value in a file, and the words to use if it's wrong. */
@@ -208,30 +211,33 @@ function part(entry: Entry): Part {
   };
 }
 
+/** Everything a song can hold. A new kind is a type error here until it can be read back from a file. */
+const kinds: Readonly<Record<Kind, true>> = {
+  phrase: true,
+  chords: true,
+  follow: true,
+  beat: true,
+  shape: true,
+  section: true,
+  sound: true,
+  kit: true,
+  wave: true,
+  noise: true,
+  envelope: true,
+  filter: true,
+  drive: true,
+  compressor: true,
+  room: true,
+  echo: true,
+  strip: true,
+};
+
 function thing(entry: Entry): Thing {
   const named = {
     id: entry.at("id").text(limits.name),
     name: entry.at("name").text(limits.name),
   };
-  const kind = entry.at("kind").choice([
-    "phrase",
-    "chords",
-    "follow",
-    "beat",
-    "shape",
-    "section",
-    "sound",
-    "kit",
-    "wave",
-    "noise",
-    "envelope",
-    "filter",
-    "drive",
-    "compressor",
-    "room",
-    "echo",
-    "strip",
-  ]);
+  const kind = entry.at("kind").choice(Object.keys(kinds) as Kind[]);
   switch (kind) {
     case "phrase": {
       const steps = entry.at("steps").whole(limits.steps);
@@ -413,6 +419,15 @@ export function read(text: string): Song {
     throw new Error("This file can't be opened: it isn't an Aster song.");
   }
   entry.at("format").choice([format]);
+  const made = entry.at("version").missing ? 1 : entry.at("version").whole([1, 9999]);
+  if (made > version) {
+    throw new Error(
+      "This song was made in a newer Aster. Reload this page to get it, then open the song again.",
+    );
+  }
+  if (made < version) {
+    throw new Error("This song was made in an earlier Aster, and this one can't read it.");
+  }
   const song: Song = {
     name: entry.at("name").text(limits.name),
     tempo: entry.at("tempo").number(limits.tempo),
@@ -508,6 +523,15 @@ function connect(song: Song): void {
         for (const id of each.through) want(id, ["drive", "compressor", "room", "echo"], each.name);
         for (const { to } of each.sends) want(to, ["strip"], each.name);
         break;
+      case "noise":
+      case "envelope":
+      case "drive":
+      case "room":
+      case "echo":
+        // These point at nothing.
+        break;
+      default:
+        each satisfies never;
     }
   }
   for (const each of song.visits) {
@@ -558,5 +582,5 @@ function runs(song: Song): void {
 }
 
 export function write(song: Song): string {
-  return `${JSON.stringify({ format, ...song }, null, 1)}\n`;
+  return `${JSON.stringify({ format, version, ...song }, null, 1)}\n`;
 }

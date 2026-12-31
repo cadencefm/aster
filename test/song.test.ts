@@ -202,6 +202,14 @@ Deno.test("the example survives being saved and opened", () => {
   assert.deepEqual(read(write(song)), song);
 });
 
+Deno.test("a song from another version of Aster says so", () => {
+  const from = (version: unknown) => () =>
+    read(JSON.stringify({ ...JSON.parse(write(firstLight())), version }));
+  assert.throws(from(1000), /made in a newer Aster/);
+  assert.throws(from("one"), /version should be/);
+  assert.deepEqual(from(undefined)(), firstLight());
+});
+
 Deno.test("a damaged file says what's wrong with it", () => {
   const damage = (change: (song: ReturnType<typeof JSON.parse>) => void) => {
     const data = JSON.parse(write(firstLight()));
