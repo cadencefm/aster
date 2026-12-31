@@ -37,6 +37,9 @@ export const sizes: Record<Kind, number> = {
   envelope: 17,
   filter: 17,
   drive: 30,
+  room: 24,
+  echo: 24,
+  strip: 36,
 };
 
 /** How big each kind is beside the ring you're at. */

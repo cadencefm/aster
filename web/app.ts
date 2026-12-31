@@ -35,6 +35,7 @@ import {
   users,
 } from "./song/model.ts";
 import { isPart } from "./song/making.ts";
+import { stripAround, stripOf } from "./song/mixing.ts";
 import { scales, tonicName } from "./song/pitch.ts";
 import { lifts } from "./song/shape.ts";
 import { triggers } from "./song/triggers.ts";
@@ -190,6 +191,7 @@ class App implements Desk {
       force,
       seconds: pitches.length > 1 ? 0.9 : 0.32,
       through: effects(song, way),
+      out: (stripOf(song, sound, piece) ?? stripAround(song, sound))?.id ?? "",
     });
   }
 

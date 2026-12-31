@@ -90,6 +90,8 @@ const VERBS: Readonly<Record<Wire["verb"], string>> = {
   opens: "opens it",
   moves: "moves",
   through: "",
+  out: "",
+  sends: "",
 };
 
 /** How heavy a part's line is where it only passes a section, and where it plays. */

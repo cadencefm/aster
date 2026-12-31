@@ -53,7 +53,7 @@ export function driving(desk: Desk, thing: Drive): Compass {
         rings(
           characters.map((each) => ({
             each,
-            song: changeEffect(song, id, { push: each.push, edge: each.edge, level: each.level }),
+            song: changeEffect(song, id, "drive", { push: each.push, edge: each.edge, level: each.level }),
           }))
             .filter(({ each }) =>
               each.push !== thing.push || each.edge !== thing.edge || each.level !== thing.level

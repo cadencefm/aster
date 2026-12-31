@@ -1,0 +1,135 @@
+import assert from "node:assert/strict";
+import { addBeat, addPhrase, another, emptySong, remove, setHit } from "../web/song/edit.ts";
+import { changeEffect } from "../web/song/effects.ts";
+import { firstLight } from "../web/song/example.ts";
+import { read, write } from "../web/song/file.ts";
+import {
+  changeStrip,
+  comeOutAlone,
+  heardOn,
+  returns,
+  sendTo,
+  stopSending,
+  stripFor,
+  stripOf,
+  strips,
+} from "../web/song/mixing.ts";
+import { get, type Id, type Song } from "../web/song/model.ts";
+import { plan } from "../web/song/play.ts";
+import { rename } from "../web/song/things.ts";
+import { Engine, kits } from "../web/sound/engine.ts";
+
+const rate = 48000, block = 128;
+const soundOn = (song: Song, id: Id) => {
+  const thing = song.things.find((each) => each.id === id)!;
+  return "sound" in thing ? thing.sound : "";
+};
+
+Deno.test("each instrument has one strip however many things play it, and it goes when they do", () => {
+  const one = addPhrase(emptySong()), sound = soundOn(one.song, one.id);
+  const two = another(one.song, one.id), strip = stripFor(two.song, sound)!;
+  assert.equal(soundOn(two.song, two.id), sound);
+  assert.deepEqual(heardOn(two.song, strip.id).toSorted(), [one.id, two.id].toSorted());
+  assert.equal(strips(two.song).filter(({ hears }) => hears.length).length, 1);
+  assert.equal(stripFor(remove(two.song, one.id), sound)?.id, strip.id);
+  assert.deepEqual(remove(remove(two.song, one.id), two.id).things, []);
+});
+
+Deno.test("strips come before what they send to, and nothing can be sent round in a circle", () => {
+  const song = firstLight(),
+    [echo, room] = ["Echo", "Room"].map((name) => returns(song).find((each) => each.name === name)!);
+  const order = strips(song).map(({ id }) => id);
+  for (const { id, sends } of strips(song)) {
+    for (const { to } of sends) assert.ok(order.indexOf(id) < order.indexOf(to));
+  }
+  assert.throws(() => sendTo(song, room!.id, echo!.id, 0.2), /circle/);
+  assert.throws(() => sendTo(song, room!.id, room!.id, 0.2), /circle/);
+  assert.deepEqual(read(write(song)), song);
+});
+
+Deno.test("a send turned all the way down is still there, and a return leaves with the last of them", () => {
+  const { song, id } = addPhrase(emptySong(), "bass"), strip = stripFor(song, soundOn(song, id))!;
+  const [room] = returns(song), down = sendTo(song, strip.id, room!.id, 0);
+  assert.deepEqual(get(down, strip.id, "strip").sends, [{ to: room!.id, level: 0 }]);
+  const none = stopSending(down, strip.id, room!.id);
+  assert.deepEqual(returns(none), []);
+  assert.ok(!none.things.some((each) => each.kind === "room"));
+});
+
+Deno.test("one drum can have a strip to itself, and the rest of the kit stays together", () => {
+  const { song, id } = addBeat(emptySong()), kit = soundOn(song, id);
+  const [kick, snare] = get(song, kit, "kit").sounds;
+  const hit = setHit(setHit(song, id, 0, 0, true), id, 1, 4, true);
+  assert.equal(plan(hit, id).tracks.length, 1);
+  const alone = comeOutAlone(hit, kick!);
+  assert.equal(stripOf(alone.song, kit, 0)!.id, alone.id);
+  assert.equal(stripOf(alone.song, kit, 1)!.id, stripFor(song, kit)!.id);
+  assert.equal(stripFor(alone.song, snare!), undefined);
+  const { tracks, lanes, cues } = plan(alone.song, id);
+  assert.deepEqual(cues.map(({ track }) => lanes[tracks[track]!.out]!.id), [
+    alone.id,
+    stripFor(song, kit)!.id,
+  ]);
+  assert.deepEqual(comeOutAlone(alone.song, kick!), alone);
+  assert.deepEqual(read(write(alone.song)), alone.song);
+});
+
+Deno.test("a strip has the name of what comes out on it", () => {
+  const { song, id } = addPhrase(emptySong()), sound = soundOn(song, id);
+  assert.equal(stripFor(song, sound)!.name, get(song, sound, "sound").name);
+  assert.equal(stripFor(rename(song, sound, "Lantern"), sound)!.name, "Lantern");
+});
+
+Deno.test("a file whose sound has nowhere to come out, or that sends in a circle, says so", () => {
+  const song = firstLight(),
+    broken = (change: (strips: { hears: Id[]; sends: unknown[]; id: Id }[]) => void) => {
+      const written = JSON.parse(write(song));
+      change(written.things.filter((each: { kind: string }) => each.kind === "strip"));
+      return () => read(JSON.stringify(written));
+    };
+  assert.throws(broken((all) => all.forEach((each) => each.hears = [])), /doesn't come out anywhere/);
+  assert.throws(
+    broken((all) => all.forEach((each) => each.sends = [{ to: each.id, level: 1 }])),
+    /sends to itself/,
+  );
+});
+
+function heard(engine: Engine, frames: number): { left: Float32Array; right: Float32Array } {
+  const left = new Float32Array(frames), right = new Float32Array(frames);
+  for (let at = 0; at < frames; at += block) {
+    engine.render(left.subarray(at, at + block), right.subarray(at, at + block));
+  }
+  return { left, right };
+}
+function playing(song: Song): Engine {
+  const engine = new Engine(rate);
+  engine.send({ kits: kits(song), plan: plan(song, "song"), loop: true, play: 0 });
+  return engine;
+}
+
+Deno.test("turning a strip down turns down what it sends, and the meters follow it", () => {
+  const { song: empty, id } = addBeat(emptySong()), song = setHit(empty, id, 0, 0, true);
+  const strip = stripFor(song, soundOn(song, id))!,
+    at = strips(song).findIndex((each) => each.id === strip.id);
+  const level = (song: Song) => {
+    const engine = playing(song), into = new Float32Array(engine.metered);
+    heard(engine, 9600);
+    engine.meters(into);
+    return into;
+  };
+  const before = level(song), after = level(changeStrip(song, strip.id, { level: strip.level / 2 }));
+  for (const [i, each] of before.entries()) assert.ok(Math.abs(after[i]! - each / 2) < 1e-6, `strip ${i}`);
+  assert.ok(before[at]! > 0.05);
+});
+
+Deno.test("what a song rings with is over in its own time, however long that is", () => {
+  const { song: empty, id } = addBeat(emptySong()), song = setHit(empty, id, 0, 0, true);
+  const walls = song.things.find((each) => each.kind === "room")!;
+  for (const seconds of [0.5, 3]) {
+    const engine = playing(changeEffect(song, walls.id, "room", { seconds }));
+    heard(engine, 4800);
+    engine.send({ pause: true });
+    const { left } = heard(engine, rate * 12), last = left.findLastIndex((each) => Math.abs(each) > 0) / rate;
+    assert.ok(last > seconds && last < seconds * 2 + 1.5, `${seconds} s of room lasts ${last} s`);
+  }
+});

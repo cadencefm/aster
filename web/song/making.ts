@@ -24,7 +24,8 @@ import {
 } from "./model.ts";
 import { patchOf, STAGES } from "./patch.ts";
 import type { Preset } from "./sounds.ts";
-import { add, copyIn, type Made, named, prune, put } from "./things.ts";
+import { stripFor } from "./mixing.ts";
+import { add, addStrip, copyIn, type Made, named, prune, put } from "./things.ts";
 
 export function addSound(song: Song, from: Preset): Made {
   return copyIn(song, from.things);
@@ -32,7 +33,15 @@ export function addSound(song: Song, from: Preset): Made {
 
 /** A copy of a sound or a kit with everything it keeps to itself. What it shares stays shared. */
 export function copySound(song: Song, id: Id): Made {
-  return copyIn(song, [id, ...kept(song, id)].map((each) => find(song, each)!));
+  const made = copyIn(song, [id, ...kept(song, id)].map((each) => find(song, each)!));
+  const strip = stripFor(song, id);
+  if (!strip) return made;
+  // It comes out the same way, on a strip of its own.
+  const { level, side, through, sends } = strip, { name } = find(made.song, made.id)!;
+  return {
+    song: addStrip(made.song, { level, side, through, sends, hears: [made.id] }, name).song,
+    id: made.id,
+  };
 }
 
 /** Start a sound over from another. Everything that played through it still does. */

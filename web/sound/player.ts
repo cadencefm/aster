@@ -13,6 +13,7 @@ export class Player {
   left = 0;
   right = 0;
   over = false;
+  /** How loud each strip has been, until the page forgets it. */
   readonly peaks = new Map<string, number>();
   readonly #onChange: () => void;
   readonly #onError: (message: string) => void;
@@ -156,11 +157,11 @@ export class Player {
     this.left = Math.max(this.left, report.left);
     this.right = Math.max(this.right, report.right);
     if (report.left > 1 || report.right > 1) this.over = true;
-    this.#plan?.tracks.forEach((track, i) => {
-      this.peaks.set(track.key, Math.max(this.peaks.get(track.key) ?? 0, report.peaks[i] ?? 0));
-    });
     // A report from before the last command describes music that has moved on.
     if (report.take !== this.#take) return;
+    this.#plan?.lanes.forEach(({ id }, i) => {
+      this.peaks.set(id, Math.max(this.peaks.get(id) ?? 0, report.meters[i] ?? 0));
+    });
     if (this.playing) {
       this.#position = report.position;
       this.#time = report.time;
