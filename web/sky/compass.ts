@@ -41,15 +41,15 @@ import {
   type Wave,
 } from "../song/model.ts";
 import { handles, presets } from "../song/sounds.ts";
-import { SCORE } from "./layout.ts";
+import { SCORE } from "./seats.ts";
 
 export type Compass = Partial<Record<Way, Option>>;
 
 export function compass(desk: Desk): Compass {
   const { song } = desk.book, { look } = desk;
-  if (look.open === null) return look.spot ? begin(desk, look.spot) : {};
-  if (look.open === SCORE) return score(desk);
-  const thing = find(song, look.open);
+  if (look.near === null) return look.spot ? begin(desk, look.spot) : {};
+  if (look.near === SCORE) return score(desk);
+  const thing = find(song, look.near);
   switch (thing?.kind) {
     case "phrase":
     case "follow":
@@ -105,7 +105,7 @@ function intoSection(desk: Desk, thing: Material): Option {
   }
   const put = (into: Section) => () => {
     desk.keep((song) => bringIn(song, into.id, thing.id));
-    desk.open(into.id);
+    desk.go(into.id);
   };
   return {
     label: open.length === 1 ? `Into ${open[0]!.name}` : "Into a section",
@@ -146,7 +146,7 @@ function material(desk: Desk, thing: Material): Compass {
     case "phrase": {
       const heard = song.things.find((each) => each.kind === "follow" && each.phrase === thing.id);
       const chords = song.things.filter((each) => each.kind === "chords");
-      if (heard) points.up = { label: "Hear it with chords", act: () => desk.open(heard.id) };
+      if (heard) points.up = { label: "Hear it with chords", act: () => desk.go(heard.id) };
       else if (chords.length > 1) {
         points.up = {
           label: "Follow chords",
@@ -263,7 +263,7 @@ function sound(desk: Desk, thing: Sound): Compass {
           ),
       };
     }
-    points.down = { label: `Back to ${user.name}`, act: () => desk.open(user.id) };
+    points.down = { label: `Back to ${user.name}`, act: () => desk.go(user.id) };
   }
   return points;
 }
@@ -294,7 +294,7 @@ function section(desk: Desk, thing: Section): Compass {
         }
         : {}),
       left: { label: now.silent ? "Let it play" : "Silence it", act: change({ silent: !now.silent }) },
-      right: { label: `Open ${find(song, part.plays)!.name}`, act: () => desk.open(part.plays) },
+      right: { label: `Open ${find(song, part.plays)!.name}`, act: () => desk.go(part.plays) },
     };
   }
   const outside = song.things.filter(isMaterial).filter((each) =>
@@ -307,14 +307,14 @@ function section(desk: Desk, thing: Section): Compass {
       label: song.visits.some((each) => each.section === thing.id) ? "Play it again" : "Add it to the song",
       act: () => {
         desk.keep((song) => visit(song, thing.id, last < 0 ? song.visits.length : last + 1));
-        desk.open(thing.id, { visit: last < 0 ? desk.book.song.visits.length - 1 : last + 1 });
+        desk.go(thing.id, { visit: last < 0 ? desk.book.song.visits.length - 1 : last + 1 });
       },
     },
     right: {
       label: "Then a new section",
       act: () => desk.make((song) => andThen(song, thing.id, beside(song, thing.at, "right"))),
     },
-    down: { label: "See the song", act: () => desk.open(SCORE, { item: at ?? Math.max(0, last) }) },
+    down: { label: "See the song", act: () => desk.go(SCORE, { item: at ?? Math.max(0, last) }) },
   };
   if (outside.length) {
     points.left = {
@@ -352,7 +352,7 @@ function score(desk: Desk): Compass {
         desk.look.item = at + 1;
       },
     },
-    down: { label: `Open ${name}`, act: () => desk.open(here.section, { visit: at }) },
+    down: { label: `Open ${name}`, act: () => desk.go(here.section, { visit: at }) },
     ...(at > 0 ? { left: { label: "Earlier", act: shift(at - 1) } } : {}),
     ...(at < song.visits.length - 1 ? { right: { label: "Later", act: shift(at + 1) } } : {}),
   };
@@ -361,16 +361,16 @@ function score(desk: Desk): Compass {
 /** Take away what you're holding: the chosen thing inside a ring, or the ring itself. */
 export function takeAway(desk: Desk): void {
   const { look } = desk, { song } = desk.book;
-  if (look.open === null) return;
+  if (look.near === null) return;
   const { item } = look;
-  if (look.open === SCORE) {
+  if (look.near === SCORE) {
     if (item === null) return;
     desk.keep((song) => removeVisit(song, item));
     look.item = desk.book.song.visits.length ? Math.min(item, desk.book.song.visits.length - 1) : null;
-    if (look.item === null) desk.open(null);
+    if (look.item === null) desk.go(null);
     return;
   }
-  const thing = find(song, look.open)!;
+  const thing = find(song, look.near)!;
   if (thing.kind === "chords" && item !== null) {
     desk.keep((song) => removeChord(song, thing.id, item));
     look.item = null;
@@ -381,7 +381,7 @@ export function takeAway(desk: Desk): void {
     const before = song.things.length;
     desk.keep((song) => remove(song, thing.id));
     if (desk.book.song === song) return;
-    desk.open(null);
+    desk.go(null);
     const others = before - desk.book.song.things.length - 1;
     desk.say(
       `Removed ${thing.name}${others > 0 ? ` and ${others} that needed it` : ""}. Undo brings it back.`,

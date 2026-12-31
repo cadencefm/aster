@@ -19,6 +19,9 @@ export const between = (value: number, low = 0, high = 1) => Math.min(high, Math
 export const ease = (t: number) => t * t * (3 - 2 * t);
 export const apart = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 
+/** How much of itself a ring shows at this size, from its shape alone to every detail. */
+export const detail = (r: number) => ease(between((r - 70) / 90));
+
 /** `turn` runs from 0 to 1, clockwise from the top. `out` is 0 at the centre and 1 at the rim. */
 export function on(ring: Ring, turn: number, out: number): Point {
   const angle = turn * TAU;

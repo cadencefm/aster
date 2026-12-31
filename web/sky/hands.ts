@@ -30,7 +30,7 @@ import { chordAt, chordSteps, cycle, spots, type Strike, strikes } from "../song
 import { handles } from "../song/sounds.ts";
 import { sample } from "./compass.ts";
 import { join } from "./join.ts";
-import { SCORE } from "./layout.ts";
+import { SCORE } from "./seats.ts";
 import {
   apart,
   bandAt,
@@ -96,7 +96,9 @@ export class Hands {
   /** The length you last drew. The next note starts with it. */
   #length = 2;
   /** What the wheel is doing until it rests, so one scroll never changes its mind. */
-  #scroll: "view" | "loudness" | null = null;
+  #scroll: "view" | "loudness" | "there" | null = null;
+  /** What you're pinching towards, and how far you've pinched. It lasts until the pointer moves or the fingers lift. */
+  #aim: { readonly onto: Id | null; by: number } | null = null;
   #settling: ReturnType<typeof setTimeout> | undefined;
 
   constructor(canvas: HTMLCanvasElement, desk: Desk) {
@@ -104,6 +106,7 @@ export class Hands {
     this.#canvas = canvas;
     canvas.addEventListener("pointerdown", (event) => this.#down(event));
     canvas.addEventListener("pointermove", (event) => {
+      if (!this.#grip) this.#aim = null;
       if (this.#fingers.has(event.pointerId)) this.#fingers.set(event.pointerId, this.#at(event));
       if (this.#grip) return this.#regrip();
       if (event.pointerId === this.#pointer) this.#gesture?.move(this.#at(event));
@@ -169,26 +172,32 @@ export class Hands {
 
   #under(at: Point): Id | null {
     const { layout, look, book } = this.#desk;
-    const open = look.open && layout.ring(look.open);
-    if (open && apart(open, at) <= open.r * 1.07) return look.open;
+    const near = look.near && layout.ring(look.near);
+    if (near && apart(near, at) <= near.r * 1.07) return look.near;
     const score = layout.ring(SCORE);
     if (score && apart(score, at) <= score.r + 8) return SCORE;
     let best: Id | null = null, nearest = Infinity;
     for (const thing of book.song.things) {
-      const ring = layout.ring(thing.id), light = layout.bodies.get(thing.id)?.light ?? 0;
-      if (!ring || light < 0.4 || thing.id === look.carried?.id) continue;
-      const far = apart(ring, at) - Math.max(ring.r, 16);
-      if (far < 7 && far < nearest) [best, nearest] = [thing.id, far];
+      const ring = layout.ring(thing.id);
+      if (!ring || thing.id === look.carried?.id) continue;
+      const far = apart(ring, at) - Math.max(ring.r, 16), faint = this.#faint(thing.id);
+      if (far >= (faint ? 0 : 7)) continue;
+      // Something faint is only there to press where nothing else is.
+      const rank = far + (faint ? 1e6 : 0);
+      if (rank < nearest) [best, nearest] = [thing.id, rank];
     }
     return best;
+  }
+  #faint(id: Id): boolean {
+    return (this.#desk.layout.ring(id)?.light ?? 0) < 0.4;
   }
 
   #hover(at: Point) {
     const { look, book, layout } = this.#desk;
     const found = this.#under(at);
-    look.hover = found === look.open ? null : found;
+    look.hover = found === look.near ? null : found;
     let cursor = found ? "pointer" : "default";
-    if (found && found === look.open && found !== SCORE) {
+    if (found && layout.within(found) && found !== SCORE) {
       const thing = find(book.song, found)!, ring = layout.ring(found)!;
       const spot = where(ring, at);
       cursor = "default";
@@ -250,11 +259,26 @@ export class Hands {
     const turned = Math.atan2(Math.sin(now.angle - before.angle), Math.cos(now.angle - before.angle));
     now.twist += turned;
     layout.pan({ x: now.middle.x - before.middle.x, y: now.middle.y - before.middle.y });
-    layout.zoom(now.apart / before.apart, now.middle);
     // Hands always turn a little while they pinch, so wait for a turn that's meant.
     if (Math.abs(now.twist) > 0.2) layout.spread(Math.exp(turned * 1.4), now.middle);
-    this.#grip = now;
+    this.#grip = this.#closer(now.apart / before.apart, now.middle) ? null : now;
     this.#desk.refresh();
+  }
+
+  /** Come closer. Something beside the ring you're at isn't in its own place, so go there instead. */
+  #closer(by: number, at: Point): boolean {
+    const { layout } = this.#desk;
+    // The ring you started on comes to the middle, so it slides out from under a hand that stays still.
+    const aim = this.#aim ??= { onto: this.#under(at), by: 1 };
+    if (aim.onto === null || !layout.away(aim.onto) || by <= 1 && aim.by <= 1) {
+      layout.zoom(by, at, aim.onto);
+      return false;
+    }
+    aim.by *= by;
+    if (aim.by < 1.15) return false;
+    this.#aim = null;
+    this.#desk.go(aim.onto);
+    return true;
   }
 
   #lift(event: PointerEvent) {
@@ -270,6 +294,7 @@ export class Hands {
       if (this.#fingers.size === 2) {
         this.cancel();
         this.#grip = this.#gripped();
+        this.#aim = null;
       }
       if (this.#fingers.size > 1) return;
     }
@@ -281,7 +306,7 @@ export class Hands {
     const found = this.#under(at);
     this.#gesture = found === null
       ? this.#sky(at)
-      : found === look.open
+      : found === look.near
       ? this.#inside(layout.ring(found)!, found, at)
       : this.#carry(found, at);
     this.#desk.refresh();
@@ -298,7 +323,7 @@ export class Hands {
       },
       end: (at) => {
         if (dragged) return;
-        if (look.open !== null) this.#desk.open(null);
+        if (look.near !== null) this.#desk.go(null);
         else {
           look.spot = look.spot && this.#desk.book.song.things.length ? null : layout.toSky(at);
           this.#desk.refresh();
@@ -319,21 +344,21 @@ export class Hands {
         if (!dragged || id === SCORE) return;
         look.carried = { id, at: { x: at.x + grip.x, y: at.y + grip.y } };
         const onto = this.#under(at);
-        plan = onto ? join(book.song, id, onto) : null;
+        plan = onto && !this.#faint(onto) ? join(book.song, id, onto) : null;
         look.join = plan && onto ? { onto, verb: plan.verb } : null;
       },
       end: (at) => {
-        if (!dragged || id === SCORE) this.#desk.open(id);
+        if (!dragged || id === SCORE) this.#desk.go(id);
         else if (plan) {
           const { run } = plan;
-          let open: Id = id;
+          let to: Id = id;
           this.#desk.keep((song) => {
             const made = run(song);
-            open = made.open;
+            to = made.to;
             return made.song;
           });
-          this.#desk.open(open);
-        } else if (look.open === null) {
+          this.#desk.go(to);
+        } else if (!layout.away(id)) {
           this.#desk.keep((song) => move(song, id, layout.toSky({ x: at.x + grip.x, y: at.y + grip.y })));
         }
       },
@@ -341,13 +366,7 @@ export class Hands {
   }
 
   #inside(ring: Ring, id: Id, at: Point): Gesture | null {
-    // From far away a ring is something to go to, not something to write in.
-    if (ring.r < 110) {
-      return {
-        move() {},
-        end: () => this.#desk.layout.fit(),
-      };
-    }
+    if (!this.#desk.layout.within(id)) return { move: () => {}, end: () => this.#desk.go(id) };
     if (id === SCORE) return this.#score(ring, at);
     const { song } = this.#desk.book;
     const thing = find(song, id)!;
@@ -668,24 +687,26 @@ export class Hands {
 
   #double(at: Point) {
     const { look, layout, book } = this.#desk;
-    if (look.open === null || this.#under(at) !== look.open) return;
-    const spot = where(layout.ring(look.open)!, at);
+    if (look.near === null || !layout.within(look.near) || this.#under(at) !== look.near) return;
+    const spot = where(layout.ring(look.near)!, at);
     if (spot.out < HUB) return;
-    if (look.open === SCORE) {
-      if (look.item !== null) this.#desk.open(book.song.visits[look.item]!.section, { visit: look.item });
+    if (look.near === SCORE) {
+      if (look.item !== null) this.#desk.go(book.song.visits[look.item]!.section, { visit: look.item });
       return;
     }
-    const thing = find(book.song, look.open)!;
+    const thing = find(book.song, look.near)!;
     if (thing.kind !== "section") return;
     const part = bandAt(thing.parts.length, spot.out);
-    if (part !== undefined) this.#desk.open(thing.parts[part]!.plays);
+    if (part !== undefined) this.#desk.go(thing.parts[part]!.plays);
   }
 
   #erase(at: Point) {
     const { look, layout, book } = this.#desk;
     if (this.#gesture) return this.cancel();
-    if (!look.open || look.open === SCORE || this.#under(at) !== look.open) return;
-    const thing = find(book.song, look.open)!, ring = layout.ring(look.open)!;
+    if (!look.near || look.near === SCORE || !layout.within(look.near) || this.#under(at) !== look.near) {
+      return;
+    }
+    const thing = find(book.song, look.near)!, ring = layout.ring(look.near)!;
     if (thing.kind === "phrase" || thing.kind === "follow") {
       const note = this.#noteAt(ring, thing, at);
       if (note) this.#desk.keep((song) => removeNote(song, this.#written(thing), note.strike.note));
@@ -697,7 +718,9 @@ export class Hands {
     if (this.#gesture) return;
     const { look, layout, book } = this.#desk;
     const at = this.#at(event), closer = event.ctrlKey || event.metaKey, wider = event.shiftKey;
-    const thing = look.open === null || look.open === SCORE ? undefined : find(book.song, look.open);
+    const thing = look.near !== null && look.near !== SCORE && layout.within(look.near)
+      ? find(book.song, look.near)
+      : undefined;
     const note =
       !closer && !wider && this.#scroll !== "view" && (thing?.kind === "phrase" || thing?.kind === "follow")
         ? this.#noteAt(layout.ring(thing.id)!, thing, at)
@@ -710,10 +733,13 @@ export class Hands {
       this.#scroll = null;
     }, 250);
     if (this.#scroll === "view") {
-      if (closer) layout.zoom(Math.exp(-event.deltaY * 0.012), at);
-      // Holding Shift turns a mouse's wheel sideways, so take whichever way it moved.
-      else if (wider) layout.spread(Math.exp(-(event.deltaY || event.deltaX) * 0.004), at);
-      else layout.pan({ x: -event.deltaX, y: -event.deltaY });
+      if (closer) {
+        // What's left of a pinch that has taken you somewhere shouldn't take you any further.
+        if (this.#closer(Math.exp(-event.deltaY * 0.012), at)) this.#scroll = "there";
+      } else if (wider) {
+        // Holding Shift turns a mouse's wheel sideways, so take whichever way it moved.
+        layout.spread(Math.exp(-(event.deltaY || event.deltaX) * 0.004), at);
+      } else layout.pan({ x: -event.deltaX, y: -event.deltaY });
     } else if (note && thing && (thing.kind === "phrase" || thing.kind === "follow")) {
       const id = this.#written(thing);
       const { force } = get(book.song, id, "phrase").notes[note.strike.note]!;

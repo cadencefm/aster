@@ -4,13 +4,13 @@ import type { Playing } from "../song/play.ts";
 import type { Point, Span } from "./ring.ts";
 
 export interface Look {
-  /** The ring that's open, or null for the whole sky. */
-  open: Id | null;
-  /** A chord, a part or a visit chosen inside the open ring. */
+  /** The ring you're at, or null for the whole sky. The layout decides it from the view. */
+  near: Id | null;
+  /** A chord, a part or a visit chosen inside that ring. */
   item: number | null;
-  /** The visit a section was opened from. Null means every time it plays. */
+  /** The visit you came to a section from. Null means every time it plays. */
   visit: number | null;
-  /** Which drum of a kit is open. */
+  /** Which drum of a kit you're looking at. */
   piece: number;
   /** An empty spot you pressed, waiting for you to choose what goes there. */
   spot: Point | null;
@@ -26,7 +26,7 @@ export interface Look {
 
 export function blank(): Look {
   return {
-    open: null,
+    near: null,
     item: null,
     visit: null,
     piece: 0,

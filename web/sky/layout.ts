@@ -1,13 +1,14 @@
-// Where everything is right now. Opening a thing keeps it where it sits, brings
-// what it's wired to within reach and moves the rest out of the way. The places
-// you chose come back when you close it.
-import { get, type Id, type Kind, type Song, wires } from "../song/model.ts";
-import { apart, between, mix, type Point, type Ring, TAU } from "./ring.ts";
+// Where everything is right now, and where you're looking from. Every ring has
+// a place in the sky and stays there. Going to one only moves the camera. As a
+// ring grows, what it's wired to drifts in to its edge, and drifts home again
+// as you leave.
+import type { Id, Kind, Song } from "../song/model.ts";
+import { between as distance, part, type View } from "./camera.ts";
+import { apart, between, ease, mix, type Point, type Ring, TAU } from "./ring.ts";
+import { directions, SCORE, type Seat, seats, songPlace } from "./seats.ts";
 
-/** The song's own ring. It's always in reach, so it isn't one of the things. */
-export const SCORE = "score";
-
-export const closed: Record<Kind, number> = {
+/** How big each ring is in the sky, before you come any closer. */
+export const sizes: Record<Kind, number> = {
   phrase: 44,
   chords: 44,
   beat: 44,
@@ -15,6 +16,7 @@ export const closed: Record<Kind, number> = {
   sound: 21,
   section: 56,
 };
+const SONG = 48;
 
 export interface Stage {
   readonly width: number;
@@ -23,97 +25,57 @@ export interface Stage {
   readonly bottom: number;
 }
 
-interface Body {
+/** A ring in the window. */
+export interface Shown extends Ring {
+  /** 1 is in full view, near 0 is only a hint that something is there. */
+  readonly light: number;
+}
+
+interface Home {
   x: number;
   y: number;
-  r: number;
-  /** 1 is in full view, near 0 is only a hint that something is there. */
-  light: number;
+  readonly size: number;
+  /** New things grow out of the place they were made. */
+  grown: number;
 }
 
-interface View {
-  readonly x: number;
-  readonly y: number;
-  readonly zoom: number;
+/** A ring keeping hold of what it's wired to, and gathering it closer the bigger it is. */
+interface Pull {
+  hold: number;
+  strength: number;
+  seats: Map<Id, Seat>;
 }
 
-/** Everything directly wired to a thing. */
-export function neighbours(song: Song, id: Id): Id[] {
-  if (id === SCORE) return [...new Set(song.visits.map((visit) => visit.section))];
-  const near = wires(song).flatMap((wire) =>
-    wire.from === id ? [wire.to] : wire.to === id ? [wire.from] : []
-  );
-  return [...new Set(near)];
-}
+/** The camera rests on the whole sky or on a ring, until you move it yourself. */
+type Rest = { readonly on: Id | null };
 
-/** Where a neighbour sits around the open ring, and the most room it can take. */
-export interface Seat {
-  readonly angle: number;
-  readonly room: number;
-}
-
-/**
- * Seat neighbours in the four corners, because the compass needs the sides. They
- * keep their order around the ring, each near the angle it came from, and a full
- * corner leaves each of them less room.
- */
-export function seats(near: readonly { id: Id; angle: number }[], out: number): Map<Id, Seat> {
-  const around = near.toSorted((a, b) => a.angle - b.angle);
-  const counts = [0, 0, 0, 0];
-  for (const { angle } of around) {
-    const cost = (corner: number) => off(angle, (corner + 0.5) * TAU / 4) + counts[corner]! * 1.4;
-    counts[[0, 1, 2, 3].reduce((a, b) => cost(b) < cost(a) ? b : a)]!++;
-  }
-  const places = counts.flatMap((count, corner) => {
-    const gap = Math.min(0.46, 0.95 / Math.max(1, count - 1));
-    const room = count > 1 ? gap * out * 0.45 : Infinity;
-    const first = (corner + 0.5) * TAU / 4 - (count - 1) / 2 * gap;
-    return Array.from({ length: count }, (_, i): Seat => ({ angle: first + i * gap, room }));
-  });
-  // Of every way to deal them out in order, take the one that moves them least.
-  const moved = (turn: number) =>
-    around.reduce((sum, { angle }, i) => sum + off(angle, places[(i + turn) % places.length]!.angle) ** 2, 0);
-  const turn = places.map((_, i) => i).reduce((a, b) => moved(b) < moved(a) ? b : a, 0);
-  return new Map(around.map(({ id }, i) => [id, places[(i + turn) % places.length]!]));
-}
-
-/** How far apart two angles are, the short way round. */
-function off(a: number, b: number): number {
-  return Math.abs(((a - b + TAU * 1.5) % TAU) - TAU / 2);
-}
-
-/** The angle from one place to another, clockwise from straight up. */
-function towards(from: Point, to: Point): number {
-  return (Math.atan2(to.x - from.x, from.y - to.y) + TAU) % TAU;
-}
-
-/** Sections sit beside the first place the song uses them. */
-function firstHeard(song: Song): Map<Id, number> {
-  const angles = new Map<Id, number>();
-  const bars = song.visits.map((visit) => get(song, visit.section, "section").bars);
-  const all = bars.reduce((sum, each) => sum + each, 0);
-  let start = 0;
-  song.visits.forEach((visit, i) => {
-    if (!angles.has(visit.section)) angles.set(visit.section, (start + bars[i]! / 2) / all * TAU);
-    start += bars[i]!;
-  });
-  return angles;
-}
+const FAINT = 0.16;
+/** How big a ring is when it first matters, when it starts to gather things, and when you've arrived. */
+const NOTICED = 0.3, COMING = 0.42, ARRIVED = 0.8;
 
 export class Layout {
-  readonly bodies = new Map<Id, Body>();
-  readonly camera = { x: 0, y: 0, zoom: 1 };
-  #open: Id | null = null;
-  /** Where you've moved the whole sky by hand. It's kept for when you come back to it. */
-  #overview: View | null = null;
-  /** How close you like to be to an open ring. Every ring you open uses it. */
-  #focus = 1;
-  /** How far apart things sit, in the whole sky and around an open ring. Their size stays the same. */
-  readonly #spread = { overview: 1, focus: 1 };
-  /** Where you've moved to around the open ring. Opening another starts centred on it. */
-  #aside: Point | null = null;
-  /** The song's ring rests in a corner of the window and opens out in the sky. */
-  readonly #score = { place: { x: 0, y: 0 }, out: 0, grown: 0 };
+  #camera: View = { x: 0, y: 0, zoom: 1 };
+  #rest: Rest | null = { on: null };
+  #near: Id | null = null;
+  /** How close you like to be to a ring. 1 leaves room for what's around it. */
+  #closeness = 1;
+  /** How you like to see the whole sky, if you've chosen. */
+  #whole: View | null = null;
+  /** How far apart things sit in the sky, and around the ring you're at. Their size stays the same. */
+  readonly #spread = { sky: 1, ring: 1 };
+
+  /** Where things are heading. */
+  #places = new Map<Id, Point>();
+  readonly #homes = new Map<Id, Home>();
+  readonly #pulls = new Map<Id, Pull>();
+  /** How far a thing still has to glide after you let go of it. */
+  readonly #slips = new Map<Id, Point>();
+  /** The song's ring waits in the corner while you're somewhere else in it. */
+  #docked = 0;
+  #shown = new Map<Id, Shown>();
+  readonly #visiting = new Set<Id>();
+  #songPlace: { readonly song: Song; readonly at: Point } | null = null;
+
   #stage: Stage = { width: 800, height: 600, top: 64, bottom: 100 };
   readonly #calm = matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -126,106 +88,198 @@ export class Layout {
     return { x: width / 2, y: (top + height - bottom) / 2 };
   }
 
-  /** How big an open ring is, in pixels. */
+  /** How big a ring is when you go to it, in pixels. */
   get reach(): number {
     const { width, height, top, bottom } = this.#stage;
     return between(Math.min(width * 0.265, (height - top - bottom) * 0.315), 110, 340);
   }
 
+  get view(): View {
+    return this.#camera;
+  }
+
+  /** The ring you're at, or null when no ring is close enough. */
+  get near(): Id | null {
+    return this.#near;
+  }
+  /** Whether you're close enough to a ring for it to have gathered everything it's wired to. */
+  get arrived(): boolean {
+    return this.#near !== null && this.#fullness(this.#near) >= ARRIVED && this.gathering(this.#near) > 0.4;
+  }
+  /** How big a ring is, where 1 is how big it is when you go to it. */
+  #fullness(id: Id): number {
+    return (this.ring(id)?.r ?? 0) / this.reach;
+  }
+  /** How strongly a ring has gathered what it's wired to, from 0 to 1. */
+  gathering(id: Id): number {
+    return this.#pulls.get(id)?.strength ?? 0;
+  }
+  /** How much of the sky has given way to the rings that have gathered things. */
+  get gathered(): number {
+    return between([...this.#pulls.values()].reduce((sum, { strength }) => sum + strength, 0));
+  }
+  /** How far the song's ring has gone to its corner, from 0 to 1. */
+  get docked(): number {
+    return this.#docked;
+  }
+
+  ring(id: Id): Shown | undefined {
+    return this.#shown.get(id);
+  }
+  /** Whether a ring is close enough to write in. Further away it's something to go to. */
+  within(id: Id): boolean {
+    return id === this.#near && (this.ring(id)?.r ?? 0) >= Math.min(130, this.reach * 0.95);
+  }
+  /** Whether a thing has left its own place to be beside the ring you're at. */
+  away(id: Id): boolean {
+    if (id === SCORE) return this.#docked > 0.5;
+    return this.#visiting.has(id);
+  }
+
   /** Where a place in the song is in the window. */
   toScreen(at: Point): Point {
-    return this.#shown(times(at, this.#spread.overview));
+    return this.#over(times(at, this.#spread.sky));
   }
   /** Which place in the song is here in the window. */
   toSky(at: Point): Point {
-    return times(this.#under(at), 1 / this.#spread.overview);
+    return times(this.#under(at), 1 / this.#spread.sky);
   }
-  #shown(at: Point): Point {
-    const { x, y } = this.centre, { camera } = this;
+  #over(at: Point): Point {
+    const { x, y } = this.centre, camera = this.#camera;
     return { x: x + (at.x - camera.x) * camera.zoom, y: y + (at.y - camera.y) * camera.zoom };
   }
   #under(at: Point): Point {
-    const { x, y } = this.centre, { camera } = this;
+    const { x, y } = this.centre, camera = this.#camera;
     return { x: camera.x + (at.x - x) / camera.zoom, y: camera.y + (at.y - y) / camera.zoom };
   }
-  ring(id: Id): Ring | undefined {
-    if (id === SCORE) return this.#scoreRing();
-    const body = this.bodies.get(id);
-    return body && { ...this.#shown(body), r: body.r * this.camera.zoom };
-  }
-  #scoreRing(): Ring | undefined {
-    const { place, out, grown } = this.#score;
-    if (!grown) return undefined;
-    const open = this.#shown(place);
-    return {
-      x: mix(62, open.x, out),
-      y: mix(this.#stage.top + 66, open.y, out),
-      r: mix(40 * grown, this.reach * this.camera.zoom, out),
-    };
+
+  // ---- Looking around ---------------------------------------------------
+
+  /** Go to a ring, or step back to the whole sky with null. */
+  go(id: Id | null): void {
+    // However you were looking just now is how you'll look next time, unless you were still on the way.
+    if (!this.#rest) {
+      if (this.arrived) this.#closeness = Math.min(8, this.#fullness(this.#near!));
+      else if (this.#near === null && this.#camera.zoom * sizes.section < this.reach / 2) {
+        this.#whole = this.#camera;
+      }
+    }
+    this.#near = id;
+    this.#rest = { on: id };
   }
 
   pan(by: Point): void {
-    this.camera.x -= by.x / this.camera.zoom;
-    this.camera.y -= by.y / this.camera.zoom;
-    this.#hold();
+    const { x, y, zoom } = this.#camera;
+    this.#take({ x: x - by.x / zoom, y: y - by.y / zoom, zoom });
   }
-  zoom(by: number, at: Point): void {
-    const before = this.#under(at);
-    this.camera.zoom = between(this.camera.zoom * by, 0.15, 5);
-    if (this.#open !== null) this.#focus = this.camera.zoom;
-    this.#keep(before, at);
+
+  /**
+   * Come closer or step back. The place under your hand stays there, unless
+   * you're on your way to a ring. Then the ring comes to the middle instead.
+   */
+  zoom(by: number, at: Point, onto: Id | null = null): void {
+    const { zoom } = this.#camera, { centre, reach } = this;
+    const size = this.#homes.get(this.#near ?? "")?.size ?? sizes.section;
+    const next = between(zoom * by, 0.15, Math.max(zoom, 8 * reach / size)), grew = next / zoom;
+    const ring = onto === null || grew <= 1 ? undefined : this.#home(onto);
+    if (!ring) return this.#take(this.#keeping(this.#under(at), at, next));
+    const there = ease(between((ring.r / reach - 0.9) / 0.4));
+    const goal = (axis: "x" | "y") =>
+      mix(
+        centre[axis] + (ring[axis] - centre[axis]) / grew,
+        at[axis] + (ring[axis] - at[axis]) * grew,
+        there,
+      );
+    this.#take(this.#keeping(this.#homes.get(onto!)!, { x: goal("x"), y: goal("y") }, next));
   }
-  /** Move things apart or together. In the whole sky, what's under your hand stays there. */
+
+  /** Move things apart or together. In the sky, what's under your hand stays there. */
   spread(by: number, at: Point): void {
-    if (this.#open !== null) {
-      this.#spread.focus = between(this.#spread.focus * by, 0.15, 6);
-      return;
+    if (this.#near !== null) {
+      this.#spread.ring = between(this.#spread.ring * by, 0.15, 6);
+      return this.#arrange();
     }
-    const before = this.#under(at), was = this.#spread.overview;
-    const change = (this.#spread.overview = between(was * by, 0.3, 6)) / was;
-    for (const body of this.bodies.values()) Object.assign(body, times(body, change));
-    this.#keep(times(before, change), at);
+    const before = this.#under(at), was = this.#spread.sky;
+    const change = (this.#spread.sky = between(was * by, 0.3, 6)) / was;
+    for (const home of this.#homes.values()) Object.assign(home, times(home, change));
+    this.#take(this.#keeping(times(before, change), at, this.#camera.zoom));
   }
-  /** Look so that a place in the sky is right here in the window. */
-  #keep(place: Point, at: Point): void {
-    const { x, y } = this.centre, { zoom } = this.camera;
-    this.camera.x = place.x - (at.x - x) / zoom;
-    this.camera.y = place.y - (at.y - y) / zoom;
-    this.#hold();
-  }
-  #hold(): void {
-    if (this.#open === null) this.#overview = { ...this.camera };
-    else this.#aside = { x: this.camera.x, y: this.camera.y };
-  }
+
   /** Whether you've moved the view from where it rests. */
   get moved(): boolean {
-    const { overview, focus } = this.#spread;
-    return this.#open === null
-      ? this.#overview !== null || overview !== 1
-      : this.#aside !== null || this.#focus !== 1 || focus !== 1;
+    if (!this.#rest) return true;
+    return this.#near === null
+      ? this.#whole !== null || this.#spread.sky !== 1
+      : this.#closeness !== 1 || this.#spread.ring !== 1;
   }
   /** Go back to the view that has room for everything that matters here. */
   fit(): void {
-    if (this.#open === null) [this.#overview, this.#spread.overview] = [null, 1];
-    else [this.#aside, this.#focus, this.#spread.focus] = [null, 1, 1];
+    if (this.#near === null) [this.#whole, this.#spread.sky] = [null, 1];
+    else [this.#closeness, this.#spread.ring] = [1, 1];
+    this.#rest = { on: this.#near };
   }
   /** Forget where you were looking, for a different song. */
   reset(): void {
-    this.#overview = this.#aside = null;
-    this.#spread.overview = 1;
+    this.#near = this.#whole = this.#songPlace = null;
+    this.#rest = { on: null };
+    this.#spread.sky = 1;
   }
 
-  /** Move everything one frame closer to where it belongs. Says whether it has arrived. */
-  advance(song: Song, open: Id | null, carried: { id: Id; at: Point } | null, seconds: number): boolean {
-    if (open !== this.#open) this.#aside = null;
-    this.#open = open;
-    const goals = new Map<Id, Body>();
-    const view = this.#goals(song, open, goals);
-    if (carried) {
-      const at = this.#under(carried.at);
-      const goal = goals.get(carried.id);
-      if (goal) Object.assign(goal, at, { light: 1 });
+  /** The view that puts a place in the sky right here in the window. */
+  #keeping(place: Point, at: Point, zoom: number): View {
+    const { x, y } = this.centre;
+    return { x: place.x - (at.x - x) / zoom, y: place.y - (at.y - y) / zoom, zoom };
+  }
+  /** Your hand has the camera now. */
+  #take(view: View): void {
+    this.#camera = view;
+    this.#rest = null;
+    this.#near = this.#strongest();
+    this.#arrange();
+  }
+
+  /** A ring in its own place, whether or not it's there right now. */
+  #home(id: Id): Ring | undefined {
+    const home = this.#homes.get(id);
+    return home && { ...this.#over(home), r: home.size * home.grown * this.#camera.zoom };
+  }
+  #outside(id: Id): boolean {
+    const ring = this.#home(id), { width, height } = this.#stage;
+    if (!ring) return false;
+    const { x, y, r } = ring;
+    return x + r < 0 || x - r > width || y + r < 0 || y - r > height;
+  }
+
+  /**
+   * How much a ring matters from here, from how big it is and how far it is
+   * from the middle. It's at its strongest anywhere in the middle and fades
+   * towards the edge, so moving between two rings trades one for the other.
+   */
+  #pullOf(id: Id): { hold: number; strength: number } {
+    const ring = this.#home(id);
+    // On the way somewhere, the rings you pass don't join in.
+    if (!ring || this.#rest && this.#rest.on !== id) return { hold: 0, strength: 0 };
+    const { reach } = this, full = ring.r / reach;
+    const inside = (ring.r - apart(this.centre, ring)) / reach;
+    const central = ease(between((inside + 0.3) / 0.6));
+    const over = (low: number, high: number) => ease(between((full - low) / (high - low))) * central;
+    return { hold: over(NOTICED, COMING), strength: over(COMING, ARRIVED) };
+  }
+
+  /** The ring that matters most from here. */
+  #strongest(): Id | null {
+    let best: Id | null = null, most = 0.01;
+    for (const id of this.#homes.keys()) {
+      const { hold, strength } = this.#pullOf(id);
+      if (hold + strength > most) [best, most] = [id, hold + strength];
     }
+    return best;
+  }
+
+  // ---- Every frame ------------------------------------------------------
+
+  /** Move everything one frame closer to where it belongs. Says whether it has arrived. */
+  advance(song: Song, carried: { id: Id; at: Point } | null, seconds: number): boolean {
     const quick = this.#calm.matches ? 1 : 1 - Math.exp(-seconds * 11);
     let moved = 0;
     const nearer = (now: number, goal: number, scale = 1) => {
@@ -233,97 +287,175 @@ export class Layout {
       moved = Math.max(moved, Math.abs(goal - next) * scale);
       return next;
     };
-    this.camera.x = nearer(this.camera.x, view.x);
-    this.camera.y = nearer(this.camera.y, view.y);
-    this.camera.zoom = nearer(this.camera.zoom, view.zoom, 300);
-    const score = this.#score;
-    score.out = nearer(score.out, open === SCORE ? 1 : 0, 300);
-    score.grown = song.visits.length ? nearer(score.grown || 0.2, 1, 40) : 0;
-    for (const id of this.bodies.keys()) if (!goals.has(id)) this.bodies.delete(id);
-    for (const [id, goal] of goals) {
-      const body = this.bodies.get(id);
-      if (!body) {
-        // New things grow out of the place they were made.
-        this.bodies.set(id, { ...goal, r: goal.r * 0.2, light: 0 });
-        moved = 1;
-        continue;
-      }
-      const held = carried?.id === id;
-      body.x = held ? goal.x : nearer(body.x, goal.x);
-      body.y = held ? goal.y : nearer(body.y, goal.y);
-      body.r = nearer(body.r, goal.r);
-      body.light = nearer(body.light, goal.light, 60);
+
+    const empty = !this.#homes.size;
+    this.#settle(song, nearer);
+    if (this.#near !== null && !this.#homes.has(this.#near)) this.go(null);
+
+    const goal = this.#goal();
+    if (goal) {
+      const arrived = distance(this.#camera, goal) < 0.05 || empty && this.#near === null;
+      this.#camera = arrived ? goal : part(this.#camera, goal, quick);
+      if (!arrived) moved = Math.max(moved, distance(this.#camera, goal));
+    }
+
+    const waits = this.#near === null ? this.#outside(SCORE) : this.#near !== SCORE;
+    this.#docked = nearer(this.#docked, waits ? 1 : 0, 300);
+
+    this.#gather(song, nearer);
+
+    for (const [id, slip] of this.#slips) {
+      const left = times(slip, 1 - quick);
+      if (Math.hypot(left.x, left.y) < 0.05) this.#slips.delete(id);
+      else this.#slips.set(id, left);
+      moved = 1;
+    }
+    this.#arrange();
+    if (carried && this.#shown.has(carried.id)) {
+      const { x, y } = this.#shown.get(carried.id)!, slip = this.#slips.get(carried.id) ?? { x: 0, y: 0 };
+      this.#slips.set(carried.id, { x: carried.at.x - x + slip.x, y: carried.at.y - y + slip.y });
+      this.#arrange();
     }
     return moved === 0;
   }
 
-  #goals(song: Song, open: Id | null, goals: Map<Id, Body>): View {
-    const { overview, focus } = this.#spread;
-    for (const thing of song.things) {
-      goals.set(thing.id, { ...times(thing.at, overview), r: closed[thing.kind], light: 1 });
-    }
-    const { reach } = this;
-    // The song's ring needs its corner on the left while it isn't open.
-    const kept = song.visits.length && open !== SCORE ? 110 : 0;
-    const there = open === SCORE ? song.visits.length > 0 : open !== null && goals.has(open);
-    if (open === null || !there) return this.#overview ?? this.#around([...goals.values()], kept);
-
-    const near = neighbours(song, open);
-    const from = open === SCORE ? middle(near.map((id) => goals.get(id)!)) : { ...goals.get(open)! };
-    if (open === SCORE) this.#score.place = from;
-    const heard = open === SCORE ? firstHeard(song) : null;
-    const edge = reach + Math.max(58, reach * 0.3) * focus;
-    const seated = seats(
-      near.map((id) => ({ id, angle: heard?.get(id) ?? towards(from, goals.get(id)!) })),
-      edge + closed.section,
-    );
-    for (const [id, body] of goals) {
-      const seat = seated.get(id);
-      if (id === open) body.r = reach;
-      else if (seat) {
-        const out = edge + body.r;
-        body.r = Math.min(body.r, seat.room);
-        body.x = from.x + Math.sin(seat.angle) * out;
-        const { top, bottom, height } = this.#stage, { y } = this.centre;
-        const up = -Math.cos(seat.angle) * out;
-        // Until you spread them yourself, keep them inside the window.
-        body.y = from.y +
-          (focus > 1 ? up : between(up, top + body.r - y, height - bottom - body.r - 20 - y));
-      } else {
-        const far = Math.max(apart(from, body), reach * 2.5) / Math.max(1, apart(from, body));
-        body.x = from.x + (body.x - from.x) * far;
-        body.y = from.y + (body.y - from.y) * far;
-        body.light = 0.16;
+  /** Bring every home towards its place in the song. */
+  #settle(song: Song, nearer: (now: number, goal: number, scale?: number) => number): void {
+    const { sky } = this.#spread, { zoom } = this.#camera;
+    this.#places = new Map(song.things.map((thing) => [thing.id, times(thing.at, sky)]));
+    const kinds = new Map(song.things.map((thing) => [thing.id, sizes[thing.kind]]));
+    if (song.visits.length) {
+      if (this.#songPlace?.song !== song) {
+        this.#songPlace = { song, at: songPlace(song, this.#songPlace?.at ?? null) };
       }
+      this.#places.set(SCORE, times(this.#songPlace.at, sky));
+      kinds.set(SCORE, SONG);
     }
-    return { ...(this.#aside ?? { x: from.x, y: from.y }), zoom: this.#focus };
+    for (const id of this.#homes.keys()) if (!this.#places.has(id)) this.#homes.delete(id);
+    for (const [id, place] of this.#places) {
+      const home = this.#homes.get(id);
+      if (!home) {
+        this.#homes.set(id, { ...place, size: kinds.get(id)!, grown: nearer(0.2, 1, 60) });
+        continue;
+      }
+      home.x = nearer(home.x, place.x, zoom);
+      home.y = nearer(home.y, place.y, zoom);
+      home.grown = nearer(home.grown, 1, 60);
+    }
   }
 
-  /** A view with all of these in it, leaving some of the left side free. */
-  #around(places: readonly Ring[], kept: number): View {
-    if (!places.length) return { x: 0, y: 0, zoom: 1 };
+  /** Where the camera rests, or null while you hold it. */
+  #goal(): View | null {
+    if (!this.#rest) return null;
+    const { on } = this.#rest;
+    if (on === null) return this.#whole ?? this.#around();
+    return { ...this.#places.get(on)!, zoom: this.reach * this.#closeness / this.#homes.get(on)!.size };
+  }
+
+  /** A view with everything in it. */
+  #around(): View {
+    if (!this.#places.size) return { x: 0, y: 0, zoom: 1 };
     const { width, height, top, bottom } = this.#stage;
-    const left = Math.min(...places.map(({ x, r }) => x - r)),
-      right = Math.max(...places.map(({ x, r }) => x + r));
-    const high = Math.min(...places.map(({ y, r }) => y - r)),
-      low = Math.max(...places.map(({ y, r }) => y + r));
-    const zoom = between(
-      Math.min((width - 130 - kept) / (right - left), (height - top - bottom - 90) / (low - high)),
-      0.15,
-      1.1,
+    const all = [...this.#places].map(([id, place]) => ({ ...place, r: this.#homes.get(id)!.size }));
+    const left = Math.min(...all.map(({ x, r }) => x - r)), right = Math.max(...all.map(({ x, r }) => x + r));
+    const high = Math.min(...all.map(({ y, r }) => y - r)), low = Math.max(...all.map(({ y, r }) => y + r));
+    const zoom = Math.min((width - 130) / (right - left), (height - top - bottom - 90) / (low - high));
+    return { x: (left + right) / 2, y: (high + low) / 2, zoom: between(zoom, 0.15, 1.1) };
+  }
+
+  /** Let each ring that matters from here gather what it's wired to. */
+  #gather(song: Song, nearer: (now: number, goal: number, scale?: number) => number): void {
+    for (const id of this.#homes.keys()) {
+      const goal = this.#pullOf(id), pull = this.#pulls.get(id) ?? { hold: 0, strength: 0, seats: new Map() };
+      pull.hold = nearer(pull.hold, goal.hold, 300);
+      pull.strength = nearer(pull.strength, goal.strength, 300);
+      if (pull.hold === 0 && pull.strength === 0) {
+        this.#pulls.delete(id);
+        continue;
+      }
+      const wanted = seats(directions(song, id, this.#places), this.reach + this.#gap + sizes.section);
+      pull.seats = new Map([...wanted].map(([each, seat]) => {
+        const now = pull.seats.get(each);
+        if (!now) return [each, seat];
+        const turn = ((seat.angle - now.angle + TAU * 1.5) % TAU) - TAU / 2;
+        return [each, { angle: nearer(now.angle, now.angle + turn, 300), room: seat.room }];
+      }));
+      this.#pulls.set(id, pull);
+    }
+    for (const id of this.#pulls.keys()) if (!this.#homes.has(id)) this.#pulls.delete(id);
+  }
+
+  /** The room between a ring and what sits around it. */
+  get #gap(): number {
+    return Math.max(58, this.reach * 0.3);
+  }
+
+  /** Work out where every ring is in the window. */
+  #arrange(): void {
+    const homes = new Map([...this.#homes.keys()].map((id) => [id, this.#home(id)!]));
+    const pulls = [...this.#pulls].filter(([id]) => homes.has(id));
+    // A ring can be leaving one place for another, so find those before what sits around them.
+    const held = new Map(pulls.map(([id]) => [id, this.#beside(id, homes.get(id)!, pulls, homes)]));
+    this.#visiting.clear();
+    this.#shown = new Map([...homes].map(([id, home]) => {
+      const ring = held.get(id) ?? this.#beside(id, home, pulls, held);
+      if (apart(ring, home) > 2) this.#visiting.add(id);
+      const slip = this.#slips.get(id);
+      const aside = pulls.reduce(
+        (sum, [near, { strength, seats }]) => near === id || seats.has(id) ? sum : sum + strength,
+        0,
+      );
+      const light = slip ? 1 : mix(1, FAINT, between(aside));
+      const shown = slip ? { x: ring.x + slip.x, y: ring.y + slip.y, r: ring.r } : ring;
+      return [id, id === SCORE ? this.#corner(shown, light) : { ...shown, light }];
+    }));
+  }
+
+  /** Where a ring is once everything pulling on it has had its share. */
+  #beside(id: Id, home: Ring, pulls: [Id, Pull][], rings: ReadonlyMap<Id, Ring>): Ring {
+    const { ring: spread } = this.#spread, { size, grown } = this.#homes.get(id)!;
+    const { top, bottom, height } = this.#stage, { y: middle } = this.centre;
+    return pulls.reduce((now, [near, { hold, strength, seats }]) => {
+      const seat = seats.get(id), ring = rings.get(near);
+      if (!seat || !ring || near === id) return now;
+      const full = ring.r / this.reach;
+      const r = Math.min(size, seat.room * Math.min(1, full)) * grown;
+      const out = ring.r + this.#gap * spread + r, up = -Math.cos(seat.angle) * out;
+      // Everything stays inside the window until you come closer or spread it out yourself.
+      const loose = spread > 1 ? 1 : ease(between((full - 1) / 0.4));
+      const inside = between(up, top + r - middle, height - bottom - r - 20 - middle);
+      const sat = { x: ring.x + Math.sin(seat.angle) * out, y: ring.y + mix(inside, up, loose), r };
+      return blend(blend(now, this.#leashed(home, ring, r, out), hold), sat, strength);
+    }, home);
+  }
+
+  /** What's wired to the ring you're at waits at the window's edge when its own place is further out. */
+  #leashed(home: Ring, ring: Ring, r: number, least: number): Ring {
+    const { width, height, top, bottom } = this.#stage, far = apart(ring, home);
+    const room = (from: number, to: number, low: number, high: number) =>
+      to > high ? (high - from) / (to - from) : to < low ? (low - from) / (to - from) : 1;
+    const share = Math.min(
+      room(ring.x, home.x, r + 16, width - r - 16),
+      room(ring.y, home.y, top + r, height - bottom - r - 20),
     );
-    return { x: (left + right) / 2 - kept / 2 / zoom, y: (high + low) / 2, zoom };
+    const kept = between(share, Math.min(1, least / Math.max(1, far)), 1);
+    return { x: mix(ring.x, home.x, kept), y: mix(ring.y, home.y, kept), r: mix(r, home.r, kept ** 3) };
+  }
+
+  #corner({ x, y, r }: Ring, light: number): Shown {
+    const { top } = this.#stage, there = this.#docked;
+    return {
+      x: mix(x, 62, there),
+      y: mix(y, top + 66, there),
+      r: mix(r, 40, there),
+      light: mix(light, 1, there),
+    };
   }
 }
 
 function times(at: Point, by: number): Point {
   return { x: at.x * by, y: at.y * by };
 }
-
-function middle(points: readonly Point[]): Point {
-  if (!points.length) return { x: 0, y: 0 };
-  return {
-    x: points.reduce((sum, point) => sum + point.x, 0) / points.length,
-    y: points.reduce((sum, point) => sum + point.y, 0) / points.length,
-  };
+function blend(a: Ring, b: Ring, t: number): Ring {
+  return { x: mix(a.x, b.x, t), y: mix(a.y, b.y, t), r: mix(a.r, b.r, t) };
 }

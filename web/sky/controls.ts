@@ -1,8 +1,8 @@
-// The sliders each open ring offers, for what a hand on the ring can't show.
+// The sliders the ring you're at offers, for what a hand on the ring can't show.
 import { changeStage, mixPart, setOctave } from "../song/edit.ts";
 import { find, type Section, type Song, type Sound } from "../song/model.ts";
 import { handles } from "../song/sounds.ts";
-import { SCORE } from "./layout.ts";
+import { SCORE } from "./seats.ts";
 import type { Look } from "./look.ts";
 
 export interface Slider {
@@ -16,8 +16,8 @@ export interface Slider {
 const percent = (value: number) => `${Math.round(value * 100)}`;
 
 export function controls(song: Song, look: Look): Slider[] {
-  if (look.open === SCORE) return ofSong(song);
-  const thing = look.open ? find(song, look.open) : undefined;
+  if (look.near === SCORE) return ofSong(song);
+  const thing = look.near ? find(song, look.near) : undefined;
   switch (thing?.kind) {
     case "phrase":
     case "chords":

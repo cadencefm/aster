@@ -137,7 +137,7 @@ export function preset(name: string): Preset {
   return found;
 }
 
-/** The stages you hold when a sound is open: its last level, that level's envelope and the last filter. */
+/** The stages you hold when you're at a sound: its last level, that level's envelope and the last filter. */
 export function handles(patch: Patch): { envelope: number; filter: number; wave: number } {
   const level = patch.stages.findLast((stage) => stage.kind === "level");
   return {
