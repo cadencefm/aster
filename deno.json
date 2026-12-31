@@ -2,7 +2,9 @@
   "tasks": {
     "dev": "deno run --no-remote --allow-net=127.0.0.1:8010 --allow-read=web tools/serve.ts",
     "test": "deno test --no-remote --allow-read test/",
-    "check": "deno fmt --check && deno lint && deno check web tools test && deno task test"
+    "check": "deno fmt --check && deno lint && deno check web tools test browser && deno task test",
+    "build": "deno run --no-remote --allow-read=. --allow-write=dist tools/build.ts",
+    "browser": "deno task build && deno test --no-remote --allow-read --allow-write --allow-env=CHROME --allow-net=127.0.0.1 --allow-run browser/"
   },
   "compilerOptions": {
     "strict": true,
@@ -12,6 +14,6 @@
     "verbatimModuleSyntax": true,
     "lib": ["dom", "dom.iterable", "esnext", "deno.ns"]
   },
-  "fmt": { "lineWidth": 110, "exclude": ["tmp", "test/fivefold.aster.json"] },
-  "lint": { "exclude": ["tmp"] }
+  "fmt": { "lineWidth": 110, "exclude": ["dist", "tmp", "test/fivefold.aster.json"] },
+  "lint": { "exclude": ["dist", "tmp"] }
 }

@@ -591,7 +591,8 @@ class App implements Desk {
   }
 
   #frame(now: number): void {
-    const seconds = Math.min(0.05, (now - this.#before) / 1000);
+    // A slow computer can say a frame began before we asked for it, and nothing should move backwards.
+    const seconds = between((now - this.#before) / 1000, 0, 0.05);
     this.#before = now;
     const { song } = this.book, { look, player, layout } = this;
     const stale = this.#stale;

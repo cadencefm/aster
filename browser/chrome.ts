@@ -1,0 +1,224 @@
+// Uses a page the way a person would, in a real Chrome with nothing on screen. It talks to
+// Chrome the way its own developer tools do, so there's no package to install.
+
+const places = [
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+  "/usr/bin/google-chrome",
+  "/usr/bin/chromium",
+];
+
+interface Answer {
+  readonly id?: number;
+  readonly method?: string;
+  // deno-lint-ignore no-explicit-any
+  readonly params?: any;
+  // deno-lint-ignore no-explicit-any
+  readonly result?: any;
+  readonly error?: { readonly message: string };
+}
+
+const letters: Record<string, string> = { " ": "Space", Escape: "Escape", Enter: "Enter" };
+
+export class Page {
+  /** Errors, and files that didn't arrive. */
+  readonly wrong: string[] = [];
+  readonly #socket: WebSocket;
+  readonly #waiting = new Map<number, PromiseWithResolvers<Answer>>();
+  #session: string | undefined;
+  #sent = 0;
+
+  constructor(socket: WebSocket) {
+    this.#socket = socket;
+    socket.onmessage = ({ data }) => this.#hear(JSON.parse(data));
+    socket.onclose = () => {
+      for (const { reject } of this.#waiting.values()) reject(new Error("Chrome closed."));
+    };
+  }
+
+  #hear(answer: Answer) {
+    if (answer.id !== undefined) {
+      this.#waiting.get(answer.id)?.resolve(answer);
+      this.#waiting.delete(answer.id);
+      return;
+    }
+    const { method, params } = answer;
+    if (method === "Runtime.exceptionThrown") {
+      const { text, exception } = params.exceptionDetails;
+      this.wrong.push(exception?.description ?? text);
+    } else if (method === "Log.entryAdded" && params.entry.level === "error") {
+      this.wrong.push(`${params.entry.text} ${params.entry.url ?? ""}`);
+    } else if (method === "Runtime.consoleAPICalled" && params.type === "error") {
+      this.wrong.push(
+        params.args.map((each: { value?: unknown; description?: string }) => each.value ?? each.description)
+          .join(" "),
+      );
+    }
+  }
+
+  // deno-lint-ignore no-explicit-any
+  async send(method: string, params: object = {}): Promise<any> {
+    if (this.#socket.readyState !== WebSocket.OPEN) throw new Error("Chrome closed.");
+    const id = ++this.#sent, waiting = Promise.withResolvers<Answer>();
+    this.#waiting.set(id, waiting);
+    this.#socket.send(JSON.stringify({ id, method, params, sessionId: this.#session }));
+    const { result, error } = await waiting.promise;
+    if (error) throw new Error(`${method}: ${error.message}`);
+    return result;
+  }
+
+  async start(url: string, width: number, height: number) {
+    const { targetId } = await this.send("Target.createTarget", { url: "about:blank" });
+    const { sessionId } = await this.send("Target.attachToTarget", { targetId, flatten: true });
+    this.#session = sessionId;
+    for (const each of ["Runtime", "Log", "Page"]) await this.send(`${each}.enable`);
+    await this.size(width, height);
+    await this.go(url);
+  }
+
+  async go(url: string) {
+    await this.send("Page.navigate", { url });
+    await this.until(
+      "document.readyState === 'complete' && location.href !== 'about:blank'",
+      "the page to load",
+    );
+  }
+
+  async reload() {
+    await this.ask("window.before = true");
+    await this.send("Page.reload");
+    await this.until("!window.before && document.readyState === 'complete'", "the page to load again");
+  }
+
+  async size(width: number, height: number) {
+    const mobile = width < 768;
+    await this.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile });
+    await this.send("Emulation.setTouchEmulationEnabled", { enabled: mobile });
+  }
+
+  /** What some JavaScript comes to in the page. */
+  // deno-lint-ignore no-explicit-any
+  async ask(expression: string): Promise<any> {
+    const { result, exceptionDetails } = await this.send("Runtime.evaluate", {
+      expression,
+      awaitPromise: true,
+      returnByValue: true,
+    });
+    if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
+    return result.value;
+  }
+
+  async until(expression: string, what: string, seconds = 10) {
+    for (const end = Date.now() + seconds * 1000; Date.now() < end;) {
+      if (await this.ask(expression)) return;
+      if (this.wrong.length) throw new Error(`While waiting for ${what}: ${this.wrong.join("\n")}`);
+      await new Promise((done) => setTimeout(done, 50));
+    }
+    throw new Error(`Waited ${seconds} seconds for ${what}.`);
+  }
+
+  async key(key: string) {
+    const code = letters[key] ?? `Key${key.toUpperCase()}`, text = key.length === 1 ? { text: key } : {};
+    await this.send("Input.dispatchKeyEvent", { type: "keyDown", key, code, ...text });
+    await this.send("Input.dispatchKeyEvent", { type: "keyUp", key, code });
+  }
+
+  async press(x: number, y: number) {
+    for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) {
+      await this.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+    }
+  }
+
+  async tap(x: number, y: number) {
+    await this.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+    await this.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  }
+
+  /** The middle of something on the page. */
+  middle(selector: string): Promise<{ x: number; y: number }> {
+    return this.ask(`(() => {
+      const { x, y, width, height } = document.querySelector(${
+      JSON.stringify(selector)
+    }).getBoundingClientRect();
+      return { x: x + width / 2, y: y + height / 2 };
+    })()`);
+  }
+}
+
+/** Open a page in a Chrome of its own, which goes when you're done with it. */
+export async function browse(
+  url: string,
+  use: (page: Page) => Promise<void>,
+  { width = 1280, height = 800 } = {},
+): Promise<void> {
+  const chrome = Deno.env.get("CHROME") ?? places.find((each) => {
+    try {
+      return Deno.statSync(each).isFile;
+    } catch {
+      return false;
+    }
+  });
+  if (!chrome) throw new Error("Couldn't find Chrome. Set CHROME to where it is.");
+  const home = await Deno.makeTempDir({ prefix: "aster-chrome-" });
+  try {
+    await run(chrome, home, async (socket) => {
+      const page = new Page(socket);
+      await page.start(url, width, height);
+      await use(page);
+    });
+  } finally {
+    await Deno.remove(home, { recursive: true }).catch(() => {});
+  }
+}
+
+/** Start Chrome, talk to it, and see that it's gone afterwards however that went. */
+async function run(chrome: string, home: string, use: (socket: WebSocket) => Promise<void>): Promise<void> {
+  const running = new Deno.Command(chrome, {
+    args: [
+      "--headless=new",
+      "--mute-audio",
+      "--no-first-run",
+      "--no-default-browser-check",
+      "--disable-extensions",
+      "--remote-debugging-port=0",
+      `--user-data-dir=${home}`,
+      "about:blank",
+    ],
+    stdin: "null",
+    stdout: "null",
+    stderr: "piped",
+  }).spawn();
+  const stop = () => {
+    try {
+      running.kill();
+    } catch {
+      // It had already gone.
+    }
+  };
+  const said = running.stderr.pipeThrough(new TextDecoderStream()).getReader();
+  const late = setTimeout(() => {
+    stop();
+    said.cancel();
+  }, 20_000);
+  try {
+    let text = "", address: string | undefined;
+    while (!(address = text.match(/DevTools listening on (ws:\S+)/)?.[1])) {
+      const { value, done } = await said.read();
+      if (done) throw new Error(`Chrome didn't start. ${text}`);
+      text += value;
+    }
+    const socket = new WebSocket(address), ready = Promise.withResolvers<void>();
+    socket.onopen = () => ready.resolve();
+    socket.onerror = () => ready.reject(new Error("Couldn't talk to Chrome."));
+    await ready.promise;
+    clearTimeout(late);
+    await use(socket);
+    const closed = new Promise((done) => socket.addEventListener("close", done));
+    socket.close();
+    await closed;
+  } finally {
+    clearTimeout(late);
+    await said.cancel();
+    stop();
+    await running.status;
+  }
+}
