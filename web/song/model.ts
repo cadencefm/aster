@@ -323,7 +323,7 @@ export const limits = {
   shape: [1, 512],
   corners: 256,
   moves: 64,
-  parts: 12,
+  parts: 16,
   through: 4,
   push: [0, 48],
   /** 1 is as loud as what comes in, and the top is 12 dB over that. */

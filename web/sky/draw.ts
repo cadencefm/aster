@@ -98,6 +98,16 @@ const VERBS: Readonly<Record<Wire["verb"], string>> = {
   pushes: "",
 };
 
+/** When more wires than this say one thing at one end, only the one you point at says it. */
+const SAID = 6;
+const saying = once((song: Song): ReadonlyMap<string, number> => {
+  const count = new Map<string, number>();
+  for (const { from, to, verb } of wires(song)) {
+    for (const end of [`${verb} ${from}`, `${verb} ${to}`]) count.set(end, (count.get(end) ?? 0) + 1);
+  }
+  return count;
+});
+
 /** How heavy a part's line is where it only passes a section, and where it plays. */
 const PASSING = 0.7, PLAYING = 1.9;
 /** How heavy a line is up close, once it's carrying sound instead of notes. */
@@ -249,7 +259,9 @@ export class Painter {
       }
     }
     const verb = VERBS[wire.verb];
-    if (verb && mine > 0.6 && share > 0.5) {
+    const here = layout.gathering(ends[0]) > layout.gathering(ends[1]) ? wire.from : wire.to;
+    const crowded = saying(song).get(`${wire.verb} ${here}`)! > SAID;
+    if (verb && mine > 0.6 && share > 0.5 && (pointed || !crowded)) {
       this.#pen.label(verb, along(path, 0.5), (mine - 0.6) / 0.4 * Math.min(from.light, to.light));
     }
   }
