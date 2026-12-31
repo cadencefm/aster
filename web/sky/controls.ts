@@ -234,6 +234,8 @@ function ofShape(song: Song, { id, moves }: Shape): Slider[] {
     return {
       name: dial === "side"
         ? `${name} side`
+        : dial === "level" && kind === "drive"
+        ? `${name} level`
         : typeof dial === "object"
         ? `To ${find(song, dial.sends)!.name}`
         : name,

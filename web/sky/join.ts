@@ -3,7 +3,8 @@ import { bringIn, follow, playFrom, playThrough, visit } from "../song/edit.ts";
 import { pushedBy, putThrough, wherePlayed } from "../song/effects.ts";
 import { isPart, moves, share } from "../song/making.ts";
 import { sendTo } from "../song/mixing.ts";
-import { dials, movable, wireTo } from "../song/shaping.ts";
+import { dials, movable } from "../song/shape.ts";
+import { wireTo } from "../song/shaping.ts";
 import {
   find,
   type Id,

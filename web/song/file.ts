@@ -1,6 +1,6 @@
 // Songs on disk. Reading checks everything, so the rest of the program never
 // has to ask whether a song makes sense.
-import { dialOf } from "./shape.ts";
+import { dialOf, dials, movable } from "./shape.ts";
 import {
   type Change,
   type Chord,
@@ -471,12 +471,11 @@ function connect(song: Song): void {
         break;
       case "shape":
         unique(each.moves.map(dialOf), "things a shape moves");
-        for (const { of, dial } of each.moves) {
-          want(of, dial === undefined ? ["filter", "wave", "drive", "compressor"] : ["strip"], each.name);
-          if (typeof dial !== "object") continue;
-          want(dial.sends, ["strip"], each.name);
-          if (!get(song, of, "strip").sends.some(({ to }) => to === dial.sends)) {
-            throw new Error(`This file can't be opened: ${each.name} moves a send that isn't there.`);
+        for (const move of each.moves) {
+          want(move.of, ["filter", "wave", "drive", "compressor", "strip"], each.name);
+          const thing = find(song, move.of);
+          if (!movable(thing) || !dials(thing).some((dial) => dialOf(dial) === dialOf(move))) {
+            throw new Error(`This file can't be opened: ${each.name} moves something that isn't there.`);
           }
         }
         break;

@@ -79,9 +79,9 @@ export interface Corner {
 }
 
 /** What a shape moves, and how far at its highest: octaves for a filter, and semitones for a wave. */
-/** What there is to move on a strip: how loud it comes out, which side it's on, or how much it sends somewhere. */
+/** Something to move besides what a thing is for: how loud it comes out, which side it's on, or how much it sends somewhere. */
 export type Dial = "level" | "side" | { readonly sends: Id };
-/** Something a shape can move. A strip has several, and says which. */
+/** Something a shape can move. Where a thing has more than one, `dial` says which. */
 export interface Target {
   readonly of: Id;
   readonly dial?: Dial;
