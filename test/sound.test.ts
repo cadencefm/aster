@@ -190,7 +190,7 @@ Deno.test("a note that makes room for another fades from where it was", () => {
       { kind: "level", hears: [1], by: 0, level: 0.02 },
     ],
   };
-  const track = { key: "a", sound: "s", level: 1, side: 0, room: 0, echo: 0 };
+  const track = { key: "a", sound: "s", level: 1, side: 0, room: 0, echo: 0, through: [] };
   engine.send({
     kits: { s: [soft] },
     plan: { steps: 64, tempo, level: 1, room: 1, echo: 3, tracks: [track], cues, rides: [] },

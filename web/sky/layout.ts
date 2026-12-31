@@ -2,6 +2,8 @@
 // only moves the camera. As a ring grows, what it's wired to drifts in to its
 // edge, and drifts home to its orbit again as you leave.
 import { type Id, isMaterial, type Song } from "../song/model.ts";
+import { alongOne, type Bead, beadsOn } from "../song/driving.ts";
+import { onLane, onLine } from "./beads.ts";
 import { between as distance, part, type View } from "./camera.ts";
 import { fan, reachOf, type Way } from "./fan.ts";
 import { apart, between, ease, feelOf, mix, type Point, type Ring, TAU } from "./ring.ts";
@@ -21,6 +23,14 @@ export interface Shown extends Ring {
   readonly light: number;
   /** How far it has come out from the ring that keeps it. 0 is out of sight, and what nobody keeps is always 1. */
   readonly out: number;
+}
+
+/** A bead in the window, on its line. */
+export interface Hung extends Ring {
+  readonly bead: Bead;
+  readonly light: number;
+  /** Whether the drive has no other ring than this one. */
+  readonly itself: boolean;
 }
 
 interface Home {
@@ -76,6 +86,9 @@ export class Layout {
   #fan: { readonly way: Way; readonly out: number[] } | null = null;
   #room = 0;
   #shown = new Map<Id, Shown>();
+  #strung: readonly Bead[] = [];
+  #hung: readonly Hung[] = [];
+  #visit: number | null = null;
   readonly #visiting = new Set<Id>();
   #sky: { readonly song: Song; readonly orbits: Orbits; feels: ReadonlyMap<Id, Pick<Ring, "feel">> } | null =
     null;
@@ -129,6 +142,10 @@ export class Layout {
 
   ring(id: Id): Shown | undefined {
     return this.#shown.get(id);
+  }
+  /** Every drive on a line, where you see it. */
+  get beads(): readonly Hung[] {
+    return this.#hung;
   }
   /** The ring that keeps this one to itself, if one does. */
   keeper(id: Id): Id | undefined {
@@ -336,7 +353,12 @@ export class Layout {
   // ---- Every frame ------------------------------------------------------
 
   /** Move everything one frame closer to where it belongs. Says whether it has arrived. */
-  advance(song: Song, carried: { id: Id; at: Point } | null, seconds: number): boolean {
+  advance(
+    song: Song,
+    carried: { id: Id; at: Point } | null,
+    seconds: number,
+    visit: number | null = null,
+  ): boolean {
     const quick = this.#calm.matches ? 1 : 1 - Math.exp(-seconds * 11);
     let moved = 0;
     const nearer = (now: number, goal: number, scale = 1) => {
@@ -346,6 +368,8 @@ export class Layout {
     };
 
     const empty = !this.#homes.size;
+    if (this.#sky?.song !== song || this.#visit !== visit) this.#strung = beadsOn(song, visit);
+    this.#visit = visit;
     this.#settle(song, nearer);
     if (this.#near !== null && !this.#homes.has(this.#near)) this.go(null);
 
@@ -523,6 +547,31 @@ export class Layout {
         id === CORE ? this.#corner(shown, light) : { ...shown, light, out, ...this.#sky?.feels.get(id) },
       ];
     }));
+    this.#string();
+  }
+
+  /** Put each bead on its line. A drive that's only on one line is the bead, until you go to it. */
+  #string(): void {
+    const sky = this.orbits, only = this.#sky ? alongOne(this.#sky.song) : new Map<Id, Bead>();
+    this.#hung = this.#strung.flatMap((bead): Hung[] => {
+      const from = this.#shown.get(bead.from), to = this.#shown.get(bead.to);
+      if (!from || !to || !sky) return [];
+      const near = ease(Math.max(this.holding(bead.from), this.holding(bead.to)));
+      const straight = onLine(bead, from, to), { middle, scale, of } = sky;
+      // With nothing in the middle, lines go straight across the sky as well.
+      const lane = near === 1 || apart(to, middle) < to.r || apart(from, middle) < from.r
+        ? straight
+        : onLane(bead, to, middle, of.track(bead.from, bead.to) * scale, scale);
+      const ring = blend(lane, straight, near), light = Math.min(from.light, to.light);
+      return [{ ...ring, bead, light, itself: only.has(bead.drive) }];
+    });
+    for (const { bead: { drive }, x, y, r, light, itself } of this.#hung) {
+      const own = this.#shown.get(drive), hold = ease(this.holding(drive));
+      if (!own || !itself || this.#slips.has(drive)) continue;
+      if (hold < 1) this.#visiting.add(drive);
+      const ring = blend({ x, y, r }, own, hold);
+      this.#shown.set(drive, { ...own, ...ring, light: mix(light, own.light, hold), out: 1 });
+    }
   }
 
   /** Where a ring is once everything pulling on it has had its share. */

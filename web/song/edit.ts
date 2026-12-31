@@ -29,6 +29,7 @@ import {
 } from "./model.ts";
 import { addSound, copySound, isPart, takeApart } from "./making.ts";
 import { glass, halo, kit, round } from "./sounds.ts";
+import { usual } from "./play.ts";
 import { stretched } from "./shape.ts";
 import { add, copyIn, fresh, type Made, prune, put } from "./things.ts";
 
@@ -138,7 +139,8 @@ export function another(song: Song, id: Id): Made {
 }
 
 function mixFor(song: Song, material: Material): Omit<Part, "id" | "stretches"> {
-  const quiet = { side: 0, octave: 0, silent: false };
+  // It arrives through whatever it goes through where it's played already.
+  const quiet = { side: 0, octave: 0, silent: false, through: usual(song, material.id) };
   if (material.kind === "beat") return { level: 0.8, room: 0.06, echo: 0, ...quiet };
   if (material.kind === "chords") return { level: 0.6, room: 0.4, echo: 0, ...quiet };
   // A shape is only heard in what it moves.
@@ -275,11 +277,12 @@ export function changePart(song: Song, section: Id, part: Id, change: Change, in
   }
   const at = song.visits[index]!;
   const wanted = { ...at.changes[part], ...change };
-  const { stretches = written.stretches, ...rest } = wanted;
+  const { stretches = written.stretches, through = written.through, ...rest } = wanted;
   const keys = Object.keys(rest) as (keyof typeof rest)[];
   const differs: Change = {
     ...Object.fromEntries(keys.filter((key) => rest[key] !== written[key]).map((key) => [key, rest[key]])),
     ...(alike(stretches, written.stretches) ? {} : { stretches }),
+    ...(through.join() === written.through.join() ? {} : { through }),
   };
   const { [part]: _, ...others } = at.changes;
   const changes = Object.keys(differs).length ? { ...others, [part]: differs } : others;
@@ -297,10 +300,24 @@ export function removePart(song: Song, section: Id, part: Id): Song {
   return { ...next, visits: next.visits.map((each) => each.section === section ? forget(each, part) : each) };
 }
 
+/** Every part goes on without it. */
+function withoutDrive(song: Song, id: Id): Song {
+  const off = <T extends { readonly through?: readonly Id[] }>(way: T): T =>
+    way.through?.includes(id) ? { ...way, through: way.through.filter((each) => each !== id) } : way;
+  const all = sections(song).reduce((next, each) => put(next, { ...each, parts: each.parts.map(off) }), song);
+  // What a visit does differently can be the same again without it.
+  return prune(song.visits.reduce((next, { section, changes }, index) =>
+    Object.entries(changes).reduce(
+      (next, [part, change]) => changePart(next, section, part, off(change), index),
+      next,
+    ), all));
+}
+
 export function remove(song: Song, id: Id): Song {
   const thing = find(song, id);
   if (!thing) return song;
   if (isPart(song, thing)) return takeApart(song, id);
+  if (thing.kind === "drive") return withoutDrive(song, id);
   if (thing.kind === "sound" || thing.kind === "kit") {
     throw new Error("Something still plays through this.");
   }

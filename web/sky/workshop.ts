@@ -26,6 +26,7 @@ import {
   needs,
   type Song,
   type Sound,
+  soundOf,
   soundsOf,
   users,
   type Wave,
@@ -34,7 +35,7 @@ import {
 import { ownSound } from "../song/edit.ts";
 import { patchOf } from "../song/patch.ts";
 import { pitch } from "../song/pitch.ts";
-import { heads } from "../song/play.ts";
+import { firstThrough, heads } from "../song/play.ts";
 import { addShape, couldBeMovedBy, outlet, wireTo } from "../song/shaping.ts";
 import { type Preset, presets } from "../song/sounds.ts";
 import { type Compass, MANY, rings } from "./choices.ts";
@@ -284,9 +285,11 @@ function players(song: Song, id: Id): Id[] {
 
 /** Play the home note through a sound, in the range of what uses it. A piece plays the first sound it's in. */
 export function sample(desk: Desk, id: Id): void {
-  const { song } = desk.book, sound = find(song, id)?.kind === "kit" ? id : soundsOf(song, id)[0];
+  const { song } = desk.book, driven = firstThrough(song, id)?.of;
+  const sound = driven || find(song, id)?.kind === "kit" ? id : soundsOf(song, id)[0];
   if (!sound) return;
-  const player = find(song, players(song, sound)[0] ?? "");
+  const tuned = driven?.kind === "follow" ? get(song, driven.phrase, "phrase") : driven;
+  const player = tuned ?? find(song, players(song, sound)[0] ?? "");
   const home = player?.kind === "phrase" || player?.kind === "chords" ? pitch(song, 0, player.octave) : 60;
   desk.hear(sound, [home], 0.75);
 }
@@ -311,6 +314,10 @@ export function voiceOf(song: Song, id: Id): Id | undefined {
     case "sound":
     case "kit":
       return id;
+    case "drive": {
+      const driven = firstThrough(song, id);
+      return driven && soundOf(song, driven.of);
+    }
     default:
       return undefined;
   }

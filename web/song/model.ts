@@ -159,6 +159,21 @@ export interface Sound extends Named {
   readonly rings: boolean;
 }
 
+/**
+ * Something a part goes through on its way into its section. It pushes the whole
+ * part up against a ceiling, which flattens whatever won't fit under it.
+ * Two parts can share one. Each still runs its own, so they never mix inside it.
+ */
+export interface Drive extends Named {
+  readonly kind: "drive";
+  /** How much louder it gets on its way to the ceiling, in dB. */
+  readonly push: number;
+  /** 0 bends gently into the ceiling and 1 is cut straight off. */
+  readonly edge: number;
+  /** How loud the ceiling is. */
+  readonly level: number;
+}
+
 /** A sound for each drum. A hit says which one by its place here. */
 export interface Kit extends Named {
   readonly kind: "kit";
@@ -171,12 +186,14 @@ export interface Stretch {
   readonly plays: Id | null;
 }
 
-/** Where a part sits among the others. */
+/** Where a part sits among the others, and what it goes through to get there. */
 export interface Mix {
   readonly level: number;
   readonly side: number;
   readonly room: number;
   readonly echo: number;
+  /** In the order the sound goes through them, before its level. */
+  readonly through: readonly Id[];
 }
 
 export interface Part extends Mix {
@@ -215,7 +232,7 @@ export type Played = Phrase | Chords | Follow | Beat;
 export type Material = Played | Shape;
 /** What sounds are made from. */
 export type Making = Wave | Noise | Envelope | Filter;
-export type Thing = Material | Section | Sound | Kit | Making;
+export type Thing = Material | Section | Sound | Kit | Making | Drive;
 export type Kind = Thing["kind"];
 
 export type Scale = "major" | "minor" | "dorian" | "lydian" | "mixolydian";
@@ -250,6 +267,8 @@ export const limits = {
   corners: 256,
   moves: 64,
   parts: 12,
+  through: 4,
+  push: [0, 48],
   visits: 512,
   things: 1024,
   name: 40,
@@ -311,7 +330,7 @@ export function isMaking(thing: Thing): thing is Making {
 }
 /** Whether a thing is a sound or a kit, or something they're made from. */
 export function isVoicing(thing: Thing): thing is Sound | Kit | Making {
-  return thing.kind !== "section" && !isMaterial(thing);
+  return thing.kind === "sound" || thing.kind === "kit" || isMaking(thing);
 }
 
 export function sections(song: Song): Section[] {
@@ -347,6 +366,7 @@ export interface Wire {
     | "filters"
     | "shapes"
     | "moves"
+    | "drives"
     | Moves;
 }
 type Moves = "bends" | "shakes" | "fades" | "opens";
@@ -364,13 +384,17 @@ export const wires = once((song: Song): readonly Wire[] => {
         return [{ from: thing.phrase, to, verb: "tune" }, { from: thing.chords, to, verb: "chords" }];
       case "shape":
         return thing.moves.map(({ of }) => ({ from: to, to: of, verb: "moves" }));
-      case "section":
+      case "section": {
+        const ways = [
+          ...thing.parts,
+          ...(sometimes.get(to) ?? []).flatMap((visit) => Object.values(visit.changes)),
+        ];
+        const drives = new Set(ways.flatMap(({ through = [] }) => through));
         return [
-          ...new Set([
-            ...thing.parts,
-            ...(sometimes.get(to) ?? []).flatMap((visit) => Object.values(visit.changes)),
-          ].flatMap(playedBy)),
-        ].map((from) => ({ from, to, verb: "in" }));
+          ...[...new Set(ways.flatMap(playedBy))].map((from): Wire => ({ from, to, verb: "in" })),
+          ...[...drives].map((from): Wire => ({ from, to, verb: "drives" })),
+        ];
+      }
       case "kit":
         return thing.sounds.map((from) => ({ from, to, verb: "drum" }));
       case "sound":
@@ -391,6 +415,7 @@ export const wires = once((song: Song): readonly Wire[] => {
         return thing.sweep ? [{ from: thing.sweep.by, to, verb: "opens" }] : [];
       case "noise":
       case "envelope":
+      case "drive":
         return [];
     }
   });
@@ -414,6 +439,7 @@ export function relinked(thing: Thing, link: (id: Id) => Id): Thing {
         parts: thing.parts.map((part) => ({
           ...part,
           stretches: part.stretches.map((each) => ({ ...each, plays: each.plays && link(each.plays) })),
+          through: part.through.map(link),
         })),
       };
     case "kit":
@@ -439,6 +465,7 @@ export function relinked(thing: Thing, link: (id: Id) => Id): Thing {
       return thing.sweep ? { ...thing, sweep: { ...thing.sweep, by: link(thing.sweep.by) } } : thing;
     case "noise":
     case "envelope":
+    case "drive":
       return thing;
   }
 }
@@ -498,6 +525,7 @@ export function runsIn(song: Song, id: Id): Id[] {
  * What keeps each thing to itself: the closest sound or kit that all its uses go through.
  * A wave two drums share belongs to their kit. Anything used more widely belongs to nobody,
  * and keeps whatever only it needs, like the envelope that opens a shared filter.
+ * A drive that one section uses belongs to that section, on the way in.
  */
 export const keepers = once((song: Song): ReadonlyMap<Id, Id> => {
   const known = new Map<Id, readonly Id[]>();
@@ -514,8 +542,9 @@ export const keepers = once((song: Song): ReadonlyMap<Id, Id> => {
     return all;
   };
   return new Map(song.things.flatMap((thing): [Id, Id][] => {
-    if (thing.kind !== "sound" && !isMaking(thing)) return [];
     const [user, ...others] = users(song, thing.id);
+    if (thing.kind === "drive") return user && !others.length ? [[thing.id, user]] : [];
+    if (thing.kind !== "sound" && !isMaking(thing)) return [];
     const keeper = through(thing.id)[0] ?? (isMaking(thing) && !others.length ? user : undefined);
     return keeper ? [[thing.id, keeper]] : [];
   }));
@@ -549,8 +578,8 @@ export function sectionOn(section: Section, visit?: Visit): Section {
 
 /** Whether one visit has a mix of its own for a part. */
 export function remixed(part: Part, visit: Visit): boolean {
-  const { level, side, room, echo } = visit.changes[part.id] ?? {};
-  return [level, side, room, echo].some((each) => each !== undefined);
+  const { level, side, room, echo, through } = visit.changes[part.id] ?? {};
+  return [level, side, room, echo, through].some((each) => each !== undefined);
 }
 
 /** How a part plays on one visit, or everywhere when no visit is given. */
