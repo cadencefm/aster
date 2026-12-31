@@ -143,17 +143,21 @@ export interface Stretch {
   readonly plays: Id | null;
 }
 
-export interface Part {
+/** Where a part sits among the others. */
+export interface Mix {
+  readonly level: number;
+  readonly side: number;
+  readonly room: number;
+  readonly echo: number;
+}
+
+export interface Part extends Mix {
   readonly id: Id;
   /**
    * In order, with the first from the very start. A section can be shorter than its
    * parts, so making it longer again brings back what was there.
    */
   readonly stretches: readonly Stretch[];
-  readonly level: number;
-  readonly side: number;
-  readonly room: number;
-  readonly echo: number;
   readonly octave: number;
   readonly silent: boolean;
 }
@@ -165,7 +169,7 @@ export interface Section extends Named {
 }
 
 /** What one visit does differently. Anything left out comes from the section. */
-export interface Change {
+export interface Change extends Partial<Mix> {
   readonly silent?: boolean;
   readonly octave?: number;
   readonly stretches?: readonly Stretch[];
@@ -463,6 +467,12 @@ export function kept(song: Song, id: Id): Id[] {
 /** A section as it plays on one visit, or everywhere when no visit is given. */
 export function sectionOn(section: Section, visit?: Visit): Section {
   return visit ? { ...section, parts: section.parts.map((part) => partOn(part, visit)) } : section;
+}
+
+/** Whether one visit has a mix of its own for a part. */
+export function remixed(part: Part, visit: Visit): boolean {
+  const { level, side, room, echo } = visit.changes[part.id] ?? {};
+  return [level, side, room, echo].some((each) => each !== undefined);
 }
 
 /** How a part plays on one visit, or everywhere when no visit is given. */
