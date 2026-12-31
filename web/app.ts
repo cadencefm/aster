@@ -100,6 +100,7 @@ class App implements Desk {
     look.visit = inside.visit ?? null;
     look.spot = id === null && !this.book.song.things.length ? { x: 0, y: 0 } : null;
     look.hover = null;
+    this.#count = this.#notes();
     if (id === CORE) look.item ??= spotAt(this.book.song, this.player.position)?.index ?? 0;
     if (!this.player.playing) this.player.aim("song");
     this.refresh();
@@ -279,6 +280,14 @@ class App implements Desk {
     return id === CORE ? this.book.song.visits.length > 0 : find(this.book.song, id) !== undefined;
   }
 
+  /** How many notes or hits are written where you are. */
+  #notes(): number {
+    const { song } = this.book, near = this.look.near ? find(song, this.look.near) : undefined;
+    if (!isWritten(near)) return 0;
+    const written = source(song, near);
+    return written.kind === "beat" ? written.hits.length : written.notes.length;
+  }
+
   #changed(song: Song): void {
     const { look, book } = this, { offer } = look;
     // Choices are made from one song. If that changes some other way, they no longer apply.
@@ -286,8 +295,8 @@ class App implements Desk {
     if (offer && (book.kept !== offer.from || song !== offer.from && song !== tried)) this.#putAway();
     if (look.near && !this.#there(look.near)) this.go(null);
     const near = look.near ? find(song, look.near) : undefined;
-    const written = isWritten(near) ? source(song, near) : undefined;
-    const count = written?.kind === "beat" ? written.hits.length : written?.notes.length ?? 0;
+    // Notes are chosen by their place in the list, so adding or taking one away lets go of them.
+    const count = this.#notes();
     if (count !== this.#count) look.chosen = nothing;
     this.#count = count;
     const inside = near?.kind === "chords"
