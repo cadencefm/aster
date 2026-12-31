@@ -523,6 +523,15 @@ function connect(song: Song): void {
         for (const id of each.through) want(id, ["drive", "compressor", "room", "echo"], each.name);
         for (const { to } of each.sends) want(to, ["strip"], each.name);
         break;
+      case "noise":
+      case "envelope":
+      case "drive":
+      case "room":
+      case "echo":
+        // These point at nothing.
+        break;
+      default:
+        each satisfies never;
     }
   }
   for (const each of song.visits) {
