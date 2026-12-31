@@ -29,6 +29,7 @@ import {
   stripFor,
 } from "../web/song/mixing.ts";
 import { Engine, kits } from "../web/sound/engine.ts";
+import { same } from "./recordings.ts";
 
 const near = (a: number, b: number, off: number) =>
   assert(Math.abs(a - b) <= off, `${a} is not within ${off} of ${b}`);
@@ -143,12 +144,12 @@ Deno.test("a shape opens a filter over the music, and only while it plays", () =
   assert(bright(open, 3, 3.9) > bright(plain, 3, 3.9) * 2);
   assert(bright(open, 1, 1.9) < bright(open, 3, 3.9));
   const part = get(shaped, section, "section").parts.at(-1)!;
-  assert.deepEqual(hear(changePart(shaped, section, part.id, { silent: true }), 2), hear(song, 2));
+  same(hear(changePart(shaped, section, part.id, { silent: true }), 2), hear(song, 2));
 });
 
 Deno.test("a shape that doesn't move anything changes nothing", () => {
   const { song, filter } = held(), made = addShape(song, { of: filter });
-  assert.deepEqual(hear(setMove(made.song, made.id, { of: filter }, 0), 2), hear(song, 2));
+  same(hear(setMove(made.song, made.id, { of: filter }, 0), 2), hear(song, 2));
 });
 
 Deno.test("a shape can bend a wave's pitch without a click", () => {
