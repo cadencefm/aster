@@ -109,25 +109,42 @@ it back in.
 
 ## Designing sounds
 
-### It's already the same shape
+### A sound is part of the same sky
 
-A sound is a list of stages that each hear earlier ones: waves, noise, filters, levels and the envelopes that
-move them. That's a small network with one end you listen to. By rule 3, that end goes in the middle, what it
-hears goes round it, and what those hear goes further out. **Come closer to a sound and it could open into a
-sky of its own**, with the same camera, the same lines and nothing new to learn.
+There's no separate place for sound design. A sound's waves, filters and envelopes are things in the song, as
+much as a melody is. They follow the same rules: what you hear is in the middle, what it's made from is
+further out, and one turn is one note's life. You reach them by coming closer.
 
-Rule 1 still works in there. One turn is one note's life, so every stage can draw what it does over that life:
-a filter how bright it is, a level how loud, a wave how its pitch falls. You'd see a kick's pitch drop and its
-click line up at the top of their rings.
+**What only one sound uses is inside it. What several use is outside.** Private pieces go round their sound
+like moons and stay out of sight until you're near. The moment a second sound uses one, it moves out into the
+open sky with a line to each. Nobody decides that or tidies it, so a song with fifty sounds looks calm until
+you've made something worth seeing from a distance: these four share a filter.
 
-### A modulator is a line with stops
+It nests as far as it needs to. A kit keeps its drums, each drum keeps its waves, and a filter two sounds
+share keeps the envelope that opens it.
 
-This is the idea I'd try first. The usual way to show an envelope or a wobble moving several things is a
-table, or a cable to each. We already have something better: one thing, one line, a stop at everything it
-reaches. Here the weight of the line at a stop is **how much** it moves it.
+### Sharing the recipe or sharing the sound
 
-Point at an envelope and its line lights up through the filter, the level and the pitch. Point at the filter
-and every line that stops there lights up, which answers "why does this keep moving?"
+"These two share a filter" can mean two things, and they need to look different.
+
+- **The recipe.** Both sounds are built with the same filter, and every note runs its own copy of it. Change
+  it once and both change, but the sounds never touch each other. That's what sharing is in Aster today.
+- **The sound itself.** Both sounds go into one filter that's running all the time, as they would into a room
+  or an echo. Now they do affect each other: a loud kick can push everything else down.
+
+The recipe is material, so it belongs outside the sounds that use it. A shared room is somewhere the sound
+passes on its way to the core, so it belongs inside them. That's the opposite side of the same line, which may
+be enough to tell them apart.
+
+### How much belongs to the line
+
+One envelope can open a filter a lot and bend a wave a little. The envelope is only the shape. **How far** it
+moves each thing is kept by the thing it moves, so sharing the envelope doesn't force the same amount on
+everything.
+
+You set the amount on the filter or wave for now. The line is a better place, since it's the one thing that's
+about both ends. It could be heavier the more it moves something, and you'd pull it to change that. A line
+that's down to nothing should stay, faint, so you can bring it back.
 
 ### Two waves that shake each other are one ring
 
@@ -160,6 +177,11 @@ Wire it to a part's level, a filter or a sound's pitch, and choose its clock. Ev
 it: follow, turn, chain, use in many places. That would make sound design and composing the same activity at
 different distances, which seems like the biggest prize here.
 
+There's a place for it now. Whatever opens a filter or bends a wave is a ring with a line to it, and an
+envelope is the only kind there is. A shape would be the second. It could be shared the same way, and with its
+clock set to a note it would do an envelope's job, so an envelope may turn out to be a shape that starts out
+drawn.
+
 ### Notes jump, sound flows
 
 Lines carry two different things. Notes are moments, and they already travel as sparks. Sound is continuous,
@@ -189,7 +211,8 @@ and where the sound goes quiet.
   away changes. The bar saying where a change goes may not be enough.
 - **Some patches aren't trees.** A pair that shake each other can share a ring. A mix where everything reaches
   everything else might still end up as a tangle.
-- **Drum kits are many sounds in one ring.** Perhaps a kit is a stack too, with a sky for each drum.
+- **Two things may only look private.** A piece moves out into the sky when a second sound uses it, and back
+  in when one of them stops. That says something true, but it's a big jump for a small press.
 - **Exact values.** A ring is good for shape and bad for "442 Hz". Numbers have to stay close by.
 - **Recorded audio** is a thing with a length and no notes. It fits round a ring, and slicing it makes hits.
   What following chords would mean for it is an open question.
@@ -203,11 +226,10 @@ Each is small and answers one question.
 | Start a beat later in one section, as a bead on its line | You can tell what's different from the whole sky, without opening it |
 | Give one visit its own last bar                          | You never wonder whether you've changed the others                   |
 | Let a tune take a beat's rhythm                          | You can write in the result and guess right about what will change   |
-| Open Halo into its own sky, just to look at              | You can say what makes it swell without reading any numbers          |
 | Draw a shape and wire it to one sound's brightness       | Drawing it feels like writing a melody                               |
 | Put one effect on one line                               | You can see it's there, hear it, and take it off in one move         |
 
-I'd do the bead and the shape first. If those two hold up, most of the rest is more of the same.
+I'd do the shape first and then the bead. If those two hold up, most of the rest is more of the same.
 
 ## Tried and put aside
 

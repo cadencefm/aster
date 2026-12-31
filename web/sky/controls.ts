@@ -1,7 +1,7 @@
 // The sliders the ring you're at offers, for what a hand on the ring can't show.
-import { changeStage, mixPart, setOctave } from "../song/edit.ts";
-import { find, type Section, type Song, type Sound } from "../song/model.ts";
-import { handles } from "../song/sounds.ts";
+import { mixPart, setOctave } from "../song/edit.ts";
+import { changeMaking, setLayer } from "../song/making.ts";
+import { type Filter, find, type Section, type Song, type Sound, type Wave } from "../song/model.ts";
 import { CORE } from "./seats.ts";
 import type { Look } from "./look.ts";
 
@@ -31,7 +31,11 @@ export function controls(song: Song, look: Look): Slider[] {
     case "section":
       return look.item === null ? [] : ofPart(thing, look.item);
     case "sound":
-      return ofSound(thing, look.piece);
+      return ofSound(song, thing);
+    case "wave":
+      return ofWave(thing);
+    case "filter":
+      return ofFilter(thing);
     default:
       return [];
   }
@@ -88,54 +92,80 @@ function ofPart(section: Section, index: number): Slider[] {
   ];
 }
 
-/** A sound offers what its own stages have, so a kick shows its drop and a bell its bite. */
-function ofSound(sound: Sound, piece: number): Slider[] {
-  const { patch } = sound.pieces[piece]!;
-  const sliders: Slider[] = [];
-  patch.stages.forEach((stage, index) => {
-    if (stage.kind === "wave") {
-      const { shake, bend } = stage;
-      const set = (change: Partial<typeof stage>) => (song: Song) =>
-        changeStage(song, sound.id, piece, index, "wave", change);
-      if (shake) {
-        sliders.push({
-          name: "Bite",
-          range: [0, 8, 0.1],
-          value: shake.depth,
-          show: (value) => value.toFixed(1),
-          set: (song, depth) => set({ shake: { ...shake, depth } })(song),
-        });
-      }
-      if (bend) {
-        sliders.push({
-          name: "Drop",
-          range: [0, 48, 1],
-          value: bend.semitones,
-          show: (value) => `${value} semitones`,
-          set: (song, semitones) => set({ bend: { ...bend, semitones } })(song),
-        });
-      }
-    }
-    if (stage.kind === "filter" && index === handles(patch).filter) {
-      const { sweep } = stage;
-      sliders.push({
-        name: "Edge",
-        range: [0, 1, 0.01],
-        value: stage.peak,
-        show: percent,
-        set: (song, peak) => changeStage(song, sound.id, piece, index, "filter", { peak }),
-      });
-      if (sweep) {
-        sliders.push({
-          name: "Sweep",
-          range: [-4, 6, 0.1],
-          value: sweep.octaves,
-          show: (value) => `${value.toFixed(1)} oct`,
-          set: (song, octaves) =>
-            changeStage(song, sound.id, piece, index, "filter", { sweep: { ...sweep, octaves } }),
-        });
-      }
-    }
-  });
+/** How much a sound has of each thing you hear in it. */
+function ofSound(song: Song, { id, hears }: Sound): Slider[] {
+  return hears.map(({ of, level }) => ({
+    name: find(song, of)!.name,
+    range: [0, 1, 0.01],
+    value: level,
+    show: percent,
+    set: (song, level) => setLayer(song, id, of, level),
+  }));
+}
+
+function ofWave({ id, cents, shake, bend }: Wave): Slider[] {
+  const set = (change: Partial<Wave>) => (song: Song) => changeMaking(song, id, "wave", change);
+  const sliders: Slider[] = [{
+    name: "Tune",
+    range: [-50, 50, 1],
+    value: cents,
+    show: (value) => `${Math.round(value)} cents`,
+    set: (song, cents) => set({ cents })(song),
+  }];
+  if (shake) {
+    sliders.push({
+      name: "Shake",
+      range: [0, 8, 0.1],
+      value: shake.depth,
+      show: (value) => value.toFixed(1),
+      set: (song, depth) => set({ shake: { ...shake, depth } })(song),
+    });
+  }
+  if (bend) {
+    sliders.push({
+      name: "Bend",
+      range: [-24, 48, 1],
+      value: bend.semitones,
+      show: (value) => `${value} semitones`,
+      set: (song, semitones) => set({ bend: { ...bend, semitones } })(song),
+    });
+  }
+  return sliders;
+}
+
+function ofFilter({ id, peak, track, touch, sweep }: Filter): Slider[] {
+  const set = (change: Partial<Filter>) => (song: Song) => changeMaking(song, id, "filter", change);
+  const sliders: Slider[] = [
+    {
+      name: "Edge",
+      range: [0, 1, 0.01],
+      value: peak,
+      show: percent,
+      set: (song, peak) => set({ peak })(song),
+    },
+    {
+      name: "Higher notes",
+      range: [0, 1, 0.01],
+      value: track,
+      show: (value) => value < 0.005 ? "the same" : percent(value),
+      set: (song, track) => set({ track })(song),
+    },
+    {
+      name: "Harder notes",
+      range: [0, 6, 0.1],
+      value: touch,
+      show: (value) => value < 0.05 ? "the same" : `${value.toFixed(1)} oct`,
+      set: (song, touch) => set({ touch })(song),
+    },
+  ];
+  if (sweep) {
+    sliders.push({
+      name: "Sweep",
+      range: [-4, 6, 0.1],
+      value: sweep.octaves,
+      show: (value) => `${value.toFixed(1)} oct`,
+      set: (song, octaves) => set({ sweep: { ...sweep, octaves } })(song),
+    });
+  }
   return sliders;
 }

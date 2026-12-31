@@ -24,8 +24,6 @@ export interface Look {
   item: number | null;
   /** The visit you came to a section from. Null means every time it plays. */
   visit: number | null;
-  /** Which drum of a kit you're looking at. */
-  piece: number;
   /** An empty spot you pressed, waiting for you to choose what goes there. */
   spot: Point | null;
   hover: Id | null;
@@ -50,7 +48,6 @@ export function blank(): Look {
     near: null,
     item: null,
     visit: null,
-    piece: 0,
     spot: null,
     hover: null,
     carried: null,
@@ -79,11 +76,29 @@ const hues = {
   beat: ["#ff8f9f", "#ffad85", "#f58fd0"],
   section: ["#a9c9ff", "#9fd9e8", "#c3bdff", "#b8d6c8"],
   sound: ["#7fdcca"],
+  kit: ["#7fdcca"],
+} as const;
+
+/** What sounds are made from is coloured by what it does, so you can tell it apart without reading it. */
+const makings = {
+  wave: { sine: "#86c5ff", triangle: "#8fb0ff", saw: "#a59bff", square: "#c79bf5" },
+  filter: { low: "#ffd8a3", band: "#ffc9b0", high: "#fff0b8" },
+  envelope: "#f3a8d0",
+  noise: "#b4c0dc",
 } as const;
 
 /** Each thing keeps a colour of its own, and what it feeds borrows it. */
 export function colour(song: Song, thing: Thing): string {
   if (thing.kind === "follow") return colour(song, song.things.find((each) => each.id === thing.phrase)!);
+  switch (thing.kind) {
+    case "wave":
+      return makings.wave[thing.shape];
+    case "filter":
+      return makings.filter[thing.pass];
+    case "envelope":
+    case "noise":
+      return makings[thing.kind];
+  }
   const alike = song.things.filter((each) => each.kind === thing.kind);
   const set = hues[thing.kind];
   return set[alike.indexOf(thing) % set.length] ?? set[0];
@@ -96,6 +111,11 @@ export function kindName(thing: Thing): string {
     follow: "Follow",
     beat: "Beat",
     sound: "Sound",
+    kit: "Kit",
+    wave: "Wave",
+    noise: "Noise",
+    envelope: "Envelope",
+    filter: "Filter",
     section: "Section",
   }[
     thing.kind

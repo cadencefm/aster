@@ -5,14 +5,17 @@ Run `deno task check` before you commit. It covers formatting, lint, types and t
 ## Where things belong
 
 - `web/song/` is the song and the rules of music. It knows nothing about drawing, sound or the browser. Every
-  change is a function from one song to the next, in `edit.ts`.
+  change is a function from one song to the next: `edit.ts` for what you write, `making.ts` for sounds and
+  what they're made from, and `things.ts` for what both do, like copying a thing with everything it needs.
+  `patch.ts` turns a sound into the list of stages a voice runs.
 - `web/sound/` turns a plan of notes into sound. It runs on the audio thread, so it makes no garbage while it
   plays.
 - `web/sky/` draws the song and reads your hands. `layout.ts` owns where everything is, how you're looking at
   it and which ring you're at. `orbits.ts` works out every ring's place from the song, `paths.ts` the shape of
   a wire, `seats.ts` what gathers around a ring, `camera.ts` how the view travels, `chosen.ts` which notes you
-  have chosen and where their handles are, `compass.ts` what the four keys offer, and `fan.ts` where choices
-  open.
+  have chosen and where their handles are, `compass.ts` what the four keys offer, `workshop.ts` what they
+  offer inside a sound, and `fan.ts` where choices open. `draw.ts` paints the sky, `voicing.ts` the rings of
+  sounds and what they're made from, and both use the marks in `pen.ts`.
 - `web/book.ts` owns the current song, undo and saving. A gesture tries a change with `attempt`, then calls
   `keep` or `drop`.
 - `web/app.ts` joins them to the page.
@@ -23,6 +26,8 @@ Run `deno task check` before you commit. It covers formatting, lint, types and t
   different.
 - Nothing in the sound is hidden. Every filter, effect or limit is a stage you can see and choose. Pausing
   lets tails ring.
+- What only one sound uses goes round that sound, out of sight until you're close. What several use has its
+  own place in the sky. The song works that out in `keepers`, so nothing has to say which it is.
 - Where things go comes from the music. A song never stores a position, and nobody has to tidy the sky.
 - There are no modes. Going somewhere only moves the camera, and how big a ring is decides what it shows and
   whether you can write in it. Only what's wired to the ring you're at leaves its place, and it goes home

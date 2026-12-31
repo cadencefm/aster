@@ -39,8 +39,8 @@ export interface Desk {
   keep(change: (song: Song) => Song): void;
   /** Make something and go to it. */
   make(change: (song: Song) => Made): void;
-  /** Hear a material's own sound, whether or not anything is playing. */
-  hear(material: Id, pitches: readonly number[], force?: number, piece?: number): void;
+  /** Hear a sound, or the one a material plays through, whether or not anything is playing. */
+  hear(id: Id, pitches: readonly number[], force?: number, piece?: number): void;
   /** Try one of the open choices, or none of them. You see and hear it without keeping it. */
   consider(index: number | null): void;
   /** Keep the choice you're trying. */

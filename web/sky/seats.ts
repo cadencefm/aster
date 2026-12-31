@@ -1,17 +1,14 @@
 // What gathers around the ring you're at, and where each of those things sits.
-import { get, type Id, type Song, wires } from "../song/model.ts";
+import { get, type Id, kept, needs, type Song, users } from "../song/model.ts";
 import { type Point, TAU } from "./ring.ts";
 
 /** The ring in the middle, where the whole song comes together. It holds the visits, so it isn't one of the things. */
 export const CORE = "core";
 
-/** Everything directly wired to a thing. */
+/** Everything directly wired to a thing, and everything it keeps to itself. */
 export function neighbours(song: Song, id: Id): Id[] {
   if (id === CORE) return [...new Set(song.visits.map((visit) => visit.section))];
-  const near = wires(song).flatMap((wire) =>
-    wire.from === id ? [wire.to] : wire.to === id ? [wire.from] : []
-  );
-  return [...new Set(near)];
+  return [...new Set([...users(song, id), ...needs(song, id), ...kept(song, id)])];
 }
 
 /** Where a neighbour sits around the ring you're at, and the most room it can take. */

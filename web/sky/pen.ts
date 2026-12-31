@@ -1,0 +1,183 @@
+// The marks every ring is drawn with.
+import { between, HUB, mix, on, type Point, radians, type Ring, TAU } from "./ring.ts";
+
+export const DISPLAY = '"Optima", "Avenir Next", system-ui, sans-serif';
+export const PLAIN = '"Avenir Next", system-ui, sans-serif';
+export const LIVE = "#a5efb0";
+export const INK = "#eef1fb";
+
+/** A colour with some of the sky showing through. */
+export function sheer(hex: string, alpha: number): string {
+  return hex + Math.round(between(alpha) * 255).toString(16).padStart(2, "0");
+}
+
+export class Pen {
+  readonly c: CanvasRenderingContext2D;
+
+  constructor(c: CanvasRenderingContext2D) {
+    this.c = c;
+  }
+
+  disc(at: Point, r: number, fill: string | CanvasGradient) {
+    const c = this.c;
+    c.beginPath();
+    c.arc(at.x, at.y, Math.max(0, r), 0, TAU);
+    c.fillStyle = fill;
+    c.fill();
+  }
+  circle(at: Point, r: number, stroke: string, width = 1) {
+    const c = this.c;
+    c.beginPath();
+    c.arc(at.x, at.y, Math.max(0, r), 0, TAU);
+    c.strokeStyle = stroke;
+    c.lineWidth = width;
+    c.stroke();
+  }
+  arc(ring: Ring, from: number, to: number, out: number, stroke: string, width: number) {
+    const c = this.c;
+    c.beginPath();
+    c.arc(ring.x, ring.y, Math.max(0, out * ring.r), radians(from), radians(to));
+    c.strokeStyle = stroke;
+    c.lineWidth = width;
+    c.stroke();
+  }
+  line(a: Point, b: Point, stroke: string, width = 1) {
+    const c = this.c;
+    c.beginPath();
+    c.moveTo(a.x, a.y);
+    c.lineTo(b.x, b.y);
+    c.strokeStyle = stroke;
+    c.lineWidth = width;
+    c.stroke();
+  }
+  wedge(ring: Ring, from: number, to: number, inner: number, outer: number, fill: string) {
+    const c = this.c;
+    c.beginPath();
+    c.arc(ring.x, ring.y, outer * ring.r, radians(from), radians(to));
+    c.arc(ring.x, ring.y, inner * ring.r, radians(to), radians(from), true);
+    c.closePath();
+    c.fillStyle = fill;
+    c.fill();
+  }
+  glow(at: Point, r: number, hex: string, alpha: number) {
+    const fill = this.c.createRadialGradient(at.x, at.y, 0, at.x, at.y, r);
+    fill.addColorStop(0, sheer(hex, alpha));
+    fill.addColorStop(0.4, sheer(hex, alpha * 0.36));
+    fill.addColorStop(1, sheer(hex, 0));
+    this.disc(at, r, fill);
+  }
+  text(text: string, at: Point, fill: string, size: number, weight = 500, face = PLAIN, most?: number) {
+    const c = this.c;
+    c.font = `${weight} ${size}px ${face}`;
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.fillStyle = fill;
+    let shown = text;
+    if (most && c.measureText(text).width > most) {
+      while (shown.length > 1 && c.measureText(`${shown}…`).width > most) shown = shown.slice(0, -1);
+      shown = `${shown.trimEnd()}…`;
+    }
+    c.fillText(shown, at.x, at.y);
+  }
+
+  /** Words that follow the rim, turned so they never read upside down. */
+  around(text: string, ring: Ring, turn: number, most: number, fill: string) {
+    const c = this.c;
+    c.font = `500 14px ${DISPLAY}`;
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.fillStyle = fill;
+    const under = turn > 0.25 && turn < 0.75;
+    const out = ring.r + 15, letters = [...text];
+    const total = c.measureText(text).width;
+    if (total > most) return;
+    let along = -total / 2;
+    for (const letter of letters) {
+      const width = c.measureText(letter).width;
+      const angle = turn * TAU + (under ? -1 : 1) * (along + width / 2) / out;
+      c.save();
+      c.translate(ring.x + Math.sin(angle) * out, ring.y - Math.cos(angle) * out);
+      c.rotate(under ? angle + Math.PI : angle);
+      c.fillText(letter, 0, 0);
+      c.restore();
+      along += width;
+    }
+  }
+
+  /** Small words lying on a wire, with a little night around them so they stay readable. */
+  label(text: string, at: Point, light: number, size = 11) {
+    const c = this.c;
+    c.save();
+    c.globalAlpha = light;
+    c.font = `500 ${size}px ${PLAIN}`;
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.strokeStyle = "#10162bee";
+    c.lineWidth = 6;
+    c.strokeText(text, at.x, at.y);
+    c.fillStyle = "#cfd6ee";
+    c.fillText(text, at.x, at.y);
+    c.restore();
+  }
+
+  plate(ring: Ring, hex: string, open: number, lit: boolean, live: boolean, broken = false) {
+    this.glow(ring, ring.r * mix(1.6, 1.22, open), hex, lit ? 0.4 : live ? 0.3 : 0.17);
+    const fill = this.c.createRadialGradient(ring.x, ring.y, ring.r * 0.2, ring.x, ring.y, ring.r);
+    fill.addColorStop(0, sheer("#101526", mix(0.9, 0.82, open)));
+    fill.addColorStop(1, sheer("#0b1020", mix(0.92, 0.66, open)));
+    this.disc(ring, ring.r, fill);
+    if (broken) this.c.setLineDash([ring.r * TAU / 60, ring.r * TAU / 36 - ring.r * TAU / 60]);
+    this.circle(ring, ring.r, sheer(hex, lit ? 1 : 0.7), lit ? 2 : 1.3);
+    this.c.setLineDash([]);
+  }
+
+  /** Something to hold inside a ring, with its name just past it. */
+  knob(ring: Ring, turn: number, out: number, name: string, hex: string, alpha: number) {
+    const at = on(ring, turn, out);
+    this.disc(at, 7.5, sheer("#0b1020", alpha));
+    this.circle(at, 7.5, sheer(hex, alpha), 2);
+    this.text(name, on(ring, turn, out + 23 / ring.r), sheer(INK, alpha * 0.86), 12, 600);
+  }
+
+  /** The grip on the rim. Turn it to make a ring longer or shorter. */
+  grip(ring: Ring, hex: string, alpha: number) {
+    const at = on(ring, 0, 1);
+    this.disc(at, 8, sheer("#0b1020", alpha));
+    this.circle(at, 8, sheer(hex, alpha), 1.6);
+    for (const x of [at.x - 3, at.x + 3]) {
+      this.line({ x, y: at.y - 2.5 }, { x, y: at.y + 2.5 }, sheer(hex, alpha), 1.4);
+    }
+  }
+
+  /** The name in the middle, once there's room for it. */
+  hub(ring: Ring, hex: string, open: number, name: string, detail: string) {
+    if (open < 0.25) return;
+    const alpha = between((open - 0.25) / 0.75);
+    this.disc(ring, ring.r * HUB, sheer("#080c18", 0.72 * alpha));
+    this.circle(ring, ring.r * HUB, sheer(hex, 0.35 * alpha), 1);
+    const size = between(ring.r * 0.082, 14, 22);
+    const most = ring.r * HUB * 1.72;
+    this.c.font = `500 ${size}px ${DISPLAY}`;
+    const fit = Math.max(13, size * Math.min(1, most / this.c.measureText(name).width));
+    this.text(name, { x: ring.x, y: ring.y - size * 0.36 }, sheer(INK, alpha), fit, 500, DISPLAY, most);
+    this.text(
+      detail,
+      { x: ring.x, y: ring.y + size * 0.78 },
+      sheer(hex, 0.92 * alpha),
+      11.5,
+      500,
+      PLAIN,
+      most,
+    );
+  }
+
+  hand(ring: Ring, turn: number, open: number) {
+    this.line(
+      on(ring, turn, HUB * Math.min(1, open * 1.4)),
+      on(ring, turn, 1),
+      sheer(LIVE, 0.5),
+      mix(1, 1.6, open),
+    );
+    this.disc(on(ring, turn, 1), mix(2.4, 4.5, open), LIVE);
+  }
+}

@@ -1,13 +1,13 @@
 // One cycle of each wave, built from sines up to the highest harmonic that
 // fits. Each table covers a third of an octave, so a high note never folds back
 // and a low one keeps its brightness.
-import type { Wave } from "../song/model.ts";
+import type { WaveShape } from "../song/model.ts";
 
 export const TABLE = 2048;
 const PER_OCTAVE = 3;
 const LOWEST = 16;
 
-const strength: Record<Exclude<Wave, "sine">, (harmonic: number) => number> = {
+const strength: Record<Exclude<WaveShape, "sine">, (harmonic: number) => number> = {
   saw: (n) => (n % 2 ? 1 : -1) * 2 / (Math.PI * n),
   square: (n) => n % 2 ? 4 / (Math.PI * n) : 0,
   triangle: (n) => n % 2 ? (n % 4 === 1 ? 1 : -1) * 8 / (Math.PI * n) ** 2 : 0,
@@ -16,7 +16,7 @@ const strength: Record<Exclude<Wave, "sine">, (harmonic: number) => number> = {
 export class Tables {
   readonly #rate: number;
   readonly #sine = new Float32Array(TABLE + 1);
-  readonly #sets = new Map<Wave, Float32Array[]>();
+  readonly #sets = new Map<WaveShape, Float32Array[]>();
 
   constructor(rate: number) {
     this.#rate = rate;
@@ -45,7 +45,7 @@ export class Tables {
     }
   }
 
-  pick(wave: Wave, hz: number): Float32Array {
+  pick(wave: WaveShape, hz: number): Float32Array {
     if (wave === "sine") return this.#sine;
     const set = this.#sets.get(wave)!;
     const index = Math.floor(Math.log2(Math.max(LOWEST, Math.min(hz, this.#rate / 2)) / LOWEST) * PER_OCTAVE);

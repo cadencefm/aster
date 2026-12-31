@@ -11,27 +11,24 @@ import {
   get,
   type Hit,
   type Id,
+  isMaking,
   isMaterial,
   limits,
   type Material,
   type Note,
   type Part,
   type Phrase,
+  relinked,
   type Section,
   type Song,
-  type Sound,
-  soundOf,
-  type Stage,
   STEPS_PER_BEAT,
-  type Thing,
   type Visit,
 } from "./model.ts";
-import { type Preset, preset } from "./sounds.ts";
+import { addSound, copySound, takeApart } from "./making.ts";
+import { glass, halo, kit, round } from "./sounds.ts";
+import { add, copyIn, fresh, type Made, prune, put } from "./things.ts";
 
-export interface Made {
-  readonly song: Song;
-  readonly id: Id;
-}
+export { type Made, rename } from "./things.ts";
 
 export function emptySong(name = "New song"): Song {
   return {
@@ -47,61 +44,15 @@ export function emptySong(name = "New song"): Song {
   };
 }
 
-/** The first unused id with this prefix. Ids are never shown. */
-function fresh(taken: Iterable<Id>, prefix: string): Id {
-  const used = new Set(taken);
-  for (let n = 1;; n++) if (!used.has(`${prefix}${n}`)) return `${prefix}${n}`;
-}
-
-function named(song: Song, base: string): string {
-  const stem = base.replace(/ \d+$/, "");
-  const taken = new Set(song.things.map((thing) => thing.name));
-  if (!taken.has(stem)) return stem;
-  for (let n = 2;; n++) if (!taken.has(`${stem} ${n}`)) return `${stem} ${n}`;
-}
-
-function put(song: Song, thing: Thing): Song {
-  const at = song.things.findIndex((each) => each.id === thing.id);
-  if (at < 0) {
-    if (song.things.length >= limits.things) throw new Error("This song can't hold any more.");
-    return { ...song, things: [...song.things, thing] };
-  }
-  return { ...song, things: song.things.with(at, thing) };
-}
-
-function add<T extends Thing>(
-  song: Song,
-  kind: T["kind"],
-  name: string,
-  make: (id: Id, name: string) => T,
-): Made {
-  const id = fresh(song.things.map((thing) => thing.id), kind);
-  return { song: put(song, make(id, named(song, name))), id };
-}
-
-export function rename(song: Song, id: Id, name: string): Song {
-  const clean = name.trim().slice(0, limits.name);
-  return clean ? put(song, { ...find(song, id)!, name: clean }) : song;
-}
-
 export function setOctave(song: Song, id: Id, octave: number): Song {
   const thing = find(song, id);
   if (thing?.kind !== "phrase" && thing?.kind !== "chords") return song;
   return put(song, { ...thing, octave: Math.round(clamp(octave, ...limits.octave)) });
 }
 
-function addSound(song: Song, from: Preset): Made {
-  return add<Sound>(
-    song,
-    "sound",
-    from.name,
-    (id, name) => ({ kind: "sound", id, name, pieces: from.pieces }),
-  );
-}
-
 /** A new material arrives with a sound, so nothing you make is silent by accident. */
 export function addPhrase(song: Song, role: "tune" | "bass" = "tune"): Made {
-  const made = addSound(song, preset(role === "bass" ? "Round" : "Glass"));
+  const made = addSound(song, role === "bass" ? round : glass);
   return add<Phrase>(made.song, "phrase", role === "bass" ? "Bass" : "Melody", (id, name) => ({
     kind: "phrase",
     id,
@@ -114,7 +65,7 @@ export function addPhrase(song: Song, role: "tune" | "bass" = "tune"): Made {
 }
 
 export function addChords(song: Song): Made {
-  const made = addSound(song, preset("Halo"));
+  const made = addSound(song, halo);
   return add<Chords>(made.song, "chords", "Chords", (id, name) => ({
     kind: "chords",
     id,
@@ -126,7 +77,7 @@ export function addChords(song: Song): Made {
 }
 
 export function addBeat(song: Song): Made {
-  const made = addSound(song, preset("Kit"));
+  const made = addSound(song, kit);
   return add<Beat>(made.song, "beat", "Beat", (id, name) => ({
     kind: "beat",
     id,
@@ -171,12 +122,8 @@ export function another(song: Song, id: Id): Made {
     const copy = another(song, thing.phrase);
     return follow(copy.song, copy.id, thing.chords);
   }
-  return add<Thing>(
-    song,
-    thing.kind,
-    thing.name,
-    (fresh, name) => ({ ...thing, id: fresh, name }) as Thing,
-  );
+  if (thing.kind === "sound" || thing.kind === "kit") return copySound(song, id);
+  return copyIn(song, [thing]);
 }
 
 function mixFor(song: Song, material: Material): Omit<Part, "id" | "plays"> {
@@ -284,16 +231,13 @@ export function removePart(song: Song, section: Id, part: Id): Song {
   return { ...next, visits: next.visits.map((each) => each.section === section ? forget(each, part) : each) };
 }
 
-/** Sounds arrive with what they play, and leave with the last thing that used them. */
-function prune(song: Song): Song {
-  const used = new Set(song.things.filter(isMaterial).map((each) => soundOf(song, each)));
-  return { ...song, things: song.things.filter((thing) => thing.kind !== "sound" || used.has(thing.id)) };
-}
-
 export function remove(song: Song, id: Id): Song {
   const thing = find(song, id);
   if (!thing) return song;
-  if (thing.kind === "sound") throw new Error("Something still plays through this sound.");
+  if (isMaking(thing)) return takeApart(song, id);
+  if (thing.kind === "sound" || thing.kind === "kit") {
+    throw new Error("Something still plays through this.");
+  }
   let next = song;
   for (const each of song.things) {
     if (each.kind !== "follow") continue;
@@ -401,7 +345,7 @@ export function shift(song: Song, id: Id, notes: readonly number[], by: Shift): 
       notes,
     };
   }
-  const drums = get(song, thing.sound, "sound").pieces.length;
+  const drums = get(song, thing.sound, "kit").sounds.length;
   const up = together(notes.map((index) => thing.hits[index]!.piece), [0, drums - 1]);
   if (!steps && !up && !louder) return { song, notes };
   const cell = (hit: Hit) => `${hit.piece} ${hit.at}`;
@@ -548,37 +492,11 @@ export function setHow(song: Song, id: Id, how: Follow["how"]): Song {
   return put(song, { ...get(song, id, "follow"), how });
 }
 
-export function changeStage<K extends Stage["kind"]>(
-  song: Song,
-  id: Id,
-  piece: number,
-  index: number,
-  kind: K,
-  change: Partial<Extract<Stage, { kind: K }>>,
-): Song {
-  const sound = get(song, id, "sound");
-  const from = sound.pieces[piece]!;
-  const stage = from.patch.stages[index];
-  if (stage?.kind !== kind) return song;
-  const stages = from.patch.stages.with(index, { ...stage, ...change } as Stage);
-  const pieces = sound.pieces.with(piece, { ...from, patch: { ...from.patch, stages } });
-  return put(song, { ...sound, pieces });
-}
-
-export function setSound(song: Song, id: Id, to: Preset): Song {
-  const sound = get(song, id, "sound");
-  const others = { ...song, things: song.things.filter((each) => each.id !== id) };
-  return put(song, { ...sound, name: named(others, to.name), pieces: to.pieces });
-}
-
-/** Give one material its own copy of a sound it shares. */
-export function ownSound(song: Song, material: Id): Made {
-  const thing = find(song, material)!;
-  if (!isMaterial(thing)) throw new Error("Only something that plays can have its own sound.");
-  const player = thing.kind === "follow" ? get(song, thing.phrase, "phrase") : thing;
-  const sound = get(song, player.sound, "sound");
-  const made = another(song, sound.id);
-  return { song: put(made.song, { ...player, sound: made.id }), id: made.id };
+/** Give a material its own copy of a sound it shares, or a kit its own copy of a drum. */
+export function ownSound(song: Song, sound: Id, user: Id): Made {
+  const made = copySound(song, sound);
+  const link = (id: Id) => id === sound ? made.id : id;
+  return { song: put(made.song, relinked(find(song, user)!, link)), id: made.id };
 }
 
 export function playThrough(song: Song, material: Id, sound: Id): Song {

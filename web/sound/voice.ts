@@ -1,10 +1,9 @@
 // One sounding note. A voice runs its patch stage by stage, each into its own
 // strip of samples. Nothing here allocates once the voices exist.
-import type { Patch, Stage } from "../song/model.ts";
+import { type Patch, type Stage, STAGES } from "../song/patch.ts";
 import type { Tables } from "./tables.ts";
 
 export const BLOCK = 128;
-const STAGES = 16;
 /** Numbers a stage remembers between blocks. */
 const MEMORY = 4;
 /** Samples between updates of a filter's cutoff. It glides in between. */
@@ -139,7 +138,7 @@ export class Voice {
 
   #wave(stage: Extract<Stage, { kind: "wave" }>, strip: Float32Array, memory: number, count: number) {
     const hz = this.#hz * stage.ratio * 2 ** (stage.cents / 1200);
-    const table = this.#tables.pick(stage.wave, stage.bend ? hz * 2 ** (stage.bend.semitones / 12) : hz);
+    const table = this.#tables.pick(stage.shape, stage.bend ? hz * 2 ** (stage.bend.semitones / 12) : hz);
     const size = table.length - 1;
     const step = hz / this.#rate;
     const bend = stage.bend && strips[stage.bend.by]!;

@@ -1,7 +1,7 @@
 // Puts the desk together: the song, the sound, the sky and the page round them.
 import { Book } from "./book.ts";
 import type { Desk } from "./desk.ts";
-import { compass, sample, sounding, strum, takeAway } from "./sky/compass.ts";
+import { compass, strum, takeAway } from "./sky/compass.ts";
 import { choose, isWritten, nothing, source } from "./sky/chosen.ts";
 import { controls, type Slider } from "./sky/controls.ts";
 import { night, Painter } from "./sky/draw.ts";
@@ -11,6 +11,7 @@ import { Layout } from "./sky/layout.ts";
 import { blank, kindName, type Look, type Offer } from "./sky/look.ts";
 import { between, type Point } from "./sky/ring.ts";
 import { CORE } from "./sky/seats.ts";
+import { sample, sounding, voiceOf } from "./sky/workshop.ts";
 import { emptySong, type Made, rename } from "./song/edit.ts";
 import { firstLight } from "./song/example.ts";
 import { read, write } from "./song/file.ts";
@@ -18,9 +19,12 @@ import {
   find,
   get,
   type Id,
+  isMaking,
   isMaterial,
+  isVoicing,
   limits,
   type Song,
+  soundsOf,
   STEPS_PER_BAR,
   STEPS_PER_BEAT,
 } from "./song/model.ts";
@@ -86,7 +90,6 @@ class App implements Desk {
     const { look } = this;
     this.close();
     if (id === null) this.#trail = [];
-    if (look.near !== id) look.piece = 0;
     look.near = id;
     look.item = inside.item ?? null;
     look.chosen = nothing;
@@ -157,12 +160,11 @@ class App implements Desk {
     if (made) this.go(made);
   }
 
-  hear(material: Id, pitches: readonly number[], force = 0.75, piece = 0): void {
-    const thing = find(this.book.song, material);
-    if (!thing || !isMaterial(thing)) return;
-    const player = thing.kind === "follow" ? get(this.book.song, thing.phrase, "phrase") : thing;
+  hear(id: Id, pitches: readonly number[], force = 0.75, piece = 0): void {
+    const sound = voiceOf(this.book.song, id);
+    if (!sound) return;
     this.player.touch({
-      sound: player.sound,
+      sound,
       piece,
       pitches,
       force,
@@ -198,7 +200,7 @@ class App implements Desk {
     this.book.attempt(choice.song);
     // What's playing already lets you hear it. Otherwise play it by itself.
     if (sounding(this, choice.shows)) return;
-    if (find(choice.song, choice.shows)?.kind === "sound") return sample(this, choice.shows);
+    if (isVoicing(find(choice.song, choice.shows)!)) return sample(this, choice.shows);
     if (player.playing) return;
     if (choice.item !== undefined) return strum(this, choice.shows, choice.item);
     this.#aside = { what: player.what, at: player.position };
@@ -327,7 +329,7 @@ class App implements Desk {
     if (!near) return;
     const thing = find(this.book.song, near), what = near === CORE ? "song" : near;
     if (this.player.playing && this.player.what === what) return this.player.pause();
-    if (thing?.kind === "sound") return sample(this, thing.id);
+    if (thing && isVoicing(thing)) return sample(this, thing.id);
     this.player.play(what, 0);
   }
 
@@ -634,11 +636,12 @@ class App implements Desk {
       ? "Stop"
       : !thing
       ? "Hear it all"
-      : thing.kind === "sound"
+      : isVoicing(thing)
       ? "Hear a note"
       : "Hear just this";
     const inside = look.item !== null && (thing?.kind === "section" || thing?.kind === "chords" || !thing);
-    button("take").hidden = thing?.kind === "sound" || (!thing && look.item === null);
+    button("take").hidden = thing?.kind === "sound" || thing?.kind === "kit" ||
+      (!thing && look.item === null);
     button("alone").disabled = button("take").disabled = look.offer !== null;
     button("take").querySelector("span")!.textContent = inside
       ? thing?.kind === "section" ? "Remove part" : thing ? "Remove chord" : "Remove visit"
@@ -685,8 +688,14 @@ class App implements Desk {
       const times = song.visits.filter((visit) => visit.section === section.id).length;
       return times === 1 ? section.name : `${section.name} ×${times}`;
     });
-    if (!places.length) return "Not in a section yet";
-    return `Changes here reach ${new Intl.ListFormat("en").format(places)}`;
+    const list = new Intl.ListFormat("en"), sounds = isMaking(thing) ? soundsOf(song, thing.id) : [];
+    const shared = sounds.length > 1
+      ? `Shared by ${list.format(sounds.map((id) => find(song, id)!.name))}. `
+      : "";
+    if (!places.length) return `${shared}Not in a section yet`;
+    // Past a few, how many says more than which.
+    const reached = places.length > 5 ? `${places.length} sections` : list.format(places);
+    return `${shared}Changes here reach ${reached}`;
   }
 
   #ordinal(song: Song, visit: number): string {
@@ -716,18 +725,6 @@ class App implements Desk {
           })),
         ];
       }
-    } else if (thing?.kind === "sound" && thing.pieces.length > 1) {
-      chips = thing.pieces.map((piece, index) => ({
-        label: piece.name,
-        on: look.piece === index,
-        act: () => {
-          this.close();
-          look.piece = index;
-          const beat = song.things.find((each) => each.kind === "beat" && each.sound === thing.id);
-          if (beat) this.hear(beat.id, [60], 0.8, index);
-          this.refresh();
-        },
-      }));
     }
     const row = by("chips");
     const key = chips.map((chip) => `${chip.label}${chip.on}`).join();

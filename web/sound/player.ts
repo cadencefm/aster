@@ -1,6 +1,6 @@
 // The page's side of the sound. It holds what should be playing, so the audio
 // can start late, stall or reconnect without losing the song.
-import type { Song, Sound } from "../song/model.ts";
+import { isVoicing, type Song, type Thing } from "../song/model.ts";
 import { type Plan, plan, type Playing } from "../song/play.ts";
 import { type Command, type Kits, kits, type Touch } from "./engine.ts";
 import type { Message, Report } from "./worklet.ts";
@@ -21,7 +21,8 @@ export class Player {
   #starting: Promise<void> | null = null;
   #plan: Plan | null = null;
   #kits: Kits = {};
-  #sounds: readonly Sound[] = [];
+  /** The sounds, kits and what they're made from, as the engine last heard of them. */
+  #sounds: readonly Thing[] = [];
   #song: Song | null = null;
   #position = 0;
   #time = 0;
@@ -35,12 +36,12 @@ export class Player {
   /** Follow the song as it's edited. Nothing already sounding is cut. */
   load(song: Song): void {
     this.#song = song;
-    const sounds = song.things.filter((thing) => thing.kind === "sound");
+    const sounds = song.things.filter(isVoicing);
     const changed = sounds.length !== this.#sounds.length ||
       sounds.some((each, i) => each !== this.#sounds[i]);
     if (changed) {
       this.#sounds = sounds;
-      this.#kits = kits(sounds);
+      this.#kits = kits(song);
     }
     const now = this.position;
     this.#plan = plan(song, this.what);

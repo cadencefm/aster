@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { kits } from "../web/sound/engine.ts";
 import {
   addBeat,
   addChord,
@@ -134,7 +135,8 @@ Deno.test("anything you make can be heard", () => {
     const made = add(emptySong());
     const thing = made.song.things.at(-1)!;
     assert.ok(thing.kind === "phrase" || thing.kind === "chords" || thing.kind === "beat");
-    assert.equal(get(made.song, soundOf(made.song, thing), "sound").id, thing.sound);
+    assert.equal(soundOf(made.song, thing), thing.sound);
+    assert.ok(kits(made.song)[thing.sound]!.every((patch) => patch.stages.length));
   }
 });
 
@@ -193,8 +195,10 @@ Deno.test("a damaged file says what's wrong with it", () => {
   assert.throws(() => read('{"sections":[]}'), /isn't an Aster song/);
   assert.throws(damage((song) => song.tempo = 9000), /tempo should be from 40 to 220/);
   assert.throws(damage((song) => song.visits[0].section = "gone"), /the song is missing its section/);
-  assert.throws(damage((song) => song.things[1].sound = "gone"), /Chords is missing its sound/);
-  assert.throws(damage((song) => song.things[0].pieces[0].patch.stages[5].hears = [6]), /hears 1 should be/);
+  assert.throws(
+    damage((song) => song.things.find((each: { name: string }) => each.name === "Chords").sound = "gone"),
+    /Chords is missing its sound/,
+  );
   assert.throws(damage((song) => song.things[1].id = song.things[0].id), /two things share an id/);
 });
 

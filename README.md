@@ -26,7 +26,8 @@ Then open <http://localhost:8010>.
 3. Press **S** to put the chords in a section, then **A** to bring in the melody. Press **W** in the section
    to play it again.
 4. Pick **2nd** above the bar, then press a part and change it. Only the second time changes.
-5. Go to the sound a melody is wired to. Drag its handles while the song plays.
+5. Go to the sound a melody is wired to. Drag its handles while the song plays, and notice what's gathered
+   round it: the waves it's made of, the filter they go through and the envelopes that move them.
 
 ### Change what you wrote
 
@@ -47,6 +48,26 @@ every repeat of the note lights up, because you wrote it once.
 | Let go of what you chose                   | Q, Esc, or press the ring's middle                |
 | Add a run of drum hits                     | Press an empty step and drag round                |
 | Make a note or hit louder without choosing | Scroll over it                                    |
+
+### Shape a sound
+
+A sound is made from rings too, and you get to them the way you get to anything: come closer. They go round
+their sound like moons, too small to see from the whole sky.
+
+| Ring         | What it shows                                                | What you can drag                                   |
+| ------------ | ------------------------------------------------------------ | --------------------------------------------------- |
+| **Sound**    | A note's life, from the top. Further out is louder.          | How it rises, holds and lets go, and how bright     |
+| **Wave**     | Its shape, once round for each time the note goes round      | The rim, to make it go round more or fewer times    |
+| **Filter**   | What it lets through, filled in. Further out is brighter.    | How bright it is, and how far its envelope opens it |
+| **Envelope** | How far it opens, bends or fades something as a note goes on | How it rises, holds and lets go                     |
+| **Kit**      | A circle for each drum. Press one to hear it.                | Go to a drum to shape it like any other sound       |
+
+In a sound, **W** adds a wave, some noise or a filter. In a wave, **A** has another wave shake it, which is
+where bells and growls come from. You see what each choice does to its shape before you keep it.
+
+**Share a piece between sounds.** In a wave, filter or envelope, press **D** and pick another sound. If you
+can see both, you can also drag one onto the other. It moves out into the open sky with a line to each sound
+that uses it, and changing it changes them all. **Split it off** gives one of them its own copy again.
 
 ### Keys
 
@@ -106,8 +127,8 @@ its own view. The core waits in the corner whenever it's out of sight.
 
 ## What it can't do yet
 
-Recorded audio, automation, effects of your own, ducking, groups, and a part that starts partway through a
-section.
+Recorded audio, automation, effects of your own, ducking, groups, adding a drum to a kit, and a part that
+starts partway through a section.
 
 [Material and sound](docs/material-and-sound.md) collects ideas for where it could go next.
 

@@ -1,6 +1,7 @@
 // Plays a plan. The same code runs in the browser's audio thread and in tests,
 // and every gain between a note and the speakers is one the song set.
-import type { Patch, Sound } from "../song/model.ts";
+import type { Song } from "../song/model.ts";
+import { type Patch, patchOf } from "../song/patch.ts";
 import type { Plan } from "../song/play.ts";
 import { Echo, Room } from "./space.ts";
 import { Tables } from "./tables.ts";
@@ -10,6 +11,7 @@ const VOICES = 64;
 /** A note played by hand goes through its own channel, after the plan's. */
 const HAND = "hand";
 
+/** What each sound and kit runs. A sound has one patch, and a kit one for each drum. */
 export type Kits = Readonly<Record<string, readonly Patch[]>>;
 
 export interface Touch {
@@ -30,8 +32,16 @@ export interface Command {
   readonly touch?: Touch;
 }
 
-export function kits(sounds: readonly Sound[]): Kits {
-  return Object.fromEntries(sounds.map((sound) => [sound.id, sound.pieces.map((piece) => piece.patch)]));
+export function kits(song: Pick<Song, "things">): Kits {
+  return Object.fromEntries(
+    song.things.flatMap((thing) =>
+      thing.kind === "sound"
+        ? [[thing.id, [patchOf(song, thing.id)]]]
+        : thing.kind === "kit"
+        ? [[thing.id, thing.sounds.map((id) => patchOf(song, id))]]
+        : []
+    ),
+  );
 }
 
 /** A channel's gains, gliding to where the song puts them. */
