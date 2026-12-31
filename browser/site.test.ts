@@ -64,6 +64,36 @@ Deno.test("a slow computer, whose frames begin before they're asked for, still d
   });
 });
 
+Deno.test("a song from a newer Aster is kept until a newer Aster can open it", async () => {
+  await visit(async (page) => {
+    const example = await page.middle("#example");
+    await page.press(example.x, example.y);
+    await page.until("document.title.startsWith('First light')", "the small song");
+    const saveAs = (from: string, version: number) =>
+      page.ask(`localStorage.setItem("${from}", JSON.stringify(
+        { ...JSON.parse(localStorage.getItem("${from}")), version: ${version} }))`);
+    await saveAs("aster:song", 1000);
+    await page.reload();
+    await page.until(
+      "document.querySelector('#message').textContent.includes('newer Aster')",
+      "it to say so",
+    );
+
+    // Something new is saved where the old song was.
+    await page.key("w");
+    await page.until(`${song}.name === "New song" && ${song}.things.length > 0`, "a melody");
+    await saveAs("aster:song:unread", 1);
+    await page.reload();
+    await page.until("document.title.startsWith('First light')", "the first song to come back");
+    const undo = await page.middle("#undo");
+    await page.press(undo.x, undo.y);
+    await page.until(
+      `${song}.name === "New song" && ${song}.things.length > 0`,
+      "undo to go back to the melody",
+    );
+  });
+});
+
 Deno.test("the small song opens and plays on a phone, by touch", async () => {
   await visit(async (page) => {
     const example = await page.middle("#example");

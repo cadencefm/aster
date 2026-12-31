@@ -4,7 +4,7 @@ import { emptySong } from "./song/edit.ts";
 import { read, write } from "./song/file.ts";
 import type { Song } from "./song/model.ts";
 
-const shelf = "aster:song";
+const shelf = "aster:song", aside = "aster:song:unread";
 const DEEPEST = 200;
 
 export class Book {
@@ -29,11 +29,33 @@ export class Book {
         this.#song = this.#kept = read(text);
       } catch (error) {
         // Set the unreadable copy aside. The next save would write over it.
-        localStorage.setItem(`${shelf}:unread`, text);
+        localStorage.setItem(aside, text);
         this.#onError(error instanceof Error ? error.message : String(error));
       }
     }
+    this.#retrieve();
     this.#onChange(this.#song);
+  }
+
+  /** Bring back a song that was set aside, once it can be read. Undo returns to the one it takes over from. */
+  #retrieve(): void {
+    const text = localStorage.getItem(aside);
+    if (!text) return;
+    if (text === localStorage.getItem(shelf)) return localStorage.removeItem(aside);
+    let song: Song;
+    try {
+      song = read(text);
+    } catch {
+      return;
+    }
+    if (this.#song.things.length) this.#past.push(this.#song);
+    this.#settle(this.#song = song);
+    if (localStorage.getItem(shelf) === write(song)) localStorage.removeItem(aside);
+    this.#onError(
+      this.canUndo
+        ? "Here's the song Aster couldn't open before. Undo to go back to the other one."
+        : "Here's the song Aster couldn't open before.",
+    );
   }
 
   get song(): Song {
