@@ -176,6 +176,30 @@ export function bringIn(song: Song, section: Id, plays: Id): Song {
   });
 }
 
+export type Role = "tune" | "bass" | "chords" | "beat";
+
+/** The chords a section is built on: what it plays, or what something in it follows. */
+export function chordsIn(song: Song, section: Id): Chords | undefined {
+  const heard = get(song, section, "section").parts.flatMap(playedBy).map((id) => find(song, id)!);
+  const own = heard.find((each) => each.kind === "chords");
+  const followed = heard.find((each) => each.kind === "follow");
+  return own ?? (followed && get(song, followed.chords, "chords"));
+}
+
+/** Something new for a section to play. A melody or a bass follows the section's chords, if it has any. */
+export function addPart(song: Song, section: Id, role: Role): Made {
+  const chords = chordsIn(song, section);
+  let made = role === "chords" ? addChords(song) : role === "beat" ? addBeat(song) : addPhrase(song, role);
+  if (chords && (role === "tune" || role === "bass")) made = follow(made.song, made.id, chords.id);
+  return { song: bringIn(made.song, section, made.id), id: made.id };
+}
+
+/** Play a copy of something from the start of a bar, so it can change without the others. */
+export function playOwn(song: Song, at: At, bar: number, of: Id): Made {
+  const made = another(song, of);
+  return { song: playFrom(made.song, at, bar, made.id), id: made.id };
+}
+
 /** A part of a section, everywhere the section plays or on one visit. */
 export interface At {
   readonly section: Id;

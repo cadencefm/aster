@@ -7,7 +7,17 @@ import { Layout } from "../web/sky/layout.ts";
 import { blank } from "../web/sky/look.ts";
 import type { Ring } from "../web/sky/ring.ts";
 import { addEffect, wherePlayed } from "../web/song/effects.ts";
-import { addBeat, addChord, addChords, addPhrase, addSection, bringIn, emptySong } from "../web/song/edit.ts";
+import {
+  addBeat,
+  addChord,
+  addChords,
+  addPhrase,
+  addSection,
+  andThen,
+  bringIn,
+  emptySong,
+  removePart,
+} from "../web/song/edit.ts";
 import { firstLight } from "../web/song/example.ts";
 import { read, write } from "../web/song/file.ts";
 import { find, get, type Id, isMaterial, limits, playedBy, type Song } from "../web/song/model.ts";
@@ -178,12 +188,47 @@ Deno.test("a section that has no room isn't offered, and says why when it's all 
   assert.throws(() => choicesOn(at(addPhrase(tune.song).song, full), "left"), /part/);
 });
 
-Deno.test("bringing in all of them leaves nothing outside the section", () => {
+Deno.test("bringing in all of them leaves only new things to add", () => {
   let song = addSection(emptySong()).song;
   const { id } = song.things[0]!;
   for (const add of [addPhrase, addBeat, addChords]) song = add(song).song;
-  const all = choicesOn(at(song, id), "left").at(-1)!;
+  const all = choicesOn(at(song, id), "left").find(({ label }) => label === "All of them")!;
   const inside = get(all.song, id, "section").parts.flatMap(playedBy);
   assert.deepEqual(new Set(inside), new Set(song.things.filter(isMaterial).map((each) => each.id)));
-  assert.equal(at(all.song, id).left, undefined);
+  for (const { goes } of choicesOn(at(all.song, id), "left")) assert(goes && !find(all.song, goes));
+});
+
+Deno.test("a new part goes in the section, and takes you to it", () => {
+  const { song, id } = addSection(emptySong());
+  const kinds = choicesOn(at(song, id), "left").map((each) => {
+    assert.deepEqual(get(each.song, id, "section").parts.flatMap(playedBy), [each.goes]);
+    return find(each.song, each.goes!)!.kind;
+  });
+  assert.deepEqual(kinds, ["phrase", "phrase", "chords", "beat"]);
+});
+
+Deno.test("a new melody or bass follows the chords its section is built on", () => {
+  const made = addSection(emptySong()), other = addChords(made.song), chords = addChords(other.song);
+  const song = bringIn(chords.song, made.id, chords.id);
+  const follows = (song: Song) =>
+    choicesOn(at(song, made.id), "left").flatMap((each) => {
+      const thing = find(each.song, each.goes ?? "");
+      return thing?.kind === "follow" ? [[each.song, thing.chords] as const] : [];
+    });
+  const tunes = follows(song);
+  assert.deepEqual(tunes.map(([, on]) => on), [chords.id, chords.id]);
+  // It's still built on them when only something that follows them plays.
+  const [sung] = tunes[0]!, { parts } = get(sung, made.id, "section");
+  const alone = removePart(sung, made.id, parts.find((part) => playedBy(part).includes(chords.id))!.id);
+  assert.deepEqual(follows(alone).map(([, on]) => on), [chords.id, chords.id]);
+});
+
+Deno.test("a part can have a copy of its own, and the original stays as it was everywhere else", () => {
+  const beat = addBeat(emptySong()), first = addSection(beat.song);
+  const { song, id } = andThen(bringIn(first.song, first.id, beat.id), first.id);
+  const own = choicesOn(at(song, id, 0), "up")[0]!;
+  assert.deepEqual(get(own.song, id, "section").parts.flatMap(playedBy), [own.goes]);
+  assert.deepEqual(get(own.song, first.id, "section"), get(song, first.id, "section"));
+  const { hits, sound } = get(own.song, own.goes!, "beat"), { sound: same } = get(song, beat.id, "beat");
+  assert.deepEqual([hits, sound], [[], same]);
 });
