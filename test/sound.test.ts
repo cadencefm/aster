@@ -7,6 +7,7 @@ import { kit, presets } from "../web/song/sounds.ts";
 import { Engine, kits } from "../web/sound/engine.ts";
 import { Tables } from "../web/sound/tables.ts";
 import { Voice } from "../web/sound/voice.ts";
+import { same } from "./recordings.ts";
 
 const rate = 48000;
 const perStep = (song: Song) => rate * 60 / (song.tempo * 4);
@@ -202,7 +203,7 @@ Deno.test("an edit while playing keeps the place and every sounding note", () =>
     kits: kits(song),
   });
   assert.equal(edited.position, steady.position);
-  assert.deepEqual(render(edited, rate).left, render(steady, rate).left);
+  same(render(edited, rate).left, render(steady, rate).left);
 });
 
 Deno.test("a round starts over exactly on time", () => {

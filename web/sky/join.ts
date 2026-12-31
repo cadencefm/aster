@@ -2,7 +2,7 @@
 import { bringIn, follow, playFrom, playThrough, visit } from "../song/edit.ts";
 import { pushedBy, putThrough, wherePlayed } from "../song/effects.ts";
 import { isPart, moves, share } from "../song/making.ts";
-import { sendTo } from "../song/mixing.ts";
+import { heardOn, returns, sendTo, strips } from "../song/mixing.ts";
 import { dials, movable } from "../song/shape.ts";
 import { wireTo } from "../song/shaping.ts";
 import {
@@ -62,7 +62,7 @@ export function join(
       song,
       `Send ${thing.name} to ${target.name}`,
       onto,
-      (song) => sendTo(song, carried, onto, 0.25),
+      (song) => sendTo(song, carried, onto),
     );
   }
   if (target.kind === "section" && isMaterial(thing)) {
@@ -144,13 +144,31 @@ function through(song: Song, thing: Thing, target: Thing, slot: Slot | null, vis
       (song) => pushedBy(song, effect.id, other.id),
     );
   }
-  if (other.kind === "strip" && shapesParts(effect)) {
+  if (!shapesParts(effect)) return send(song, effect.id, other, target.id);
+  if (other.kind === "strip") {
     const verb = `Put all of ${other.name} through ${effect.name}`;
     return fits(song, verb, target.id, (song) => putThrough(song, effect.id, [{ strip: other.id }]));
   }
   if (!isPlayed(other)) return null;
   const verb = `Put ${other.name} through ${effect.name}`;
   return fits(song, verb, target.id, (song) => putThrough(song, effect.id, wherePlayed(song, other.id)));
+}
+
+/** A room or an echo adds to a sound, so everything the sound comes out on sends to where that is. */
+function send(song: Song, effect: Id, other: Thing, to: Id): Join | null {
+  const back = returns(song).find(({ through }) => through.includes(effect));
+  if (!back) return null;
+  const from = other.kind === "strip"
+    ? [other]
+    : strips(song).filter(({ id, hears }) => hears.length > 0 && heardOn(song, id).includes(other.id));
+  const fresh = from.filter(({ id, sends }) => id !== back.id && !sends.some(({ to }) => to === back.id));
+  const name = from.length === 1 ? from[0]!.name : other.name;
+  return fits(
+    song,
+    `Send ${name} to ${back.name}`,
+    to,
+    (song) => fresh.reduce((next, { id }) => sendTo(next, id, back.id), song),
+  );
 }
 
 /** Offer a change only when there's room for it and it would change something. */

@@ -397,12 +397,25 @@ export function isMaking(thing: Thing): thing is Making {
   return thing.kind === "wave" || thing.kind === "noise" || thing.kind === "envelope" ||
     thing.kind === "filter";
 }
+/** Every kind of effect, and whether it shapes what goes through it or adds something after it. */
+const effects = {
+  drive: "shapes",
+  compressor: "shapes",
+  room: "adds",
+  echo: "adds",
+} as const satisfies Record<Effect["kind"], "shapes" | "adds">;
+type Shaping = { [K in Effect["kind"]]: (typeof effects)[K] extends "shapes" ? K : never }[Effect["kind"]];
+
+export const effectKinds = Object.keys(effects) as Effect["kind"][];
+/** The ones a part can go through. A part's sound is sent to the others. */
+export const shapingKinds = effectKinds.filter((kind) => effects[kind] === "shapes") as Shaping[];
+
 export function isEffect(thing: Thing): thing is Effect {
-  return shapesParts(thing) || thing.kind === "room" || thing.kind === "echo";
+  return (effectKinds as string[]).includes(thing.kind);
 }
 /** Whether an effect shapes what goes through it, instead of adding something after it. */
-export function shapesParts(thing: Thing): thing is Drive | Compressor {
-  return thing.kind === "drive" || thing.kind === "compressor";
+export function shapesParts(thing: Thing): thing is Extract<Effect, { kind: Shaping }> {
+  return (shapingKinds as string[]).includes(thing.kind);
 }
 /** Whether there's a strip for all of a sound, or for every drum of a kit. */
 export function comesOut(song: Song, sound: Id): boolean {

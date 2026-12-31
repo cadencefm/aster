@@ -48,7 +48,7 @@ worked out from a song can be kept until there's a new one.
   `pen.ts`. `loudness.ts` is how brightly a line glows for how loud it is. `shaped.ts` turns a shape into a
   line round a ring, and a place in the ring back into a corner.
 - `web/book.ts` owns the current song, undo and saving. A gesture tries a change with `attempt`, then calls
-  `keep` or `drop`. A saved song it can't read is set aside, and comes back once it can.
+  `keep` or `drop`. `web/shelf.ts` is where songs are kept in the browser, each in a place of its own.
 - `web/desk.ts` is what the compass, the hands and the page can ask of each other.
 - `web/app.ts` joins them to the page.
 - `tools/serve.ts` is the server you work with, and `tools/build.ts` makes the files we publish. `browser/`
@@ -84,6 +84,11 @@ at it, so look at `connect` in `file.ts`, and at `movable` in `shape.ts` if a sh
   the way out. Ask before adding either.
 - A file is checked completely before it's opened, and a bad one leaves the current song alone. When a change
   means older songs can't be read, raise `version` in `file.ts` so they say so.
+- Nothing you kept is ever written over. A song that can't be read stays where it is. When two tabs have the
+  same song open, what one does becomes a step in the other, so undo reaches both.
+- Every change leaves a song that opens and plays. An edit that can't do that says why, in words. `keep`
+  checks once more, and `test/wander.test.ts` makes a few thousand changes at random to find one that slips
+  through.
 
 ## From a note to your ears
 

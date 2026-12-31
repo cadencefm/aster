@@ -19,7 +19,16 @@ import {
   visit,
 } from "../web/song/edit.ts";
 import { read, write } from "../web/song/file.ts";
-import { get, type Id, needs, partOn, type Song, STEPS_PER_BAR, stretchAt } from "../web/song/model.ts";
+import {
+  get,
+  type Id,
+  needs,
+  partOn,
+  playedBy,
+  type Song,
+  STEPS_PER_BAR,
+  stretchAt,
+} from "../web/song/model.ts";
 import { heads, partStrikes, plan } from "../web/song/play.ts";
 
 /** A section of eight bars with one part. Each beat hits its own drum on its first step. */
@@ -152,6 +161,14 @@ Deno.test("one visit can play its own row, and what it needs is wired to the sec
   const quiet = playFrom(twice, second, 0, null), rest = playFrom(quiet, second, 4, null);
   assert.equal(get(rest, section, "section").parts.length, 1, "it still plays the other time");
   assert.equal(plan(rest, "song").cues.length, plan(twice, "song").cues.length / 2);
+});
+
+Deno.test("removing what only one visit plays leaves that part silent there, with the section's own row under it", () => {
+  const { song, a, b, section, part } = eight(), again = visit(song, section, 1);
+  const own = playFrom(again, { section, part, visit: 1 }, 0, b), gone = remove(own, b);
+  assert.deepEqual(gone.visits[1]!.changes, { [part]: { silent: true } });
+  assert.deepEqual(playedBy(get(gone, section, "section").parts[0]!), [a]);
+  assert.deepEqual(read(write(gone)), gone);
 });
 
 Deno.test("a copy of a section plays the same row", () => {

@@ -183,7 +183,10 @@ rest stay together.
 ### Keys
 
 The four keys around a ring always say what comes next. Undo covers everything, including starting a new song.
-Your work stays in this browser, and **Save to a file** in the song's menu keeps a copy.
+
+Every song you make stays in this browser. Click the song's name to see them all and go from one to another.
+Browsers can clear what a page has kept, and Safari does after a week without a visit, so use **Save to a
+file** for anything you'd miss.
 
 | To do this                      | Use                                      |
 | ------------------------------- | ---------------------------------------- |

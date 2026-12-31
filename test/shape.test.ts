@@ -1,5 +1,14 @@
 import assert from "node:assert/strict";
-import { addBeat, addPhrase, addSection, bringIn, changePart, emptySong, remove } from "../web/song/edit.ts";
+import {
+  addBeat,
+  addPhrase,
+  addSection,
+  bringIn,
+  changePart,
+  emptySong,
+  remove,
+  resize,
+} from "../web/song/edit.ts";
 import { copySound } from "../web/song/making.ts";
 import { read, write } from "../web/song/file.ts";
 import { find, get, playedBy, type Shape, type Song, type Target } from "../web/song/model.ts";
@@ -29,6 +38,7 @@ import {
   stripFor,
 } from "../web/song/mixing.ts";
 import { Engine, kits } from "../web/sound/engine.ts";
+import { same } from "./recordings.ts";
 
 const near = (a: number, b: number, off: number) =>
   assert(Math.abs(a - b) <= off, `${a} is not within ${off} of ${b}`);
@@ -123,6 +133,17 @@ Deno.test("a corner stays between its neighbours, and a shape keeps its last one
   assert.deepEqual(get(song, made.id, "shape").corners.length, 1);
 });
 
+Deno.test("in a shape made shorter, the last corner still can't go behind the one before it", () => {
+  const made = addShape(emptySong());
+  const close = drawTo(made.song, made.id, { at: 62, height: 0.2 }, { at: 63, height: 0.9 });
+  const short = resize(close, made.id, 8), last = get(short, made.id, "shape").corners.length - 1;
+  const song = moveCorner(short, made.id, last, { at: 0, height: 0.5 });
+  const [before, after] = get(song, made.id, "shape").corners.slice(-2);
+  assert.ok(before!.at <= after!.at);
+  assert.equal(after!.height, 0.5);
+  assert.deepEqual(read(write(song)), song);
+});
+
 Deno.test("turning a shape over or back twice leaves it as it was, and slower takes twice as long", () => {
   const made = addShape(emptySong()), start = get(made.song, made.id, "shape");
   for (const how of ["over", "back"] as const) {
@@ -143,12 +164,12 @@ Deno.test("a shape opens a filter over the music, and only while it plays", () =
   assert(bright(open, 3, 3.9) > bright(plain, 3, 3.9) * 2);
   assert(bright(open, 1, 1.9) < bright(open, 3, 3.9));
   const part = get(shaped, section, "section").parts.at(-1)!;
-  assert.deepEqual(hear(changePart(shaped, section, part.id, { silent: true }), 2), hear(song, 2));
+  same(hear(changePart(shaped, section, part.id, { silent: true }), 2), hear(song, 2));
 });
 
 Deno.test("a shape that doesn't move anything changes nothing", () => {
   const { song, filter } = held(), made = addShape(song, { of: filter });
-  assert.deepEqual(hear(setMove(made.song, made.id, { of: filter }, 0), 2), hear(song, 2));
+  same(hear(setMove(made.song, made.id, { of: filter }, 0), 2), hear(song, 2));
 });
 
 Deno.test("a shape can bend a wave's pitch without a click", () => {

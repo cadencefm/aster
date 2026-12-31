@@ -249,16 +249,25 @@ export function removeStretch(song: Song, at: At, index: number): Song {
 const alike = (a: readonly Stretch[], b: readonly Stretch[]) =>
   a.length === b.length && a.every(({ from, plays }, i) => from === b[i]!.from && plays === b[i]!.plays);
 
-/** A part that no longer plays anything leaves its section, or is silent on that visit. */
+/**
+ * A part that no longer plays anything leaves its section. On one visit it's silent,
+ * and what it plays there is up to the section again.
+ */
 function putStretches(song: Song, at: At, stretches: readonly Stretch[]): Song {
   const { section, part, visit } = at;
   if (alike(stretches, heardAt(song, at).stretches)) return song;
-  const empty = stretches.every(({ plays }) => plays === null);
+  const empty = stretches.every(({ plays }) => plays === null), into = get(song, section, "section");
   if (visit !== undefined) {
-    return changePart(song, section, part, empty ? { silent: true } : { stretches }, visit);
+    const written = into.parts.find((each) => each.id === part)!.stretches;
+    return changePart(
+      song,
+      section,
+      part,
+      empty ? { silent: true, stretches: written } : { stretches },
+      visit,
+    );
   }
   if (empty) return removePart(song, section, part);
-  const into = get(song, section, "section");
   const parts = into.parts.map((each) => each.id === part ? { ...each, stretches } : each);
   return put(song, { ...into, parts });
 }
@@ -558,6 +567,7 @@ export function apartFrom(song: Song, id: Id, notes: readonly number[]): Made {
 export function setHit(song: Song, id: Id, piece: number, at: number, on: boolean, force = 0.8): Song {
   const beat = get(song, id, "beat");
   const others = beat.hits.filter((hit) => hit.piece !== piece || hit.at !== at);
+  if (on && others.length >= limits.notes) throw new Error("This beat can't hold any more hits.");
   return put(song, { ...beat, hits: on ? [...others, { at, piece, force }] : others });
 }
 

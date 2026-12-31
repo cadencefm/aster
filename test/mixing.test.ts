@@ -1,5 +1,16 @@
 import assert from "node:assert/strict";
-import { addBeat, addPhrase, another, emptySong, remove, setHit } from "../web/song/edit.ts";
+import { join } from "../web/sky/join.ts";
+import {
+  addBeat,
+  addPhrase,
+  addSection,
+  another,
+  bringIn,
+  emptySong,
+  playThrough,
+  remove,
+  setHit,
+} from "../web/song/edit.ts";
 import {
   addEffect,
   addReturn,
@@ -10,6 +21,7 @@ import {
   putThrough,
   slide,
   takeOff,
+  wherePlayed,
 } from "../web/song/effects.ts";
 import { firstLight } from "../web/song/example.ts";
 import { read, write } from "../web/song/file.ts";
@@ -193,6 +205,34 @@ Deno.test("a drum's strip can go, a return can go, and an instrument has to come
   const back = addReturn(song, { kind: "echo", name: "Quarters", steps: 4, again: 0.5 });
   const sent = sendTo(back.song, whole.id, back.id, 0.3);
   assert.deepEqual(remove(sent, back.id), song);
+});
+
+Deno.test("a drum's strip has to stay while a melody plays through that drum", () => {
+  const { song, id } = addBeat(emptySong()), [kick] = get(song, soundOn(song, id), "kit").sounds;
+  const alone = comeOutAlone(song, kick!), bass = addPhrase(alone.song, "bass");
+  const through = playThrough(bass.song, bass.id, kick!);
+  assert.ok(!canRemove(through, get(through, alone.id, "strip")));
+  assert.throws(() => remove(through, alone.id), /has to come out somewhere/);
+  plan(remove(remove(through, bass.id), alone.id), "song");
+});
+
+Deno.test("a room or an echo dropped on a melody has its sound sent there, and a part never goes through one", () => {
+  const { song, id } = addPhrase(emptySong()), empty = addSection(song);
+  const made = { song: bringIn(empty.song, empty.id, id), id: empty.id };
+  const back = addReturn(made.song, { kind: "room", name: "Hall", seconds: 2.8 });
+  const [hall] = get(back.song, back.id, "strip").through, strip = stripFor(song, soundOn(song, id))!;
+  for (const [carried, onto] of [[hall!, id], [id, hall!], [strip.id, hall!]] as const) {
+    const drop = join(back.song, carried, onto)!;
+    assert.equal(drop.verb, `Send ${strip.name} to Hall`);
+    const sent = drop.run(back.song).song;
+    assert.deepEqual(get(sent, strip.id, "strip").sends.at(-1), { to: back.id, level: 0.25 });
+    assert.equal(join(sent, carried, onto), null, "it's sent there already");
+  }
+  assert.equal(join(back.song, hall!, made.id, { part: 0, bar: 0 }), null);
+  assert.throws(
+    () => putThrough(back.song, hall!, wherePlayed(back.song, id)),
+    /Send a part's sound to Hall/,
+  );
 });
 
 Deno.test("one strip by itself is the song with nothing else in it, and a return is only what comes back", () => {

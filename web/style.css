@@ -279,6 +279,32 @@ header > * {
 #files button:focus-visible {
   background: #ffffff17;
 }
+#songs {
+  max-width: 300px;
+  max-height: min(46vh, 420px);
+  margin-top: 7px;
+  padding-top: 7px;
+  overflow-y: auto;
+  border-top: 1px solid #ffffff1f;
+}
+#files #songs button {
+  display: flex;
+  gap: 18px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+#songs span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#songs small {
+  flex: none;
+  opacity: 0.6;
+}
+#songs [aria-current] span {
+  color: #f3d9a4;
+}
 
 footer {
   position: fixed;

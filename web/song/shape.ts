@@ -110,10 +110,13 @@ export function settle(song: Song, id: Id): Song {
   return put(song, { ...shape, corners: kept.map((i) => corners[i]!) });
 }
 
-/** Move one corner. It stays between its neighbours, and on the same step as one of them it makes a jump. */
+/**
+ * Move one corner. It stays between its neighbours, and on the same step as one of them it makes a jump.
+ * In a line that's been made shorter, the one before can be past the last whole step.
+ */
 export function moveCorner(song: Song, id: Id, index: number, to: Corner): Song {
   const shape = get(song, id, "shape"), { corners, steps } = shape;
-  const low = corners[index - 1]?.at ?? 0, high = corners[index + 1]?.at ?? steps - 1;
+  const low = corners[index - 1]?.at ?? 0, high = corners[index + 1]?.at ?? Math.max(low, steps - 1);
   const at = clamp(Math.round(to.at), low, high);
   return put(song, { ...shape, corners: corners.with(index, { at, height: height(to.height) }) });
 }

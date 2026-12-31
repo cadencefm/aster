@@ -26,12 +26,19 @@ export function fresh(taken: Iterable<Id>, prefix: string): Id {
   for (let n = 1;; n++) if (!used.has(`${prefix}${n}`)) return `${prefix}${n}`;
 }
 
-/** A name nothing else has. Another "Beat 2" is "Beat 3". */
-export function named(song: Song, base: string): string {
-  const taken = new Set(song.things.map((thing) => thing.name));
-  if (!taken.has(base)) return base;
+/** As much of a name as fits, with what has to come at the end of it. */
+const fitted = (name: string, end = "") => name.slice(0, limits.name - end.length).trimEnd() + end;
+
+/** A name that isn't taken. Another "Beat 2" is "Beat 3". */
+export function unused(taken: ReadonlySet<string>, base: string): string {
+  if (!taken.has(fitted(base))) return fitted(base);
   const stem = base.replace(/ \d+$/, "");
-  for (let n = 2;; n++) if (!taken.has(`${stem} ${n}`)) return `${stem} ${n}`;
+  for (let n = 2;; n++) if (!taken.has(fitted(stem, ` ${n}`))) return fitted(stem, ` ${n}`);
+}
+
+/** A name nothing else in a song has. */
+export function named(song: Song, base: string): string {
+  return unused(new Set(song.things.map((thing) => thing.name)), base);
 }
 
 /** Everything goes into a song here. Whatever plays through a sound needs that sound to come out somewhere. */
@@ -173,7 +180,7 @@ function letGo(thing: Thing, left: ReadonlySet<Id>): Thing {
 }
 
 export function rename(song: Song, id: Id, name: string): Song {
-  const clean = name.trim().slice(0, limits.name);
+  const clean = fitted(name.trim());
   if (!clean) return song;
   const thing = find(song, id)!, next = put(song, { ...thing, name: clean });
   const strip = song.things.find((each) =>
