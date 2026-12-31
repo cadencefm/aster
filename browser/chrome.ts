@@ -23,18 +23,21 @@ export class Page {
   /** Errors, and files that didn't arrive. */
   readonly wrong: string[] = [];
   readonly #socket: WebSocket;
-  readonly #waiting = new Map<number, (answer: Answer) => void>();
+  readonly #waiting = new Map<number, PromiseWithResolvers<Answer>>();
   #session: string | undefined;
   #sent = 0;
 
   constructor(socket: WebSocket) {
     this.#socket = socket;
     socket.onmessage = ({ data }) => this.#hear(JSON.parse(data));
+    socket.onclose = () => {
+      for (const { reject } of this.#waiting.values()) reject(new Error("Chrome closed."));
+    };
   }
 
   #hear(answer: Answer) {
     if (answer.id !== undefined) {
-      this.#waiting.get(answer.id)?.(answer);
+      this.#waiting.get(answer.id)?.resolve(answer);
       this.#waiting.delete(answer.id);
       return;
     }
@@ -54,10 +57,11 @@ export class Page {
 
   // deno-lint-ignore no-explicit-any
   async send(method: string, params: object = {}): Promise<any> {
-    const id = ++this.#sent, { promise, resolve } = Promise.withResolvers<Answer>();
-    this.#waiting.set(id, resolve);
+    if (this.#socket.readyState !== WebSocket.OPEN) throw new Error("Chrome closed.");
+    const id = ++this.#sent, waiting = Promise.withResolvers<Answer>();
+    this.#waiting.set(id, waiting);
     this.#socket.send(JSON.stringify({ id, method, params, sessionId: this.#session }));
-    const { result, error } = await promise;
+    const { result, error } = await waiting.promise;
     if (error) throw new Error(`${method}: ${error.message}`);
     return result;
   }
@@ -155,6 +159,19 @@ export async function browse(
   });
   if (!chrome) throw new Error("Couldn't find Chrome. Set CHROME to where it is.");
   const home = await Deno.makeTempDir({ prefix: "aster-chrome-" });
+  try {
+    await run(chrome, home, async (socket) => {
+      const page = new Page(socket);
+      await page.start(url, width, height);
+      await use(page);
+    });
+  } finally {
+    await Deno.remove(home, { recursive: true }).catch(() => {});
+  }
+}
+
+/** Start Chrome, talk to it, and see that it's gone afterwards however that went. */
+async function run(chrome: string, home: string, use: (socket: WebSocket) => Promise<void>): Promise<void> {
   const running = new Deno.Command(chrome, {
     args: [
       "--headless=new",
@@ -170,7 +187,15 @@ export async function browse(
     stdout: "null",
     stderr: "piped",
   }).spawn();
+  const stop = () => {
+    try {
+      running.kill();
+    } catch {
+      // It had already gone.
+    }
+  };
   const said = running.stderr.pipeThrough(new TextDecoderStream()).getReader();
+  const late = setTimeout(stop, 20_000);
   try {
     let text = "", address: string | undefined;
     while (!(address = text.match(/DevTools listening on (ws:\S+)/)?.[1])) {
@@ -182,20 +207,15 @@ export async function browse(
     socket.onopen = () => ready.resolve();
     socket.onerror = () => ready.reject(new Error("Couldn't talk to Chrome."));
     await ready.promise;
-    const page = new Page(socket);
-    await page.start(url, width, height);
-    await use(page);
-    const closed = new Promise((done) => socket.onclose = done);
+    clearTimeout(late);
+    await use(socket);
+    const closed = new Promise((done) => socket.addEventListener("close", done));
     socket.close();
     await closed;
   } finally {
+    clearTimeout(late);
     await said.cancel();
-    try {
-      running.kill();
-    } catch {
-      // It had already gone.
-    }
+    stop();
     await running.status;
-    await Deno.remove(home, { recursive: true }).catch(() => {});
   }
 }
