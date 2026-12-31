@@ -71,6 +71,8 @@ at it, so look at `connect` in `file.ts`, and at `movable` in `shape.ts` if a sh
 - What only one sound uses goes round that sound, out of sight until you're close. What several use has its
   own place in the sky. The song works that out in `keepers`, so nothing has to say which it is.
 - Where things go comes from the music. A song never stores a position, and nobody has to tidy the sky.
+- Nobody loses music to Aster. Never delete or write over the only copy of a song, even one that can't be
+  opened yet.
 - There are no modes. Going somewhere only moves the camera, and how big a ring is decides what it shows and
   whether you can write in it. Only what's wired to the ring you're at leaves its place, and it goes home
   again.

@@ -25,6 +25,9 @@ sounds in this sky. Read it before adding either, and add what you learn.
 - When something is easy to get wrong, change it so the mistake can't be made. A type that won't compile is
   best, then a test of something a person would notice. A test that searches our source for words only teaches
   people to use other words.
+- See a new test fail before you trust it. Break what it guards, watch it fail, then put it back.
+- Measure before you pick a limit, somewhere as slow as it has to work. A guess that's fine on your computer
+  can fail on someone else's.
 - Git is for history. Name code and tests for what they do in Aster, not for the fix, step, issue or review
   they came from. Comments describe how things are now, not what they used to be or why they changed.
 - When a check fails, work out whether the code or the check is wrong, and fix that one. Never change code
@@ -42,5 +45,12 @@ sounds in this sky. Read it before adding either, and add what you learn.
 - Have someone who didn't write it read all of it once, and try to break it. They pick the change someone is
   likely to make next, take the most tempting wrong turn, and see whether anything stops them. They also ask
   what was changed only to satisfy a check.
+- A problem they report says how to make it happen. Make it happen yourself before you fix it, and try the
+  same thing again after.
 - Say what you checked and what you couldn't. A test can show that a sound stayed the same, but only listening
   says whether it's any good.
+
+## Changing this page
+
+Add a line when it would have stopped a mistake somebody made, and the code can't stop it by itself. Take the
+line out once the code can.

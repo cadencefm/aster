@@ -45,6 +45,9 @@ were listening for.
 Open a pull request against `main`. Its title is a sentence about what's different now, because it becomes the
 commit. Keep separate changes in separate pull requests.
 
+Once a branch is on GitHub, add to it and never rewrite it. If it was built on another branch that's now
+merged, merge `main` into it.
+
 ## Music and sounds
 
 Everything in this repository has to be ours to share under the [MIT license](LICENSE). Don't add songs,
