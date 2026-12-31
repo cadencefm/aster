@@ -1,9 +1,20 @@
 import assert from "node:assert/strict";
 import { firstLight } from "../web/song/example.ts";
-import { addPhrase } from "../web/song/edit.ts";
+import {
+  addBeat,
+  addChords,
+  addPhrase,
+  addSection,
+  andThen,
+  another,
+  bringIn,
+  emptySong,
+  follow,
+} from "../web/song/edit.ts";
 import { read } from "../web/song/file.ts";
-import { get, type Place, sections, type Song } from "../web/song/model.ts";
+import { get, sections, type Song } from "../web/song/model.ts";
 import { apartBy, orbits, sizes } from "../web/sky/orbits.ts";
+import type { Point } from "../web/sky/ring.ts";
 import { neighbours, SCORE } from "../web/sky/seats.ts";
 
 const TAU = Math.PI * 2;
@@ -11,7 +22,22 @@ const songs = [
   firstLight(),
   read(Deno.readTextFileSync(new URL("fivefold.aster.json", import.meta.url))),
 ];
-const turn = ({ x, y }: Place) => (Math.atan2(x, -y) + TAU) % TAU;
+/** A song after each step of writing it. */
+function growing(): Song[] {
+  const steps: Song[] = [];
+  const keep = <T extends { song: Song; id: string }>(made: T): T => (steps.push(made.song), made);
+  const tune = keep(addPhrase(emptySong()));
+  const chords = keep(addChords(tune.song));
+  const sung = keep(follow(chords.song, tune.id, chords.id));
+  const beat = keep(addBeat(sung.song));
+  const first = keep(addSection(beat.song));
+  keep({ song: bringIn(first.song, first.id, sung.id), id: first.id });
+  let made = keep(andThen(steps.at(-1)!, first.id));
+  for (let i = 0; i < 12; i++) made = keep(another(made.song, i % 2 ? tune.id : beat.id));
+  for (let i = 0; i < 8; i++) made = keep(andThen(made.song, first.id));
+  return steps;
+}
+const turn = ({ x, y }: Point) => (Math.atan2(x, -y) + TAU) % TAU;
 
 Deno.test("the song is in the middle and its sections go round it in the order you hear them", () => {
   for (const song of songs) {
@@ -27,7 +53,7 @@ Deno.test("the song is in the middle and its sections go round it in the order y
 });
 
 Deno.test("no two rings touch, and what plays in a section is further out than it", () => {
-  for (const song of songs) {
+  for (const song of [...songs, ...growing()]) {
     const { places, size } = orbits(song);
     const all = [...places].map(([id, at]) => ({
       id,
@@ -66,8 +92,7 @@ Deno.test("a part's line plays through exactly the sections that use it, in the 
 });
 
 Deno.test("a song's first ring is in the middle until something bigger takes its place", () => {
-  const empty: Song = { ...firstLight(), things: [], visits: [] };
-  const { song, id } = addPhrase(empty, { x: 0, y: 0 });
+  const { song, id } = addPhrase(emptySong());
   const { x, y } = orbits(song).places.get(id)!;
   assert.equal(Math.hypot(x, y), 0);
 });

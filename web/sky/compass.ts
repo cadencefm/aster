@@ -9,7 +9,6 @@ import {
   addSection,
   andThen,
   another,
-  beside,
   bringIn,
   changeChord,
   changePart,
@@ -25,7 +24,6 @@ import {
   setSound,
   splitChord,
   visit,
-  type Way,
 } from "../song/edit.ts";
 import {
   find,
@@ -43,11 +41,12 @@ import {
 import { handles, presets } from "../song/sounds.ts";
 import { SCORE } from "./seats.ts";
 
+export type Way = "up" | "left" | "down" | "right";
 export type Compass = Partial<Record<Way, Option>>;
 
 export function compass(desk: Desk): Compass {
   const { song } = desk.book, { look } = desk;
-  if (look.near === null) return look.spot ? begin(desk, look.spot) : {};
+  if (look.near === null) return look.spot ? begin(desk) : {};
   if (look.near === SCORE) return score(desk);
   const thing = find(song, look.near);
   switch (thing?.kind) {
@@ -65,20 +64,20 @@ export function compass(desk: Desk): Compass {
   }
 }
 
-function begin(desk: Desk, at: { x: number; y: number }): Compass {
+function begin(desk: Desk): Compass {
   const { song } = desk.book;
   const chords = song.things.findLast((each) => each.kind === "chords");
   const points: Compass = {
-    up: { label: "Melody", act: () => desk.make((song) => addPhrase(song, at)) },
-    left: { label: "Chords", act: () => desk.make((song) => addChords(song, at)) },
-    right: { label: "Beat", act: () => desk.make((song) => addBeat(song, at)) },
+    up: { label: "Melody", act: () => desk.make((song) => addPhrase(song)) },
+    left: { label: "Chords", act: () => desk.make((song) => addChords(song)) },
+    right: { label: "Beat", act: () => desk.make((song) => addBeat(song)) },
   };
   if (chords) {
     points.down = {
       label: "Bass",
       act: () =>
         desk.make((song) => {
-          const made = addPhrase(song, at, "bass");
+          const made = addPhrase(song, "bass");
           return follow(made.song, made.id, chords.id);
         }),
     };
@@ -96,7 +95,7 @@ function intoSection(desk: Desk, thing: Material): Option {
   const { song } = desk.book;
   const fresh = () =>
     desk.make((song) => {
-      const made = addSection(song, beside(song, thing.at, "down"));
+      const made = addSection(song);
       return { song: bringIn(made.song, made.id, thing.id), id: made.id };
     });
   const open = sections(song).filter((each) => !holds(song, each, thing.id));
@@ -166,7 +165,7 @@ function material(desk: Desk, thing: Material): Compass {
             if (chords[0]) desk.make((song) => follow(song, thing.id, chords[0]!.id));
             else {
               desk.make((song) => {
-                const made = addChords(song, beside(song, thing.at, "up", 300));
+                const made = addChords(song);
                 return { song: follow(made.song, thing.id, made.id).song, id: made.id };
               });
             }
@@ -187,13 +186,13 @@ function material(desk: Desk, thing: Material): Compass {
         };
       break;
     case "chords": {
-      const sing = (role: "tune" | "bass", way: Way) => () =>
+      const sing = (role: "tune" | "bass") => () =>
         desk.make((song) => {
-          const made = addPhrase(song, beside(song, thing.at, way, 300), role);
+          const made = addPhrase(song, role);
           return follow(made.song, made.id, thing.id);
         });
-      points.up = { label: "A melody over them", act: sing("tune", "left") };
-      points.right = { label: "A bass under them", act: sing("bass", "right") };
+      points.up = { label: "A melody over them", act: sing("tune") };
+      points.right = { label: "A bass under them", act: sing("bass") };
       points.left = {
         label: "Another chord",
         act: () => {
@@ -206,7 +205,7 @@ function material(desk: Desk, thing: Material): Compass {
   }
   points.left = {
     label: "Another like it",
-    act: () => desk.make((song) => another(song, thing.id, beside(song, thing.at, "left"))),
+    act: () => desk.make((song) => another(song, thing.id)),
   };
   return points;
 }
@@ -312,7 +311,7 @@ function section(desk: Desk, thing: Section): Compass {
     },
     right: {
       label: "Then a new section",
-      act: () => desk.make((song) => andThen(song, thing.id, beside(song, thing.at, "right"))),
+      act: () => desk.make((song) => andThen(song, thing.id)),
     },
     down: { label: "See the song", act: () => desk.go(SCORE, { item: at ?? Math.max(0, last) }) },
   };

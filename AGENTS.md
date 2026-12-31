@@ -9,8 +9,8 @@ Run `deno task check` before you commit. It covers formatting, lint, types and t
 - `web/sound/` turns a plan of notes into sound. It runs on the audio thread, so it makes no garbage while it
   plays.
 - `web/sky/` draws the song and reads your hands. `layout.ts` owns where everything is, how you're looking at
-  it and which ring you're at. `seats.ts` decides what gathers around a ring, and `camera.ts` how the view
-  travels.
+  it and which ring you're at. `orbits.ts` works out every ring's place from the song, `paths.ts` the shape of
+  a wire, `seats.ts` what gathers around a ring, and `camera.ts` how the view travels.
 - `web/book.ts` owns the current song, undo and saving. A gesture tries a change with `attempt`, then calls
   `keep` or `drop`.
 - `web/app.ts` joins them to the page.
@@ -21,6 +21,7 @@ Run `deno task check` before you commit. It covers formatting, lint, types and t
   different.
 - Nothing in the sound is hidden. Every filter, effect or limit is a stage you can see and choose. Pausing
   lets tails ring.
+- Where things go comes from the music. A song never stores a position, and nobody has to tidy the sky.
 - There are no modes. Going somewhere only moves the camera, and how big a ring is decides what it shows and
   whether you can write in it. Only what's wired to the ring you're at leaves its place, and it goes home
   again.

@@ -2,8 +2,8 @@
 
 Aster is a place to write music in a browser. You start in an empty sky, make one thing, and build outwards
 from it. Everything you make is a ring: a melody, a set of chords, a beat, a sound, a section and the song
-itself. Every ring has a place in the sky and stays there. Come closer and it shows more of itself, until
-you're writing in it with everything it's wired to gathered round.
+itself. Come closer to one and it shows more of itself, until you're writing in it with everything it's wired
+to gathered round.
 
 Aster is a working name for an experiment, so anything here may change.
 
@@ -23,7 +23,8 @@ Then open <http://localhost:8010>.
    longer. Further out is higher.
 2. Press **W** again to hear it with chords. The melody now follows them, so change a chord and the tune goes
    with it.
-3. Press **S** to put it in a section. Press **W** in the section to play it again.
+3. Press **S** to put the chords in a section, then **A** to bring in the melody. Press **W** in the section
+   to play it again.
 4. Pick **2nd** above the bar, then press a part and change it. Only the second time changes.
 5. Go to the sound a melody is wired to. Drag its handles while the song plays.
 
@@ -39,6 +40,17 @@ Your work stays in this browser, and **Save to a file** in the song's menu keeps
 | Remove a note                   | Right-click it, or drag it to the middle |
 | Make a note louder or softer    | Scroll over it                           |
 | Change a ring's length          | Drag the handle at the top of its rim    |
+
+### Read the sky
+
+The song is in the middle. Its sections go round it clockwise from the top, in the order you hear them. What
+they play goes round outside them, and the sounds and anything else those need are further out. Aster works
+out where everything goes from the music, so there's nothing to arrange.
+
+Every part has its own line, which stops at each section that plays it. The line is heavy while the part keeps
+playing and thin where it only passes a section, so you can see where a part drops out and comes back. Point
+at a part to light its line, or at a section to light every line that stops there. While the song plays, each
+note travels along the lines it's heard through.
 
 ### Look around
 

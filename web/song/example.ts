@@ -12,7 +12,6 @@ import {
   emptySong,
   follow,
   mixPart,
-  move,
   removePart,
   rename,
   setHit,
@@ -45,7 +44,7 @@ function harmonize(song: Song, id: Id, chords: readonly Chord[]): Song {
 
 export function firstLight(): Song {
   let song: Song = { ...emptySong("First light"), tempo: 92, tonic: 2, scale: "major", room: 2.8 };
-  let made = addChords(song, { x: 0, y: -290 });
+  let made = addChords(song);
   const chords = made.id;
   song = harmonize(made.song, chords, [
     { steps: 16, root: 0, seventh: true },
@@ -54,7 +53,7 @@ export function firstLight(): Song {
     { steps: 16, root: -3, seventh: false },
   ]);
 
-  made = addPhrase(song, { x: -330, y: -190 });
+  made = addPhrase(song);
   const tune = made.id;
   song = write(made.song, tune, 32, [
     [0, 4, 3, 0.8],
@@ -72,9 +71,9 @@ export function firstLight(): Song {
   ]);
   made = follow(song, tune, chords);
   const sung = made.id;
-  song = move(setHow(made.song, sung, "bend"), sung, { x: -165, y: -90 });
+  song = setHow(made.song, sung, "bend");
 
-  made = addPhrase(song, { x: 330, y: -190 }, "bass");
+  made = addPhrase(song, "bass");
   const bass = made.id;
   song = write(made.song, bass, 16, [
     [0, 0, 4, 0.85],
@@ -84,11 +83,9 @@ export function firstLight(): Song {
     [12, 4, 2, 0.65],
     [14, 0, 2, 0.6],
   ]);
-  made = follow(song, bass, chords);
-  const low = made.id;
-  song = move(made.song, low, { x: 165, y: -90 });
+  song = follow(song, bass, chords).song;
 
-  made = addPhrase(song, { x: -440, y: 60 });
+  made = addPhrase(song);
   const ripple = made.id;
   song = rename(
     write(made.song, ripple, 16, [
@@ -106,9 +103,9 @@ export function firstLight(): Song {
   );
   made = follow(song, ripple, chords);
   const ripples = made.id;
-  song = move(setHow(made.song, ripples, "bend"), ripples, { x: -215, y: 60 });
+  song = setHow(made.song, ripples, "bend");
 
-  made = addBeat(song, { x: 400, y: 60 });
+  made = addBeat(song);
   const beat = made.id;
   song = made.song;
   for (const [at, force] of [[0, 0.95], [7, 0.55], [8, 0.8], [10, 0.7]] as const) {
@@ -117,12 +114,12 @@ export function firstLight(): Song {
   for (const at of [4, 12]) song = setHit(song, beat, 1, at, true, 0.7);
   for (let at = 0; at < 16; at += 2) song = setHit(song, beat, 2, at, true, at % 4 ? 0.62 : 0.4);
 
-  made = addSection(song, { x: -110, y: 210 });
+  made = addSection(song);
   const dawn = made.id;
   song = rename(made.song, dawn, "Dawn");
   for (const plays of [chords, tune, bass, beat]) song = bringIn(song, dawn, plays);
 
-  made = andThen(song, dawn, { x: 130, y: 210 });
+  made = andThen(song, dawn);
   const rise = made.id;
   song = bringIn(rename(made.song, rise, "Rise"), rise, ripple);
   const parts = get(song, rise, "section").parts;
