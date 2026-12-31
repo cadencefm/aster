@@ -79,7 +79,19 @@ Deno.test("a song from a newer Aster is kept until a newer Aster can open it", a
       "it to say so",
     );
 
-    // Something new is saved where the old song was.
+    // Nothing was written over it, so a newer Aster just opens it.
+    const spare = "localStorage.getItem('aster:song:unread')";
+    assert.notEqual(await page.ask(spare), null);
+    await saveAs("aster:song", 1);
+    await saveAs("aster:song:unread", 1);
+    await page.reload();
+    await page.until(`document.title.startsWith('First light') && ${spare} === null`, "the song to open");
+    assert.equal(await page.ask("document.querySelector('#undo').disabled"), true);
+
+    // This time something new is saved where the old song was.
+    await saveAs("aster:song", 1000);
+    await page.reload();
+    await page.until(`${spare} !== null`, "the song to be set aside");
     await page.key("w");
     await page.until(`${song}.name === "New song" && ${song}.things.length > 0`, "a melody");
     await saveAs("aster:song:unread", 1);

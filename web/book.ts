@@ -31,6 +31,7 @@ export class Book {
         // Set the unreadable copy aside. The next save would write over it.
         localStorage.setItem(aside, text);
         this.#onError(error instanceof Error ? error.message : String(error));
+        return this.#onChange(this.#song);
       }
     }
     this.#retrieve();
