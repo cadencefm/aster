@@ -176,3 +176,32 @@ Deno.test("no starting sound clicks, drifts off centre or gets stuck", () => {
     }
   }
 });
+
+Deno.test("a note that makes room for another fades from where it was", () => {
+  // Sixty-four slow notes fill every voice, and the next one starts part of the way through a block.
+  const engine = new Engine(rate), tempo = 120, step = rate * 60 / (tempo * 4), late = 7 + 77 / step;
+  const cue = (at: number, pitch: number) => ({ at, length: 64, pitch, force: 0.7, piece: 0, track: 0 });
+  const cues = [...Array.from({ length: 64 }, (_, i) => cue(0, 40 + i % 5)), cue(late, 100)];
+  const soft: Patch = {
+    rings: false,
+    stages: [
+      { kind: "envelope", rise: 0.5, fall: 1, hold: 1, tail: 0.1 },
+      { kind: "wave", shape: "sine", ratio: 1, cents: 0, level: 0.5 },
+      { kind: "level", hears: [1], by: 0, level: 0.02 },
+    ],
+  };
+  const track = { key: "a", sound: "s", level: 1, side: 0, room: 0, echo: 0 };
+  engine.send({
+    kits: { s: [soft] },
+    plan: { steps: 64, tempo, level: 1, room: 1, echo: 3, tracks: [track], cues, rides: [] },
+    play: 0,
+  });
+  const { left } = render(engine, Math.round(step * 8)), at = Math.round(late * step);
+  const jump = (from: number, to: number) => {
+    let most = 0;
+    for (let i = from; i < to; i++) most = Math.max(most, Math.abs(left[i]! - left[i - 1]!));
+    return most;
+  };
+  const before = jump(at - 2000, at - 1), then = jump(at - 1, at + 64);
+  assert.ok(then < before * 1.5, `jumps by ${then}, and by ${before} before`);
+});

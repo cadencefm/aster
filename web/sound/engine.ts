@@ -190,8 +190,8 @@ export class Engine {
     if (!voice) {
       voice = this.#voices.reduce((quietest, each) => each.loudness < quietest.loudness ? each : quietest);
       const gains = this.#channels[voice.track]!.now;
-      this.#restLeft += voice.out[BLOCK - 1]! * gains[0]!;
-      this.#restRight += voice.out[BLOCK - 1]! * gains[1]!;
+      this.#restLeft += voice.last * gains[0]!;
+      this.#restRight += voice.last * gains[1]!;
     }
     voice.start(patch, pitch, force, gate);
     voice.track = track;
