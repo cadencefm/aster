@@ -278,3 +278,9 @@ Deno.test("a note can sit half a step outside the key, and keeps that wherever i
     assert.equal(strike.pitch, heard(under)[i]!.pitch + (strike.note === 0 ? 1 : 0));
   });
 });
+
+Deno.test("a melody over some chords is named after those chords", () => {
+  const chords = addChords(addChords(emptySong()).song), tune = addPhrase(chords.song);
+  const made = follow(tune.song, tune.id, chords.id);
+  assert.equal(find(made.song, made.id)!.name, "Melody over Chords 2");
+});

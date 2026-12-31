@@ -5,23 +5,28 @@ import {
   addBeat,
   addChord,
   addChords,
+  addPart,
   addPhrase,
   addSection,
   again,
   andThen,
+  andThenEmpty,
   another,
   apartFrom,
   bringIn,
   changeChord,
   changePart,
+  chordsIn,
   follow,
   heardAs,
   moveVisit,
   playFrom,
+  playOwn,
   remove,
   removeChord,
   removePart,
   removeVisit,
+  type Role,
   setHow,
   shift,
   splitChord,
@@ -53,7 +58,7 @@ import { chordName, chordNumeral, chordTones, pitch } from "../song/pitch.ts";
 import { type Turn, turned } from "../song/shape.ts";
 import { couldMove, wireTo } from "../song/shaping.ts";
 import { type Chosen, isWritten, nothing, source, type Written } from "./chosen.ts";
-import { type Compass, MANY, rings } from "./choices.ts";
+import { asking, type Compass, MANY, nearest, rings } from "./choices.ts";
 import { effect, putIt, waysThrough } from "./effects.ts";
 import { mixer } from "./mixer.ts";
 import { CORE } from "./seats.ts";
@@ -133,16 +138,19 @@ function intoSection(desk: Desk, thing: Material): Option {
       act: () => desk.make((song) => ({ song: bringIn(song, only.id, thing.id), id: only.id })),
     };
   }
+  // What follows some chords most likely belongs where they already play.
+  const beside = thing.kind === "follow" ? open.find((each) => holds(song, each, thing.chords)) : undefined;
   return {
     label: "Into a section",
-    asks: "Which section should play it?",
+    asks: asking("Which section should play it?", open.length, MANY - 1),
     choices: () =>
       rings([
-        ...open.map((each) => () => ({
+        ...nearest(song, thing.id, open, MANY - 1).map((each) => () => ({
           label: each.name,
           song: bringIn(song, each.id, thing.id),
           shows: each.id,
           goes: each.id,
+          likely: each === beside,
         })),
         () => {
           const made = fresh(song);
@@ -350,15 +358,36 @@ function fromHere(desk: Desk, thing: Section, part: Part, bar: number): Option {
   const already = new Set(playedBy(part).flatMap(through));
   const all = [...new Set(song.things.filter(isMaterial).map((each) => heardAs(song, each.id)))]
     .filter((each) => each.id !== now);
-  // Past what you can tell apart, only what plays through the same sound.
-  const some = all.length > MANY ? all.filter((each) => through(each.id).some((id) => already.has(id))) : all;
+  // Past what you can tell apart, only what plays through the same sound. Its own copy and nothing need room too.
+  const room = MANY - 2;
+  const some = all.length > room ? all.filter((each) => through(each.id).some((id) => already.has(id))) : all;
   const from = (plays: Id | null) => playFrom(song, at, bar, plays);
+  /** Its own copy, which you go to because the point is to change it. */
+  const own = (id: Id) => () => {
+    const made = playOwn(song, at, bar, id);
+    return {
+      label: `One like ${find(song, id)!.name}`,
+      song: made.song,
+      shows: made.id,
+      goes: made.id,
+      likely: true,
+    };
+  };
   return {
     label: bar ? `From bar ${bar + 1}` : "Something else",
-    asks: bar ? `What should it play from bar ${bar + 1}?` : "What should it play?",
+    asks: asking(
+      bar ? `What should it play from bar ${bar + 1}?` : "What should it play?",
+      all.length,
+      room,
+    ),
     choices: () =>
       rings([
-        ...some.map((each) => () => ({ label: each.name, song: from(each.id), shows: each.id })),
+        ...(now ? [own(now)] : []),
+        ...nearest(song, thing.id, some, room).map((each) => () => ({
+          label: each.name,
+          song: from(each.id),
+          shows: each.id,
+        })),
         ...(now ? [() => ({ label: "Nothing", song: from(null), shows: thing.id })] : []),
       ]),
   };
@@ -416,28 +445,55 @@ function section(desk: Desk, thing: Section): Compass {
     },
     right: {
       label: "Then a new section",
-      act: () => desk.make((song) => andThen(song, thing.id)),
+      asks: "What should it start with?",
+      choices: () =>
+        rings([
+          () => {
+            const made = andThen(song, thing.id);
+            return {
+              label: `The same as ${thing.name}`,
+              song: made.song,
+              shows: made.id,
+              goes: made.id,
+              likely: true,
+            };
+          },
+          () => {
+            const made = andThenEmpty(song, thing.id);
+            return { label: "Nothing yet", song: made.song, shows: made.id, goes: made.id };
+          },
+        ]),
     },
     down: { label: "Go to the core", act: () => desk.go(CORE, { item: at ?? Math.max(0, last) }) },
   };
-  const [first, ...more] = outside;
-  if (first && !more.length) {
-    points.left = {
-      label: `Bring in ${first.name}`,
-      act: () => desk.keep((song) => bringIn(song, thing.id, first.id)),
-    };
-  } else if (first) {
-    const bring = (ids: readonly Id[]) => ids.reduce((next, id) => bringIn(next, thing.id, id), song);
-    points.left = {
-      label: "Bring in",
-      asks: "What should it play?",
-      choices: () =>
-        rings([
-          ...outside.map((each) => () => ({ label: each.name, song: bring([each.id]), shows: each.id })),
-          () => ({ label: "All of them", song: bring(outside.map((each) => each.id)), shows: thing.id }),
-        ]),
-    };
-  }
+  const bring = (ids: readonly Id[]) => ids.reduce((next, id) => bringIn(next, thing.id, id), song);
+  const over = chordsIn(song, thing.id)?.name;
+  const fresh = (label: string, role: Role) => () => {
+    const made = addPart(song, thing.id, role);
+    return { label, song: made.song, shows: made.id, goes: made.id };
+  };
+  // The new ones always have room.
+  const room = MANY - 5;
+  points.left = {
+    label: "Add a part",
+    asks: asking("What should it play?", outside.length, room),
+    choices: () =>
+      rings([
+        ...nearest(song, thing.id, outside, room).map((each, i) => () => ({
+          label: each.name,
+          song: bring([each.id]),
+          shows: each.id,
+          likely: i === 0,
+        })),
+        ...(outside.length > 1 && outside.length <= room
+          ? [() => ({ label: "All of them", song: bring(outside.map((each) => each.id)), shows: thing.id })]
+          : []),
+        fresh(over ? `A melody over ${over}` : "A new melody", "tune"),
+        fresh(over ? `A bass under ${over}` : "A new bass", "bass"),
+        fresh("New chords", "chords"),
+        fresh("A new beat", "beat"),
+      ]),
+  };
   return points;
 }
 
