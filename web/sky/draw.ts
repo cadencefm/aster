@@ -423,7 +423,11 @@ export class Painter {
         const next = run[i + 1] ?? (run.length === 1 ? here : null);
         if (!next) return;
         const from = layout.ring(here)!, to = layout.ring(next)!;
-        const near = Math.max(...[id, here, next].map((each) => layout.holding(each)));
+        // Its line is a place in the sky, so it goes when the sections it stops at leave theirs.
+        const near = Math.max(
+          ...[id, here, next].map((each) => layout.holding(each)),
+          ...[here, next].map((each) => layout.drawn(each)),
+        );
         const light = Math.min(from.light, to.light) * (1 - ease(near)) *
           (lit || mix(rest, 0.22, layout.gathered));
         if (light < 0.01) return;

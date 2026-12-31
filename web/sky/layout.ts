@@ -176,6 +176,14 @@ export class Layout {
     return this.#pulls.get(id)?.hold ?? 0;
   }
 
+  /** How far a ring has left its own place to sit beside one you're at, from 0 to 1. */
+  drawn(id: Id): number {
+    return Math.max(
+      0,
+      ...[...this.#pulls].map(([near, { hold, seats }]) => near !== id && seats.has(id) ? hold : 0),
+    );
+  }
+
   /** Where a place in the song is in the window. */
   toScreen(at: Point): Point {
     return this.#over(times(at, this.#spread.sky));
