@@ -3,6 +3,7 @@ import { join } from "../web/sky/join.ts";
 import { band, edgeAt, on, slotAt } from "../web/sky/ring.ts";
 import {
   addBeat,
+  addNote,
   addPhrase,
   addSection,
   another,
@@ -109,12 +110,13 @@ Deno.test("a shorter section keeps what no longer fits for when it's longer agai
 
 Deno.test("two sounds in one part each have a channel, and share the part's mix and its visits", () => {
   const { song, section, part, b, from } = eight();
-  const tune = addPhrase(song),
-    row = visit(visit(from(from(tune.song, 2, b), 4, tune.id), section, 0), section, 0);
+  const tune = addPhrase(song);
+  const { song: sung } = addNote(tune.song, tune.id, { at: 0, degree: 0, length: 4, force: 0.7 });
+  const row = visit(visit(from(from(sung, 2, b), 4, tune.id), section, 0), section, 0);
   const { tracks, cues } = plan(row, "song");
   // Each beat was made with a kit of its own.
   assert.equal(tracks.length, 3);
-  assert.equal(new Set(tracks.map((track) => `${track.level} ${track.side}`)).size, 1);
+  assert.equal(new Set(tracks.map((track) => track.level)).size, 1);
   assert.ok(cues.every((cue) => tracks[cue.track]));
   const quiet = changePart(row, section, part, { silent: true }, 0);
   assert.equal(plan(quiet, "song").cues.length, cues.length * (row.visits.length - 1) / row.visits.length);

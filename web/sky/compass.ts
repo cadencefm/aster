@@ -74,6 +74,10 @@ export function compass(desk: Desk): Compass {
       return section(desk, thing);
     case "drive":
       return driving(desk, thing);
+    case "strip":
+    case "room":
+    case "echo":
+      return {};
     case undefined:
       return {};
     default:

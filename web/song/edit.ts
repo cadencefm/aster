@@ -44,8 +44,6 @@ export function emptySong(name = "New song"): Song {
     scale: "major",
     swing: 0,
     level: 0.7,
-    room: 2.4,
-    echo: 3,
     things: [],
     visits: [],
   };
@@ -139,17 +137,9 @@ export function another(song: Song, id: Id): Made {
   return copyIn(song, [thing]);
 }
 
-function mixFor(song: Song, material: Material): Omit<Part, "id" | "stretches"> {
-  // It arrives through whatever it goes through where it's played already.
-  const quiet = { side: 0, octave: 0, silent: false, through: usual(song, material.id) };
-  if (material.kind === "beat") return { level: 0.8, room: 0.06, echo: 0, ...quiet };
-  if (material.kind === "chords") return { level: 0.6, room: 0.4, echo: 0, ...quiet };
-  // A shape is only heard in what it moves.
-  if (material.kind === "shape") return { level: 0.7, room: 0, echo: 0, ...quiet };
-  const phrase = material.kind === "follow" ? get(song, material.phrase, "phrase") : material;
-  return phrase.octave < 0
-    ? { level: 0.75, room: 0.03, echo: 0, ...quiet }
-    : { level: 0.65, room: 0.3, echo: 0.24, ...quiet };
+/** Something you bring in arrives as its strip has it, through whatever it goes through where it's played already. */
+function arrives(song: Song, { id }: Material): Omit<Part, "id" | "stretches"> {
+  return { level: 1, octave: 0, silent: false, through: usual(song, id) };
 }
 
 export function addSection(song: Song): Made {
@@ -181,7 +171,7 @@ export function bringIn(song: Song, section: Id, plays: Id): Song {
   const id = fresh(into.parts.map((part) => part.id), "part");
   return put(song, {
     ...into,
-    parts: [...into.parts, { id, stretches: [{ from: 0, plays: material.id }], ...mixFor(song, material) }],
+    parts: [...into.parts, { id, stretches: [{ from: 0, plays: material.id }], ...arrives(song, material) }],
   });
 }
 

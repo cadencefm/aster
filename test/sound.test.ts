@@ -26,10 +26,26 @@ function playing(song: Song, loop = true): Engine {
   return engine;
 }
 
+/** Somewhere for things to come out, just as they are. */
+const out = { id: "out", level: 1, side: 0, through: [], sends: [] };
+
 function touching(patch: Patch, pitch: number, seconds: number): Engine {
   const engine = new Engine(rate);
-  engine.send({ kits: { s: [patch] } });
-  engine.send({ touch: { sound: "s", piece: 0, pitches: [pitch], force: 0.7, seconds } });
+  engine.send({
+    kits: { s: [patch] },
+    plan: {
+      steps: 16,
+      tempo: 120,
+      level: 1,
+      lanes: [{ ...out, level: 0.7 }],
+      tracks: [],
+      cues: [],
+      rides: [],
+    },
+  });
+  engine.send({
+    touch: { sound: "s", piece: 0, pitches: [pitch], force: 0.7, seconds, out: "out", through: [] },
+  });
   return engine;
 }
 
@@ -190,10 +206,10 @@ Deno.test("a note that makes room for another fades from where it was", () => {
       { kind: "level", hears: [1], by: 0, level: 0.02 },
     ],
   };
-  const track = { key: "a", sound: "s", level: 1, side: 0, room: 0, echo: 0, through: [] };
+  const track = { key: "a", sound: "s", out: 0, level: 1, through: [] };
   engine.send({
     kits: { s: [soft] },
-    plan: { steps: 64, tempo, level: 1, room: 1, echo: 3, tracks: [track], cues, rides: [] },
+    plan: { steps: 64, tempo, level: 1, lanes: [out], tracks: [track], cues, rides: [] },
     play: 0,
   });
   const { left } = render(engine, Math.round(step * 8)), at = Math.round(late * step);

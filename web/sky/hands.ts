@@ -619,7 +619,8 @@ export class Hands {
         return this.#knobs(ring, thing.id, at, [{
           turn: flat,
           out: ceilingOut(thing.level),
-          set: (by, out) => changeEffect(song, thing.id, { push: pushFor(flat + by), level: ceilingAt(out) }),
+          set: (by, out) =>
+            changeEffect(song, thing.id, "drive", { push: pushFor(flat + by), level: ceilingAt(out) }),
         }]);
       }
       case "kit":
@@ -627,6 +628,9 @@ export class Hands {
           move: () => {},
           end: () => sample(this.#desk, thing.sounds[pieceAt(thing.sounds.length, out)]!),
         };
+      case "room":
+      case "echo":
+      case "strip":
       case "wave":
       case "noise":
         return { move: () => {}, end: () => sample(this.#desk, thing.id) };

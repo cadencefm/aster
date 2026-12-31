@@ -2,11 +2,13 @@
 import { changePart, setOctave } from "../song/edit.ts";
 import { changeMaking, setLayer } from "../song/making.ts";
 import { changeEffect } from "../song/effects.ts";
+import { changeStrip, sendTo } from "../song/mixing.ts";
 import { setMove } from "../song/shaping.ts";
 import { setSwing, swingOf } from "../song/swing.ts";
 import {
   type Chords,
   type Drive,
+  type Echo,
   type Filter,
   find,
   isPlayed,
@@ -14,10 +16,12 @@ import {
   partOn,
   type Phrase,
   playedBy,
+  type Room,
   type Section,
   type Shape,
   type Song,
   type Sound,
+  type Strip,
   type Wave,
 } from "../song/model.ts";
 import { CORE } from "./seats.ts";
@@ -35,7 +39,7 @@ const percent = (value: number) => `${Math.round(value * 100)}`;
 /** To one place, and without it when it's whole. */
 const decimal = (value: number) => String(Math.round(value * 10) / 10 || 0).replace("-", "−");
 /** The bottom of a level in dB, where it's off. */
-const QUIETEST = -40;
+const QUIETEST = -40, LOUDEST = 12;
 
 export function controls(song: Song, look: Look): Slider[] {
   if (look.near === CORE) return ofSong(song);
@@ -59,6 +63,12 @@ export function controls(song: Song, look: Look): Slider[] {
       return ofFilter(thing);
     case "drive":
       return ofDrive(thing);
+    case "room":
+      return ofRoom(thing);
+    case "echo":
+      return ofEcho(thing);
+    case "strip":
+      return ofStrip(song, thing);
     default:
       return [];
   }
@@ -84,59 +94,80 @@ function swing(value: number, set: Slider["set"]): Slider {
   };
 }
 
-function ofSong({ swing: late, level, room, echo }: Song): Slider[] {
+/** A level in dB. All the way down is off. */
+function loudness(name: string, level: number, set: (song: Song, level: number) => Song): Slider {
+  return {
+    name,
+    range: [QUIETEST, LOUDEST, 0.5],
+    value: Math.max(QUIETEST, 20 * Math.log10(level)),
+    show: (value) => value <= QUIETEST ? "off" : `${value > 0 ? "+" : ""}${decimal(value)} dB`,
+    set: (song, value) => set(song, value <= QUIETEST ? 0 : 10 ** (value / 20)),
+  };
+}
+
+function ofSong({ swing: late, level }: Song): Slider[] {
   return [
     swing(late, (song, swing) => ({ ...song, swing })),
+    loudness("Level", level, (song, level) => ({ ...song, level })),
+  ];
+}
+
+/** Where an instrument sits, and how much of it goes to each return. */
+function ofStrip(song: Song, { id, level, side, sends }: Strip): Slider[] {
+  return [
+    loudness("Level", level, (song, level) => changeStrip(song, id, { level })),
     {
-      name: "Level",
-      range: [0, 1, 0.01],
-      value: level,
-      show: percent,
-      set: (song, level) => ({ ...song, level }),
+      name: "Side",
+      range: [-1, 1, 0.02],
+      value: side,
+      show: (value) =>
+        Math.abs(value) < 0.02 ? "middle" : `${percent(Math.abs(value))} ${value < 0 ? "left" : "right"}`,
+      set: (song, side) => changeStrip(song, id, { side }),
     },
+    ...sends.map(({ to, level }) =>
+      loudness(find(song, to)!.name, level, (song, level) => sendTo(song, id, to, level))
+    ),
+  ];
+}
+
+function ofRoom({ id, seconds }: Room): Slider[] {
+  return [{
+    name: "Lasts",
+    range: [0.3, 8, 0.1],
+    value: seconds,
+    show: (value) => `${value.toFixed(1)} s`,
+    set: (song, seconds) => changeEffect(song, id, "room", { seconds }),
+  }];
+}
+
+function ofEcho({ id, steps, again }: Echo): Slider[] {
+  return [
     {
-      name: "Room",
-      range: [0.3, 8, 0.1],
-      value: room,
-      show: (value) => `${value.toFixed(1)} s`,
-      set: (song, room) => ({ ...song, room }),
-    },
-    {
-      name: "Echo",
+      name: "Every",
       range: [1, 8, 1],
-      value: echo,
+      value: steps,
       show: (value) => `${value} ${value === 1 ? "step" : "steps"}`,
-      set: (song, echo) => ({ ...song, echo }),
+      set: (song, steps) => changeEffect(song, id, "echo", { steps }),
+    },
+    {
+      name: "Again",
+      range: [...limits.again, 0.01],
+      value: again,
+      show: percent,
+      set: (song, again) => changeEffect(song, id, "echo", { again }),
     },
   ];
 }
 
-/** A part's mix, everywhere or on the visit you've chosen. */
+/** How much louder or quieter a part is than its strip has it, everywhere or on the visit you've chosen. */
 function ofPart(song: Song, section: Section, index: number, visit?: number): Slider[] {
   const written = section.parts[index];
   if (!written) return [];
   const part = partOn(written, visit === undefined ? undefined : song.visits[visit]);
   // A shape has nothing of its own to hear, so there's nothing to mix.
   if (!playedBy(part).some((id) => isPlayed(find(song, id)!))) return [];
-  const share = (name: string, key: "level" | "room" | "echo"): Slider => ({
-    name,
-    range: [0, 1, 0.01],
-    value: part[key],
-    show: percent,
-    set: (song, value) => changePart(song, section.id, part.id, { [key]: value }, visit),
-  });
   return [
-    share("Level", "level"),
-    {
-      name: "Side",
-      range: [-1, 1, 0.02],
-      value: part.side,
-      show: (value) =>
-        Math.abs(value) < 0.02 ? "middle" : `${percent(Math.abs(value))} ${value < 0 ? "left" : "right"}`,
-      set: (song, side) => changePart(song, section.id, part.id, { side }, visit),
-    },
-    share("Room", "room"),
-    share("Echo", "echo"),
+    loudness("Level", part.level, (song, level) => changePart(song, section.id, part.id, { level }, visit)),
   ];
 }
 
@@ -203,21 +234,22 @@ function ofDrive({ id, push, edge, level }: Drive): Slider[] {
       range: [...limits.push, 0.5],
       value: push,
       show: (value) => `+${decimal(value)} dB`,
-      set: (song, push) => changeEffect(song, id, { push }),
+      set: (song, push) => changeEffect(song, id, "drive", { push }),
     },
     {
       name: "Edge",
       range: [0, 1, 0.01],
       value: edge,
       show: (value) => value < 0.005 ? "soft" : value > 0.995 ? "hard" : percent(value),
-      set: (song, edge) => changeEffect(song, id, { edge }),
+      set: (song, edge) => changeEffect(song, id, "drive", { edge }),
     },
     {
       name: "Level",
       range: [QUIETEST, 0, 0.5],
       value: Math.max(QUIETEST, 20 * Math.log10(level)),
       show: (value) => value <= QUIETEST ? "silent" : `${decimal(value)} dB`,
-      set: (song, value) => changeEffect(song, id, { level: value <= QUIETEST ? 0 : 10 ** (value / 20) }),
+      set: (song, value) =>
+        changeEffect(song, id, "drive", { level: value <= QUIETEST ? 0 : 10 ** (value / 20) }),
     },
   ];
 }

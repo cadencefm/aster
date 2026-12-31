@@ -102,14 +102,32 @@ export function slide(song: Song, effect: Id, all: readonly At[], to: number): S
   }, song);
 }
 
-export function changeEffect(song: Song, id: Id, change: Partial<Omit<Drive, "id" | "kind">>): Song {
-  const next = { ...get(song, id, "drive"), ...change };
-  return put(song, {
-    ...next,
-    push: clamp(next.push, ...limits.push),
-    edge: clamp(next.edge, 0, 1),
-    level: clamp(next.level, 0, 1),
-  });
+export function changeEffect<K extends Effect["kind"]>(
+  song: Song,
+  id: Id,
+  kind: K,
+  change: Partial<Omit<Extract<Effect, { kind: K }>, "id" | "kind">>,
+): Song {
+  return put(song, within({ ...get(song, id, kind), ...change } as Effect));
+}
+function within(effect: Effect): Effect {
+  switch (effect.kind) {
+    case "drive":
+      return {
+        ...effect,
+        push: clamp(effect.push, ...limits.push),
+        edge: clamp(effect.edge, 0, 1),
+        level: clamp(effect.level, 0, 1),
+      };
+    case "room":
+      return { ...effect, seconds: clamp(effect.seconds, ...limits.room) };
+    case "echo":
+      return {
+        ...effect,
+        steps: clamp(effect.steps, ...limits.echo),
+        again: clamp(effect.again, ...limits.again),
+      };
+  }
 }
 
 /** Give one section its own copy of an effect it shares. */

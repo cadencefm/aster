@@ -11,6 +11,7 @@ import {
   isMaterial,
   isPlayed,
   type Material,
+  type Mix,
   once,
   type Part,
   partOn,
@@ -29,6 +30,7 @@ import {
   type Thing,
   users,
 } from "./model.ts";
+import { stripOf, strips } from "./mixing.ts";
 import { heardAt, swingOf, writtenAt } from "./swing.ts";
 import { chordTones, pitch, through } from "./pitch.ts";
 
@@ -215,11 +217,20 @@ export interface Track {
   /** Stays the same between edits, so a ringing note keeps its channel. */
   readonly key: string;
   readonly sound: Id;
+  /** The strip it comes out on, by its place among them. */
+  readonly out: number;
+  readonly level: number;
+  readonly through: readonly Effect[];
+}
+
+/** A strip, with everything it needs to run. */
+export interface Lane {
+  readonly id: Id;
   readonly level: number;
   readonly side: number;
-  readonly room: number;
-  readonly echo: number;
   readonly through: readonly Effect[];
+  /** To lanes that come after this one. */
+  readonly sends: readonly { readonly to: number; readonly level: number }[];
 }
 
 export interface Cue {
@@ -242,8 +253,7 @@ export interface Plan {
   readonly steps: number;
   readonly tempo: number;
   readonly level: number;
-  readonly room: number;
-  readonly echo: number;
+  readonly lanes: readonly Lane[];
   readonly tracks: readonly Track[];
   readonly cues: readonly Cue[];
   readonly rides: readonly Ride[];
@@ -278,9 +288,6 @@ function together(song: Song, materials: readonly Material[]): number {
   const all = turns.reduce((a, b) => a * b / gcd(a, b), 1);
   return all <= 64 * STEPS_PER_BAR ? all : Math.max(...turns);
 }
-
-/** A thing on its own still needs a channel to be heard through. */
-export const alone = { level: 0.7, side: 0, room: 0.25, echo: 0.1 } as const;
 
 /** What a material goes through in the first part that plays it. By itself it sounds the same way. */
 export function usual(song: Song, id: Id): readonly Id[] {
@@ -335,25 +342,38 @@ function cue({ at, length, pitch, force, piece }: Strike, start: number, swing: 
   return { at: from, length: heardAt(start + at + length, swing) - from, pitch, force, piece, track };
 }
 
+/** Every strip, ready to run. */
+const lanes = once((song: Song): readonly Lane[] => {
+  const all = strips(song), at = new Map(all.map(({ id }, i) => [id, i]));
+  return all.map(({ id, level, side, through, sends }) => ({
+    id,
+    level,
+    side,
+    through: effects(song, through),
+    sends: sends.map(({ to, level }) => ({ to: at.get(to)!, level })),
+  }));
+});
+
 export function plan(song: Song, playing: Playing): Plan {
   const tracks: Track[] = [];
   const cues: Cue[] = [], rides: Ride[] = [];
-  const channels = new Map<string, number>();
+  const channels = new Map<string, number>(), outs = lanes(song).map(({ id }) => id);
+  /**
+   * The track a hit or a note goes on. Each has one sound and comes out on one strip,
+   * so a kit whose kick has a strip to itself needs two.
+   */
+  const trackFor = (key: string, sound: Id, piece: number, { level, through }: Mix): number => {
+    const strip = stripOf(song, sound, piece)!, own = `${key}/${sound}/${strip.id}`;
+    if (!channels.has(own)) {
+      const track = { key: own, sound, out: outs.indexOf(strip.id), level, through: effects(song, through) };
+      channels.set(own, tracks.push(track) - 1);
+    }
+    return channels.get(own)!;
+  };
   const lay = (section: Section, start: number, visit?: Song["visits"][number]) => {
     for (const written of section.parts) {
-      const part = partOn(written, visit), { level, side, room, echo } = part;
-      const through = effects(song, part.through);
-      const heard = passages(song, section, part);
-      // Each sound in a part needs a channel, because a channel plays through one sound.
-      const tracked = heard.map(({ plays }) => {
-        if (!plays || !isPlayed(plays)) return -1;
-        const sound = soundOf(song, plays), own = visit && remixed(written, visit) ? `/${visit.id}` : "";
-        const key = `${section.id}/${part.id}/${sound}${own}`;
-        if (!channels.has(key)) {
-          channels.set(key, tracks.push({ key, sound, level, side, room, echo, through }) - 1);
-        }
-        return channels.get(key)!;
-      });
+      const part = partOn(written, visit), heard = passages(song, section, part);
+      const key = `${section.id}/${part.id}${visit && remixed(written, visit) ? `/${visit.id}` : ""}`;
       if (part.silent) continue;
       for (const { from, to, plays } of heard) {
         if (plays?.kind === "shape") rides.push({ from: start + from, to: start + to, shape: plays });
@@ -361,22 +381,20 @@ export function plan(song: Song, playing: Playing): Plan {
       let now = 0;
       for (const strike of partStrikes(song, section, part)) {
         while (strike.at >= heard[now]!.to) now++;
-        cues.push(cue(strike, start, swingOf(song, heard[now]!.plays!), tracked[now]!));
+        const plays = heard[now]!.plays as Played;
+        const track = trackFor(key, soundOf(song, plays), strike.piece, part);
+        cues.push(cue(strike, start, swingOf(song, plays), track));
       }
     }
   };
   const layAlone = (material: Material, end: number, way: readonly Id[]) => {
     if (material.kind === "shape") return void rides.push({ from: 0, to: end, shape: material });
-    const through = effects(song, way);
-    const track = tracks.push({
-      key: `alone/${material.id}`,
-      sound: soundOf(song, material),
-      ...alone,
-      through,
-    }) - 1;
+    const mix = { level: 1, through: way }, sound = soundOf(song, material);
     for (let start = 0; start < end; start += cycle(song, material)) {
       for (const strike of strikes(song, material)) {
-        if (start + strike.at < end) cues.push(cue(strike, start, swingOf(song, material), track));
+        if (start + strike.at >= end) continue;
+        const track = trackFor(`alone/${material.id}`, sound, strike.piece, mix);
+        cues.push(cue(strike, start, swingOf(song, material), track));
       }
     }
   };
@@ -401,8 +419,8 @@ export function plan(song: Song, playing: Playing): Plan {
     if (thing) steps = cycle(song, thing);
   }
   cues.sort(byTime);
-  const { tempo, level, room, echo } = song;
-  return { steps, tempo, level, room, echo, tracks, cues, rides };
+  const { tempo, level } = song;
+  return { steps, tempo, level, lanes: lanes(song), tracks, cues, rides };
 }
 
 export interface Spot {

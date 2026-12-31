@@ -83,7 +83,7 @@ export interface Moment {
   readonly triggers: readonly Trigger[];
   /** How far shapes have moved each thing from where it rests. */
   readonly lifts: ReadonlyMap<Id, number>;
-  /** How loud each channel is, by section and part. */
+  /** How loud each strip is. */
   readonly peaks: ReadonlyMap<string, number>;
 }
 
@@ -95,6 +95,7 @@ const hues = {
   section: ["#a9c9ff", "#9fd9e8", "#c3bdff", "#b8d6c8"],
   sound: ["#7fdcca"],
   kit: ["#7fdcca"],
+  strip: ["#a5ddd3", "#a8c8ea", "#c6c1ef", "#dccfae", "#bcdcb4", "#e3bccb"],
 } as const;
 
 /** What sounds are made from and go through is coloured by what it does, so you can tell it apart without reading it. */
@@ -104,6 +105,8 @@ const makings = {
   envelope: "#f3a8d0",
   noise: "#b4c0dc",
   drive: "#ff7a4d",
+  room: "#8fa0ff",
+  echo: "#6fd0ff",
 } as const;
 
 /** How many things of its own kind each thing comes after. */
@@ -127,6 +130,8 @@ export function colour(song: Song, thing: Thing): string {
     case "envelope":
     case "noise":
     case "drive":
+    case "room":
+    case "echo":
       return makings[thing.kind];
   }
   const set = hues[thing.kind];
@@ -147,6 +152,9 @@ export function kindName(thing: Thing): string {
     envelope: "Envelope",
     filter: "Filter",
     drive: "Drive",
+    room: "Room",
+    echo: "Echo",
+    strip: thing.kind === "strip" && !thing.hears.length ? "Return" : "Strip",
     section: "Section",
   }[
     thing.kind
