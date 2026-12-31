@@ -107,7 +107,12 @@ things as they were.
 4. Play, and go to the sound's filter to watch it open.
 
 One shape can move several things, each by its own amount. Press **D** in the shape to pick another, or go to
-a filter and press **A** to have it follow a shape you have. A filter opens, and a wave bends up in pitch.
+a filter and press **A** to have it follow a shape you have. A filter opens, a wave bends up in pitch, a drive
+pushes harder, and an instrument fades, moves to one side or sends more to an echo. Two shapes that move the
+same thing add together.
+
+A shape that's level all the way round sets things and leaves them there. Give each section one of those,
+moving several instruments, and it's that section's mix.
 
 | To do this                        | Use                                              |
 | --------------------------------- | ------------------------------------------------ |
@@ -117,12 +122,12 @@ a filter and press **A** to have it follow a shape you have. A filter opens, and
 | Flip it, reverse it or halve it   | W                                                |
 | Take it out of one section        | Go to the section, press the shape in it, then X |
 
-### Drive a part
+### Drive a part, or hold it down
 
-Drive pushes a part up against a ceiling until it flattens. A little warms it, and a lot turns a smooth bass
-into a buzz.
+A **drive** pushes a part up against a ceiling until it flattens. A little warms it, and a lot turns a smooth
+bass into a buzz. A **compressor** turns down whatever gets loud, so a part sits at a steadier level.
 
-Go to a melody or beat, press **D** for **Drive it**, and try the four kinds. You can do it while the song
+Go to a melody or beat, press **D** for **Put it through**, and try what's there. You can do it while the song
 plays. It goes on as a **bead**, sitting on the line between the melody and each section that plays it. The
 section asks for the melody through that drive, so the notes that pass it turn orange on their way to the
 sound.
@@ -141,8 +146,30 @@ how loud it comes out.
 | Put something else through it          | Drop the bead on another melody or beat, or D in the drive |
 | Give one section its own copy          | **Split it off** in the drive                              |
 
-A drive that several lines use has a ring in the open sky, and an orange stop at every section where something
-goes through it. Point at it to light them all.
+In a compressor's ring, the curve starts to bend where it takes hold. Drag that handle round to take hold
+sooner, and the other one in to hold on more firmly. While it plays, a light rides round the curve.
+
+A drive or compressor that several lines use has a ring in the open sky, and an orange stop at every section
+where something goes through it. Point at it to light them all.
+
+### Mix it
+
+Every sound or kit that a section plays comes out into a **strip**, just outside the sounds, and every strip
+runs to the edge of the sky, which is what you hear. However many parts play an instrument, it has one strip.
+
+Go to a strip and drag its handle: out is louder, and round is left or right. The keys do the rest.
+
+- **W** puts the whole instrument through a drive or a compressor, after its parts have come together.
+- **A** sends some of it to a room or an echo. That has a strip of its own further out, which any instrument
+  can send to. Drag a send's handle out to send more. At nothing, the line stays so you can bring it back.
+- **D** picks a shape to fade it, move it across or change what it sends.
+
+**Make the bass duck under the kick.** Go to the bass's strip, press **W** and pick **Duck under** the kick. A
+violet line runs from the kick to a bead on the bass's line, and every kick pushes the bass down. The kick
+gets a strip of its own too. For any other compressor, **D** picks what pushes it.
+
+**Mix one drum by itself.** In a kit, press **D** and pick the drum. It comes out on its own strip, and the
+rest stay together.
 
 ### Keys
 
@@ -177,8 +204,8 @@ other hand and let go of the key.
 
 The **core** is in the middle. It's the whole song, and its sections go round it clockwise from the top, in
 the order you hear them. The melodies, chords and beats they play go round outside them, and the sounds are
-furthest out, with the drives, filters and shapes that change them. Aster works out where everything goes from
-the music, so there's nothing to arrange.
+outside those, with the drives, filters and shapes that change them. The strips they're mixed on are furthest
+out, inside the edge. Aster works out where everything goes from the music, so there's nothing to arrange.
 
 Every part has its own line, which stops at each section that plays it. The line is heavy while the part keeps
 playing and thin where it only passes a section, so you can see where a part drops out and comes back. Point
@@ -206,8 +233,8 @@ its own view. The core waits in the corner whenever it's out of sight.
 
 ## What it can't do yet
 
-Recorded audio, shapes that move a part's level or its room and echo, effects other than drive, room and echo,
-ducking, groups, adding a drum to a kit, and a part that starts partway through a section.
+Recorded audio, a filter that opens to a pattern, effects other than drive, compressor, room and echo, groups
+of instruments, adding a drum to a kit, and a part that starts partway through a section.
 
 [Material and sound](docs/material-and-sound.md) collects ideas for where it could go next.
 

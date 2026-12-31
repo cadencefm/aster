@@ -9,19 +9,24 @@ Run `deno task check` before you commit. It covers formatting, lint, types and t
   what they're made from, and `things.ts` for what both do, like copying a thing with everything it needs.
   `patch.ts` turns a sound into the list of stages a voice runs. `swing.ts` bends time between how music is
   written and how it's heard. `shape.ts` is a shape's line and what it does to it, and `shaping.ts` wires it
-  to what it moves. `effects.ts` puts parts through effects, and says which bead is on which line.
-  `triggers.ts` says what sets off what while the song plays, from the core out to the sounds.
+  to what it moves. `effects.ts` puts parts and strips through effects, and says which bead is on which line.
+  `mixing.ts` works out where every instrument comes out and what it sends, and `fader.ts` how far a level
+  travels. `triggers.ts` says what sets off what while the song plays, from the core out to the sounds.
 - `web/sound/` turns a plan of notes into sound. It runs on the audio thread, so it makes no garbage while it
-  plays. Each part has a strip of its own, which goes through its drives and then to its level.
+  plays. `engine.ts` runs each part through its own effects and then its level, adds the parts up on the strip
+  their instrument comes out on, and sends strips on to returns and the main. `chain.ts` is what a part or a
+  strip goes through, one after another, and `drive.ts`, `compressor.ts` and `space.ts` are what can be in it.
 - `web/sky/` draws the song and reads your hands. `layout.ts` owns where everything is, how you're looking at
   it and which ring you're at. `orbits.ts` works out every ring's place from the song, in shells: the core,
-  its sections, what they play, then what makes the sound, `paths.ts` the shape of a wire, `seats.ts` what
-  gathers around a ring, `camera.ts` how the view travels, `chosen.ts` which notes you have chosen and where
-  their handles are, `compass.ts` what the four keys offer, `workshop.ts` what they offer inside a sound,
-  `effects.ts` what they offer for effects, and `fan.ts` where choices open. `beads.ts` says where a bead sits
+  its sections, what they play, what makes the sound, then the strips and returns it comes out on, `paths.ts`
+  the shape of a wire, `seats.ts` what gathers around a ring, `camera.ts` how the view travels, `chosen.ts`
+  which notes you have chosen and where their handles are, `compass.ts` what the four keys offer,
+  `workshop.ts` what they offer inside a sound, `effects.ts` what they offer for effects, `mixer.ts` on a
+  strip, `moving.ts` for what shapes move, and `fan.ts` where choices open. `beads.ts` says where a bead sits
   on its line, for both the painter and your hands. `draw.ts` paints the sky, `voicing.ts` the rings of sounds
-  and what they're made from, and both use the marks in `pen.ts`. `shaped.ts` turns a shape into a line round
-  a ring, and a place in the ring back into a corner.
+  and what they're made from, and `strips.ts` those of strips, rooms and echoes. All use the marks in
+  `pen.ts`. `loudness.ts` is how brightly a line glows for how loud it is. `shaped.ts` turns a shape into a
+  line round a ring, and a place in the ring back into a corner.
 - `web/book.ts` owns the current song, undo and saving. A gesture tries a change with `attempt`, then calls
   `keep` or `drop`.
 - `web/app.ts` joins them to the page.
@@ -32,6 +37,8 @@ Run `deno task check` before you commit. It covers formatting, lint, types and t
   different.
 - Nothing in the sound is hidden. Every filter, effect or limit is a stage you can see and choose. Pausing
   lets tails ring.
+- A knob stays where you put it. A shape that moves it is drawn as a live mark beside it, and what several
+  shapes do to one thing adds together.
 - What only one sound uses goes round that sound, out of sight until you're close. What several use has its
   own place in the sky. The song works that out in `keepers`, so nothing has to say which it is.
 - Where things go comes from the music. A song never stores a position, and nobody has to tidy the sky.
