@@ -31,6 +31,8 @@ export class Voice {
   cue = 0;
   patch: Patch | null = null;
   loudness = 0;
+  /** The sample it got to. */
+  last = 0;
   readonly out = new Float32Array(BLOCK);
   readonly #rate: number;
   readonly #tables: Tables;
@@ -60,7 +62,7 @@ export class Voice {
     this.#gate = Math.max(1, Math.round(patch.rings ? this.#course(patch) : gate));
     this.#memory.fill(0);
     this.#ended = false;
-    this.loudness = 0;
+    this.loudness = this.last = 0;
   }
 
   /** How long a ringing sound goes on by itself. One that holds lets go once it has risen and fallen. */
@@ -113,6 +115,7 @@ export class Voice {
       else if (-value > peak) peak = -value;
     }
     this.loudness = peak;
+    this.last = this.out[count - 1]!;
     this.#gate -= count;
     if (this.#over(stages, stages.length - 1, count)) this.stop();
   }
