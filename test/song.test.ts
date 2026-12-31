@@ -16,6 +16,7 @@ import {
   emptySong,
   follow,
   remove,
+  rename,
   resize,
   setHit,
   setHow,
@@ -24,7 +25,7 @@ import {
 } from "../web/song/edit.ts";
 import { firstLight } from "../web/song/example.ts";
 import { read, write } from "../web/song/file.ts";
-import { find, get, playedBy, type Song, soundOf } from "../web/song/model.ts";
+import { find, get, limits, playedBy, type Song, soundOf } from "../web/song/model.ts";
 import { stripOf } from "../web/song/mixing.ts";
 import { chordName, chordNumeral, chordTones, noteName, pitch } from "../web/song/pitch.ts";
 import { cycle, heads, heardIn, plan, strikes } from "../web/song/play.ts";
@@ -200,6 +201,19 @@ Deno.test("the music is inside everything that's sounding, at its own place in t
 Deno.test("the example survives being saved and opened", () => {
   const song = firstLight();
   assert.deepEqual(read(write(song)), song);
+});
+
+Deno.test("a name always fits, however long the names it's made from", () => {
+  const long = "A long walk home through the quiet snow", { song, id } = addPhrase(emptySong());
+  let now = rename(song, id, `${long} at the very end of the year`);
+  assert.equal(find(now, id)!.name, long);
+  now = another(another(now, id).song, id).song;
+  const chords = addChords(now), made = follow(chords.song, id, chords.id);
+  // A strip has the same name as what comes out on it.
+  const names = made.song.things.filter(({ kind }) => kind !== "strip").map(({ name }) => name);
+  assert.ok(names.every(({ length }) => length <= limits.name), names.join("\n"));
+  assert.equal(new Set(names).size, names.length, names.join("\n"));
+  assert.deepEqual(read(write(made.song)), made.song);
 });
 
 Deno.test("a song from another version of Aster says so", () => {

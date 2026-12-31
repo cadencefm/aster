@@ -16,6 +16,7 @@ import {
   playedBy,
   relinked,
   sections,
+  shapesParts,
   type Song,
   soundOf,
 } from "./model.ts";
@@ -151,9 +152,13 @@ function setThrough(song: Song, route: Route, through: readonly Id[]): Song {
     : changePart(song, route.section, route.part, { through }, route.visit);
 }
 
-/** Put parts or strips through an effect, after whatever they go through already. */
+/** Put parts or strips through an effect, after whatever they go through already. A part only goes through what shapes it. */
 export function putThrough(song: Song, effect: Id, all: readonly Route[]): Song {
+  const thing = find(song, effect)!;
   return all.reduce((next, route) => {
+    if (!("strip" in route || shapesParts(thing))) {
+      throw new Error(`Send a part's sound to ${thing.name}, instead of putting the part through it.`);
+    }
     const through = throughOf(next, route);
     if (through.includes(effect)) return next;
     if (through.length >= limits.through) throw new Error("That can't go through any more.");

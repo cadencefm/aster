@@ -2,6 +2,7 @@
 // strips send to each other, so everything ends up in one place in the end.
 import {
   clamp,
+  comesOut,
   find,
   get,
   type Id,
@@ -136,17 +137,10 @@ export function sendersTo(song: Song, id: Id): readonly Strip[] {
   return strips(song).filter(({ sends }) => sends.some(({ to }) => to === id));
 }
 
-/** The kit that a strip's one drum can go back to. */
-function home(song: Song, { hears }: Strip): Strip | undefined {
-  const kit = song.things.find((each) =>
-    each.kind === "kit" && hears.length > 0 && hears.every((id) => each.sounds.includes(id))
-  );
-  return kit && stripFor(song, kit.id);
-}
-
-/** Whether a strip can go. An instrument has to come out somewhere. */
+/** Whether a strip can go. Whatever plays still has to come out somewhere, as a drum does with the rest of its kit. */
 export function canRemove(song: Song, strip: Strip): boolean {
-  return !strip.hears.length || home(song, strip) !== undefined;
+  const left = { ...song, things: song.things.filter((each) => each.id !== strip.id) };
+  return song.things.every((each) => !("sound" in each) || comesOut(left, each.sound));
 }
 
 /** Take a strip away. A drum comes out with the rest of its kit again, and nothing sends to a return. */

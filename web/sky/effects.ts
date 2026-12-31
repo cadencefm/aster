@@ -68,11 +68,15 @@ export function putIt({ book: { song } }: Desk, id: Id): Option | undefined {
 export function effect(desk: Desk, thing: Effect): Compass {
   const { song } = desk.book, { id } = thing, using = users(song, id);
   const to = using.find((each) => each === desk.came) ?? using[0];
+  // A room or an echo is somewhere to send things, so that's where you'd send more.
+  const right = thing.kind === "drive"
+    ? more(song, id)
+    : thing.kind === "compressor"
+    ? pushing(song, thing)
+    : undefined;
   return {
     up: another(song, thing),
-    // A room or an echo is somewhere to send things, so that's where you'd send more.
-    ...(thing.kind === "drive" ? { right: more(song, id) } : {}),
-    ...(thing.kind === "compressor" ? { right: pushing(song, thing) } : {}),
+    ...(right ? { right } : {}),
     ...(using.length > 1
       ? {
         left: {
@@ -105,9 +109,10 @@ export function effect(desk: Desk, thing: Effect): Compass {
   };
 }
 
-/** What a compressor goes by. */
-function pushing(song: Song, { id, by }: Compressor): Option {
-  const all = throughWhere(song, id);
+/** What a compressor goes by, if there's anything else it could. */
+function pushing(song: Song, { id, by }: Compressor): Option | undefined {
+  const others = pushers(song, throughWhere(song, id)).filter((each) => each !== by);
+  if (by === undefined && !others.length) return undefined;
   return {
     label: "What pushes it",
     asks: "What should it make room for?",
@@ -116,7 +121,7 @@ function pushing(song: Song, { id, by }: Compressor): Option {
         ...(by === undefined
           ? []
           : [() => ({ label: "What goes through it", song: pushedBy(song, id, null), shows: id })]),
-        ...pushers(song, all).filter((each) => each !== by).map((each) => () => ({
+        ...others.map((each) => () => ({
           label: find(song, each)!.name,
           song: pushedBy(song, id, each),
           shows: id,
@@ -126,13 +131,14 @@ function pushing(song: Song, { id, by }: Compressor): Option {
 }
 
 /** What else could go through it: more strips if it's on one, or else more of what sections play. */
-function more(song: Song, id: Id): Option {
+function more(song: Song, id: Id): Option | undefined {
   const onStrips = strips(song).some(({ through }) => through.includes(id));
   const already = new Set(goingThrough(song, id));
   const inSection = (id: Id) => users(song, id).some((user) => find(song, user)!.kind === "section");
   const others: readonly Thing[] = onStrips
     ? strips(song).filter(({ through }) => !through.includes(id))
     : song.things.filter((each) => isPlayed(each) && !already.has(each.id) && inSection(each.id));
+  if (!others.length) return undefined;
   const routes = (each: Thing): Route[] =>
     each.kind === "strip" ? [{ strip: each.id }] : wherePlayed(song, each.id);
   return {

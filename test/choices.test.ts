@@ -6,7 +6,7 @@ import { fan, MANY, past, type Way } from "../web/sky/fan.ts";
 import { Layout } from "../web/sky/layout.ts";
 import { blank } from "../web/sky/look.ts";
 import type { Ring } from "../web/sky/ring.ts";
-import { addEffect, wherePlayed } from "../web/song/effects.ts";
+import { addEffect, characters, wherePlayed } from "../web/song/effects.ts";
 import {
   addBeat,
   addChord,
@@ -56,6 +56,17 @@ function* everyChoice(song: Song, among = song.things): Generator<readonly [stri
 }
 
 const windows = [[1440, 900], [1124, 979], [900, 560], [375, 812]] as const;
+
+Deno.test("a key that has nothing to choose from isn't there", () => {
+  const tune = addPhrase(emptySong()), made = addSection(tune.song);
+  const song = bringIn(made.song, made.id, tune.id), where = wherePlayed(song, tune.id);
+  for (const like of [characters.drive[0]!, characters.compressor[0]!]) {
+    const one = addEffect(song, where, like);
+    assert.equal(at(one.song, one.id).right, undefined);
+    const beat = addBeat(one.song), two = bringIn(beat.song, made.id, beat.id);
+    assert.ok(choicesOn(at(two, one.id), "right").length > 0);
+  }
+});
 
 Deno.test("choices stay in the window and clear of each other, wherever the ring is", () => {
   for (const [width, height] of windows) {

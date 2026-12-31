@@ -8,7 +8,7 @@ export type Compass = Partial<Record<Way, Option>>;
 
 /** The rings you could have. One that can't be made is left out, unless none of them can. */
 export function rings(makes: readonly (() => Choice)[]): Choice[] {
-  let why: unknown;
+  let why: unknown = new Error("There's nothing to choose from yet.");
   const made = makes.flatMap((make) => {
     try {
       return [make()];
