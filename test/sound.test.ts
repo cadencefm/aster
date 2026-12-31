@@ -1,0 +1,143 @@
+import assert from "node:assert/strict";
+import { firstLight } from "../web/song/example.ts";
+import type { Patch, Song, Sound } from "../web/song/model.ts";
+import { plan } from "../web/song/play.ts";
+import { presets } from "../web/song/sounds.ts";
+import { Engine, kits } from "../web/sound/engine.ts";
+
+const rate = 48000;
+const perStep = (song: Song) => rate * 60 / (song.tempo * 4);
+
+function render(engine: Engine, frames: number, block = 128): { left: Float32Array; right: Float32Array } {
+  const left = new Float32Array(frames), right = new Float32Array(frames);
+  for (let at = 0; at < frames; at += block) {
+    const end = Math.min(frames, at + block);
+    engine.render(left.subarray(at, end), right.subarray(at, end));
+  }
+  return { left, right };
+}
+
+function playing(song: Song, loop = true): Engine {
+  const engine = new Engine(rate);
+  const sounds = song.things.filter((thing) => thing.kind === "sound");
+  engine.send({ kits: kits(sounds), plan: plan(song, "song"), loop, play: 0 });
+  return engine;
+}
+
+function touching(patch: Patch, pitch: number, seconds: number): Engine {
+  const sound: Sound = {
+    kind: "sound",
+    id: "s",
+    name: "s",
+    at: { x: 0, y: 0 },
+    pieces: [{ name: "s", patch }],
+  };
+  const engine = new Engine(rate);
+  engine.send({ kits: kits([sound]) });
+  engine.send({ touch: { sound: "s", piece: 0, pitches: [pitch], force: 0.7, seconds } });
+  return engine;
+}
+
+const loudest = (samples: Float32Array) =>
+  samples.reduce((most, value) => Math.max(most, Math.abs(value)), 0);
+
+/** How much of one frequency is in some samples, in dB. */
+function amount(samples: Float32Array, hz: number): number {
+  let real = 0, imaginary = 0;
+  for (let i = 0; i < samples.length; i++) {
+    const window = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / samples.length);
+    real += samples[i]! * window * Math.cos(2 * Math.PI * hz * i / rate);
+    imaginary += samples[i]! * window * Math.sin(2 * Math.PI * hz * i / rate);
+  }
+  return 20 * Math.log10(4 * Math.hypot(real, imaginary) / samples.length + 1e-12);
+}
+
+const plain = (wave: "saw" | "square" | "triangle"): Patch => ({
+  rings: false,
+  stages: [
+    { kind: "envelope", rise: 0.005, fall: 1, hold: 1, tail: 0.1 },
+    { kind: "wave", wave, ratio: 1, cents: 0, level: 0.5 },
+    { kind: "level", hears: [1], by: 0 },
+  ],
+});
+
+Deno.test("a high note is in tune and adds nothing between its harmonics", () => {
+  for (const wave of ["saw", "square", "triangle"] as const) {
+    const hz = 440 * 2 ** ((98 - 69) / 12);
+    const { left } = render(touching(plain(wave), 98, 2), 16384 + 8192);
+    const steady = left.subarray(8192);
+    const root = amount(steady, hz);
+    assert.ok(root > -30, `${wave} sounds at its pitch`);
+    for (let n = 0.5; hz * n < 20000; n++) {
+      assert.ok(amount(steady, hz * n) < root - 60, `${wave} is clean at ${Math.round(hz * n)} Hz`);
+    }
+  }
+});
+
+Deno.test("the size of the audio block never changes the music", () => {
+  const song = firstLight();
+  const a = render(playing(song), rate * 6), b = render(playing(song), rate * 6, 441);
+  let most = 0;
+  for (let i = 0; i < a.left.length; i++) most = Math.max(most, Math.abs(a.left[i]! - b.left[i]!));
+  assert.ok(most < 0.002, `differs by ${most}`);
+});
+
+Deno.test("pausing lets notes ring out", () => {
+  const song = firstLight();
+  const engine = playing(song);
+  render(engine, rate * 4);
+  engine.send({ pause: true });
+  const { left } = render(engine, rate * 9);
+  const level = (from: number) => loudest(left.subarray(from, from + 2048));
+  assert.ok(level(0) > 0.01);
+  assert.ok(level(rate * 1.2) > 1e-4, "the tail is still there after a second");
+  assert.ok(level(rate * 8) < 1e-5, "and it ends");
+  assert.equal(engine.voices, 0);
+});
+
+Deno.test("an edit while playing keeps the place and every sounding note", () => {
+  const song = firstLight();
+  const steady = playing(song), edited = playing(song);
+  render(steady, rate * 3);
+  render(edited, rate * 3);
+  edited.send({
+    plan: plan({ ...song }, "song"),
+    kits: kits(song.things.filter((each) => each.kind === "sound")),
+  });
+  assert.equal(edited.position, steady.position);
+  assert.deepEqual(render(edited, rate).left, render(steady, rate).left);
+});
+
+Deno.test("a round starts over exactly on time", () => {
+  const song = { ...firstLight(), tempo: 97 };
+  const engine = playing({ ...song, visits: song.visits.slice(0, 1) });
+  const turn = 64 * perStep(song);
+  render(engine, Math.round(turn * 20));
+  const off = Math.min(engine.position, 64 - engine.position);
+  assert.ok(off * perStep(song) < 1, `${off} steps out after twenty turns`);
+});
+
+Deno.test("a song that doesn't loop ends, rings out and goes quiet", () => {
+  const song = firstLight();
+  const engine = playing(song, false);
+  render(engine, Math.ceil(12 * 16 * perStep(song)) + 256);
+  assert.equal(engine.playing, false);
+  assert.ok(loudest(render(engine, 4096).left) > 1e-3);
+  render(engine, rate * 30);
+  assert.equal(loudest(render(engine, 4096).left), 0);
+});
+
+Deno.test("no starting sound clicks, drifts off centre or gets stuck", () => {
+  for (const preset of presets) {
+    for (const { name, patch } of preset.pieces) {
+      const engine = touching(patch, 57, 0.4);
+      const { left } = render(engine, rate * 4);
+      assert.equal(engine.voices, 0, `${name} ends`);
+      const peak = loudest(left);
+      assert.ok(peak > 0.05 && peak < 0.5, `${name} peaks at ${peak}`);
+      const centre = left.reduce((sum, value) => sum + value, 0) / left.length;
+      assert.ok(Math.abs(centre) < peak / 200, `${name} sits at ${centre}`);
+      assert.ok(Math.abs(left[0]!) < 0.02, `${name} starts from silence`);
+    }
+  }
+});
