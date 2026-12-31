@@ -138,6 +138,8 @@ function intoSection(desk: Desk, thing: Material): Option {
       act: () => desk.make((song) => ({ song: bringIn(song, only.id, thing.id), id: only.id })),
     };
   }
+  // What follows some chords most likely belongs where they already play.
+  const beside = thing.kind === "follow" ? open.find((each) => holds(song, each, thing.chords)) : undefined;
   return {
     label: "Into a section",
     asks: asking("Which section should play it?", open.length, MANY - 1),
@@ -148,6 +150,7 @@ function intoSection(desk: Desk, thing: Material): Option {
           song: bringIn(song, each.id, thing.id),
           shows: each.id,
           goes: each.id,
+          likely: each === beside,
         })),
         () => {
           const made = fresh(song);
