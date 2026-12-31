@@ -518,14 +518,14 @@ export class Painter {
         ring,
         strike,
         steps,
-        outOf(span, strike.degree),
+        rowOf(song, thing, span, strike),
         hex,
         open,
         head,
         () =>
           thing.kind === "follow"
-            ? noteName(song, strike.degree)
-            : String((((strike.degree % 7) + 7) % 7) + 1),
+            ? noteName(song, strike.degree, undefined, strike.alter)
+            : `${["♭", "", "♯"][strike.alter + 1]}${((strike.degree % 7) + 7) % 7 + 1}`,
       );
     }
     this.#grips(song, ring, thing, span, notes, mark, hex);
@@ -588,7 +588,7 @@ export class Painter {
     const c = this.#c;
     c.beginPath();
     for (const strike of notes) {
-      const p = on(ring, strike.at / steps, outOf(span, strike.degree));
+      const p = on(ring, strike.at / steps, outOf(span, strike.degree + strike.alter / 2));
       c.lineTo(p.x, p.y);
     }
     c.closePath();

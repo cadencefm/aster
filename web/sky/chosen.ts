@@ -52,7 +52,8 @@ export function inSlice(all: readonly Strike[], steps: number, from: number, lon
 export function rowOf(song: Song, thing: Written, span: Span, strike: Strike): number {
   return thing.kind === "beat"
     ? outOfPiece(get(song, thing.sound, "kit").sounds.length, strike.piece)
-    : outOf(span, strike.degree);
+    // A note outside the key sits between two that are in it.
+    : outOf(span, strike.degree + strike.alter / 2);
 }
 
 export function headOf(ring: Ring, song: Song, thing: Written, span: Span, strike: Strike): Point {

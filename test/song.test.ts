@@ -7,6 +7,7 @@ import {
   addNote,
   addPhrase,
   addSection,
+  alter,
   another,
   bringIn,
   changeChord,
@@ -18,6 +19,7 @@ import {
   resize,
   setHit,
   setHow,
+  shift,
   visit,
 } from "../web/song/edit.ts";
 import { firstLight } from "../web/song/example.ts";
@@ -237,4 +239,27 @@ Deno.test("a song with fifteen sections opens, saves unchanged and plays every p
   const { steps, cues } = plan(song, "song");
   assert.equal(steps, 60 * 16);
   assert.ok(cues.length > 2000);
+});
+
+Deno.test("a note can sit half a step outside the key, and keeps that wherever it goes", () => {
+  const { song, tune, chords } = small(), plain = strikes(song, get(song, tune, "phrase"));
+  const sharp = alter(song, tune, [0], 1), phrase = get(sharp, tune, "phrase");
+  const [first, ...others] = strikes(sharp, phrase);
+  assert.equal(first!.pitch, plain[0]!.pitch + 1);
+  assert.equal(first!.degree, plain[0]!.degree);
+  assert.deepEqual(others, plain.slice(1));
+  assert.deepEqual(read(write(sharp)), sharp);
+  assert.equal(noteName({ tonic: 2, scale: "major" }, 3, 0, 1), "G♯4");
+  assert.equal(noteName({ tonic: 0, scale: "major" }, 1, 0, -1), "D♭4");
+
+  const moved = shift(sharp, tune, [0], { up: 2 }).song;
+  assert.equal(get(moved, tune, "phrase").notes[0]!.alter, 1);
+  assert.equal(get(changeNote(sharp, tune, 0, { length: 3 }), tune, "phrase").notes[0]!.alter, 1);
+  assert.deepEqual(alter(sharp, tune, [0], 0), song, "back in the key it's the note it was");
+
+  const under = follow(song, tune, chords), over = follow(sharp, tune, chords);
+  const heard = (made: typeof over) => strikes(made.song, get(made.song, made.id, "follow"));
+  heard(over).forEach((strike, i) => {
+    assert.equal(strike.pitch, heard(under)[i]!.pitch + (strike.note === 0 ? 1 : 0));
+  });
 });

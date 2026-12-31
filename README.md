@@ -45,6 +45,7 @@ every repeat of the note lights up, because you wrote it once.
 | Choose more, or let one go                 | Shift and press it                                |
 | Choose everything in an area               | Shift and drag across it                          |
 | Choose everything in the ring              | ⌘/Ctrl and A                                      |
+| Step outside the key                       | Choose a note, then **♭** or **♯** above the bar  |
 | Let go of what you chose                   | Q, Esc, or press the ring's middle                |
 | Add a run of drum hits                     | Press an empty step and drag round                |
 | Make a note or hit louder without choosing | Scroll over it                                    |
