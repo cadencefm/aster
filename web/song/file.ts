@@ -11,6 +11,7 @@ import {
   type Hit,
   type Id,
   isVoicing,
+  type Kind,
   type Layer,
   limits,
   type Making,
@@ -210,30 +211,33 @@ function part(entry: Entry): Part {
   };
 }
 
+/** Everything a song can hold. A new kind is a type error here until it can be read back from a file. */
+const kinds: Readonly<Record<Kind, true>> = {
+  phrase: true,
+  chords: true,
+  follow: true,
+  beat: true,
+  shape: true,
+  section: true,
+  sound: true,
+  kit: true,
+  wave: true,
+  noise: true,
+  envelope: true,
+  filter: true,
+  drive: true,
+  compressor: true,
+  room: true,
+  echo: true,
+  strip: true,
+};
+
 function thing(entry: Entry): Thing {
   const named = {
     id: entry.at("id").text(limits.name),
     name: entry.at("name").text(limits.name),
   };
-  const kind = entry.at("kind").choice([
-    "phrase",
-    "chords",
-    "follow",
-    "beat",
-    "shape",
-    "section",
-    "sound",
-    "kit",
-    "wave",
-    "noise",
-    "envelope",
-    "filter",
-    "drive",
-    "compressor",
-    "room",
-    "echo",
-    "strip",
-  ]);
+  const kind = entry.at("kind").choice(Object.keys(kinds) as Kind[]);
   switch (kind) {
     case "phrase": {
       const steps = entry.at("steps").whole(limits.steps);
