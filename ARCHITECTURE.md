@@ -32,9 +32,11 @@ worked out from a song can be kept until there's a new one.
   `mixing.ts` works out where every instrument comes out and what it sends, and `fader.ts` how far a level
   travels. `triggers.ts` says what sets off what while the song plays, from the core out to the sounds.
 - `web/sound/` turns a plan of notes into sound. It runs on the audio thread, so it makes no garbage while it
-  plays. `engine.ts` runs each part through its own effects and then its level, adds the parts up on the strip
-  their instrument comes out on, and sends strips on to returns and the main. `chain.ts` is what a part or a
-  strip goes through, one after another, and `drive.ts`, `compressor.ts` and `space.ts` are what can be in it.
+  plays. `player.ts` is the page's end of it, and the only place that knows what's playing, where the song is
+  and what to go back to. `engine.ts` runs each part through its own effects and then its level, adds the
+  parts up on the strip their instrument comes out on, and sends strips on to returns and the main. `chain.ts`
+  is what a part or a strip goes through, one after another, and `drive.ts`, `compressor.ts` and `space.ts`
+  are what can be in it.
 - `web/sky/` draws the song and reads your hands. `layout.ts` owns where everything is, how you're looking at
   it and which ring you're at. `orbits.ts` works out every ring's place from the song, in shells: the core,
   its sections, what they play, what makes the sound, then the strips and returns it comes out on, `paths.ts`
