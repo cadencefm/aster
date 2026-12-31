@@ -1,13 +1,12 @@
 // The page's side of the sound. It holds what should be playing, so the audio
 // can start late, stall or reconnect without losing the song.
 import { isVoicing, type Song, type Thing } from "../song/model.ts";
-import { type Plan, plan, type Playing, replayed } from "../song/play.ts";
+import { byItself, has, type Plan, plan, type Playing, replayed, within } from "../song/play.ts";
 import { type Command, type Kits, kits, type Touch } from "./engine.ts";
 import type { Message, Report } from "./worklet.ts";
 
 export class Player {
   playing = false;
-  what: Playing = "song";
   loop = true;
   /** Peaks since the page last looked. `over` stays lit until you press it. */
   left = 0;
@@ -27,6 +26,11 @@ export class Player {
   /** The sounds, kits and what they're made from, as the engine last heard of them. */
   #sounds: readonly Thing[] = [];
   #song: Song | null = null;
+  #what: Playing = "song";
+  /** Where the song waits while you hear something by itself. */
+  #place = 0;
+  /** What was playing before that, with the last at the end. There's only something to go back to until you stop. */
+  #before: readonly { readonly what: Playing; readonly at: number }[] = [];
   #position = 0;
   #time = 0;
   #take = 0;
@@ -38,6 +42,8 @@ export class Player {
 
   /** Follow the song as it's edited. Nothing already sounding is cut. */
   load(song: Song): void {
+    if (!has(song, this.#what)) this.home();
+    this.#before = this.#before.filter(({ what }) => has(song, what));
     this.#song = song;
     const sounds = song.things.filter(isVoicing);
     const changed = sounds.length !== this.#sounds.length ||
@@ -47,10 +53,24 @@ export class Player {
       this.#kits = kits({ things: sounds });
     }
     const now = this.position;
-    this.#plan = plan(song, this.what);
+    this.#plan = plan(song, this.#what);
     this.#position = this.#plan.steps ? now % this.#plan.steps : 0;
     this.#time = this.#context?.currentTime ?? 0;
     this.#send({ plan: this.#plan, ...(changed ? { kits: this.#kits } : {}) });
+  }
+
+  get what(): Playing {
+    return this.#what;
+  }
+
+  /** Where the song is, whether you're hearing all of it, one strip of it or something else by itself. */
+  get place(): number {
+    return !this.#song || byItself(this.#song, this.#what).song ? this.position : this.#place;
+  }
+
+  /** Whether `back` has something to go back to. */
+  get aside(): boolean {
+    return this.#before.length > 0;
   }
 
   get steps(): number {
@@ -65,39 +85,74 @@ export class Player {
   }
 
   play(what: Playing, from: number): void {
-    this.what = what;
+    this.#before = [];
+    this.#start(what, from);
+  }
+
+  /** Hear one thing by itself, and remember what was playing if this is part of it. */
+  alone(what: Playing, from: number): void {
+    const song = this.#song!, last = this.playing ? [{ what: this.#what, at: this.position }] : [];
+    this.#before = [...this.#before, ...last].filter((each) => within(song, what, each.what));
+    this.#start(what, from);
+  }
+
+  /** Go back to what was playing before that, from where it was. If nothing was, stop. */
+  back(): void {
+    const last = this.#before.at(-1);
+    if (!last) return this.home();
+    this.#before = this.#before.slice(0, -1);
+    this.#start(last.what, last.what === "song" ? this.place : last.at);
+  }
+
+  /** Stop, with the song where it was. */
+  home(): void {
+    if (this.playing) this.pause();
+    if (this.#what === "song") return;
+    this.#position = this.place;
+    this.#what = "song";
+    if (this.#song) this.load(this.#song);
+  }
+
+  /** Stop, and be at the start of whatever song comes next. */
+  leave(): void {
+    if (this.playing) this.pause();
+    this.#what = "song";
+    this.#position = 0;
+    this.#onChange();
+  }
+
+  #start(what: Playing, from: number): void {
+    this.#place = this.place;
+    this.#what = what;
     this.playing = true;
     if (this.#song) this.#plan = plan(this.#song, what);
-    this.#position = from;
+    this.#position = this.steps ? from % this.steps : 0;
     this.#time = this.#context?.currentTime ?? 0;
     this.#take++;
-    this.#send({ plan: this.#plan!, loop: this.loop, play: from });
+    this.#send({ plan: this.#plan!, loop: this.loop, play: this.#position });
     this.#wake();
     this.#onChange();
   }
 
   pause(): void {
     this.#position = this.position;
-    this.playing = false;
+    this.#stopped();
     this.#take++;
     this.#send({ pause: true });
     this.#onChange();
   }
 
   seek(step: number): void {
-    if (this.playing) this.play(this.what, step);
+    if (this.playing) this.#start(this.#what, step);
     else {
       this.#position = step;
       this.#onChange();
     }
   }
 
-  /** Point the player at something else while it's stopped. */
-  aim(what: Playing): void {
-    if (this.playing || this.what === what) return;
-    this.what = what;
-    this.#position = 0;
-    if (this.#song) this.load(this.#song);
+  #stopped(): void {
+    this.playing = false;
+    this.#before = [];
   }
 
   /**
@@ -141,7 +196,7 @@ export class Player {
         ...(touch ? { touch } : {}),
       });
     }).catch((error) => {
-      this.playing = false;
+      this.#stopped();
       this.#onError(`Sound couldn't start. ${error instanceof Error ? error.message : error}`);
       this.#onChange();
     }).finally(() => this.#starting = null);
@@ -157,7 +212,7 @@ export class Player {
     node.onprocessorerror = () => {
       node.disconnect();
       this.#node = null;
-      this.playing = false;
+      this.#stopped();
       this.#onError("Sound stopped unexpectedly. Press play to start it again.");
       this.#onChange();
     };
@@ -190,7 +245,7 @@ export class Player {
       this.#position = report.position;
       this.#time = report.time;
       if (!report.playing) {
-        this.playing = false;
+        this.#stopped();
         this.#onChange();
       }
     }

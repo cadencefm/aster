@@ -25,10 +25,11 @@ import {
 } from "../web/song/edit.ts";
 import { firstLight } from "../web/song/example.ts";
 import { read, write } from "../web/song/file.ts";
-import { find, get, limits, playedBy, type Song, soundOf } from "../web/song/model.ts";
+import { find, get, limits, type Played, playedBy, type Song, soundOf } from "../web/song/model.ts";
 import { stripOf } from "../web/song/mixing.ts";
 import { chordName, chordNumeral, chordTones, noteName, pitch } from "../web/song/pitch.ts";
 import { cycle, heads, heardIn, plan, strikes } from "../web/song/play.ts";
+import { addShape } from "../web/song/shaping.ts";
 
 /** A four-note tune over two chords, in a section heard twice. */
 function small(): { song: Song; tune: string; chords: string; section: string } {
@@ -317,4 +318,26 @@ Deno.test("a melody over some chords is named after those chords", () => {
   const chords = addChords(addChords(emptySong()).song), tune = addPhrase(chords.song);
   const made = follow(tune.song, tune.id, chords.id);
   assert.equal(find(made.song, made.id)!.name, "Melody over Chords 2");
+});
+
+Deno.test("a part by itself plays as it does in its section, with whatever moves it", () => {
+  const song = firstLight(), section = get(song, song.visits[0]!.section, "section"), [part] = section.parts;
+  const all = plan(song, section.id), one = plan(song, { section: section.id, part: part!.id });
+  const { key } = one.tracks[0]!,
+    from = (made: typeof all) =>
+      made.cues.filter(({ track }) => made.tracks[track]!.key === key).map(({ track: _, ...cue }) => cue);
+  assert.equal(one.steps, all.steps);
+  assert.deepEqual(new Set(one.tracks.map(({ key }) => key.split("/")[1])), new Set([part!.id]));
+  assert.deepEqual(from(one), from(all));
+  const silent = changePart(song, section.id, part!.id, { silent: true });
+  assert.deepEqual(plan(silent, { section: section.id, part: part!.id }).cues, one.cues);
+
+  const sound = get(song, soundOf(song, find(song, playedBy(part!)[0]!) as Played), "sound");
+  const shape = addShape(song, { of: sound.through[0] ?? sound.hears[0]!.of });
+  const swept = bringIn(shape.song, section.id, shape.id),
+    mover = get(swept, section.id, "section").parts.at(-1)!;
+  assert.equal(plan(swept, { section: section.id, part: part!.id }).rides.length, 1);
+  const shaped = plan(swept, { section: section.id, part: mover.id });
+  assert.ok(shaped.cues.length > 0, "a shape is heard on what it moves");
+  assert.ok(shaped.cues.length < all.cues.length, "and on nothing else");
 });

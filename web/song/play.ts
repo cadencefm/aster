@@ -284,8 +284,27 @@ export interface Plan {
   readonly ears: readonly Ear[];
 }
 
-/** The whole song, or one thing going round by itself. */
-export type Playing = "song" | Id;
+/** The whole song, one thing going round by itself, or only one part of a section. */
+export type Playing = "song" | Id | { readonly section: Id; readonly part: Id };
+
+/** Whether two of those are the same. */
+export function alike(a: Playing, b: Playing): boolean {
+  return typeof a === "object" && typeof b === "object"
+    ? a.section === b.section && a.part === b.part
+    : a === b;
+}
+
+/** The thing that goes round by itself, if that's what is playing and the song still has it. */
+function lone(song: Song, playing: Playing): Thing | undefined {
+  return typeof playing === "object" ? undefined : find(song, playing);
+}
+
+/** Whether a song has what's playing. */
+export function has(song: Song, playing: Playing): boolean {
+  if (typeof playing !== "object") return playing === "song" || find(song, playing) !== undefined;
+  const section = find(song, playing.section);
+  return section?.kind === "section" && section.parts.some(({ id }) => id === playing.part);
+}
 
 /** Is there a section with something in it to play? */
 export function arranged(song: Song): boolean {
@@ -318,7 +337,7 @@ function together(song: Song, materials: readonly Material[]): number {
 
 /** The strip you're hearing alone, when you're playing one or an effect that's only on strips. */
 function onStrip(song: Song, playing: Playing): Strip | undefined {
-  const thing = find(song, playing);
+  const thing = lone(song, playing);
   if (thing?.kind === "strip") return thing;
   if (!thing || !isEffect(thing) || firstThrough(song, thing.id)) return undefined;
   return users(song, thing.id).map((id) => find(song, id)!).find((each) => each.kind === "strip");
@@ -360,6 +379,7 @@ export interface ByItself {
   readonly materials: readonly { readonly material: Material; readonly through: readonly Id[] }[];
 }
 export function byItself(song: Song, playing: Playing): ByItself {
+  if (typeof playing === "object") return { song: false, ...onlyPart(song, playing), materials: [] };
   const strip = onStrip(song, playing);
   const each = (material: Material) => ({ material, through: usual(song, material.id) });
   if (playing === "song" || strip) {
@@ -375,6 +395,27 @@ export function byItself(song: Song, playing: Playing): ByItself {
     song: false,
     materials: [thing, ...(thing.kind === "shape" ? movedBy(song, thing) : [])].map(each),
   };
+}
+
+/**
+ * A section with only one of its parts, even if you've silenced it. Shapes make no sound of
+ * their own, so they stay and move what they would. If the part is a shape, so does what it moves.
+ */
+function onlyPart(song: Song, { section, part }: { section: Id; part: Id }): Pick<ByItself, "section"> {
+  const whole = find(song, section);
+  if (whole?.kind !== "section") return {};
+  const shapes = (each: Part) =>
+    playedBy(each).map((id) => find(song, id)!).filter((each) => each.kind === "shape");
+  const chosen = whole.parts.find(({ id }) => id === part);
+  const moved = new Set(
+    (chosen ? shapes(chosen) : []).flatMap((shape) => movedBy(song, shape)).map(({ id }) => id),
+  );
+  const parts = whole.parts.flatMap((each) => {
+    if (each === chosen) return { ...each, silent: false };
+    const plays = playedBy(each);
+    return shapes(each).length === plays.length || plays.some((id) => moved.has(id)) ? each : [];
+  });
+  return { section: { ...whole, parts } };
 }
 
 export function effects(song: Song, through: readonly Id[]): Effect[] {
@@ -481,7 +522,7 @@ export function plan(song: Song, playing: Playing): Plan {
       steps += section.bars * STEPS_PER_BAR;
     }
   } else {
-    const thing = find(song, playing);
+    const thing = lone(song, playing);
     if (thing) steps = cycle(song, thing);
   }
   cues.sort(byTime);
@@ -587,6 +628,12 @@ export function soonest(song: Song, playing: Playing, from: number): number {
   const next = cues.find(({ at }) => at >= from) ?? cues[0];
   if (!next || next.at >= from && next.at - from < STEPS_PER_BAR) return from;
   return Math.floor(next.at / STEPS_PER_BAR) * STEPS_PER_BAR;
+}
+
+/** Whether something you hear by itself is also in what was playing, so that's where to go back to. */
+export function within(song: Song, inner: Playing, outer: Playing): boolean {
+  if (typeof inner === "object") return outer === "song" || outer === inner.section;
+  return outer === "song" || heardIn(song, inner).some(({ id }) => id === outer);
 }
 
 /** Every section that ends up playing a thing, by whatever way it gets there. */
