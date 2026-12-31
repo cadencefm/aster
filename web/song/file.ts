@@ -29,6 +29,8 @@ import { patchOf, STAGES } from "./patch.ts";
 import { scales } from "./pitch.ts";
 
 const format = "aster";
+/** Goes up when songs saved before a change can't be read after it. One without a number is the first. */
+const version = 1;
 type Range = readonly [number, number];
 
 /** One value in a file, and the words to use if it's wrong. */
@@ -413,6 +415,15 @@ export function read(text: string): Song {
     throw new Error("This file can't be opened: it isn't an Aster song.");
   }
   entry.at("format").choice([format]);
+  const made = entry.at("version").missing ? 1 : entry.at("version").whole([1, 9999]);
+  if (made > version) {
+    throw new Error(
+      "This song was made in a newer Aster. Reload this page to get it, then open the song again.",
+    );
+  }
+  if (made < version) {
+    throw new Error("This song was made in an earlier Aster, and this one can't read it.");
+  }
   const song: Song = {
     name: entry.at("name").text(limits.name),
     tempo: entry.at("tempo").number(limits.tempo),
@@ -558,5 +569,5 @@ function runs(song: Song): void {
 }
 
 export function write(song: Song): string {
-  return `${JSON.stringify({ format, ...song }, null, 1)}\n`;
+  return `${JSON.stringify({ format, version, ...song }, null, 1)}\n`;
 }

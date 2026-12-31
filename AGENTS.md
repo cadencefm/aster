@@ -51,7 +51,8 @@ Run `deno task check` before you commit. It covers formatting, lint, types and t
 - Offer rings to choose from, not a list of names. A choice is the song you'd have, so its picture, what you
   hear and what you keep are always the same thing. A broken rim means it isn't yours yet.
 - No packages and no build step. Ask before adding either.
-- A file is checked completely before it's opened, and a bad one leaves the current song alone.
+- A file is checked completely before it's opened, and a bad one leaves the current song alone. When a change
+  means older songs can't be read, raise `version` in `file.ts` so they say so.
 
 [Material and sound](docs/material-and-sound.md) has our notes on changing material and designing sounds in
 this sky. Read it before adding either, and add what you learn.
