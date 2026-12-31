@@ -3,8 +3,6 @@ import { degreeAt, on, outOf, spanOf, where } from "../web/sky/ring.ts";
 import { addChord, addChords, addNote, addPhrase, emptySong, follow } from "../web/song/edit.ts";
 import { get } from "../web/song/model.ts";
 
-const here = { x: 0, y: 0 };
-
 Deno.test("a point on a ring reads back as the same turn and pitch", () => {
   const ring = { x: 40, y: 90, r: 270 }, span = { low: -5, high: 12 };
   for (const turn of [0, 0.125, 0.5, 0.9]) {
@@ -17,10 +15,10 @@ Deno.test("a point on a ring reads back as the same turn and pitch", () => {
 });
 
 Deno.test("adding notes to a tune that follows chords leaves the ring's spacing alone", () => {
-  const chords = addChords(emptySong(), here);
+  const chords = addChords(emptySong());
   let song = chords.song;
   for (const after of [0, 1, 2]) song = addChord(song, chords.id, after);
-  const bass = addPhrase(song, here, "bass");
+  const bass = addPhrase(song, "bass");
   const heard = follow(bass.song, bass.id, chords.id);
   song = heard.song;
   const span = () => spanOf(song, get(song, heard.id, "follow"));

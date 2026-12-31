@@ -12,10 +12,6 @@
    "kind": "sound",
    "id": "acid",
    "name": "Five-step Cell",
-   "at": {
-    "x": -560,
-    "y": -330
-   },
    "pieces": [
     {
      "name": "Cell",
@@ -82,10 +78,6 @@
    "kind": "sound",
    "id": "air",
    "name": "Refracted Air",
-   "at": {
-    "x": -560,
-    "y": 60
-   },
    "pieces": [
     {
      "name": "Glass",
@@ -170,10 +162,6 @@
    "kind": "sound",
    "id": "weight",
    "name": "Harmonic Weight",
-   "at": {
-    "x": -560,
-    "y": 320
-   },
    "pieces": [
     {
      "name": "Round",
@@ -240,10 +228,6 @@
    "kind": "sound",
    "id": "drums",
    "name": "Drums",
-   "at": {
-    "x": 560,
-    "y": 420
-   },
    "pieces": [
     {
      "name": "Pulse",
@@ -443,10 +427,6 @@
    "kind": "sound",
    "id": "lift",
    "name": "Current Lift",
-   "at": {
-    "x": 760,
-    "y": 300
-   },
    "pieces": [
     {
      "name": "Lift",
@@ -521,10 +501,6 @@
    "kind": "phrase",
    "id": "cell",
    "name": "Five-step Cell",
-   "at": {
-    "x": -400,
-    "y": -330
-   },
    "steps": 5,
    "octave": 0,
    "notes": [
@@ -565,10 +541,6 @@
    "kind": "phrase",
    "id": "cellAbove",
    "name": "Cell Above",
-   "at": {
-    "x": -400,
-    "y": 40
-   },
    "steps": 5,
    "octave": 1,
    "notes": [
@@ -609,10 +581,6 @@
    "kind": "phrase",
    "id": "off",
    "name": "Tonic Offbeats",
-   "at": {
-    "x": -400,
-    "y": 260
-   },
    "steps": 16,
    "octave": -2,
    "notes": [
@@ -647,10 +615,6 @@
    "kind": "phrase",
    "id": "roll",
    "name": "Tonic Rolling",
-   "at": {
-    "x": -400,
-    "y": 420
-   },
    "steps": 16,
    "octave": -2,
    "notes": [
@@ -733,10 +697,6 @@
    "kind": "chords",
    "id": "current",
    "name": "Harmonic Current",
-   "at": {
-    "x": -220,
-    "y": -140
-   },
    "octave": -1,
    "chords": [
     {
@@ -766,10 +726,6 @@
    "kind": "follow",
    "id": "cellC",
    "name": "Cell + Current",
-   "at": {
-    "x": -200,
-    "y": -330
-   },
    "phrase": "cell",
    "chords": "current",
    "how": "move"
@@ -778,10 +734,6 @@
    "kind": "follow",
    "id": "aboveC",
    "name": "Current Above",
-   "at": {
-    "x": -200,
-    "y": 40
-   },
    "phrase": "cellAbove",
    "chords": "current",
    "how": "move"
@@ -790,10 +742,6 @@
    "kind": "follow",
    "id": "offC",
    "name": "Current Offbeats",
-   "at": {
-    "x": -200,
-    "y": 230
-   },
    "phrase": "off",
    "chords": "current",
    "how": "move"
@@ -802,10 +750,6 @@
    "kind": "follow",
    "id": "rollC",
    "name": "Current Rolling",
-   "at": {
-    "x": -200,
-    "y": 420
-   },
    "phrase": "roll",
    "chords": "current",
    "how": "move"
@@ -814,10 +758,6 @@
    "kind": "beat",
    "id": "four",
    "name": "Four on the Floor",
-   "at": {
-    "x": 400,
-    "y": -330
-   },
    "steps": 16,
    "hits": [
     {
@@ -847,10 +787,6 @@
    "kind": "beat",
    "id": "spark",
    "name": "Spark Eighths",
-   "at": {
-    "x": 400,
-    "y": -190
-   },
    "steps": 16,
    "hits": [
     {
@@ -905,10 +841,6 @@
    "kind": "beat",
    "id": "breath",
    "name": "Open Offbeats",
-   "at": {
-    "x": 400,
-    "y": -50
-   },
    "steps": 16,
    "hits": [
     {
@@ -928,10 +860,6 @@
    "kind": "beat",
    "id": "clap",
    "name": "Clap Backbeat",
-   "at": {
-    "x": 400,
-    "y": 90
-   },
    "steps": 16,
    "hits": [
     {
@@ -956,10 +884,6 @@
    "kind": "beat",
    "id": "build8",
    "name": "Clap Build Eighths",
-   "at": {
-    "x": 400,
-    "y": 230
-   },
    "steps": 16,
    "hits": [
     {
@@ -1009,10 +933,6 @@
    "kind": "beat",
    "id": "build16",
    "name": "Clap Build Sixteenths",
-   "at": {
-    "x": 400,
-    "y": 370
-   },
    "steps": 16,
    "hits": [
     {
@@ -1102,10 +1022,6 @@
    "kind": "phrase",
    "id": "rise",
    "name": "Two-bar Lift",
-   "at": {
-    "x": 640,
-    "y": 200
-   },
    "steps": 32,
    "octave": 0,
    "notes": [
@@ -1164,10 +1080,6 @@
    "kind": "section",
    "id": "section1",
    "name": "Seed",
-   "at": {
-    "x": 40,
-    "y": -430
-   },
    "bars": 4,
    "parts": [
     {
@@ -1186,10 +1098,6 @@
    "kind": "section",
    "id": "section2",
    "name": "Pulse",
-   "at": {
-    "x": 190,
-    "y": -342
-   },
    "bars": 4,
    "parts": [
     {
@@ -1218,10 +1126,6 @@
    "kind": "section",
    "id": "section3",
    "name": "Weight",
-   "at": {
-    "x": 40,
-    "y": -254
-   },
    "bars": 8,
    "parts": [
     {
@@ -1260,10 +1164,6 @@
    "kind": "section",
    "id": "section4",
    "name": "Prism",
-   "at": {
-    "x": 190,
-    "y": -166
-   },
    "bars": 8,
    "parts": [
     {
@@ -1342,10 +1242,6 @@
    "kind": "section",
    "id": "section5",
    "name": "Unfold",
-   "at": {
-    "x": 40,
-    "y": -78
-   },
    "bars": 6,
    "parts": [
     {
@@ -1374,10 +1270,6 @@
    "kind": "section",
    "id": "section6",
    "name": "Unfold, later",
-   "at": {
-    "x": 190,
-    "y": 10
-   },
    "bars": 1,
    "parts": [
     {
@@ -1426,10 +1318,6 @@
    "kind": "section",
    "id": "section7",
    "name": "Unfold, later",
-   "at": {
-    "x": 40,
-    "y": 98
-   },
    "bars": 1,
    "parts": [
     {
@@ -1478,10 +1366,6 @@
    "kind": "section",
    "id": "section8",
    "name": "Current",
-   "at": {
-    "x": 190,
-    "y": 186
-   },
    "bars": 8,
    "parts": [
     {
@@ -1560,10 +1444,6 @@
    "kind": "section",
    "id": "section9",
    "name": "Crest",
-   "at": {
-    "x": 40,
-    "y": 274
-   },
    "bars": 6,
    "parts": [
     {
@@ -1642,10 +1522,6 @@
    "kind": "section",
    "id": "section10",
    "name": "Crest, later",
-   "at": {
-    "x": 190,
-    "y": 362
-   },
    "bars": 1,
    "parts": [
     {
@@ -1734,10 +1610,6 @@
    "kind": "section",
    "id": "section11",
    "name": "Crest, later",
-   "at": {
-    "x": 40,
-    "y": 450
-   },
    "bars": 1,
    "parts": [
     {
@@ -1826,10 +1698,6 @@
    "kind": "section",
    "id": "section12",
    "name": "Landing",
-   "at": {
-    "x": 190,
-    "y": 538
-   },
    "bars": 4,
    "parts": [
     {
@@ -1908,10 +1776,6 @@
    "kind": "section",
    "id": "section13",
    "name": "Landing, later",
-   "at": {
-    "x": 40,
-    "y": 626
-   },
    "bars": 2,
    "parts": [
     {
@@ -1980,10 +1844,6 @@
    "kind": "section",
    "id": "section14",
    "name": "Landing, later",
-   "at": {
-    "x": 190,
-    "y": 714
-   },
    "bars": 2,
    "parts": [
     {
@@ -2002,10 +1862,6 @@
    "kind": "section",
    "id": "section15",
    "name": "Afterglow",
-   "at": {
-    "x": 40,
-    "y": 802
-   },
    "bars": 4,
    "parts": []
   }

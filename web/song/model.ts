@@ -7,16 +7,9 @@ export const STEPS_PER_BAR = 16;
 
 export type Id = string;
 
-/** Where a thing rests in the sky. Opening a neighbour never changes it. */
-export interface Place {
-  readonly x: number;
-  readonly y: number;
-}
-
 interface Named {
   readonly id: Id;
   readonly name: string;
-  readonly at: Place;
 }
 
 /** Degree 0 is the tonic, 7 the tonic an octave up. Negative degrees go below it. */

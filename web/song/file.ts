@@ -9,7 +9,6 @@ import {
   type Note,
   type Part,
   type Piece,
-  type Place,
   type Song,
   type Stage,
   type Thing,
@@ -75,11 +74,6 @@ class Entry {
 
 const unit: Range = [0, 1];
 const seconds: Range = [0.0001, 20];
-
-function place(entry: Entry): Place {
-  const range: Range = [-1e5, 1e5];
-  return { x: entry.at("x").number(range), y: entry.at("y").number(range) };
-}
 
 function note(entry: Entry, steps: number): Note {
   return {
@@ -180,7 +174,6 @@ function thing(entry: Entry): Thing {
   const named = {
     id: entry.at("id").text(limits.name),
     name: entry.at("name").text(limits.name),
-    at: place(entry.at("at")),
   };
   const kind = entry.at("kind").choice(["phrase", "chords", "follow", "beat", "sound", "section"]);
   switch (kind) {

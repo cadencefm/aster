@@ -1,7 +1,6 @@
-// Where everything is right now, and where you're looking from. Every ring has
-// a place in the sky and stays there. Going to one only moves the camera. As a
-// ring grows, what it's wired to drifts in to its edge, and drifts home again
-// as you leave.
+// Where everything is right now, and where you're looking from. Going to a ring
+// only moves the camera. As a ring grows, what it's wired to drifts in to its
+// edge, and drifts home to its orbit again as you leave.
 import type { Id, Song } from "../song/model.ts";
 import { between as distance, part, type View } from "./camera.ts";
 import { apart, between, ease, mix, type Point, type Ring, TAU } from "./ring.ts";

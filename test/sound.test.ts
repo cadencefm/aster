@@ -29,7 +29,6 @@ function touching(patch: Patch, pitch: number, seconds: number): Engine {
     kind: "sound",
     id: "s",
     name: "s",
-    at: { x: 0, y: 0 },
     pieces: [{ name: "s", patch }],
   };
   const engine = new Engine(rate);

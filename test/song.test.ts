@@ -7,7 +7,6 @@ import {
   addPhrase,
   addSection,
   another,
-  beside,
   bringIn,
   changeChord,
   changeNote,
@@ -26,17 +25,15 @@ import { get, type Song, soundOf } from "../web/song/model.ts";
 import { chordName, chordNumeral, chordTones, noteName, pitch } from "../web/song/pitch.ts";
 import { cycle, heads, heardIn, plan, strikes } from "../web/song/play.ts";
 
-const here = { x: 0, y: 0 };
-
 /** A four-note tune over two chords, in a section heard twice. */
 function small(): { song: Song; tune: string; chords: string; section: string } {
-  let made = addPhrase(emptySong(), here);
+  let made = addPhrase(emptySong());
   const tune = made.id;
   let song = made.song;
   for (const [at, degree] of [[0, 0], [4, 2], [8, 4], [12, 1]] as const) {
     song = addNote(song, tune, { at, degree, length: 2, force: 0.7 }).song;
   }
-  made = addChords(song, here);
+  made = addChords(song);
   const chords = made.id;
   song = get(made.song, chords, "chords") && made.song;
   song = {
@@ -50,7 +47,7 @@ function small(): { song: Song; tune: string; chords: string; section: string } 
         : each
     ),
   };
-  made = addSection(song, here);
+  made = addSection(song);
   song = visit(bringIn(made.song, made.id, tune), made.id, 1);
   return { song, tune, chords, section: made.id };
 }
@@ -134,7 +131,7 @@ Deno.test("one visit can differ, and still hears later changes to its section", 
 
 Deno.test("anything you make can be heard", () => {
   for (const add of [addPhrase, addChords, addBeat]) {
-    const made = add(emptySong(), here);
+    const made = add(emptySong());
     const thing = made.song.things.at(-1)!;
     assert.ok(thing.kind === "phrase" || thing.kind === "chords" || thing.kind === "beat");
     assert.equal(get(made.song, soundOf(made.song, thing), "sound").id, thing.sound);
@@ -159,7 +156,7 @@ Deno.test("removing a tune takes its uses and its sound with it", () => {
 
 Deno.test("a copy stays itself when the original changes", () => {
   const { song, tune } = small();
-  const copy = another(song, tune, here);
+  const copy = another(song, tune);
   const next = changeNote(copy.song, tune, 0, { degree: 5 });
   assert.equal(get(next, copy.id, "phrase").notes[0]!.degree, 0);
 });
@@ -203,9 +200,9 @@ Deno.test("a damaged file says what's wrong with it", () => {
 
 Deno.test("until there is a section, play sounds everything in the sky", () => {
   let song = emptySong();
-  const tune = addPhrase(song, { x: 0, y: 0 });
+  const tune = addPhrase(song);
   song = addNote(tune.song, tune.id, { at: 0, degree: 0, length: 2, force: 0.7 }).song;
-  const beat = addBeat(song, { x: 0, y: 0 });
+  const beat = addBeat(song);
   song = setHit(resize(beat.song, beat.id, 12), beat.id, 0, 0, true);
   const all = plan(song, "song");
   assert.equal(all.steps, 48);
@@ -217,7 +214,7 @@ Deno.test("until there is a section, play sounds everything in the sky", () => {
 });
 
 Deno.test("each new chord leads somewhere from the last", () => {
-  const made = addChords(emptySong(), here);
+  const made = addChords(emptySong());
   let song = made.song;
   for (const after of [0, 1, 2]) song = addChord(song, made.id, after);
   assert.deepEqual(get(song, made.id, "chords").chords.map((chord) => chordNumeral(song, chord)), [
@@ -226,20 +223,6 @@ Deno.test("each new chord leads somewhere from the last", () => {
     "IV",
     "V",
   ]);
-});
-
-Deno.test("new things never land on top of each other", () => {
-  const chords = addChords(emptySong(), here);
-  let song = chords.song;
-  for (const [way, role] of [["left", "tune"], ["right", "bass"], ["down", "tune"]] as const) {
-    const made = addPhrase(song, beside(song, here, way, 300), role);
-    song = follow(made.song, made.id, chords.id).song;
-  }
-  for (const a of song.things) {
-    for (const b of song.things) {
-      if (a !== b) assert.ok(Math.hypot(a.at.x - b.at.x, a.at.y - b.at.y) > 80, `${a.name} is on ${b.name}`);
-    }
-  }
 });
 
 Deno.test("a song with fifteen sections opens, saves unchanged and plays every part", () => {

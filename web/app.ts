@@ -1,7 +1,7 @@
 // Puts the desk together: the song, the sound, the sky and the page round them.
 import { Book } from "./book.ts";
 import type { Desk, Option } from "./desk.ts";
-import { compass, sample, takeAway } from "./sky/compass.ts";
+import { compass, sample, takeAway, type Way } from "./sky/compass.ts";
 import { controls, type Slider } from "./sky/controls.ts";
 import { night, Painter } from "./sky/draw.ts";
 import { Hands } from "./sky/hands.ts";
@@ -9,7 +9,7 @@ import { Layout } from "./sky/layout.ts";
 import { blank, kindName, type Look } from "./sky/look.ts";
 import { between, type Point } from "./sky/ring.ts";
 import { SCORE } from "./sky/seats.ts";
-import { emptySong, type Made, rename, type Way } from "./song/edit.ts";
+import { emptySong, type Made, rename } from "./song/edit.ts";
 import { firstLight } from "./song/example.ts";
 import { read, write } from "./song/file.ts";
 import {

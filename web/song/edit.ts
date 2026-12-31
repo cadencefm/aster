@@ -16,7 +16,6 @@ import {
   type Note,
   type Part,
   type Phrase,
-  type Place,
   type Section,
   type Song,
   type Sound,
@@ -78,47 +77,6 @@ function add<T extends Thing>(
   return { song: put(song, make(id, named(song, name))), id };
 }
 
-export type Way = "up" | "left" | "down" | "right";
-const ways: Record<Way, Place> = {
-  up: { x: 0, y: -1 },
-  left: { x: -1, y: 0 },
-  down: { x: 0, y: 1 },
-  right: { x: 1, y: 0 },
-};
-
-/** A clear spot on one side of a place, so a new thing appears where you pointed. */
-export function beside(song: Song, from: Place, way: Way, distance = 210): Place {
-  const { x, y } = ways[way];
-  const clear = (at: Place) =>
-    song.things.every((each) => Math.hypot(each.at.x - at.x, each.at.y - at.y) > 118);
-  for (let out = 0; out < 6; out++) {
-    for (const aside of [0, 1, -1, 2, -2]) {
-      const far = distance + out * 130;
-      const at = { x: from.x + x * far + y * aside * 150, y: from.y + y * far + x * aside * 150 };
-      if (clear(at)) return at;
-    }
-  }
-  return { x: from.x + x * distance, y: from.y + y * distance };
-}
-
-/** This place, or the nearest one with room, so nothing new hides what's there. */
-function clearing(song: Song, at: Place, also: readonly Place[] = []): Place {
-  const taken = [...song.things.map((each) => each.at), ...also];
-  for (let out = 0; out <= 400; out += 25) {
-    for (let i = 0; i < 12; i++) {
-      const angle = i / 12 * 2 * Math.PI;
-      const spot = { x: at.x + Math.cos(angle) * out, y: at.y + Math.sin(angle) * out };
-      if (taken.every((each) => Math.hypot(each.x - spot.x, each.y - spot.y) > 88)) return spot;
-      if (out === 0) break;
-    }
-  }
-  return at;
-}
-
-export function move(song: Song, id: Id, at: Place): Song {
-  return put(song, { ...find(song, id)!, at });
-}
-
 export function rename(song: Song, id: Id, name: string): Song {
   const clean = name.trim().slice(0, limits.name);
   return clean ? put(song, { ...find(song, id)!, name: clean }) : song;
@@ -130,27 +88,22 @@ export function setOctave(song: Song, id: Id, octave: number): Song {
   return put(song, { ...thing, octave: Math.round(clamp(octave, ...limits.octave)) });
 }
 
-function addSound(song: Song, from: Preset, at: Place): Made {
+function addSound(song: Song, from: Preset): Made {
   return add<Sound>(
     song,
     "sound",
     from.name,
-    (id, name) => ({ kind: "sound", id, name, at, pieces: from.pieces }),
+    (id, name) => ({ kind: "sound", id, name, pieces: from.pieces }),
   );
 }
 
 /** A new material arrives with a sound, so nothing you make is silent by accident. */
-function voiced(song: Song, from: Preset, at: Place): Made {
-  return addSound(song, from, clearing(song, { x: at.x + 128, y: at.y + 34 }, [at]));
-}
-
-export function addPhrase(song: Song, at: Place, role: "tune" | "bass" = "tune"): Made {
-  const made = voiced(song, preset(role === "bass" ? "Round" : "Glass"), at);
+export function addPhrase(song: Song, role: "tune" | "bass" = "tune"): Made {
+  const made = addSound(song, preset(role === "bass" ? "Round" : "Glass"));
   return add<Phrase>(made.song, "phrase", role === "bass" ? "Bass" : "Melody", (id, name) => ({
     kind: "phrase",
     id,
     name,
-    at,
     steps: 16,
     octave: role === "bass" ? -2 : 0,
     notes: [],
@@ -158,26 +111,24 @@ export function addPhrase(song: Song, at: Place, role: "tune" | "bass" = "tune")
   }));
 }
 
-export function addChords(song: Song, at: Place): Made {
-  const made = voiced(song, preset("Halo"), at);
+export function addChords(song: Song): Made {
+  const made = addSound(song, preset("Halo"));
   return add<Chords>(made.song, "chords", "Chords", (id, name) => ({
     kind: "chords",
     id,
     name,
-    at,
     octave: -1,
     chords: [{ steps: 16, root: 0, seventh: false }],
     sound: made.id,
   }));
 }
 
-export function addBeat(song: Song, at: Place): Made {
-  const made = voiced(song, preset("Kit"), at);
+export function addBeat(song: Song): Made {
+  const made = addSound(song, preset("Kit"));
   return add<Beat>(made.song, "beat", "Beat", (id, name) => ({
     kind: "beat",
     id,
     name,
-    at,
     steps: 16,
     hits: [],
     sound: made.id,
@@ -189,12 +140,10 @@ export function follow(song: Song, phrase: Id, chords: Id): Made {
   const existing = song.things.find((each) => each.kind === "follow" && each.phrase === phrase);
   if (existing?.kind === "follow") return { song: put(song, { ...existing, chords }), id: existing.id };
   const a = get(song, phrase, "phrase"), b = get(song, chords, "chords");
-  const at = clearing(song, { x: (a.at.x + b.at.x) / 2, y: (a.at.y + b.at.y) / 2 });
   const made = add<Follow>(song, "follow", `${a.name} over ${b.name}`, (id, name) => ({
     kind: "follow",
     id,
     name,
-    at,
     phrase,
     chords,
     how: "move",
@@ -214,17 +163,17 @@ function replay(song: Song, from: Id, to: Id): Song {
   };
 }
 
-export function another(song: Song, id: Id, at: Place): Made {
+export function another(song: Song, id: Id): Made {
   const thing = find(song, id)!;
   if (thing.kind === "follow") {
-    const copy = another(song, thing.phrase, at);
+    const copy = another(song, thing.phrase);
     return follow(copy.song, copy.id, thing.chords);
   }
   return add<Thing>(
     song,
     thing.kind,
     thing.name,
-    (fresh, name) => ({ ...thing, id: fresh, name, at }) as Thing,
+    (fresh, name) => ({ ...thing, id: fresh, name }) as Thing,
   );
 }
 
@@ -238,12 +187,11 @@ function mixFor(song: Song, material: Material): Omit<Part, "id" | "plays"> {
     : { level: 0.65, room: 0.3, echo: 0.24, ...quiet };
 }
 
-export function addSection(song: Song, at: Place): Made {
+export function addSection(song: Song): Made {
   const made = add<Section>(song, "section", "Section", (id, name) => ({
     kind: "section",
     id,
     name,
-    at,
     bars: 4,
     parts: [],
   }));
@@ -274,8 +222,8 @@ export function visit(song: Song, section: Id, index: number): Song {
 }
 
 /** A new section that begins with the same parts, for the song to move on to. */
-export function andThen(song: Song, section: Id, at: Place): Made {
-  const made = another(song, section, at);
+export function andThen(song: Song, section: Id): Made {
+  const made = another(song, section);
   const last = song.visits.findLastIndex((each) => each.section === section);
   return { song: visit(made.song, made.id, last + 1), id: made.id };
 }
@@ -509,7 +457,7 @@ export function ownSound(song: Song, material: Id): Made {
   if (!isMaterial(thing)) throw new Error("Only something that plays can have its own sound.");
   const player = thing.kind === "follow" ? get(song, thing.phrase, "phrase") : thing;
   const sound = get(song, player.sound, "sound");
-  const made = another(song, sound.id, { x: player.at.x + 128, y: player.at.y + 34 });
+  const made = another(song, sound.id);
   return { song: put(made.song, { ...player, sound: made.id }), id: made.id };
 }
 
