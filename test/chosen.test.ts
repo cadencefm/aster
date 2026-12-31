@@ -1,0 +1,133 @@
+import assert from "node:assert/strict";
+import {
+  addBeat,
+  addChords,
+  addNote,
+  addPhrase,
+  again,
+  apartFrom,
+  emptySong,
+  follow,
+  setHit,
+  shift,
+  takeOut,
+} from "../web/song/edit.ts";
+import { get, limits, type Song } from "../web/song/model.ts";
+import { strikes } from "../web/song/play.ts";
+import { choose, handled, inSlice, nothing } from "../web/sky/chosen.ts";
+import { spanOf } from "../web/sky/ring.ts";
+
+type Row = readonly [at: number, degree: number, length?: number];
+
+function tune(...rows: Row[]): { song: Song; id: string } {
+  let { song, id } = addPhrase(emptySong());
+  for (const [at, degree, length = 1] of rows) {
+    song = addNote(song, id, { at, degree, length, force: 0.7 }).song;
+  }
+  return { song, id };
+}
+function drums(...rows: (readonly [at: number, piece: number])[]): { song: Song; id: string } {
+  let { song, id } = addBeat(emptySong());
+  for (const [at, piece] of rows) song = setHit(song, id, piece, at, true);
+  return { song, id };
+}
+const notes = (song: Song, id: string) => get(song, id, "phrase").notes.map(({ at, degree }) => [at, degree]);
+const hits = (song: Song, id: string) => get(song, id, "beat").hits.map(({ at, piece }) => [at, piece]);
+
+Deno.test("chosen notes move together, go round past the top and leave the rest alone", () => {
+  const { song, id } = tune([0, 0], [4, 2], [14, 4]);
+  assert.deepEqual(notes(shift(song, id, [1, 2], { steps: 3, up: 1 }).song, id), [[0, 0], [7, 3], [1, 5]]);
+  assert.deepEqual(notes(shift(song, id, [0], { steps: -1 }).song, id), [[15, 0], [4, 2], [14, 4]]);
+});
+
+Deno.test("chosen notes keep their shape at the top and bottom of the range", () => {
+  const top = limits.degree[1];
+  const { song, id } = tune([0, top - 1], [4, top - 5]);
+  assert.deepEqual(notes(shift(song, id, [0, 1], { up: 9 }).song, id), [[0, top], [4, top - 4]]);
+  const kit = drums([0, 1], [4, 2]);
+  assert.deepEqual(hits(shift(kit.song, kit.id, [0, 1], { up: 5 }).song, kit.id), [[0, 1], [4, 2]]);
+});
+
+Deno.test("putting notes back where they began is no change at all", () => {
+  const { song, id } = tune([0, 0], [4, 2]);
+  assert.equal(shift(song, id, [0, 1], { steps: 0, up: 0 }).song, song);
+  const kit = drums([0, 0]);
+  assert.equal(shift(kit.song, kit.id, [0], { up: -2 }).song, kit.song);
+});
+
+Deno.test("a hit takes the place of the one it lands on, and stays chosen", () => {
+  const { song, id } = drums([0, 0], [4, 0], [8, 1]);
+  const moved = shift(song, id, [1], { steps: -4 });
+  assert.deepEqual(hits(moved.song, id), [[0, 0], [8, 1]]);
+  assert.deepEqual(moved.notes.map((index) => hits(moved.song, id)[index]), [[0, 0]]);
+  // Two that are both chosen never take each other's place.
+  assert.equal(hits(shift(song, id, [0, 1], { steps: 4 }).song, id).length, 3);
+});
+
+Deno.test("length and loudness change by the same amount and stay in range", () => {
+  const { song, id } = tune([0, 0, 1], [4, 2, 4]);
+  const { notes: changed } = get(
+    shift(song, id, [0, 1], { longer: -2, louder: 0.5 }).song,
+    id,
+    "phrase",
+  );
+  assert.deepEqual(changed.map((note) => [note.length, note.force]), [[1, 1], [2, 1]]);
+});
+
+Deno.test("again repeats whole beats straight after, and the copy can go again", () => {
+  const { song, id } = tune([0, 0], [3, 2], [8, 4]);
+  const once = again(song, id, [0, 1])!;
+  assert.deepEqual(notes(once.song, id), [[0, 0], [3, 2], [8, 4], [4, 0], [7, 2]]);
+  assert.deepEqual(once.notes, [3, 4]);
+  const twice = again(once.song, id, once.notes)!;
+  assert.deepEqual(notes(twice.song, id).slice(5), [[8, 0], [11, 2]]);
+  assert.equal(get(twice.song, id, "phrase").steps, 16);
+});
+
+Deno.test("again doubles the round only when everything is chosen", () => {
+  const { song, id } = tune([0, 0], [12, 2, 4]);
+  assert.equal(again(song, id, [1]), null);
+  const all = again(song, id, [0, 1])!;
+  assert.equal(get(all.song, id, "phrase").steps, 32);
+  assert.deepEqual(notes(all.song, id).slice(2), [[16, 0], [28, 2]]);
+});
+
+Deno.test("again never writes the same hit twice", () => {
+  const { song, id } = drums([0, 0], [4, 0], [2, 1]);
+  const next = again(song, id, [0, 2])!;
+  assert.deepEqual(hits(next.song, id), [[0, 0], [4, 0], [2, 1], [6, 1]]);
+  assert.deepEqual(next.notes, [1, 3]);
+});
+
+Deno.test("chosen notes can become a melody of their own, in the same places and through the same chords", () => {
+  const { song, id } = tune([0, 0], [4, 2], [8, 4]);
+  const chords = addChords(song), heard = follow(chords.song, id, chords.id);
+  const made = apartFrom(heard.song, heard.id, [1, 2]);
+  const copy = get(made.song, made.id, "follow");
+  assert.equal(copy.chords, chords.id);
+  assert.deepEqual(notes(made.song, copy.phrase), [[4, 2], [8, 4]]);
+  assert.deepEqual(notes(made.song, id), notes(song, id));
+});
+
+Deno.test("taking out chosen hits leaves the others", () => {
+  const { song, id } = drums([0, 0], [4, 0], [8, 1]);
+  assert.deepEqual(hits(takeOut(song, id, [0, 2]), id), [[4, 0]]);
+});
+
+Deno.test("a slice takes in what starts inside it, across the top too", () => {
+  const { song, id } = tune([0, 0], [4, 2], [8, 4], [14, 1]);
+  const all = strikes(song, get(song, id, "phrase"));
+  assert.deepEqual(inSlice(all, 16, 0, 8).map((strike) => strike.at), [0, 4]);
+  assert.deepEqual(inSlice(all, 16, 12, 6).map((strike) => strike.at), [14, 0]);
+  assert.equal(inSlice(all, 16, 3, 16).length, 4);
+});
+
+Deno.test("every chosen note shows its handles while there's room, and one always does", () => {
+  const { song, id } = tune([0, 0], [1, 0], [8, 4]);
+  const phrase = get(song, id, "phrase"), all = strikes(song, phrase), span = spanOf(song, phrase);
+  const ring = (r: number) => ({ x: 0, y: 0, r });
+  const chosen = choose(song, phrase, all);
+  assert.equal(handled(ring(900), song, phrase, span, chosen).length, 3);
+  assert.deepEqual(handled(ring(160), song, phrase, span, chosen).map((strike) => strike.at), [0]);
+  assert.deepEqual(handled(ring(900), song, phrase, span, nothing), []);
+});

@@ -21,6 +21,7 @@ import {
 import { chordName, chordNumeral, chordTones, noteName } from "../song/pitch.ts";
 import { chordSteps, cycle, partStrikes, spots, type Strike, strikes } from "../song/play.ts";
 import { handles } from "../song/sounds.ts";
+import { DIAL_TURN, dialSize, handled, headOf, knobOf, rowOf, type Written } from "./chosen.ts";
 import type { Layout } from "./layout.ts";
 import { colour, type Look, type Moment } from "./look.ts";
 import type { Line } from "./orbits.ts";
@@ -65,6 +66,15 @@ const numbers = (open: number) => between((open - 0.6) / 0.4) * 0.66;
 
 /** How heavy a part's line is where it only passes a section, and where it plays. */
 const PASSING = 0.7, PLAYING = 1.9;
+
+interface Mark {
+  readonly chosen: boolean;
+  /** It shows its handles. */
+  readonly dial: boolean;
+  readonly leaving: boolean;
+  readonly loudness: boolean;
+}
+const plain: Mark = { chosen: false, dial: false, leaving: false, loudness: false };
 
 interface Frame {
   readonly song: Song;
@@ -543,9 +553,11 @@ export class Painter {
     }
     const notes = strikes(song, thing);
     this.#contour(ring, notes, steps, span, hex, open);
+    this.#choosing(frame, ring, thing, steps, hex, open);
+    const mark = this.#marks(frame, ring, thing, span, open);
     for (const strike of notes) {
       this.#note(
-        look.near === thing.id ? look.note : null,
+        mark(strike),
         ring,
         strike,
         steps,
@@ -559,6 +571,7 @@ export class Painter {
             : String((((strike.degree % 7) + 7) % 7) + 1),
       );
     }
+    this.#grips(song, ring, thing, span, notes, mark, hex);
     if (head !== undefined) this.#hand(ring, head / steps, open);
     if (thing.kind === "phrase") {
       this.#handle(frame, thing.id, ring, hex, open);
@@ -627,8 +640,82 @@ export class Painter {
     c.stroke();
   }
 
+  /** What's chosen or held in this ring, for drawing each note or hit. */
+  #marks(
+    { song, look }: Frame,
+    ring: Ring,
+    thing: Written,
+    span: Span,
+    open: number,
+  ): (strike: Strike) => Mark {
+    if (look.near !== thing.id || open <= 0.5) return () => plain;
+    const chosen = new Set(look.chosen.notes), held = new Set(look.held?.notes);
+    const turns = new Set(handled(ring, song, thing, span, look.chosen));
+    return (strike) => ({
+      chosen: chosen.has(strike.note) || held.has(strike.note),
+      dial: turns.has(strike) && look.held?.doing !== "moving" && look.held?.doing !== "leaving",
+      leaving: look.held?.doing === "leaving" && held.has(strike.note),
+      loudness: look.held?.doing === "loudness" && held.has(strike.note),
+    });
+  }
+
+  /** The stretch of rim you've chosen or could, and the area you're sweeping. */
+  #choosing({ look }: Frame, ring: Ring, thing: Written, steps: number, hex: string, open: number) {
+    if (look.near !== thing.id || open <= 0.5) return;
+    const { chosen: { slice }, sweep, rim } = look, wide = 0.045 * ring.r;
+    if (rim !== null) this.#arc(ring, rim - 0.012, rim + 0.012, 0.978, sheer(INK, 0.5), wide * 0.5);
+    if (slice) {
+      const from = slice.from / steps, to = (slice.from + slice.long) / steps;
+      this.#wedge(ring, from, to, HUB, 0.955, sheer(hex, 0.09));
+      this.#arc(ring, from, to, 0.978, sheer(hex, 0.5), wide * 0.7);
+      for (const edge of [from, to]) this.#bar(ring, edge, 0.978);
+    }
+    if (sweep) this.#wedge(ring, sweep.from, sweep.to, sweep.inner, sweep.outer, sheer(INK, 0.13));
+  }
+
+  /** The handles of whatever's chosen, over everything else in the ring. */
+  #grips(
+    song: Song,
+    ring: Ring,
+    thing: Written,
+    span: Span,
+    all: readonly Strike[],
+    mark: (strike: Strike) => Mark,
+    hex: string,
+  ) {
+    for (const strike of all) {
+      const { dial, loudness } = mark(strike);
+      if (!dial) continue;
+      const at = headOf(ring, song, thing, span, strike);
+      this.#dial(ring, at, strike.force, hex);
+      if (loudness) this.#loudness(ring, at, strike.force);
+      if (thing.kind === "beat") continue;
+      this.#bar(ring, (strike.at + strike.length) / cycle(song, thing), rowOf(song, thing, span, strike));
+    }
+  }
+
+  /** The ring round a chosen note that turns to make it louder. */
+  #dial(ring: Ring, at: Point, force: number, hex: string) {
+    const dial = { ...at, r: dialSize(ring) }, low = -DIAL_TURN / 2, now = (force - 0.5) * DIAL_TURN;
+    this.#arc(dial, low, DIAL_TURN / 2, 1, sheer("#0b1020", 0.7), 6);
+    this.#arc(dial, low, DIAL_TURN / 2, 1, sheer(INK, 0.24), 2);
+    this.#arc(dial, low, now, 1, sheer(INK, 0.95), 2.4);
+    this.#bead(knobOf(ring, at, force), hex);
+  }
+  /** Across the end of a chosen note or stretch, for making it longer. */
+  #bar(ring: Ring, turn: number, out: number) {
+    const half = 8 / ring.r, from = on(ring, turn, out - half), to = on(ring, turn, out + half);
+    this.#line(from, to, "#0b1020", 7);
+    this.#line(from, to, INK, 3);
+  }
+  #bead(at: Point, hex: string) {
+    this.#disc(at, 5, "#0b1020");
+    this.#circle(at, 5, INK, 1.6);
+    this.#disc(at, 2, hex);
+  }
+
   #note(
-    note: Look["note"],
+    mark: Mark,
     ring: Ring,
     strike: Strike,
     steps: number,
@@ -638,13 +725,14 @@ export class Painter {
     head: number | undefined,
     name: () => string,
   ) {
-    const held = open > 0.5 && note?.index === strike.note;
     const since = head === undefined ? Infinity : (head - strike.at + steps) % steps;
     const sounding = since < strike.length;
     const from = strike.at / steps, to = (strike.at + Math.min(strike.length, steps)) / steps;
-    const alpha = held && note!.leaving ? 0.25 : 1;
+    const alpha = mark.leaving ? 0.25 : 1;
     const shade = sounding ? LIVE : hex;
-    const size = mix(Math.max(1.6, ring.r * 0.045), between(ring.r * 0.033, 6, 11), open) *
+    // A crowded ring gives each note less room, until you come closer.
+    const room = Math.max(3.5, 1.8 * TAU * out * ring.r / steps);
+    const size = mix(Math.max(1.6, ring.r * 0.045), Math.min(room, between(ring.r * 0.033, 6, 11)), open) *
       (0.72 + 0.4 * strike.force);
     const at = on(ring, from, out);
     if (to > from + 0.002) {
@@ -662,16 +750,20 @@ export class Painter {
       this.#glow(at, size * mix(2.4, 3.4, flare), shade, alpha * mix(0.3, 0.85, flare));
     }
     this.#disc(at, size * (1 + flare * 0.25), sheer(shade, alpha));
-    if (held) this.#circle(at, size + 4, sheer("#ffffff", alpha * 0.9), 1.4);
-    if (open > 0.55 && steps <= 96) {
+    if (mark.chosen && !mark.dial) this.#circle(at, size + 4, sheer(INK, alpha * 0.9), 1.4);
+    if (open > 0.55 && steps <= 96 && !(mark.dial && mark.loudness)) {
       this.#text(
         name(),
-        on(ring, from, out + (size + 11) / ring.r),
+        on(ring, from, out + (mark.dial ? dialSize(ring) + 11 : size + 11) / ring.r),
         sheer(INK, alpha * (open - 0.55) * 1.9),
         11,
         600,
       );
     }
+  }
+
+  #loudness(ring: Ring, at: Point, force: number) {
+    this.#text(`${Math.round(force * 100)}`, { x: at.x, y: at.y - dialSize(ring) - 12 }, INK, 12.5, 600);
   }
 
   #chords(frame: Frame, ring: Ring, thing: Chords, hex: string, open: number, head?: number) {
@@ -750,14 +842,22 @@ export class Painter {
         this.#text(piece.name, on(ring, 0.5 / thing.steps, out), sheer("#dfe4f6", open * 0.62), 10.5, 600);
       }
     });
-    for (const hit of thing.hits) {
+    this.#choosing(frame, ring, thing, thing.steps, hex, open);
+    const span = spanOf(song, thing), hits = strikes(song, thing);
+    const mark = this.#marks(frame, ring, thing, span, open);
+    for (const hit of hits) {
       const at = on(ring, hit.at / thing.steps, outOfPiece(pieces.length, hit.piece));
       const since = head === undefined ? Infinity : (head - hit.at + thing.steps) % thing.steps;
       const flare = since < 1.6 ? 1 - since / 1.6 : 0;
+      const { chosen, dial, leaving } = mark(hit), alpha = leaving ? 0.25 : 1;
       const size = mix(ring.r * 0.055, between(ring.r * 0.04, 6, 13), open) * (0.6 + 0.55 * hit.force);
-      if (open > 0.2 || flare) this.#glow(at, size * (2.6 + flare), flare ? LIVE : hex, 0.3 + flare * 0.5);
-      this.#disc(at, size * (1 + flare * 0.3), flare ? LIVE : hex);
+      if (open > 0.2 || flare) {
+        this.#glow(at, size * (2.6 + flare), flare ? LIVE : hex, alpha * (0.3 + flare * 0.5));
+      }
+      this.#disc(at, size * (1 + flare * 0.3), sheer(flare ? LIVE : hex, alpha));
+      if (chosen && !dial) this.#circle(at, size + 4, sheer(INK, alpha * 0.9), 1.4);
     }
+    this.#grips(song, ring, thing, span, hits, mark, hex);
     if (head !== undefined) this.#hand(ring, head / thing.steps, open);
     this.#handle(frame, thing.id, ring, hex, open);
     this.#hub(ring, hex, open, thing.name, thing.hits.length ? `${thing.steps} steps` : "press to add a hit");

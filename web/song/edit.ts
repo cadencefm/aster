@@ -9,6 +9,7 @@ import {
   find,
   type Follow,
   get,
+  type Hit,
   type Id,
   isMaterial,
   limits,
@@ -21,6 +22,7 @@ import {
   type Sound,
   soundOf,
   type Stage,
+  STEPS_PER_BEAT,
   type Thing,
   type Visit,
 } from "./model.ts";
@@ -355,9 +357,126 @@ export function changeNote(song: Song, id: Id, index: number, change: Partial<No
   return put(song, { ...phrase, notes: phrase.notes.with(index, note) });
 }
 
-export function removeNote(song: Song, id: Id, index: number): Song {
-  const phrase = get(song, id, "phrase");
-  return put(song, { ...phrase, notes: phrase.notes.toSpliced(index, 1) });
+/** A change to several notes or hits at once, and where they are in the list afterwards. */
+export interface Moved {
+  readonly song: Song;
+  readonly notes: readonly number[];
+}
+
+export interface Shift {
+  readonly steps?: number;
+  /** Degrees for notes, drums for hits. */
+  readonly up?: number;
+  readonly longer?: number;
+  readonly louder?: number;
+}
+
+/**
+ * Change notes or hits together. They go round past the top, and stop when the
+ * first of them can't go any higher or lower, so they keep their shape. A hit
+ * that lands on another takes its place.
+ */
+export function shift(song: Song, id: Id, notes: readonly number[], by: Shift): Moved {
+  const thing = writing(song, id), picked = new Set(notes);
+  const { steps = 0, longer = 0, louder = 0 } = by;
+  const together = (rows: readonly number[], [low, high]: readonly [number, number]) =>
+    clamp(by.up ?? 0, low - Math.min(...rows), high - Math.max(...rows));
+  const later = (at: number) => (((at + steps) % thing.steps) + thing.steps) % thing.steps;
+  if (!notes.length) return { song, notes };
+  if (thing.kind === "phrase") {
+    const up = together(notes.map((index) => thing.notes[index]!.degree), limits.degree);
+    if (!steps && !up && !longer && !louder) return { song, notes };
+    const change = (note: Note) =>
+      tidy({
+        at: later(note.at),
+        degree: note.degree + up,
+        length: longer ? Math.max(1, note.length + longer) : note.length,
+        force: note.force + louder,
+      }, thing.steps);
+    return {
+      song: put(song, {
+        ...thing,
+        notes: thing.notes.map((note, index) => picked.has(index) ? change(note) : note),
+      }),
+      notes,
+    };
+  }
+  const drums = get(song, thing.sound, "sound").pieces.length;
+  const up = together(notes.map((index) => thing.hits[index]!.piece), [0, drums - 1]);
+  if (!steps && !up && !louder) return { song, notes };
+  const cell = (hit: Hit) => `${hit.piece} ${hit.at}`;
+  const moved = thing.hits.map((hit, index) =>
+    picked.has(index)
+      ? { at: later(hit.at), piece: hit.piece + up, force: clamp(hit.force + louder, 0.05, 1) }
+      : hit
+  );
+  const taken = new Set(notes.map((index) => cell(moved[index]!)));
+  const stays = moved.map((hit, index) => picked.has(index) || !taken.has(cell(hit)));
+  const place = (index: number) => stays.slice(0, index).filter(Boolean).length;
+  return {
+    song: put(song, { ...thing, hits: moved.filter((_, index) => stays[index]) }),
+    notes: notes.map(place),
+  };
+}
+
+function writing(song: Song, id: Id): Phrase | Beat {
+  const thing = find(song, id);
+  if (thing?.kind !== "phrase" && thing?.kind !== "beat") throw new Error(`${id} has no notes of its own.`);
+  return thing;
+}
+
+export function takeOut(song: Song, id: Id, notes: readonly number[]): Song {
+  const thing = writing(song, id), gone = new Set(notes);
+  const left = <T>(list: readonly T[]) => list.filter((_, index) => !gone.has(index));
+  return put(
+    song,
+    thing.kind === "phrase" ? { ...thing, notes: left(thing.notes) } : { ...thing, hits: left(thing.hits) },
+  );
+}
+
+/**
+ * Play these again straight after themselves. How long they last is counted in
+ * whole beats unless you say. Repeating everything doubles the round. Anything
+ * else that would run past the end returns null.
+ */
+export function again(song: Song, id: Id, notes: readonly number[], long?: number): Moved | null {
+  const thing = writing(song, id), list = thing.kind === "phrase" ? thing.notes : thing.hits;
+  if (!notes.length) return null;
+  const picked = notes.map((index) => list[index]!);
+  const ends = picked.map((each) => each.at + ("length" in each ? each.length : 1));
+  const from = Math.floor(Math.min(...picked.map((each) => each.at)) / STEPS_PER_BEAT) * STEPS_PER_BEAT;
+  const to = Math.ceil(Math.max(...ends) / STEPS_PER_BEAT) * STEPS_PER_BEAT;
+  let by = long ?? Math.min(to - from, thing.steps), { steps } = thing;
+  if (picked.some((each) => each.at + by >= steps) || by + by > steps) {
+    if (notes.length < list.length || steps * 2 > limits.steps[1]) return null;
+    by = steps;
+    steps *= 2;
+  }
+  const row = (each: Note | Hit) => "degree" in each ? each.degree : each.piece;
+  const next = [...list], where: number[] = [];
+  for (const each of picked) {
+    const already = next.findIndex((other) => other.at === each.at + by && row(other) === row(each));
+    where.push(already < 0 ? next.push({ ...each, at: each.at + by }) - 1 : already);
+  }
+  if (next.length > limits.notes) throw new Error("There's no room for any more notes here.");
+  return {
+    song: put(
+      song,
+      thing.kind === "phrase"
+        ? { ...thing, steps, notes: next as Note[] }
+        : { ...thing, steps, hits: next as Hit[] },
+    ),
+    notes: where,
+  };
+}
+
+/** A new thing with only these notes or hits. It keeps their places, so the two still line up. */
+export function apartFrom(song: Song, id: Id, notes: readonly number[]): Made {
+  const made = another(song, id), thing = find(made.song, made.id)!;
+  const into = thing.kind === "follow" ? thing.phrase : made.id;
+  const written = writing(made.song, into), list = written.kind === "phrase" ? written.notes : written.hits;
+  const others = list.map((_, index) => index).filter((index) => !notes.includes(index));
+  return { song: takeOut(made.song, into, others), id: made.id };
 }
 
 export function setHit(song: Song, id: Id, piece: number, at: number, on: boolean, force = 0.8): Song {
