@@ -79,8 +79,15 @@ export interface Corner {
 }
 
 /** What a shape moves, and how far at its highest: octaves for a filter, and semitones for a wave. */
-export interface Move {
+/** What there is to move on a strip: how loud it comes out, which side it's on, or how much it sends somewhere. */
+export type Dial = "level" | "side" | { readonly sends: Id };
+/** Something a shape can move. A strip has several, and says which. */
+export interface Target {
   readonly of: Id;
+  readonly dial?: Dial;
+}
+export interface Move extends Target {
+  /** How far the top of the shape moves it. Octaves for a filter, semitones for a wave and dB for a level. */
   readonly by: number;
 }
 
@@ -461,7 +468,11 @@ export const wires = once((song: Song): readonly Wire[] => {
       case "follow":
         return [{ from: thing.phrase, to, verb: "tune" }, { from: thing.chords, to, verb: "chords" }];
       case "shape":
-        return thing.moves.map(({ of }) => ({ from: to, to: of, verb: "moves" }));
+        return [...new Set(thing.moves.map(({ of }) => of))].map((of) => ({
+          from: to,
+          to: of,
+          verb: "moves",
+        }));
       case "section": {
         const ways = [
           ...thing.parts,
@@ -520,7 +531,14 @@ export function relinked(thing: Thing, link: (id: Id) => Id): Thing {
     case "follow":
       return { ...thing, phrase: link(thing.phrase), chords: link(thing.chords) };
     case "shape":
-      return { ...thing, moves: thing.moves.map((each) => ({ ...each, of: link(each.of) })) };
+      return {
+        ...thing,
+        moves: thing.moves.map(({ of, dial, by }) => ({
+          of: link(of),
+          ...(typeof dial === "object" ? { dial: { sends: link(dial.sends) } } : dial ? { dial } : {}),
+          by,
+        })),
+      };
     case "section":
       return {
         ...thing,
@@ -599,7 +617,7 @@ const movers = once((song: Song): ReadonlyMap<Id, Shape[]> => {
   const all = new Map<Id, Shape[]>();
   for (const thing of song.things) {
     if (thing.kind !== "shape") continue;
-    for (const { of } of thing.moves) all.set(of, [...all.get(of) ?? [], thing]);
+    for (const of of new Set(thing.moves.map(({ of }) => of))) all.set(of, [...all.get(of) ?? [], thing]);
   }
   return all;
 });

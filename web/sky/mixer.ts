@@ -1,11 +1,12 @@
 // What the keys offer where sound comes out: what it goes through, where else it
-// goes, and which drums come out alone.
+// goes, and what moves it.
 import type { Choice, Desk } from "../desk.ts";
 import { addReturn, characters, type Fresh, otherKinds } from "../song/effects.ts";
-import { comeOutAlone, returns, sendersTo, sendTo, stripFor, strips } from "../song/mixing.ts";
+import { returns, sendersTo, sendTo, strips } from "../song/mixing.ts";
 import { type Effect, find, type Id, type Song, type Strip } from "../song/model.ts";
 import { type Compass, MANY, rings } from "./choices.ts";
 import { waysThrough } from "./effects.ts";
+import { moveIt } from "./moving.ts";
 
 /** How much a new send starts at. */
 const SOME = 0.25;
@@ -16,9 +17,7 @@ export function mixer(desk: Desk, strip: Strip): Compass {
 
 /** An instrument. */
 function comingOut(desk: Desk, strip: Strip): Compass {
-  const { song } = desk.book, { id, hears } = strip;
-  const kit = hears.map((each) => find(song, each)!).find((each) => each.kind === "kit");
-  const drums = kit?.sounds.filter((drum) => !stripFor(song, drum)) ?? [];
+  const { song } = desk.book, { id, hears } = strip, move = moveIt(desk, id);
   return {
     up: {
       label: "Put it through",
@@ -26,19 +25,7 @@ function comingOut(desk: Desk, strip: Strip): Compass {
       choices: () => rings(waysThrough(song, [{ strip: id }])),
     },
     left: sending(desk, strip),
-    ...(drums.length > 1
-      ? {
-        right: {
-          label: "One drum by itself",
-          asks: "Which drum should have its own strip?",
-          choices: () =>
-            rings(drums.map((drum) => () => {
-              const made = comeOutAlone(song, drum);
-              return { label: find(song, drum)!.name, song: made.song, shows: made.id, goes: made.id };
-            })),
-        },
-      }
-      : {}),
+    ...(move ? { right: move } : {}),
     down: { label: `To ${find(song, hears[0]!)!.name}`, act: () => desk.go(hears[0]!) },
   };
 }

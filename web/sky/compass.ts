@@ -57,6 +57,7 @@ import { type Compass, MANY, rings } from "./choices.ts";
 import { effect, putIt, waysThrough } from "./effects.ts";
 import { mixer } from "./mixer.ts";
 import { CORE } from "./seats.ts";
+import { moving } from "./moving.ts";
 import { workshop } from "./workshop.ts";
 
 export function compass(desk: Desk): Compass {
@@ -297,7 +298,7 @@ function material(desk: Desk, thing: Material): Compass {
       song: turned(song, thing.id, how),
       shows: thing.id,
     });
-    const still = couldMove(song, thing.id).slice(0, MANY).map((each) => find(song, each)!);
+    const still = couldMove(song, thing.id).slice(0, MANY);
     points.up = {
       label: "Turn it",
       asks: "Which way should it go?",
@@ -315,9 +316,9 @@ function material(desk: Desk, thing: Material): Compass {
         asks: "What should it move?",
         choices: () =>
           rings(still.map((each) => () => ({
-            label: `${each.kind === "filter" ? "Open" : "Bend"} ${each.name}`,
-            song: wireTo(song, thing.id, each.id),
-            shows: each.id,
+            label: moving(song, each),
+            song: wireTo(song, thing.id, each),
+            shows: each.of,
           }))),
       };
     }

@@ -1,5 +1,6 @@
 // What a thing sounds like, and where in it the music is. The rings, the meters
 // and the sound engine all read the same strikes.
+import { dialOf } from "./shape.ts";
 import {
   type Chords,
   type Effect,
@@ -23,6 +24,7 @@ import {
   type Section,
   sections,
   type Shape,
+  shapesOn,
   type Song,
   soundOf,
   STEPS_PER_BAR,
@@ -31,7 +33,7 @@ import {
   type Thing,
   users,
 } from "./model.ts";
-import { drumOf, onlyThrough, stripOf, strips } from "./mixing.ts";
+import { drumOf, heardOn, onlyThrough, stripOf, strips } from "./mixing.ts";
 import { heardAt, swingOf, writtenAt } from "./swing.ts";
 import { chordTones, pitch, through } from "./pitch.ts";
 
@@ -233,7 +235,15 @@ export interface Lane {
   /** Whether you hear it, or only what it sends. */
   readonly direct: boolean;
   /** To lanes that come after this one. */
-  readonly sends: readonly { readonly to: number; readonly level: number }[];
+  readonly sends: readonly LaneSend[];
+  /** Whether any shape moves its level, its side or a send. */
+  readonly moved: boolean;
+}
+export interface LaneSend {
+  readonly to: number;
+  readonly level: number;
+  /** What a shape moves it by. */
+  readonly dial: string;
 }
 
 export interface Cue {
@@ -250,6 +260,11 @@ export interface Ride {
   readonly from: number;
   readonly to: number;
   readonly shape: Shape;
+  /** What it moves, by the names the engine keeps them under. */
+  readonly moves: readonly { readonly dial: string; readonly by: number }[];
+}
+function ride(shape: Shape, from: number, to: number): Ride {
+  return { from, to, shape, moves: shape.moves.map((move) => ({ dial: dialOf(move), by: move.by })) };
 }
 
 export interface Ear {
@@ -286,9 +301,11 @@ function sky(song: Song): Material[] {
 
 /** What you hear a shape through when it goes round by itself: everything it moves. */
 function movedBy(song: Song, shape: Shape): Played[] {
+  const strips = shape.moves.flatMap(({ of, dial }) => dial === undefined ? [] : heardOn(song, of));
   const runs = new Set(shape.moves.flatMap(({ of }) => runsIn(song, of)));
   return sky(song).filter(isPlayed).filter((each) => {
     const through = find(song, soundOf(song, each))!;
+    if (strips.includes(each.id)) return true;
     return through.kind === "kit" ? through.sounds.some((id) => runs.has(id)) : runs.has(through.id);
   });
 }
@@ -380,7 +397,12 @@ const lanes = once((song: Song): readonly Lane[] => {
     side,
     through: effects(song, through),
     direct: true,
-    sends: sends.map(({ to, level }) => ({ to: at.get(to)!, level })),
+    sends: sends.map(({ to, level }) => ({
+      to: at.get(to)!,
+      level,
+      dial: dialOf({ of: id, dial: { sends: to } }),
+    })),
+    moved: shapesOn(song, id).length > 0,
   }));
 });
 
@@ -422,7 +444,7 @@ export function plan(song: Song, playing: Playing): Plan {
       const key = `${section.id}/${part.id}${visit && remixed(written, visit) ? `/${visit.id}` : ""}`;
       if (part.silent) continue;
       for (const { from, to, plays } of heard) {
-        if (plays?.kind === "shape") rides.push({ from: start + from, to: start + to, shape: plays });
+        if (plays?.kind === "shape") rides.push(ride(plays, start + from, start + to));
       }
       let now = 0;
       for (const strike of partStrikes(song, section, part)) {
@@ -434,7 +456,7 @@ export function plan(song: Song, playing: Playing): Plan {
     }
   };
   const layAlone = (material: Material, end: number, way: readonly Id[]) => {
-    if (material.kind === "shape") return void rides.push({ from: 0, to: end, shape: material });
+    if (material.kind === "shape") return void rides.push(ride(material, 0, end));
     const mix = { level: 1, through: way }, sound = soundOf(song, material);
     for (let start = 0; start < end; start += cycle(song, material)) {
       for (const strike of strikes(song, material)) {
@@ -556,7 +578,11 @@ export function soonest(song: Song, playing: Playing, from: number): number {
 export function heardIn(song: Song, id: Id): Section[] {
   const carriers = new Set([id]);
   // A set visits what's added to it on the way, so this reaches everything.
-  for (const each of carriers) for (const user of users(song, each)) carriers.add(user);
+  for (const each of carriers) {
+    const thing = find(song, each);
+    for (const user of users(song, each)) carriers.add(user);
+    if (thing?.kind === "strip") { for (const sound of thing.hears) carriers.add(sound); }
+  }
   return sections(song).filter((section) => section.id !== id && carriers.has(section.id));
 }
 

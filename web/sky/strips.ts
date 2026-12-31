@@ -1,20 +1,17 @@
 // The rings where sound comes out. A strip's ring faces you: left is left, right
 // is right, and out is louder. What it sends hangs from the bottom of it. Round
 // the outside of everything is the main, which is as long as the song.
-import type { Echo, Room, Song, Strip } from "../song/model.ts";
+import { aside, faded, LOUDEST, QUIETEST, travel } from "../song/fader.ts";
+import { dialOf } from "../song/shape.ts";
+import type { Dial, Echo, Room, Song, Strip } from "../song/model.ts";
 import { find, get } from "../song/model.ts";
 import { colour, type Loud } from "./look.ts";
-import { INK, type Pen, sheer } from "./pen.ts";
+import { INK, LIVE, type Pen, sheer } from "./pen.ts";
 import { between, mix, on, type Point, type Ring, TAU } from "./ring.ts";
 
-const FADER = [0.42, 0.93] as const, QUIETEST = -40, LOUDEST = 12;
+const FADER = [0.42, 0.93] as const;
 /** How far out a level is. All the way in is off. */
-export const faderOut = (level: number) =>
-  mix(
-    FADER[0],
-    FADER[1],
-    between((20 * Math.log10(Math.max(1e-9, level)) - QUIETEST) / (LOUDEST - QUIETEST)),
-  );
+export const faderOut = (level: number) => mix(FADER[0], FADER[1], travel(level));
 export const faderAt = (out: number) => {
   const height = between((out - FADER[0]) / (FADER[1] - FADER[0]));
   return height <= 0.01 ? 0 : 10 ** (mix(QUIETEST, LOUDEST, height) / 20);
@@ -31,7 +28,7 @@ export function decibels(level: number): string {
   const value = 20 * Math.log10(Math.max(1e-9, level));
   return value <= QUIETEST
     ? "off"
-    : `${value > 0.05 ? "+" : ""}${(Math.round(value * 10) / 10 + 0).toFixed(1)} dB`;
+    : `${value >= 0.05 ? "+" : value <= -0.05 ? "−" : ""}${Math.abs(value).toFixed(1)} dB`;
 }
 
 interface Face {
@@ -42,19 +39,22 @@ interface Face {
   readonly open: number;
 }
 
-/** A track to slide a knob along, lit as far as it's turned up. */
-function fader({ pen, ring }: Face, turn: number, level: number, hex: string, alpha: number) {
+/** A track to slide a knob along, lit as far as it's turned up right now. The knob stays where you put it. */
+function fader({ pen, ring }: Face, turn: number, level: number, hex: string, alpha: number, moved: boolean) {
   pen.line(on(ring, turn, FADER[0]), on(ring, turn, FADER[1]), sheer(hex, 0.22 * alpha), 1.2);
-  if (level > 0) {
-    pen.line(on(ring, turn, FADER[0]), on(ring, turn, faderOut(level)), sheer(hex, 0.85 * alpha), 3);
-  }
+  const now = on(ring, turn, faderOut(level));
+  if (level > 0) pen.line(on(ring, turn, FADER[0]), now, sheer(hex, 0.85 * alpha), 3);
+  if (moved) pen.disc(now, 4, sheer(LIVE, alpha));
 }
 
 export function strip(
   face: Face,
-  { name, hears, level, side, sends, through }: Strip,
+  { id, name, hears, level, side, sends, through }: Strip,
   loud: Loud | undefined,
+  lifts: ReadonlyMap<string, number>,
 ): void {
+  const by = (dial: Dial) => lifts.get(dialOf({ of: id, dial }));
+  const nowAt = faded(level, by("level") ?? 0), turned = aside(side, by("side") ?? 0);
   const { pen, song, ring, hex, open } = face, { c } = pen;
   const back = hears.length ? undefined : find(song, through[0] ?? "");
   const halves = [[loud?.right ?? 0, -0.25], [loud?.left ?? 0, 0.25]] as const;
@@ -71,10 +71,20 @@ export function strip(
   const alpha = between((open - 0.35) / 0.5);
   if (alpha > 0) {
     pen.circle(ring, ring.r * faderOut(1), sheer(hex, 0.26 * alpha), 1);
-    fader(face, sideTurn(side), level, hex, alpha);
+    const moved = by("level") !== undefined || by("side") !== undefined;
+    if (turned !== side) {
+      pen.line(
+        on(ring, sideTurn(side), FADER[0]),
+        on(ring, sideTurn(side), faderOut(level)),
+        sheer(hex, 0.3 * alpha),
+        1.2,
+      );
+    }
+    fader(face, sideTurn(turned), nowAt, hex, alpha, moved);
     sends.forEach(({ to, level }, i) => {
       const other = get(song, to, "strip"), tint = colour(song, other), turn = sendTurn(i, sends.length);
-      fader(face, turn, level, tint, alpha);
+      const lift = by({ sends: to });
+      fader(face, turn, faded(level, lift ?? 0), tint, alpha, lift !== undefined);
       pen.knob(ring, turn, faderOut(level), other.name, tint, alpha);
     });
     pen.knob(ring, sideTurn(side), faderOut(level), "Level", hex, alpha);
@@ -83,7 +93,7 @@ export function strip(
     if (back.kind === "room") reflections(face, back);
     if (back.kind === "echo") repeats(face, back);
   } else {
-    pen.disc(on(ring, sideTurn(side), faderOut(level)), between(ring.r * 0.09, 1.2, 3), sheer(hex, 0.9));
+    pen.disc(on(ring, sideTurn(turned), faderOut(nowAt)), between(ring.r * 0.09, 1.2, 3), sheer(hex, 0.9));
   }
   const where = Math.abs(side) < 0.01
     ? ""

@@ -124,16 +124,22 @@ export function copyIn(song: Song, things: readonly Thing[]): Made {
       }),
     song,
   );
-  const moved = next.things.map((thing) => {
-    if (thing.kind !== "shape" || !song.things.includes(thing)) return thing;
-    const also = thing.moves.flatMap(({ of, by }) => ids.has(of) ? [{ of: ids.get(of)!, by }] : []);
+  return { song: moveCopies(next, ids), id: ids.get(things[0]!.id)! };
+}
+
+/** Let a shape that moves something move its copy the same way, given the id of each copy. */
+export function moveCopies(song: Song, ids: ReadonlyMap<Id, Id>): Song {
+  const copies = new Set(ids.values());
+  const things = song.things.map((thing) => {
+    if (thing.kind !== "shape" || copies.has(thing.id)) return thing;
+    const also = thing.moves.flatMap((move) => ids.has(move.of) ? [{ ...move, of: ids.get(move.of)! }] : []);
+    if (!also.length) return thing;
     if (thing.moves.length + also.length > limits.moves) {
       throw new Error(`${thing.name} can't move any more.`);
     }
-    return also.length ? { ...thing, moves: [...thing.moves, ...also] } : thing;
+    return { ...thing, moves: [...thing.moves, ...also] };
   });
-  const same = moved.every((thing, i) => thing === next.things[i]);
-  return { song: same ? next : { ...next, things: moved }, id: ids.get(things[0]!.id)! };
+  return things.every((thing, i) => thing === song.things[i]) ? song : { ...song, things };
 }
 
 /** Sounds and what they're made from leave with the last thing that used them, and so do their strips. */
@@ -147,10 +153,9 @@ export function prune(song: Song): Song {
     for (const each of needs(song, id)) used.add(each);
     for (const { id: strip, hears } of strips) if (hears.includes(id)) used.add(strip);
   }
-  return used.size === song.things.length ? song : {
-    ...song,
-    things: song.things.filter((thing) => used.has(thing.id)).map((thing) => letGo(thing, used)),
-  };
+  const things = song.things.filter((thing) => used.has(thing.id)).map((thing) => letGo(thing, used));
+  const same = things.length === song.things.length && things.every((thing, i) => thing === song.things[i]);
+  return same ? song : { ...song, things };
 }
 
 /** A shape stops moving what has gone, and a strip stops hearing it. */
