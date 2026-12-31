@@ -336,9 +336,19 @@ footer > * {
   width: 150px;
   padding: 1px 5px;
   font: 500 17px var(--display);
+  text-overflow: ellipsis;
   background: none;
   border: 0;
   border-radius: 6px;
+}
+/* A long name is shown whole where there's room, and says when it isn't. */
+@supports (field-sizing: content) {
+  #name {
+    width: auto;
+    min-width: 150px;
+    max-width: 250px;
+    field-sizing: content;
+  }
 }
 #name:hover {
   background: #ffffff10;

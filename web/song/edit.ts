@@ -143,15 +143,20 @@ function arrives(song: Song, { id }: Material): Omit<Part, "id" | "stretches"> {
   return { level: 1, octave: 0, silent: false, through: usual(song, id) };
 }
 
-export function addSection(song: Song): Made {
+/** A section with nothing in it yet, played from a place in the song. */
+function sectionAt(song: Song, index: number, bars: number): Made {
   const made = add<Section>(song, "section", "Section", (id, name) => ({
     kind: "section",
     id,
     name,
-    bars: 4,
+    bars,
     parts: [],
   }));
-  return { song: visit(made.song, made.id, song.visits.length), id: made.id };
+  return { song: visit(made.song, made.id, index), id: made.id };
+}
+
+export function addSection(song: Song): Made {
+  return sectionAt(song, song.visits.length, 4);
 }
 
 /** What a section plays when you bring something in. A phrase that follows chords is played as it's heard. */
@@ -174,6 +179,30 @@ export function bringIn(song: Song, section: Id, plays: Id): Song {
     ...into,
     parts: [...into.parts, { id, stretches: [{ from: 0, plays: material.id }], ...arrives(song, material) }],
   });
+}
+
+export type Role = "tune" | "bass" | "chords" | "beat";
+
+/** The chords a section is built on: what it plays, or what something in it follows. */
+export function chordsIn(song: Song, section: Id): Chords | undefined {
+  const heard = get(song, section, "section").parts.flatMap(playedBy).map((id) => find(song, id)!);
+  const own = heard.find((each) => each.kind === "chords");
+  const followed = heard.find((each) => each.kind === "follow");
+  return own ?? (followed && get(song, followed.chords, "chords"));
+}
+
+/** Something new for a section to play. A melody or a bass follows the section's chords, if it has any. */
+export function addPart(song: Song, section: Id, role: Role): Made {
+  const chords = chordsIn(song, section);
+  let made = role === "chords" ? addChords(song) : role === "beat" ? addBeat(song) : addPhrase(song, role);
+  if (chords && (role === "tune" || role === "bass")) made = follow(made.song, made.id, chords.id);
+  return { song: bringIn(made.song, section, made.id), id: made.id };
+}
+
+/** Play a copy of something from the start of a bar, so it can change without the others. */
+export function playOwn(song: Song, at: At, bar: number, of: Id): Made {
+  const made = another(song, of);
+  return { song: playFrom(made.song, at, bar, made.id), id: made.id };
 }
 
 /** A part of a section, everywhere the section plays or on one visit. */
@@ -240,11 +269,18 @@ export function visit(song: Song, section: Id, index: number): Song {
   return { ...song, visits: song.visits.toSpliced(index, 0, { id, section, changes: {} }) };
 }
 
+/** Where the song goes after the last time it plays a section. */
+const after = (song: Song, section: Id) => song.visits.findLastIndex((each) => each.section === section) + 1;
+
 /** A new section that begins with the same parts, for the song to move on to. */
 export function andThen(song: Song, section: Id): Made {
   const made = another(song, section);
-  const last = song.visits.findLastIndex((each) => each.section === section);
-  return { song: visit(made.song, made.id, last + 1), id: made.id };
+  return { song: visit(made.song, made.id, after(song, section)), id: made.id };
+}
+
+/** A new section as long as this one with nothing in it yet, for the song to move on to. */
+export function andThenEmpty(song: Song, section: Id): Made {
+  return sectionAt(song, after(song, section), get(song, section, "section").bars);
 }
 
 export function moveVisit(song: Song, from: number, to: number): Song {

@@ -23,9 +23,10 @@ import {
   isPlayed,
   shapesParts,
   type Song,
+  type Thing,
   users,
 } from "../song/model.ts";
-import { type Compass, MANY, rings } from "./choices.ts";
+import { asking, type Compass, MANY, nearest, rings } from "./choices.ts";
 import { another } from "./mixer.ts";
 
 /** How many sounds to offer to make room for. */
@@ -79,10 +80,12 @@ export function effect(desk: Desk, thing: Effect): Compass {
           asks: "Which one should have its own copy?",
           choices: () =>
             rings(
-              using.slice(0, MANY).map((user) => () => {
-                const made = ownEffect(song, id, user);
-                return { label: find(song, user)!.name, song: made.song, shows: made.id, goes: made.id };
-              }),
+              using.toSorted((a, b) => Number(b === desk.came) - Number(a === desk.came)).slice(0, MANY).map(
+                (user) => () => {
+                  const made = ownEffect(song, id, user);
+                  return { label: find(song, user)!.name, song: made.song, shows: made.id, goes: made.id };
+                },
+              ),
             ),
         },
       }
@@ -123,21 +126,20 @@ function more(song: Song, id: Id): Option {
   const onStrips = strips(song).some(({ through }) => through.includes(id));
   const already = new Set(goingThrough(song, id));
   const inSection = (id: Id) => users(song, id).some((user) => find(song, user)!.kind === "section");
-  const others: [Id, readonly Route[]][] = onStrips
-    ? strips(song).filter(({ through }) => !through.includes(id)).map((
-      each,
-    ) => [each.id, [{ strip: each.id }]])
-    : song.things.filter((each) => isPlayed(each) && !already.has(each.id) && inSection(each.id))
-      .map((each) => [each.id, wherePlayed(song, each.id)]);
+  const others: readonly Thing[] = onStrips
+    ? strips(song).filter(({ through }) => !through.includes(id))
+    : song.things.filter((each) => isPlayed(each) && !already.has(each.id) && inSection(each.id));
+  const routes = (each: Thing): Route[] =>
+    each.kind === "strip" ? [{ strip: each.id }] : wherePlayed(song, each.id);
   return {
     label: "Drive more",
-    asks: "What else should go through it?",
+    asks: asking("What else should go through it?", others.length),
     choices: () =>
       rings(
-        others.slice(0, MANY).map(([each, all]) => () => ({
-          label: find(song, each)!.name,
-          song: putThrough(song, id, all),
-          shows: each,
+        nearest(song, id, others).map((each) => () => ({
+          label: each.name,
+          song: putThrough(song, id, routes(each)),
+          shows: each.id,
         })),
       ),
   };

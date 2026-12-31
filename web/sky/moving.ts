@@ -37,9 +37,9 @@ export function shaped(desk: Desk, target: Target): Option {
   };
 }
 
-/** The shapes that already play when it does. */
+/** The shapes that already play when it does, with room left for making something new. */
 export function playing(song: Song, target: Target, label?: string): (() => Choice)[] {
-  return couldBeMovedBy(song, target).slice(0, MANY).map((each) => () => ({
+  return couldBeMovedBy(song, target).slice(0, MANY - 2).map((each) => () => ({
     label: label ? `${label}, with ${each.name}` : each.name,
     song: wireTo(song, each.id, target),
     shows: each.id,

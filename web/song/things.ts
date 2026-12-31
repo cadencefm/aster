@@ -26,10 +26,11 @@ export function fresh(taken: Iterable<Id>, prefix: string): Id {
   for (let n = 1;; n++) if (!used.has(`${prefix}${n}`)) return `${prefix}${n}`;
 }
 
+/** A name nothing else has. Another "Beat 2" is "Beat 3". */
 export function named(song: Song, base: string): string {
-  const stem = base.replace(/ \d+$/, "");
   const taken = new Set(song.things.map((thing) => thing.name));
-  if (!taken.has(stem)) return stem;
+  if (!taken.has(base)) return base;
+  const stem = base.replace(/ \d+$/, "");
   for (let n = 2;; n++) if (!taken.has(`${stem} ${n}`)) return `${stem} ${n}`;
 }
 
