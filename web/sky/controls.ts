@@ -130,7 +130,7 @@ function ofSound(sound: Sound, piece: number): Slider[] {
           name: "Sweep",
           range: [-4, 6, 0.1],
           value: sweep.octaves,
-          show: (value) => `${value.toFixed(1)} octaves`,
+          show: (value) => `${value.toFixed(1)} oct`,
           set: (song, octaves) =>
             changeStage(song, sound.id, piece, index, "filter", { sweep: { ...sweep, octaves } }),
         });

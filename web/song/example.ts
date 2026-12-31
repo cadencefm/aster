@@ -106,7 +106,7 @@ export function firstLight(): Song {
   );
   made = follow(song, ripple, chords);
   const ripples = made.id;
-  song = move(setHow(made.song, ripples, "bend"), ripples, { x: -270, y: 60 });
+  song = move(setHow(made.song, ripples, "bend"), ripples, { x: -215, y: 60 });
 
   made = addBeat(song, { x: 400, y: 60 });
   const beat = made.id;

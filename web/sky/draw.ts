@@ -87,7 +87,9 @@ export class Painter {
     const { song, look, layout } = frame;
     this.#c.clearRect(0, 0, this.#width, this.#height);
     const lines = wires(song);
-    for (const wire of lines) this.#wire(frame, wire);
+    // A crowded sky softens its wires a little, so the ones you point at or hear stand out.
+    const rest = Math.max(0.52, Math.min(0.66, 20 / lines.length)) * (look.hover && !look.open ? 0.8 : 1);
+    for (const wire of lines) this.#wire(frame, wire, rest);
     if (look.open === SCORE) {
       for (const id of neighbours(song, SCORE)) this.#visitWire(frame, id);
     }
@@ -164,6 +166,30 @@ export class Painter {
     c.fillText(shown, at.x, at.y);
   }
 
+  /** Words that follow the rim, turned so they never read upside down. */
+  #around(text: string, ring: Ring, turn: number, most: number, fill: string) {
+    const c = this.#c;
+    c.font = `500 14px ${DISPLAY}`;
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.fillStyle = fill;
+    const under = turn > 0.25 && turn < 0.75;
+    const out = ring.r + 15, letters = [...text];
+    const total = c.measureText(text).width;
+    if (total > most) return;
+    let along = -total / 2;
+    for (const letter of letters) {
+      const width = c.measureText(letter).width;
+      const angle = turn * TAU + (under ? -1 : 1) * (along + width / 2) / out;
+      c.save();
+      c.translate(ring.x + Math.sin(angle) * out, ring.y - Math.cos(angle) * out);
+      c.rotate(under ? angle + Math.PI : angle);
+      c.fillText(letter, 0, 0);
+      c.restore();
+      along += width;
+    }
+  }
+
   /** Small words lying on a wire, with a little night around them so they stay readable. */
   #label(text: string, at: Point) {
     const c = this.#c;
@@ -179,7 +205,7 @@ export class Painter {
 
   // ---- Wires ------------------------------------------------------------
 
-  #wire(frame: Frame, wire: Wire) {
+  #wire(frame: Frame, wire: Wire, rest: number) {
     const { song, look, layout, moment } = frame;
     const a = layout.bodies.get(wire.from), b = layout.bodies.get(wire.to);
     const from = layout.ring(wire.from), to = layout.ring(wire.to);
@@ -187,14 +213,12 @@ export class Painter {
     const source = find(song, wire.from)!;
     const near = look.open === wire.from || look.open === wire.to || look.hover === wire.from ||
       look.hover === wire.to;
-    const light = Math.min(a.light, b.light) * (near ? 1 : look.open ? 0.4 : 0.66);
-    this.#thread(from, to, colour(song, source), light, near);
     const head = moment.heads.get(wire.from);
-    if (moment.playing && head !== undefined && moment.heads.has(wire.to) && isMaterial(source)) {
-      this.#sparks(frame, from, to, source, head, light);
-    } else if (moment.playing && head !== undefined && wire.verb === "plays" && isMaterial(source)) {
-      this.#sparks(frame, from, to, source, head, light);
-    }
+    const sounding = moment.playing && head !== undefined &&
+      (moment.heads.has(wire.to) || wire.verb === "plays");
+    const light = Math.min(a.light, b.light) * (near ? 1 : look.open ? 0.4 : sounding ? 0.85 : rest);
+    this.#thread(from, to, colour(song, source), light, near);
+    if (sounding && isMaterial(source)) this.#sparks(frame, from, to, source, head, light);
     if (near && look.open && b.light > 0.7 && a.light > 0.7) {
       const verb = { tune: "the tune", chords: "the chords", plays: "heard as", in: "" }[wire.verb];
       if (verb) this.#label(verb, bend(from, to, 0.5));
@@ -240,7 +264,7 @@ export class Painter {
     if (!ring || !body) return;
     if (ring.x < -ring.r * 2 || ring.x > this.#width + ring.r * 2) return;
     const c = this.#c;
-    const open = look.open === thing.id ? ease(between((ring.r - 70) / (layout.reach - 70))) : 0;
+    const open = look.open === thing.id ? ease(between((ring.r - 70) / 90)) : 0;
     const hex = colour(song, thing);
     const head = moment.playing ? moment.heads.get(thing.id) : undefined;
     c.save();
@@ -792,8 +816,8 @@ export class Painter {
   }
 
   #score(frame: Frame, ring: Ring) {
-    const { song, look, layout, moment } = frame;
-    const open = look.open === SCORE ? ease(between((ring.r - 60) / (layout.reach - 60))) : 0;
+    const { song, look, moment } = frame;
+    const open = look.open === SCORE ? ease(between((ring.r - 60) / 90)) : 0;
     const total = song.visits.reduce((sum, visit) => sum + get(song, visit.section, "section").bars, 0);
     const lit = look.hover === SCORE || look.join?.onto === SCORE;
     this.#plate(ring, "#f3e7c9", open, lit, moment.playing && moment.what === "song");
@@ -829,14 +853,12 @@ export class Painter {
           );
           if (visit.changes[part.id]) this.#disc(on(ring, from + gap * 3, out), 4, "#ffd27f");
         });
-        this.#text(
+        this.#around(
           section.name,
-          on(ring, (from + to) / 2, 1 + 24 / ring.r),
+          ring,
+          (from + to) / 2,
+          (to - from) * TAU * ring.r,
           sheer(INK, open * 0.92),
-          14,
-          500,
-          DISPLAY,
-          140,
         );
       }
     }
