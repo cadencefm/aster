@@ -141,7 +141,7 @@ export class Painter {
     const lines = wires(song);
     // A crowded sky softens its wires a little, so the ones you point at or hear stand out.
     const rest = Math.max(0.52, Math.min(0.66, 20 / lines.length)) * (look.hover && !look.near ? 0.8 : 1);
-    this.#orbits(frame);
+    this.#shells(frame);
     for (const wire of lines) this.#wire(frame, wire, rest);
     for (const line of layout.orbits?.of.lines ?? []) this.#partLine(frame, line, rest);
     this.#visitWires(frame, rest);
@@ -404,11 +404,11 @@ export class Painter {
   }
 
   /** Faint circles where things go round. */
-  #orbits({ layout }: Frame) {
+  #shells({ layout }: Frame) {
     const sky = layout.orbits;
     if (!sky) return;
     const light = 0.07 * (1 - layout.gathered);
-    for (const out of sky.of.orbits) {
+    for (const out of sky.of.shells) {
       if (out) this.#pen.circle(sky.middle, out * sky.scale, sheer("#cdd6f4", light));
     }
   }
@@ -542,9 +542,10 @@ export class Painter {
   readonly #named: { thing: Thing; ring: Ring; size: number; light: number }[] = [];
 
   /**
-   * Names go over everything they might touch. A section's sits towards the
-   * song and everything else's away from it, and a name moves along that line
-   * until it's clear of the ones before it.
+   * Names go over everything but rings. A section's sits towards the song and
+   * everything else's away from it, and a name moves along that line until it's
+   * clear of the ones before it. It's always nearest its own ring, so it never
+   * looks like another one's name.
    */
   #names({ song, look, layout }: Frame) {
     const c = this.#c, middle = layout.orbits!.middle, inward = song.visits.length > 0;
@@ -560,6 +561,11 @@ export class Painter {
       if (keeper !== undefined) crowded.set(keeper, Math.max(crowded.get(keeper) ?? 0, out));
     }
     this.#named.sort((a, b) => pointed(b) - pointed(a));
+    // Everything in the open sky that you can see, however small.
+    const rings = song.things.flatMap(({ id }) => {
+      const ring = layout.keeper(id) === undefined ? layout.ring(id) : undefined;
+      return ring && ring.light > 0.3 ? [ring] : [];
+    });
     c.save();
     c.textAlign = "center";
     c.textBaseline = "middle";
@@ -578,11 +584,17 @@ export class Painter {
         y: ring.y + mix(y * (ring.r + 13 + more), ring.r + 15, layout.gathered),
         wide,
       });
+      const reach = ring.r + wide + 80;
+      const close = rings.filter((each) => apart(each, ring) > 0 && apart(each, ring) < reach + each.r);
+      const gap = (at: Point, to: Ring) =>
+        Math.hypot(Math.max(0, Math.abs(to.x - at.x) - wide / 2), Math.max(0, Math.abs(to.y - at.y) - 6)) -
+        to.r;
       // How far a name is from touching anything else, or how much it overlaps when that's below zero.
       const room = (at: ReturnType<typeof spot>) => {
         const others = taken.map((each) =>
           Math.max(Math.abs(each.y - at.y) - 14, Math.abs(each.x - at.x) - (each.wide + at.wide) / 2 - 4)
         );
+        others.push(...close.map((each) => gap(at, each) - 1));
         if (!core) return Math.min(...others);
         const across = Math.max(0, Math.abs(core.x - at.x) - wide / 2);
         const down = Math.max(0, Math.abs(core.y - at.y) - 7);
@@ -591,7 +603,10 @@ export class Painter {
       // Never so far in that it comes out on the other side of the song.
       const own = (at: Point) =>
         (at.x - middle.x) * (ring.x - middle.x) + (at.y - middle.y) * (ring.y - middle.y) > 0;
-      const spots = [0, 8, 16, 24, 32, 40, 48].map(spot).filter((each, i) => i === 0 || own(each));
+      const mine = (at: Point) => close.every((each) => gap(at, ring) < gap(at, each));
+      const spots = [0, 8, 16, 24, 32, 40, 48].map(spot).filter((each, i) =>
+        i === 0 || own(each) && mine(each)
+      );
       const at = spots.find((each) => room(each) > 0) ?? spots.reduce((a, b) => room(b) > room(a) ? b : a);
       // What a ring keeps is close together, so its names wait until each has room.
       const roomy = layout.keeper(thing.id) === undefined ? 1 : between((ring.r - 12) / 6);

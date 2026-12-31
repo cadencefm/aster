@@ -1,11 +1,14 @@
-// Where everything sits around the core. The core is in the middle, its
-// sections go round it in the order you hear them, and what each one is made
-// of goes round outside that. What a sound or a kit keeps to itself goes round
-// it the same way, close in. All of it comes from the music, so nothing needs
-// putting away.
+// Where everything sits around the core. Each shell answers one question: when
+// it plays, then what the notes are, then what makes the sound. So the sections
+// go round the core in the order you hear them, what they play goes round
+// outside those, and everything that makes or changes sound goes round outside
+// the notes. What a sound or a kit keeps to itself goes round it the same way,
+// close in. All of it comes from the music, so nothing needs putting away.
 import {
+  find,
   type Id,
   isMaterial,
+  isPlayed,
   keepers,
   kept,
   type Kind,
@@ -16,7 +19,7 @@ import {
   users,
 } from "../song/model.ts";
 import { mix, type Point, type Ring, TAU } from "./ring.ts";
-import { CORE, firstHeard } from "./seats.ts";
+import { CORE, firstHeard, off } from "./seats.ts";
 
 /** How big each ring is in the sky, before you come any closer. */
 export const sizes: Record<Kind, number> = {
@@ -63,8 +66,8 @@ export interface Line {
 export interface Orbits {
   /** A ring always comes before what it keeps. */
   readonly places: ReadonlyMap<Id, Place>;
-  /** How far out each orbit is. */
-  readonly orbits: readonly number[];
+  /** How far out each shell is, from the core at 0. */
+  readonly shells: readonly number[];
   /** How far out a wire travels between two things. */
   track(from: Id, to: Id): number;
   /** How far round to go from one thing to another without passing the start of the song. */
@@ -72,22 +75,28 @@ export interface Orbits {
   readonly lines: readonly Line[];
 }
 
-/** Room for names and wires between one orbit and the next, and between neighbours. */
+/** Room for names and wires between one shell and the next, and between neighbours. */
 const ROOM = 58, BESIDE = 30, TRACK = 9;
 /** Room for the names of the sections, between them and the song. */
 const INSIDE = 130;
+/** How much more room names need past the second shell, for how far out it is. */
+const NAMES = 0.06;
+/** How far a line stays from a ring it only goes past. */
+const PAST = 6;
+/** Where something goes that nothing uses. */
+const UNUSED = TAU * 0.97;
 
 export function orbits(song: Song): Orbits {
   const playing = song.visits.length > 0;
   const tucked = keepers(song), things = song.things.filter((thing) => !tucked.has(thing.id));
   const heard = firstHeard(song);
-  const depths = depthsOf(song);
-  const deepest = Math.max(0, ...depths.values());
+  const shells = shellsOf(song);
+  const last = Math.max(0, ...shells.values());
   const angles = new Map<Id, number>(), radii: number[] = [];
   const inOrder = [...heard].toSorted((a, b) => a[1] - b[1]).map(([id]) => id);
   const usedBy = (id: Id) => outermost(song, users(song, id));
   const parts = things.filter((thing) =>
-    (isMaterial(thing) || thing.kind === "drive") && usedBy(thing.id).some((to) => depths.get(to) === 1)
+    (isMaterial(thing) || thing.kind === "drive") && usedBy(thing.id).some((to) => shells.get(to) === 1)
   );
   const bus = 30 + TRACK * parts.length;
 
@@ -95,8 +104,8 @@ export function orbits(song: Song): Orbits {
   const size = 72;
   if (playing) edge = size;
   radii.push(0);
-  for (let depth = 1; depth <= deepest; depth++) {
-    const here = things.filter((thing) => depths.get(thing.id) === depth);
+  for (let shell = 1; shell <= last; shell++) {
+    const here = things.filter((thing) => shells.get(thing.id) === shell);
     if (!here.length) {
       radii.push(edge);
       continue;
@@ -104,7 +113,12 @@ export function orbits(song: Song): Orbits {
     const wide = Math.max(...here.map((thing) => sizes[thing.kind]));
     const need = here.length * (2 * wide + BESIDE) / TAU;
     const alone = here.length === 1 && edge === 0;
-    const band = depth === 1 ? (playing ? INSIDE : ROOM) : depth === 2 && edge > 0 ? bus : ROOM;
+    // The bigger the sky, the further back you see all of it from, so the more room its names need.
+    const band = shell === 1
+      ? (playing ? INSIDE : ROOM)
+      : shell === 2 && edge > 0
+      ? bus
+      : ROOM + edge * NAMES;
     const radius = alone ? 0 : Math.max(edge + band + wide, need);
     radii.push(radius);
     edge = radius + wide;
@@ -112,19 +126,40 @@ export function orbits(song: Song): Orbits {
     const wanted = here.map((thing, i) => ({ id: thing.id, angle: wants(thing.id) + i * 1e-6 }))
       .toSorted((a, b) => a.angle - b.angle);
     const gap = radius ? Math.min(TAU / here.length, (2 * wide + BESIDE) / radius) : 0;
-    apartBy(wanted.map(({ angle }) => angle), gap).forEach((angle, i) => angles.set(wanted[i]!.id, angle));
+    const past = wanted.map(({ id }) => passed(id));
+    const placed = past.some((each) => each.length)
+      ? clearOf(wanted.map(({ angle }, i) => ({ angle, past: past[i]! })), gap)
+      : null;
+    (placed ?? apartBy(wanted.map(({ angle }) => angle), gap))
+      .forEach((angle, i) => angles.set(wanted[i]!.id, angle));
   }
 
-  function wants(id: Id): number {
-    const depth = depths.get(id)!;
-    if (depth === 1) return heard.get(id) ?? TAU * 0.97;
-    const inner = usedBy(id).filter((to) => depths.get(to)! < depth).map((to) => angles.get(to)!);
-    if (!inner.length) return TAU * 0.97;
-    // A part sits where it comes in.
-    if (depth === 2) return Math.min(...inner);
-    const middle = inner.reduce((sum, each) => sum + each, 0) / inner.length;
-    // Further out, things sit just past what uses them, clear of its name.
-    return middle + (sizes.phrase + BESIDE / 2) / Math.max(1, radii[depth - 1]!);
+  /** Everything sits by the first thing that uses it, so a part is where it comes in and a sound by its first part. */
+  function wants(id: Id, asked: readonly Id[] = []): number {
+    const shell = shells.get(id)!;
+    if (shell === 1) return heard.get(id) ?? UNUSED;
+    const inner = usedBy(id).filter((to) => shells.get(to)! < shell);
+    if (inner.length) {
+      const first = inner.reduce((a, b) => angles.get(b)! < angles.get(a)! ? b : a);
+      // Something wired to a part sits just past it, clear of its name.
+      const aside = shells.get(first)! > 1 ? (sizes.phrase + BESIDE / 2) / Math.max(1, radii[shell - 1]!) : 0;
+      return angles.get(first)! + aside;
+    }
+    // What only sounds share sits by the first of those, and a shape no section plays by what it moves.
+    const thing = find(song, id)!, moved = thing.kind === "shape" ? thing.moves.map(({ of }) => of) : [];
+    const beside = outermost(song, [...users(song, id), ...moved])
+      .filter((to) => shells.get(to) === shell && to !== id && !asked.includes(to));
+    return beside.length ? Math.min(...beside.map((to) => wants(to, [...asked, id]))) + 1e-3 : UNUSED;
+  }
+
+  /** What a line out to this ring goes past on its way, from the first shell that uses it. */
+  function passed(id: Id): Arc[] {
+    const shell = shells.get(id)!, from = Math.min(...usedBy(id).map((to) => shells.get(to)!));
+    return things.filter((thing) => shells.get(thing.id)! > from && shells.get(thing.id)! < shell)
+      .map((thing) => ({
+        at: angles.get(thing.id)!,
+        wide: (sizes[thing.kind] + PAST) / radii[shells.get(thing.id)!]!,
+      }));
   }
 
   function runs(id: Id): Id[][] {
@@ -144,7 +179,7 @@ export function orbits(song: Song): Orbits {
   if (playing) places.set(CORE, { x: 0, y: 0, r: size });
   for (const { id, kind } of things) {
     const angle = angles.get(id)!;
-    places.set(id, { ...at(angle, radii[depths.get(id)!]!), r: sizes[kind] });
+    places.set(id, { ...at(angle, radii[shells.get(id)!]!), r: sizes[kind] });
     tuck(id, angle);
   }
 
@@ -166,16 +201,16 @@ export function orbits(song: Song): Orbits {
 
   return {
     places,
-    orbits: radii,
+    shells: radii,
     turn: (from, to) => (angles.get(to) ?? 0) - (angles.get(from) ?? 0),
     lines: playing ? order.map((id) => ({ of: id, runs: runs(id) })) : [],
     track(from, to) {
       if (from === CORE || to === CORE) return (size + radii[1]! - sizes.section) / 2;
-      const inner = Math.min(depths.get(from)!, depths.get(to)!);
+      const inner = Math.min(shells.get(from)!, shells.get(to)!);
       if (inner === 1 && lanes.has(from)) return rim + 22 + lanes.get(from)! * TRACK;
-      const here = things.filter((thing) => depths.get(thing.id) === inner);
+      const here = things.filter((thing) => shells.get(thing.id) === inner);
       const wide = Math.max(...here.map((thing) => sizes[thing.kind]));
-      const next = things.filter((thing) => depths.get(thing.id) === inner + 1);
+      const next = things.filter((thing) => shells.get(thing.id) === inner + 1);
       const inward = Math.max(0, ...next.map((thing) => sizes[thing.kind]));
       const low = radii[inner]! + wide, high = (radii[inner + 1] ?? low + ROOM + inward) - inward;
       return mix(low, high, 0.62);
@@ -183,20 +218,52 @@ export function orbits(song: Song): Orbits {
   };
 }
 
-/** How many steps out from the song each thing in the open sky is. */
-function depthsOf(song: Song): Map<Id, number> {
+/**
+ * Which shell each thing in the open sky is on. Sections are on the first and
+ * what they play on the second. A melody that's only heard by following chords is
+ * one further out, with the chords. Everything that makes or changes sound shares
+ * the shell outside all the notes, however it's wired.
+ */
+function shellsOf(song: Song): Map<Id, number> {
   const mine = keepers(song);
-  const depths = new Map<Id, number>(sections(song).map((section) => [section.id, 1]));
+  const shells = new Map<Id, number>(sections(song).map((section) => [section.id, 1]));
   const outward = (id: Id): number => {
-    const known = depths.get(id);
+    const known = shells.get(id);
     if (known !== undefined) return known;
-    const inner = outermost(song, users(song, id)).map(outward);
-    const depth = inner.length ? 1 + Math.min(...inner) : 2;
-    depths.set(id, depth);
-    return depth;
+    const shell = 1 + Math.min(...users(song, id).map(outward), Infinity);
+    shells.set(id, Number.isFinite(shell) ? shell : 2);
+    return shells.get(id)!;
   };
-  for (const thing of song.things) if (!mine.has(thing.id)) outward(thing.id);
-  return depths;
+  for (const thing of song.things) if (isPlayed(thing)) outward(thing.id);
+  const sounds = 1 + Math.max(1, ...shells.values());
+  for (const { id } of song.things) if (!shells.has(id) && !mine.has(id)) shells.set(id, sounds);
+  return shells;
+}
+
+/** A stretch of a shell that something takes up, either side of its middle. */
+export interface Arc {
+  readonly at: number;
+  readonly wide: number;
+}
+
+/**
+ * Put things a gap apart, each as close as it can be to where it wants to be
+ * without its line going behind a ring it isn't wired to. Null when there isn't
+ * the room.
+ */
+export function clearOf(
+  wanted: readonly { readonly angle: number; readonly past: readonly Arc[] }[],
+  gap: number,
+): number[] | null {
+  const placed: Arc[] = [];
+  for (const { angle, past } of wanted) {
+    const taken = [...past, ...placed];
+    const spots = [angle, ...taken.flatMap(({ at, wide }) => [at - wide, at + wide])]
+      .filter((spot) => taken.every(({ at, wide }) => off(spot, at) > wide - 1e-9));
+    if (!spots.length) return null;
+    placed.push({ at: spots.reduce((a, b) => off(b, angle) < off(a, angle) ? b : a), wide: gap });
+  }
+  return placed.map(({ at }) => at);
 }
 
 /** Move angles in order just far enough apart, each as close as it can be to where it wants to be. */
