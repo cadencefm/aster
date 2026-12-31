@@ -188,14 +188,15 @@ Every song you make stays in this browser. Click the song's name to see them all
 Browsers can clear what a page has kept, and Safari does after a week without a visit, so use **Save to a
 file** for anything you'd miss.
 
-| To do this                      | Use                                      |
-| ------------------------------- | ---------------------------------------- |
-| Play or pause                   | Space                                    |
-| Hear only the ring you're at    | F                                        |
-| Go back, or see the whole sky   | Q, Esc                                   |
-| Remove what you're at, or chose | X                                        |
-| Remove a note or hit            | Right-click it, or drag it to the middle |
-| Change a ring's length          | Drag the handle at the top of its rim    |
+| To do this                                          | Use                                      |
+| --------------------------------------------------- | ---------------------------------------- |
+| Play or pause                                       | Space                                    |
+| Hear only the ring you're at, or the part you chose | F                                        |
+| Hear the rest again, from where it was              | F again                                  |
+| Go back, or see the whole sky                       | Q, Esc                                   |
+| Remove what you're at, or chose                     | X                                        |
+| Remove a note or hit                                | Right-click it, or drag it to the middle |
+| Change a ring's length                              | Drag the handle at the top of its rim    |
 
 ### Choose from rings
 

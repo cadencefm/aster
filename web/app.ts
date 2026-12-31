@@ -700,6 +700,9 @@ class App implements Desk {
         playing: player.playing,
         whole: byItself(song, player.what).song,
         position,
+        parts: typeof player.what === "object"
+          ? new Set(byItself(song, player.what).section?.parts.map(({ id }) => id))
+          : null,
         heads: sounding.all,
         struck: sounding.struck,
         triggers: player.playing

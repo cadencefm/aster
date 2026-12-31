@@ -77,6 +77,8 @@ export interface Moment {
   /** The song is going round, or everything in the sky until there is one. */
   readonly whole: boolean;
   readonly position: number;
+  /** The parts you hear, when that's not a whole section. */
+  readonly parts: ReadonlySet<Id> | null;
   readonly heads: ReadonlyMap<Id, number>;
   /** The same, without chords that are only being followed. Nobody hears those. */
   readonly struck: ReadonlyMap<Id, number>;
