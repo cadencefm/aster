@@ -134,6 +134,12 @@ export class Chain {
     for (let i = 0; i < this.#links.length; i++) this.#links[i]!.running.wait?.(count, around);
   }
 
+  /** Forget everything that has gone through, tails and all. */
+  clear(): void {
+    this.#links = this.#links.filter((each) => each.wanted)
+      .map(({ effect }) => new Link(effect, this.#sides, this.#rate, false));
+  }
+
   rest(): void {
     for (let i = 0; i < this.#links.length; i++) {
       this.#links[i]!.running.rest();

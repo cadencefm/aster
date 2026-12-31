@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { firstLight } from "../web/song/example.ts";
 import type { Song } from "../web/song/model.ts";
 import type { Patch } from "../web/song/patch.ts";
-import { plan } from "../web/song/play.ts";
+import { plan, replayed } from "../web/song/play.ts";
 import { kit, presets } from "../web/song/sounds.ts";
 import { Engine, kits } from "../web/sound/engine.ts";
 import { Tables } from "../web/sound/tables.ts";
@@ -147,6 +147,49 @@ Deno.test("pausing lets notes ring out", () => {
   assert.ok(level(rate * 1.2) > 1e-4, "the tail is still there after a second");
   assert.ok(level(rate * 8) < 1e-5, "and it ends");
   assert.equal(engine.voices, 0);
+});
+
+Deno.test("what you were trying stops at once, echoes and all, without a click", () => {
+  const song = firstLight(), engine = playing(song);
+  render(engine, rate * 6);
+  const before = render(engine, 4800);
+  engine.send({ pause: true, cut: "all" });
+  assert.equal(engine.voices, 0);
+  const after = render(engine, 4800);
+  assert.ok(loudest(before.left) > 0.05);
+  assert.ok(Math.abs(after.left[0]! - before.left.at(-1)!) < 0.02 * loudest(before.left));
+  assert.ok(loudest(after.left.subarray(rate * 0.02)) < 1e-4, "still sounding after 20 ms");
+  // What comes next sounds just as it would have from quiet.
+  engine.send({ play: 0 });
+  const [again, fresh] = [engine, playing(song)].map((each) => render(each, rate).left);
+  assert.ok(again!.every((value, i) => Math.abs(value - fresh![i]!) < 1e-3));
+});
+
+Deno.test("while music plays, trying something else cuts only the notes it takes away", () => {
+  const song = firstLight(), before = plan(song, "song");
+  const section = song.things.find((each) => each.kind === "section")!;
+  const bass = section.parts.findIndex(({ stretches }) =>
+    song.things.find(({ id }) => id === stretches[0]!.plays)?.name.startsWith("Bass")
+  );
+  assert.ok(bass >= 0);
+  const without = {
+    ...song,
+    things: song.things.map((each) =>
+      each === section ? { ...section, parts: section.parts.filter((_, i) => i !== bass) } : each
+    ),
+  };
+  const after = plan(without, "song"), gone = replayed(before, after);
+  assert.equal(gone.length, 1);
+  assert.deepEqual(replayed(before, plan({ ...song, level: 0.5 }, "song")), []);
+  const [cut, rings] = [true, false].map((cuts) => {
+    const engine = playing(song);
+    render(engine, Math.round(perStep(song) * 1.5));
+    const all = engine.voices;
+    engine.send({ plan: after, ...(cuts ? { cut: gone } : {}) });
+    return { all, left: engine.voices };
+  });
+  assert.equal(rings!.left, rings!.all);
+  assert.ok(cut!.left > 0 && cut!.left < cut!.all);
 });
 
 Deno.test("an edit while playing keeps the place and every sounding note", () => {

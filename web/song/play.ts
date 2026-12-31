@@ -505,6 +505,21 @@ export function plan(song: Song, playing: Playing): Plan {
   };
 }
 
+/** The tracks of a plan that play something else in the next one, or aren't in it. */
+export function replayed(before: Plan, after: Plan): string[] {
+  if (before === after) return [];
+  const played = ({ tracks, cues }: Plan) => {
+    const each = tracks.map((): number[] => []);
+    for (const { at, length, pitch, piece, track } of cues) each[track]!.push(at, length, pitch, piece);
+    return new Map(tracks.map(({ key }, i) => [key, each[i]!]));
+  };
+  const next = played(after);
+  return [...played(before)].filter(([key, notes]) => {
+    const now = next.get(key);
+    return now?.length !== notes.length || notes.some((value, i) => value !== now[i]);
+  }).map(([key]) => key);
+}
+
 export interface Spot {
   readonly index: number;
   readonly start: number;

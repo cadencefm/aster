@@ -1,7 +1,7 @@
 // The page's side of the sound. It holds what should be playing, so the audio
 // can start late, stall or reconnect without losing the song.
 import { isVoicing, type Song, type Thing } from "../song/model.ts";
-import { type Plan, plan, type Playing } from "../song/play.ts";
+import { type Plan, plan, type Playing, replayed } from "../song/play.ts";
 import { type Command, type Kits, kits, type Touch } from "./engine.ts";
 import type { Message, Report } from "./worklet.ts";
 
@@ -98,6 +98,16 @@ export class Player {
     this.what = what;
     this.#position = 0;
     if (this.#song) this.load(this.#song);
+  }
+
+  /**
+   * Change the song to try something in place of what was there, which stops at once.
+   * While music plays, that's only the notes the change takes away.
+   */
+  swap(change: () => void): void {
+    const before = this.#plan;
+    change();
+    this.#send({ cut: !this.playing ? "all" : before && this.#plan ? replayed(before, this.#plan) : [] });
   }
 
   setLoop(loop: boolean): void {
