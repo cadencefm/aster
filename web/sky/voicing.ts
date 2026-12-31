@@ -7,9 +7,9 @@ import {
   get,
   type Kit,
   type Making,
+  runsIn,
   type Song,
   type Sound,
-  soundsOf,
   type Wave,
 } from "../song/model.ts";
 import { notesThrough, type Sounding } from "../song/play.ts";
@@ -65,16 +65,25 @@ export function drawVoicing(scene: Scene, thing: Sound | Kit | Making): void {
   }
 }
 
-/** The first wave a sound hears, in the middle of a ring too small for anything else. */
+/** The first wave you hear in a sound, or in the sounds inside it. */
+function firstWave(song: Song, { hears }: Sound): Wave | undefined {
+  for (const { of } of hears) {
+    const each = find(song, of), wave = each?.kind === "sound" ? firstWave(song, each) : each;
+    if (wave?.kind === "wave") return wave;
+  }
+  return undefined;
+}
+
+/** That wave, in the middle of a ring too small for anything else. */
 export function drawSource(
   pen: Pen,
   song: Song,
-  { hears }: Sound,
+  sound: Sound,
   ring: Ring & { light: number },
   hex: string,
 ) {
-  const first = hears.map(({ of }) => find(song, of)).find((each) => each?.kind === "wave");
-  if (first?.kind === "wave") across(pen, first, ring, ring.r * 0.62, sheer(hex, 0.8 * ring.light));
+  const first = firstWave(song, sound);
+  if (first) across(pen, first, ring, ring.r * 0.62, sheer(hex, 0.8 * ring.light));
 }
 
 /** Two turns of a wave, laid out flat. */
@@ -106,7 +115,7 @@ function trace(
 /** Every note going through a sound, or through every sound that uses a thing. */
 function notes({ song, moment }: Scene, thing: Sound | Making): Sounding[] {
   if (!moment.playing) return [];
-  return soundsOf(song, thing.id).flatMap((id) => notesThrough(song, moment.heads, id));
+  return runsIn(song, thing.id).flatMap((id) => notesThrough(song, moment.heads, id));
 }
 
 function dots(
@@ -171,16 +180,15 @@ function sound(scene: Scene, thing: Sound) {
   if (through && open > 0.5) {
     pen.knob(ring, 0, brightOut(through.cutoff), "Bright", colour(song, through), (open - 0.5) * 2);
   }
-  const first = thing.hears.map(({ of }) => find(song, of)!).find((each) => each.kind === "wave");
-  const count = thing.hears.length;
+  const first = firstWave(song, thing), count = thing.hears.length;
   pen.hub(
     ring,
     hex,
     open,
     thing.name,
-    count > 1 ? `${count} layers` : first?.kind === "wave" ? first.shape : "noise",
+    count > 1 ? `${count} layers` : first?.shape ?? "noise",
   );
-  if (open > 0.6 && first?.kind === "wave") {
+  if (open > 0.6 && first) {
     across(pen, first, { x: ring.x, y: ring.y + ring.r * HUB * 0.62 }, 34, sheer(hex, 0.8));
   }
 }
@@ -203,8 +211,8 @@ function kit(scene: Scene, thing: Kit) {
       const heard = notesThrough(song, moment.heads, id);
       dots(scene, heard.filter(({ age }) => age < life.rise + life.fall), life, () => out);
     }
-    if (open > 0.4) pen.text(drum.name, on(ring, end + 0.07, out), sheer(INK, open * 0.74), 11, 600);
   });
+  if (open > 0.4) pen.rows(ring, thing.sounds.map((id) => find(song, id)!.name), sheer(INK, open * 0.74));
   pen.hub(ring, hex, open, thing.name, `${count} ${count === 1 ? "drum" : "drums"}`);
 }
 
@@ -222,7 +230,7 @@ function wave(scene: Scene, thing: Wave) {
   // The louder its notes are right now, the more it lights up.
   const loud = !scene.moment.playing ? 0 : Math.max(
     0,
-    ...soundsOf(song, thing.id).flatMap((id) => {
+    ...runsIn(song, thing.id).flatMap((id) => {
       const life = get(song, get(song, id, "sound").loudness, "envelope");
       return notesThrough(song, scene.moment.heads, id).filter(({ age, gate }) => age <= gate + life.tail)
         .map(({ age, gate }) => heightAt(life, lifeTurn(life, age, gate)));

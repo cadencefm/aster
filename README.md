@@ -83,6 +83,11 @@ where bells and growls come from. You see what each choice does to its shape bef
 can see both, you can also drag one onto the other. It moves out into the open sky with a line to each sound
 that uses it, and changing it changes them all. **Split it off** gives one of them its own copy again.
 
+**Put a sound inside a sound.** Most drums are two things fading at different speeds: a click and a boom, or a
+drum skin and its wires. Press **W** and pick **A sound inside** for a layer with a life of its own, or drag a
+sound you have onto another. A sound inside can be shared too, so two hats and a cymbal can all be filtered
+out of one piece of metal.
+
 ### Keys
 
 The four keys around a ring always say what comes next. Undo covers everything, including starting a new song.

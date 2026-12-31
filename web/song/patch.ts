@@ -31,7 +31,12 @@ export type Stage =
     readonly hears: readonly number[];
     readonly sweep?: { readonly by: number; readonly octaves: number };
   }
-  | { readonly kind: "level"; readonly hears: readonly number[]; readonly by: number };
+  | {
+    readonly kind: "level";
+    readonly hears: readonly number[];
+    readonly by: number;
+    readonly level: number;
+  };
 
 export interface Patch {
   readonly stages: readonly Stage[];
@@ -40,10 +45,9 @@ export interface Patch {
 }
 
 /** The most stages a voice has room for. */
-export const STAGES = 16;
+export const STAGES = 32;
 
 export function patchOf(song: Pick<Song, "things">, id: Id): Patch {
-  const sound = get(song, id, "sound");
   const stages: Stage[] = [];
   const add = (stage: Stage) => stages.push(stage) - 1;
 
@@ -65,7 +69,7 @@ export function patchOf(song: Pick<Song, "things">, id: Id): Patch {
       const by = wave(shake.by, 1);
       const faded = shake.fades === undefined
         ? by
-        : add({ kind: "level", hears: [by], by: envelope(shake.fades) });
+        : add({ kind: "level", hears: [by], by: envelope(shake.fades), level: 1 });
       shaken = { by: faded, depth: shake.depth };
     }
     return add({
@@ -79,17 +83,25 @@ export function patchOf(song: Pick<Song, "things">, id: Id): Patch {
     });
   };
 
-  const loudness = envelope(sound.loudness);
-  let hears = sound.hears.map(({ of, level }) =>
-    song.things.find((thing) => thing.id === of)?.kind === "noise"
-      ? add({ kind: "noise", level })
-      : wave(of, level)
-  );
-  for (const each of sound.through) {
-    const { kind, pass, cutoff, peak, track, touch, sweep } = get(song, each, "filter");
-    const swept = sweep && { by: envelope(sweep.by), octaves: sweep.octaves };
-    hears = [add({ kind, pass, cutoff, peak, track, touch, hears, ...(swept ? { sweep: swept } : {}) })];
-  }
-  add({ kind: "level", hears, by: loudness });
-  return { stages, rings: sound.rings };
+  // A sound heard twice as loud as before is another stage, and heard the same it runs once.
+  const heard = new Map<string, number>();
+  const sound = (id: Id, level: number): number => {
+    const key = `${id} ${level}`, already = heard.get(key);
+    if (already !== undefined) return already;
+    const thing = get(song, id, "sound"), loudness = envelope(thing.loudness);
+    let hears = thing.hears.map(({ of, level }) => {
+      const { kind } = song.things.find((each) => each.id === of)!;
+      return kind === "noise" ? add({ kind, level }) : kind === "sound" ? sound(of, level) : wave(of, level);
+    });
+    for (const each of thing.through) {
+      const { kind, pass, cutoff, peak, track, touch, sweep } = get(song, each, "filter");
+      const swept = sweep && { by: envelope(sweep.by), octaves: sweep.octaves };
+      hears = [add({ kind, pass, cutoff, peak, track, touch, hears, ...(swept ? { sweep: swept } : {}) })];
+    }
+    const at = add({ kind: "level", hears, by: loudness, level });
+    heard.set(key, at);
+    return at;
+  };
+  sound(id, 1);
+  return { stages, rings: get(song, id, "sound").rings };
 }

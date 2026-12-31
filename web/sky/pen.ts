@@ -1,5 +1,5 @@
 // The marks every ring is drawn with.
-import { between, HUB, mix, on, type Point, radians, type Ring, TAU } from "./ring.ts";
+import { between, HUB, mix, on, outOfPiece, type Point, radians, type Ring, TAU } from "./ring.ts";
 
 export const DISPLAY = '"Optima", "Avenir Next", system-ui, sans-serif';
 export const PLAIN = '"Avenir Next", system-ui, sans-serif';
@@ -97,6 +97,20 @@ export class Pen {
       shown = `${shown.trimEnd()}…`;
     }
     c.fillText(shown, at.x, at.y);
+  }
+
+  /** What each circle in a ring is for, just before the top, once they're far enough apart to read. */
+  rows(ring: Ring, names: readonly string[], fill: string) {
+    const gap = names.length > 1 ? ring.r * (outOfPiece(names.length, 1) - outOfPiece(names.length, 0)) : 12;
+    const size = Math.min(11.5, gap * 0.94), c = this.c;
+    if (size < 7.5) return;
+    c.font = `600 ${size}px ${PLAIN}`;
+    c.textAlign = "right";
+    c.textBaseline = "middle";
+    c.fillStyle = fill;
+    names.forEach((name, i) => {
+      c.fillText(name, ring.x - 15, ring.y - outOfPiece(names.length, i) * ring.r);
+    });
   }
 
   /** Words that follow the rim, turned so they never read upside down. */

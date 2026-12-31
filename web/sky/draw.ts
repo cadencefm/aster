@@ -787,7 +787,7 @@ export class Painter {
     const thing = get(song, id, "beat");
     const drums = get(song, thing.sound, "kit").sounds.map((id) => find(song, id)!.name);
     this.#clock(ring, thing.steps, hex, open);
-    drums.forEach((name, index) => {
+    drums.forEach((_, index) => {
       const out = outOfPiece(drums.length, index);
       this.#pen.circle(ring, out * ring.r, sheer(hex, mix(0.18, 0.2, open)));
       if (open > 0.4) {
@@ -798,15 +798,9 @@ export class Painter {
             sheer(hex, open * 0.42),
           );
         }
-        this.#pen.text(
-          name,
-          on(ring, 0.5 / thing.steps, out),
-          sheer("#dfe4f6", open * 0.62),
-          10.5,
-          600,
-        );
       }
     });
+    if (open > 0.4) this.#pen.rows(ring, drums, sheer("#dfe4f6", open * 0.7));
     this.#choosing(frame, ring, thing, thing.steps, hex, open);
     const span = spanOf(song, thing), hits = strikes(song, thing);
     const mark = this.#marks(frame, ring, thing, span, open);

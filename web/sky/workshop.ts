@@ -3,6 +3,7 @@
 import type { Desk, Option } from "../desk.ts";
 import {
   addFilter,
+  addInside,
   addMover,
   addNoise,
   addShaker,
@@ -88,6 +89,7 @@ function sound(desk: Desk, thing: Sound): Compass {
         rings([
           ...keysOf(shapes).map((shape) => () => added(shapes[shape], addWave(song, id, shape))),
           () => added("Noise", addNoise(song, id)),
+          () => added("A sound inside", addInside(song, id)),
           ...keysOf(passes).map((pass) => () => added(passes[pass], addFilter(song, id, pass))),
         ]),
     },
@@ -225,10 +227,12 @@ function split({ book: { song } }: Desk, thing: Sound | Kit | Making): Compass {
   };
 }
 
+/** To what uses it. If you came from one of those, that's the one. */
 function back(desk: Desk, id: Id): Compass {
-  const { song } = desk.book, [first] = users(song, id);
-  if (!first) return {};
-  return { down: { label: `Back to ${find(song, first)!.name}`, act: () => desk.go(first) } };
+  const { song } = desk.book, using = users(song, id), came = using.find((each) => each === desk.came);
+  const to = came ?? using[0];
+  if (!to) return {};
+  return { down: { label: `${came ? "Back to" : "To"} ${find(song, to)!.name}`, act: () => desk.go(to) } };
 }
 
 /** Everything that plays through a sound, or through any sound that uses a piece. */

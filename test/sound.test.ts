@@ -5,6 +5,8 @@ import type { Patch } from "../web/song/patch.ts";
 import { plan } from "../web/song/play.ts";
 import { kit, presets } from "../web/song/sounds.ts";
 import { Engine, kits } from "../web/sound/engine.ts";
+import { Tables } from "../web/sound/tables.ts";
+import { Voice } from "../web/sound/voice.ts";
 
 const rate = 48000;
 const perStep = (song: Song) => rate * 60 / (song.tempo * 4);
@@ -50,8 +52,47 @@ const plain = (wave: "saw" | "square" | "triangle"): Patch => ({
   stages: [
     { kind: "envelope", rise: 0.005, fall: 1, hold: 1, tail: 0.1 },
     { kind: "wave", shape: wave, ratio: 1, cents: 0, level: 0.5 },
-    { kind: "level", hears: [1], by: 0 },
+    { kind: "level", hears: [1], by: 0, level: 1 },
   ],
+});
+
+Deno.test("a layer that is a sound fades by itself, and the note ends when everything in it has", () => {
+  const life = (fall: number, hold = 0) =>
+    ({ kind: "envelope", rise: 0.001, fall, hold, tail: 0.05 }) as const;
+  const tone = (ratio: number) => ({ kind: "wave", shape: "sine", ratio, cents: 0, level: 0.5 }) as const;
+  const drum = (fall: number): Patch => ({
+    rings: true,
+    stages: [
+      life(fall, 1),
+      life(1),
+      tone(1),
+      { kind: "level", hears: [2], by: 1, level: 1 },
+      life(0.05),
+      tone(8),
+      { kind: "level", hears: [5], by: 4, level: 0.5 },
+      { kind: "level", hears: [3, 6], by: 0, level: 1 },
+    ],
+  });
+  /** The note by itself, with no room or echo, until it's over. */
+  const dry = (patch: Patch) => {
+    const voice = new Voice(rate, new Tables(rate), 1), out: number[] = [];
+    voice.start(patch, 57, 0.7, rate * 0.1);
+    while (voice.active && out.length < rate * 5) {
+      voice.render(128);
+      out.push(...voice.out);
+    }
+    return Float32Array.from(out);
+  };
+  const left = dry(drum(2)), part = (from: number) => left.subarray(from * rate, (from + 0.04) * rate);
+  assert.ok(amount(part(0), 1760) > -45, "it starts with the click");
+  assert.ok(amount(part(0.06), 1760) < -75, "which has soon gone");
+  assert.ok(amount(part(0.06), 220) > -25, "and the body goes on");
+  const lasts = (patch: Patch) => dry(patch).length / rate;
+  assert.ok(
+    lasts(drum(2)) > 1 && lasts(drum(2)) < 1.5,
+    "it's over once both have faded, before its own time is up",
+  );
+  assert.ok(lasts(drum(0.3)) < 0.4, "one that holds lets go by itself");
 });
 
 Deno.test("a high note is in tune and adds nothing between its harmonics", () => {

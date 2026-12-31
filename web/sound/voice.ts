@@ -53,10 +53,16 @@ export class Voice {
     this.#pitch = pitch;
     this.#hz = 440 * 2 ** ((pitch - 69) / 12);
     this.#force = force;
-    this.#gate = patch.rings ? Infinity : Math.max(1, Math.round(gate));
+    this.#gate = Math.max(1, Math.round(patch.rings ? this.#course(patch) : gate));
     this.#memory.fill(0);
     this.#ended = false;
     this.loudness = 0;
+  }
+
+  /** How long a ringing sound goes on by itself. One that holds lets go once it has risen and fallen. */
+  #course({ stages }: Patch): number {
+    const last = stages.at(-1)!, life = last.kind === "level" ? stages[last.by] : undefined;
+    return life?.kind === "envelope" && life.hold >= SILENT ? (life.rise + life.fall) * this.#rate : Infinity;
   }
 
   /** Let go. The sound's own tail still plays out. */
@@ -72,7 +78,6 @@ export class Voice {
   /** Fill `out` with the next samples. */
   render(count: number): void {
     const stages = this.patch!.stages;
-    let last = 0;
     for (let index = 0; index < stages.length; index++) {
       const stage = stages[index]!;
       const strip = strips[index]!;
@@ -92,7 +97,6 @@ export class Voice {
           break;
         case "level":
           this.#level(stage, strip, count);
-          last = stage.by;
           break;
       }
     }
@@ -106,11 +110,23 @@ export class Voice {
     }
     this.loudness = peak;
     this.#gate -= count;
-    // The note is over once the envelope behind the last level has run out.
-    if (this.#memory[last * MEMORY + 1] !== RISING && strips[last]![count - 1]! < SILENT) {
-      const held = stages[last]!;
-      if (this.#gate <= 0 || (held.kind === "envelope" && held.hold < SILENT)) this.stop();
+    if (this.#over(stages, stages.length - 1, count)) this.stop();
+  }
+
+  /** Whether a stage has nothing more to say. A sound is over when its loudness has run out, or all its layers have. */
+  #over(stages: readonly Stage[], index: number, count: number): boolean {
+    const stage = stages[index]!;
+    if (stage.kind === "level") {
+      const life = stages[stage.by]!;
+      if (
+        life.kind === "envelope" && this.#memory[stage.by * MEMORY + 1] !== RISING &&
+        strips[stage.by]![count - 1]! < SILENT && (this.#gate <= 0 || life.hold < SILENT)
+      ) return true;
+    } else if (stage.kind !== "filter" || Math.abs(strips[index]![count - 1]!) >= SILENT) return false;
+    for (let i = 0; i < stage.hears.length; i++) {
+      if (!this.#over(stages, stage.hears[i]!, count)) return false;
     }
+    return true;
   }
 
   #envelope(stage: Extract<Stage, { kind: "envelope" }>, strip: Float32Array, memory: number, count: number) {
@@ -207,7 +223,7 @@ export class Voice {
     for (let n = 0; n < count; n++) {
       let input = 0;
       for (let i = 0; i < stage.hears.length; i++) input += strips[stage.hears[i]!]![n]!;
-      strip[n] = input * by[n]!;
+      strip[n] = input * by[n]! * stage.level;
     }
   }
 }

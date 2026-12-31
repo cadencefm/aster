@@ -69,7 +69,7 @@ export function join(
       run: (song) => ({ song: playThrough(song, player.id, sound.id), to: player.id }),
     };
   }
-  if (isMaking(thing) && target.kind === "sound") {
+  if ((isMaking(thing) || thing.kind === "sound") && target.kind === "sound") {
     return fits(song, `Use ${thing.name} in ${target.name}`, target.id, (song) => share(song, carried, onto));
   }
   if (thing.kind === "envelope" && (target.kind === "filter" || target.kind === "wave")) {

@@ -124,7 +124,13 @@ open sky with a line to each. Nobody decides that or tidies it, so a song with f
 you've made something worth seeing from a distance: these four share a filter.
 
 It nests as far as it needs to. A kit keeps its drums, each drum keeps its waves, and a filter two sounds
-share keeps the envelope that opens it.
+share keeps the envelope that opens it. What two drums of one kit share stays with the kit. The rule is that a
+thing lives in the closest sound or kit that everything using it goes through.
+
+**A layer can be a whole sound.** It fades by itself, goes through filters of its own, and can be used in
+other sounds. That's enough to build an 808 the way its circuits did: six squares that never line up are one
+sound, and the closed hat, open hat and cymbal are three ways of filtering it. From the kit you can see that
+they're made of the same metal, which a list of settings would never tell you.
 
 ### Sharing the recipe or sharing the sound
 
