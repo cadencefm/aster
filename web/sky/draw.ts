@@ -23,6 +23,8 @@ import { chordSteps, cycle, partStrikes, spots, type Strike, strikes } from "../
 import { handles } from "../song/sounds.ts";
 import type { Layout } from "./layout.ts";
 import { colour, type Look, type Moment } from "./look.ts";
+import { comets } from "./orbits.ts";
+import { across, along, blend, round } from "./paths.ts";
 import { neighbours, SCORE } from "./seats.ts";
 import {
   apart,
@@ -94,14 +96,17 @@ export class Painter {
     const lines = wires(song);
     // A crowded sky softens its wires a little, so the ones you point at or hear stand out.
     const rest = Math.max(0.52, Math.min(0.66, 20 / lines.length)) * (look.hover && !look.near ? 0.8 : 1);
+    this.#orbits(frame);
     for (const wire of lines) this.#wire(frame, wire, rest);
     for (const id of neighbours(song, SCORE)) this.#visitWire(frame, id, rest);
+    this.#weave();
     const last = look.carried?.id ?? look.near;
     const light = (thing: Thing) => layout.ring(thing.id)?.light ?? 0;
     // What's faint goes behind what's gathered around the ring you're at.
     for (const thing of song.things.toSorted((a, b) => light(a) - light(b))) {
       if (thing.id !== last) this.#thing(frame, thing);
     }
+    this.#names(frame);
     const top = last && find(song, last);
     if (top) this.#thing(frame, top);
     const score = layout.ring(SCORE);
@@ -232,37 +237,77 @@ export class Painter {
     const mine = Math.max(layout.gathering(wire.from), layout.gathering(wire.to));
     const quiet = mix(sounding ? 0.85 : rest, 0.4, layout.gathered);
     const light = Math.min(from.light, to.light) * (pointed ? 1 : mix(quiet, 1, mine));
-    this.#thread(from, to, colour(song, source), light, pointed ? 1 : mine);
-    if (sounding && isMaterial(source)) this.#sparks(frame, from, to, source, head, light);
+    // A comet already says which sections it plays in.
+    if (comets && wire.verb === "in" && !mine) return;
+    const path = this.#path(frame, from, to, [wire.from, wire.to]);
+    this.#thread(path, colour(song, source), light, pointed ? 1 : mine);
+    if (sounding && isMaterial(source)) this.#sparks(frame, path, source, head, light);
     const verb = { tune: "the tune", chords: "the chords", plays: "heard as", in: "" }[wire.verb];
-    if (verb && mine > 0.6) this.#label(verb, bend(from, to, 0.5), (mine - 0.6) / 0.4);
+    if (verb && mine > 0.6) this.#label(verb, along(path, 0.5), (mine - 0.6) / 0.4);
   }
 
   /** The song's wires stay in the sky. They'd only cross what you're working on from its corner. */
-  #visitWire({ song, look, layout }: Frame, id: Id, rest: number) {
-    const from = layout.ring(id), to = layout.ring(SCORE);
-    if (!from || !to || layout.docked === 1) return;
+  #visitWire(frame: Frame, id: Id, rest: number) {
+    const { song, look, layout } = frame;
+    const from = layout.ring(id), to = layout.ring(SCORE), sky = layout.orbits;
+    if (!from || !to || !sky || layout.docked === 1) return;
+    const near = Math.max(layout.holding(SCORE), layout.holding(id));
     const mine = look.hover === SCORE || look.hover === id ? 1 : layout.gathering(SCORE);
     const light = Math.min(from.light, to.light) * mix(rest * 0.75, 1, mine) * (1 - layout.docked);
-    this.#thread(from, to, colour(song, find(song, id)!), light, mine);
+    const total = song.visits.reduce((sum, visit) => sum + get(song, visit.section, "section").bars, 0);
+    const out = sky.of.track(id, SCORE) * sky.scale, straight = across(from, to);
+    for (const { start, section } of spots(song)) {
+      if (section.id !== id) continue;
+      // Each time it's heard has its own place on the song's rim.
+      const rim = { ...on(to, (start / STEPS_PER_BAR + section.bars / 2) / total, 1), r: 0 };
+      const path = blend(round(from, rim, sky.middle, out, 20 * sky.scale), straight, ease(near));
+      this.#thread(path, colour(song, section), light, mine);
+    }
   }
 
-  /** `near` is 1 for a wire to what you're at or pointing to. */
-  #thread(from: Ring, to: Ring, hex: string, light: number, near: number) {
+  /** The way a wire goes from here: round the song in the sky, and straight across beside the ring you're at. */
+  #path({ layout }: Frame, from: Ring, to: Ring, ends: readonly [Id, Id]): readonly Point[] {
+    const sky = layout.orbits;
+    const near = ease(Math.max(layout.holding(ends[0]), layout.holding(ends[1])));
+    const straight = across(from, to);
+    // From the very middle, every way out is straight.
+    if (!sky || near === 1 || [from, to].some((ring) => apart(ring, sky.middle) < ring.r)) return straight;
+    const out = sky.of.track(...ends) * sky.scale;
+    return blend(round(from, to, sky.middle, out, 20 * sky.scale), straight, near);
+  }
+
+  /** `near` is 1 for a wire to what you're at or pointing to. Wires alike are one stroke, so sharing a lane doesn't double them. */
+  #thread(path: readonly Point[], hex: string, light: number, near: number) {
+    const key = `${hex} ${light.toFixed(2)} ${near.toFixed(2)}`;
+    const alike = this.#threads.get(key);
+    if (alike) alike.paths.push(path);
+    else this.#threads.set(key, { hex, light, near, paths: [path] });
+  }
+  readonly #threads = new Map<
+    string,
+    { hex: string; light: number; near: number; paths: (readonly Point[])[] }
+  >();
+
+  #weave() {
     const c = this.#c;
-    const p = bend(from, to, 0), q = bend(from, to, 1), m = control(from, to);
-    c.beginPath();
-    c.moveTo(p.x, p.y);
-    c.quadraticCurveTo(m.x, m.y, q.x, q.y);
-    c.strokeStyle = sheer(hex, light * mix(0.42, 0.72, near));
-    c.lineWidth = mix(1.1, 1.5, near);
-    c.stroke();
-    this.#disc(p, mix(1.8, 2.6, near), sheer(hex, light));
-    this.#disc(q, mix(1.8, 2.6, near), sheer(hex, light));
+    for (const { hex, light, near, paths } of [...this.#threads.values()].sort((a, b) => a.near - b.near)) {
+      c.beginPath();
+      for (const path of paths) {
+        path.forEach((p, i) => i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y));
+      }
+      c.strokeStyle = sheer(hex, light * mix(0.42, 0.72, near));
+      c.lineWidth = mix(1.1, 1.5, near);
+      c.stroke();
+      for (const path of paths) {
+        this.#disc(path[0]!, mix(1.8, 2.6, near), sheer(hex, light));
+        this.#disc(path.at(-1)!, mix(1.8, 2.6, near), sheer(hex, light));
+      }
+    }
+    this.#threads.clear();
   }
 
   /** Each attack travels down the wire to whatever hears it. */
-  #sparks(frame: Frame, from: Ring, to: Ring, source: Material, head: number, light: number) {
+  #sparks(frame: Frame, path: readonly Point[], source: Material, head: number, light: number) {
     const { song } = frame;
     const turn = cycle(song, source);
     const flight = song.tempo * 4 / 60 * 0.42;
@@ -270,7 +315,34 @@ export class Painter {
       const since = (head - strike.at + turn) % turn;
       if (since > flight) continue;
       const t = since / flight;
-      this.#glow(bend(from, to, ease(t)), 9, LIVE, light * (1 - t) * 0.9 * (0.4 + strike.force * 0.6));
+      this.#glow(along(path, ease(t)), 9, LIVE, light * (1 - t) * 0.9 * (0.4 + strike.force * 0.6));
+    }
+  }
+
+  /** Faint circles where things go round. Pointing at a part shows its comet, which goes round every section it plays in. */
+  #orbits({ song, look, layout }: Frame) {
+    const sky = layout.orbits;
+    if (!sky) return;
+    const { middle, scale, of } = sky, quiet = 1 - layout.gathered;
+    for (const out of of.orbits) if (out) this.#circle(middle, out * scale, sheer("#cdd6f4", 0.07 * quiet));
+    const c = this.#c;
+    for (const { of: id, points } of of.loops) {
+      const lit = look.hover === id;
+      if (!lit && !comets) continue;
+      const hex = colour(song, find(song, id)!);
+      c.beginPath();
+      points.forEach((p, i) => {
+        const x = middle.x + p.x * scale, y = middle.y + p.y * scale;
+        if (i) c.lineTo(x, y);
+        else c.moveTo(x, y);
+      });
+      if (lit) {
+        c.fillStyle = sheer(hex, quiet * 0.1);
+        c.fill();
+      }
+      c.strokeStyle = sheer(hex, quiet * (lit ? (comets ? 0.85 : 0.5) : look.hover ? 0.2 : 0.36));
+      c.lineWidth = lit && comets ? 1.7 : 1.1;
+      c.stroke();
     }
   }
 
@@ -311,18 +383,48 @@ export class Painter {
     }
     const size = thing.kind === "sound" ? 11.5 : 13;
     if (open < 0.6 && ring.r > 9) {
-      c.globalAlpha = ring.light * (1 - open / 0.6);
-      this.#text(
-        thing.name,
-        { x: ring.x, y: ring.y + ring.r + 15 },
-        sheer(INK, 0.86),
-        size,
-        500,
-        DISPLAY,
-        150,
-      );
+      this.#named.push({ thing, ring, size, light: ring.light * (1 - open / 0.6) });
     }
     c.restore();
+  }
+
+  readonly #named: { thing: Thing; ring: Ring; size: number; light: number }[] = [];
+
+  /**
+   * Names go over everything they might touch. A section's sits towards the
+   * song and everything else's away from it, and a name moves along that line
+   * until it's clear of the ones before it.
+   */
+  #names({ song, layout }: Frame) {
+    const c = this.#c, middle = layout.orbits!.middle, inward = song.visits.length > 0;
+    const taken: { x: number; y: number; wide: number }[] = [];
+    c.save();
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.lineWidth = 5;
+    for (const { thing, ring, size, light } of this.#named) {
+      c.font = `500 ${size}px ${DISPLAY}`;
+      const wide = Math.min(150, c.measureText(thing.name).width), far = apart(ring, middle);
+      const way = far < 1 ? 0 : (thing.kind === "section" && inward ? -1 : 1) / far;
+      const x = (ring.x - middle.x) * way, y = way ? (ring.y - middle.y) * way : 1;
+      const spot = (more: number) => ({
+        x: ring.x + mix(x * (ring.r + 9 + more + wide / 2), 0, layout.gathered),
+        y: ring.y + mix(y * (ring.r + 13 + more), ring.r + 15, layout.gathered),
+        wide,
+      });
+      const clear = (at: ReturnType<typeof spot>) =>
+        taken.every((each) =>
+          Math.abs(each.y - at.y) > 14 || Math.abs(each.x - at.x) > (each.wide + at.wide) / 2 + 4
+        );
+      const at = [0, 8, 16, 24, 32, 40, 48].map(spot).find(clear) ?? spot(0);
+      if (light > 0.5) taken.push(at);
+      c.globalAlpha = light;
+      c.strokeStyle = sheer("#10162b", 0.8);
+      if (wide < 150) c.strokeText(thing.name, at.x, at.y);
+      this.#text(thing.name, at, sheer(INK, 0.86), size, 500, DISPLAY, 150);
+    }
+    c.restore();
+    this.#named.length = 0;
   }
 
   #plate(ring: Ring, hex: string, open: number, lit: boolean, live: boolean) {
@@ -913,20 +1015,6 @@ export class Painter {
     c.fill();
     this.#text(look.join!.verb, at, "#1b1a22", 13, 600);
   }
-}
-
-function edge(ring: Ring, towards: Point): Point {
-  const far = Math.max(1, apart(ring, towards));
-  return { x: ring.x + (towards.x - ring.x) / far * ring.r, y: ring.y + (towards.y - ring.y) / far * ring.r };
-}
-/** Wires cross the gap between two edges and lean a little, so two never quite overlap. */
-function control(from: Ring, to: Ring): Point {
-  const p = edge(from, to), q = edge(to, from);
-  return { x: (p.x + q.x) / 2 + (q.y - p.y) * 0.16, y: (p.y + q.y) / 2 - (q.x - p.x) * 0.16 };
-}
-function bend(from: Ring, to: Ring, t: number): Point {
-  const m = control(from, to), p = edge(from, m), q = edge(to, m), s = 1 - t;
-  return { x: s * s * p.x + 2 * s * t * m.x + t * t * q.x, y: s * s * p.y + 2 * s * t * m.y + t * t * q.y };
 }
 
 /** The night itself. Drawn once for each size of window. */

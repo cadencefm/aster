@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { move } from "../web/song/edit.ts";
 import { firstLight } from "../web/song/example.ts";
 import { part } from "../web/sky/camera.ts";
 import { Layout } from "../web/sky/layout.ts";
-import { neighbours, SCORE, seats, songPlace } from "../web/sky/seats.ts";
+import { orbits } from "../web/sky/orbits.ts";
+import { neighbours, SCORE, seats } from "../web/sky/seats.ts";
 import type { Id } from "../web/song/model.ts";
 
 const TAU = Math.PI * 2;
@@ -53,18 +53,18 @@ function settled() {
     settle();
   };
   const named = (name: string) => song.things.find((thing) => thing.name === name)!;
-  return { layout, song, settle, go, named };
+  return { layout, song, places: orbits(song).places, settle, go, named };
 }
 const close = (a: number, b: number) => Math.abs(a - b) < 1e-6;
 
 Deno.test("going to a ring moves the camera and nothing that isn't wired to it", () => {
-  const { layout, song, go } = settled();
+  const { layout, song, places, go } = settled();
   for (const near of song.things) {
     go(near.id);
     assert.equal(layout.near, near.id);
     const wired = neighbours(song, near.id);
     for (const thing of song.things) {
-      const ring = layout.ring(thing.id)!, place = layout.toScreen(thing.at);
+      const ring = layout.ring(thing.id)!, place = layout.toScreen(places.get(thing.id)!);
       const home = close(ring.x, place.x) && close(ring.y, place.y);
       assert.equal(home, !wired.includes(thing.id), `${thing.name} beside ${near.name}`);
       assert.equal(ring.light < 0.5, home && thing !== near, `${thing.name} beside ${near.name}`);
@@ -73,7 +73,7 @@ Deno.test("going to a ring moves the camera and nothing that isn't wired to it",
 });
 
 Deno.test("pinching all the way to a ring gets you to the same place as pressing it", () => {
-  const { layout, song, settle, go } = settled();
+  const { layout, song, places, settle, go } = settled();
   const thing = song.things.find((each) => each.kind === "section")!;
   go(thing.id);
   const pressed = layout.ring(thing.id)!;
@@ -98,17 +98,18 @@ Deno.test("pinching all the way to a ring gets you to the same place as pressing
   settle();
   assert.equal(layout.near, null);
   for (const each of song.things) {
-    const ring = layout.ring(each.id)!, place = layout.toScreen(each.at);
+    const ring = layout.ring(each.id)!, place = layout.toScreen(places.get(each.id)!);
     assert.ok(close(ring.x, place.x) && close(ring.y, place.y), `${each.name} is home`);
     assert.equal(ring.light, 1);
   }
 });
 
 Deno.test("moving the view from one ring to another trades one for the other without a jump", () => {
-  const { layout, song, settle, go } = settled();
+  const { layout, song, places, settle, go } = settled();
   const [a, b] = song.things.filter((thing) => thing.kind === "section");
   go(a!.id);
-  const from = layout.ring(a!.id)!, to = layout.toScreen(b!.at), steps = 400;
+  const from = layout.ring(a!.id)!, to = layout.toScreen(places.get(b!.id)!);
+  const steps = Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / 2);
   const lights = () => song.things.map((thing) => layout.ring(thing.id)!.light);
   const near: (Id | null)[] = [layout.near];
   let before = lights();
@@ -168,16 +169,6 @@ Deno.test("something beside a ring is still away from its place while you carry 
   }
 });
 
-Deno.test("the song's ring stays where it is unless something lands on it", () => {
-  const { song } = settled();
-  const place = songPlace(song, null), [first] = song.things;
-  const away = move(song, first!.id, { x: place.x + 2000, y: place.y });
-  assert.deepEqual(songPlace(away, place), place);
-  const onto = move(song, first!.id, { x: place.x + 10, y: place.y });
-  const next = songPlace(onto, place);
-  assert.ok(Math.hypot(next.x - place.x - 10, next.y - place.y) > 120);
-});
-
 Deno.test("every ring you go to is as close as you last chose, until you fit", () => {
   const { layout, song, settle, go } = settled();
   const [first, second] = song.things.filter((thing) => thing.kind === "phrase").map((thing) => thing.id);
@@ -222,7 +213,7 @@ Deno.test("the whole sky is how you left it when you come back from a ring", () 
 });
 
 Deno.test("spreading moves things apart and leaves them the same size", () => {
-  const { layout, song, settle } = settled();
+  const { layout, song, places, settle } = settled();
   const [a, b] = [song.things[1]!.id, song.things[3]!.id];
   const gap = () => Math.hypot(layout.ring(a)!.x - layout.ring(b)!.x, layout.ring(a)!.y - layout.ring(b)!.y);
   const before = { gap: gap(), ring: layout.ring(a)! };
@@ -233,7 +224,7 @@ Deno.test("spreading moves things apart and leaves them the same size", () => {
   assert.ok(close(layout.ring(a)!.x, before.ring.x), "what's under your hand stays there");
 
   // A place in the song still reads back as itself, so things land where you drop them.
-  const place = song.things[1]!.at, back = layout.toSky(layout.toScreen(place));
+  const place = places.get(song.things[1]!.id)!, back = layout.toSky(layout.toScreen(place));
   assert.ok(Math.hypot(back.x - place.x, back.y - place.y) < 1e-6);
 
   layout.fit();

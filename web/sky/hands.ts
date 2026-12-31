@@ -6,7 +6,6 @@ import {
   changeChord,
   changeNote,
   changeStage,
-  move,
   moveChange,
   moveVisit,
   removeNote,
@@ -347,7 +346,7 @@ export class Hands {
         plan = onto && !this.#faint(onto) ? join(book.song, id, onto) : null;
         look.join = plan && onto ? { onto, verb: plan.verb } : null;
       },
-      end: (at) => {
+      end: () => {
         if (!dragged || id === SCORE) this.#desk.go(id);
         else if (plan) {
           const { run } = plan;
@@ -358,8 +357,6 @@ export class Hands {
             return made.song;
           });
           this.#desk.go(to);
-        } else if (!layout.away(id)) {
-          this.#desk.keep((song) => move(song, id, layout.toSky({ x: at.x + grip.x, y: at.y + grip.y })));
         }
       },
     };

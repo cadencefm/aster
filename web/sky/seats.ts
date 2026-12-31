@@ -1,5 +1,5 @@
 // What gathers around the ring you're at, and where each of those things sits.
-import { get, type Id, type Place, type Song, wires } from "../song/model.ts";
+import { get, type Id, type Song, wires } from "../song/model.ts";
 import { type Point, TAU } from "./ring.ts";
 
 /** The song's own ring. It holds the visits, so it isn't one of the things. */
@@ -56,7 +56,7 @@ function towards(from: Point, to: Point): number {
 }
 
 /** Sections sit beside the first place the song uses them. */
-function firstHeard(song: Song): Map<Id, number> {
+export function firstHeard(song: Song): Map<Id, number> {
   const angles = new Map<Id, number>();
   const bars = song.visits.map((visit) => get(song, visit.section, "section").bars);
   const all = bars.reduce((sum, each) => sum + each, 0);
@@ -76,24 +76,4 @@ export function directions(song: Song, id: Id, places: ReadonlyMap<Id, Point>): 
     id: each,
     angle: heard?.get(each) ?? towards(from, places.get(each)!),
   }));
-}
-
-/** The song's ring has a place in the sky too, in the clear near its sections. It stays put while it can. */
-export function songPlace(song: Song, now: Place | null): Place {
-  const clear = (at: Place, room: number) =>
-    song.things.every((each) => Math.hypot(each.at.x - at.x, each.at.y - at.y) > room);
-  if (now && clear(now, 120)) return now;
-  const parts = neighbours(song, SCORE).map((id) => get(song, id, "section").at);
-  const middle = {
-    x: parts.reduce((sum, each) => sum + each.x, 0) / parts.length,
-    y: parts.reduce((sum, each) => sum + each.y, 0) / parts.length,
-  };
-  for (let out = 0; out <= 1200; out += 20) {
-    for (let i = 0; i < (out ? 24 : 1); i++) {
-      const angle = i / 24 * TAU;
-      const at = { x: middle.x + Math.sin(angle) * out, y: middle.y + Math.cos(angle) * out };
-      if (clear(at, 170)) return at;
-    }
-  }
-  return middle;
 }
