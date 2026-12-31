@@ -54,6 +54,13 @@ import {
   where,
 } from "./ring.ts";
 
+interface Grip {
+  readonly middle: Point;
+  readonly apart: number;
+  readonly angle: number;
+  twist: number;
+}
+
 interface Gesture {
   move(at: Point): void;
   end(at: Point): void;
@@ -83,8 +90,13 @@ export class Hands {
   readonly #canvas: HTMLCanvasElement;
   #gesture: Gesture | null = null;
   #pointer = -1;
+  /** Fingers on the glass. Two of them move the view and leave the song alone. */
+  readonly #fingers = new Map<number, Point>();
+  #grip: Grip | null = null;
   /** The length you last drew. The next note starts with it. */
   #length = 2;
+  /** What the wheel is doing until it rests, so one scroll never changes its mind. */
+  #scroll: "view" | "loudness" | null = null;
   #settling: ReturnType<typeof setTimeout> | undefined;
 
   constructor(canvas: HTMLCanvasElement, desk: Desk) {
@@ -92,11 +104,14 @@ export class Hands {
     this.#canvas = canvas;
     canvas.addEventListener("pointerdown", (event) => this.#down(event));
     canvas.addEventListener("pointermove", (event) => {
+      if (this.#fingers.has(event.pointerId)) this.#fingers.set(event.pointerId, this.#at(event));
+      if (this.#grip) return this.#regrip();
       if (event.pointerId === this.#pointer) this.#gesture?.move(this.#at(event));
       else if (!this.#gesture) this.#hover(this.#at(event));
       desk.refresh();
     });
     canvas.addEventListener("pointerup", (event) => {
+      this.#lift(event);
       if (event.pointerId !== this.#pointer) return;
       const gesture = this.#gesture;
       this.#gesture = null;
@@ -105,7 +120,10 @@ export class Hands {
       this.#release();
       this.#hover(this.#at(event));
     });
-    canvas.addEventListener("pointercancel", () => this.cancel());
+    canvas.addEventListener("pointercancel", (event) => {
+      this.#lift(event);
+      this.cancel();
+    });
     canvas.addEventListener("pointerleave", () => {
       if (!this.#gesture) this.#desk.look.hover = null;
       desk.refresh();
@@ -212,9 +230,49 @@ export class Hands {
     return best;
   }
 
+  // ---- Two fingers ------------------------------------------------------
+
+  #gripped(): Grip {
+    const [a, b] = [...this.#fingers.values()] as [Point, Point];
+    return {
+      middle: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
+      apart: Math.max(20, apart(a, b)),
+      angle: Math.atan2(b.y - a.y, b.x - a.x),
+      twist: this.#grip?.twist ?? 0,
+    };
+  }
+
+  /** Drag to look around, pinch to come closer and twist to spread things apart. */
+  #regrip() {
+    const before = this.#grip!, { layout } = this.#desk;
+    if (this.#fingers.size !== 2) return;
+    const now = this.#gripped();
+    const turned = Math.atan2(Math.sin(now.angle - before.angle), Math.cos(now.angle - before.angle));
+    now.twist += turned;
+    layout.pan({ x: now.middle.x - before.middle.x, y: now.middle.y - before.middle.y });
+    layout.zoom(now.apart / before.apart, now.middle);
+    // Hands always turn a little while they pinch, so wait for a turn that's meant.
+    if (Math.abs(now.twist) > 0.2) layout.spread(Math.exp(turned * 1.4), now.middle);
+    this.#grip = now;
+    this.#desk.refresh();
+  }
+
+  #lift(event: PointerEvent) {
+    this.#fingers.delete(event.pointerId);
+    if (!this.#fingers.size) this.#grip = null;
+  }
+
   // ---- Starting a gesture -----------------------------------------------
 
   #down(event: PointerEvent) {
+    if (event.pointerType === "touch") {
+      this.#fingers.set(event.pointerId, this.#at(event));
+      if (this.#fingers.size === 2) {
+        this.cancel();
+        this.#grip = this.#gripped();
+      }
+      if (this.#fingers.size > 1) return;
+    }
     if (event.button !== 0 || this.#gesture) return;
     const at = this.#at(event);
     const { look, layout } = this.#desk;
@@ -235,7 +293,7 @@ export class Hands {
     return {
       move: (at) => {
         dragged ||= apart(from, at) > SLOP;
-        if (dragged && look.open === null) layout.pan({ x: at.x - last.x, y: at.y - last.y });
+        if (dragged) layout.pan({ x: at.x - last.x, y: at.y - last.y });
         last = at;
       },
       end: (at) => {
@@ -283,6 +341,13 @@ export class Hands {
   }
 
   #inside(ring: Ring, id: Id, at: Point): Gesture | null {
+    // From far away a ring is something to go to, not something to write in.
+    if (ring.r < 110) {
+      return {
+        move() {},
+        end: () => this.#desk.layout.fit(),
+      };
+    }
     if (id === SCORE) return this.#score(ring, at);
     const { song } = this.#desk.book;
     const thing = find(song, id)!;
@@ -629,24 +694,31 @@ export class Hands {
 
   #wheel(event: WheelEvent) {
     event.preventDefault();
-    const { look, layout, book } = this.#desk;
     if (this.#gesture) return;
-    const at = this.#at(event);
-    if (look.open === null) {
-      if (event.ctrlKey || event.metaKey) layout.zoom(Math.exp(-event.deltaY * 0.012), at);
-      else layout.pan({ x: -event.deltaX, y: -event.deltaY });
-      this.#desk.refresh();
-      return;
-    }
-    const thing = look.open === SCORE ? undefined : find(book.song, look.open);
-    if (thing?.kind !== "phrase" && thing?.kind !== "follow") return;
-    const note = this.#noteAt(layout.ring(look.open)!, thing, at);
-    if (!note || Math.abs(event.deltaY) < 1) return;
-    const id = this.#written(thing);
-    const { force } = get(book.song, id, "phrase").notes[note.strike.note]!;
-    book.attempt(changeNote(book.song, id, note.strike.note, { force: force - event.deltaY * 0.002 }));
-    // One scroll is many small events. Keep them as one change once it settles.
+    const { look, layout, book } = this.#desk;
+    const at = this.#at(event), closer = event.ctrlKey || event.metaKey, wider = event.shiftKey;
+    const thing = look.open === null || look.open === SCORE ? undefined : find(book.song, look.open);
+    const note =
+      !closer && !wider && this.#scroll !== "view" && (thing?.kind === "phrase" || thing?.kind === "follow")
+        ? this.#noteAt(layout.ring(thing.id)!, thing, at)
+        : null;
+    this.#scroll ??= note ? "loudness" : "view";
     clearTimeout(this.#settling);
-    this.#settling = setTimeout(() => book.keep(), 250);
+    this.#settling = setTimeout(() => {
+      // One scroll is many small events. Keep them as one change once it settles.
+      if (this.#scroll === "loudness") book.keep();
+      this.#scroll = null;
+    }, 250);
+    if (this.#scroll === "view") {
+      if (closer) layout.zoom(Math.exp(-event.deltaY * 0.012), at);
+      // Holding Shift turns a mouse's wheel sideways, so take whichever way it moved.
+      else if (wider) layout.spread(Math.exp(-(event.deltaY || event.deltaX) * 0.004), at);
+      else layout.pan({ x: -event.deltaX, y: -event.deltaY });
+    } else if (note && thing && (thing.kind === "phrase" || thing.kind === "follow")) {
+      const id = this.#written(thing);
+      const { force } = get(book.song, id, "phrase").notes[note.strike.note]!;
+      book.attempt(changeNote(book.song, id, note.strike.note, { force: force - event.deltaY * 0.002 }));
+    }
+    this.#desk.refresh();
   }
 }

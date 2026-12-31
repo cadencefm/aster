@@ -12,6 +12,6 @@
     "verbatimModuleSyntax": true,
     "lib": ["dom", "dom.iterable", "esnext", "deno.ns"]
   },
-  "fmt": { "lineWidth": 110, "exclude": ["dist", "tmp"] },
-  "lint": { "exclude": ["dist", "tmp"] }
+  "fmt": { "lineWidth": 110, "exclude": ["tmp", "test/fivefold.aster.json"] },
+  "lint": { "exclude": ["tmp"] }
 }

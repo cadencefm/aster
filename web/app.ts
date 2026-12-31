@@ -77,7 +77,6 @@ class App implements Desk {
     look.spot = id === null && !this.book.song.things.length ? { x: 0, y: 0 } : null;
     look.hover = null;
     if (id === SCORE) look.item ??= spotAt(this.book.song, this.player.position)?.index ?? 0;
-    this.layout.settle();
     if (!this.player.playing) this.player.aim("song");
     this.refresh();
   }
@@ -203,6 +202,7 @@ class App implements Desk {
     button("alone").onclick = () => this.#alone();
     button("take").onclick = () => takeAway(this);
     button("back").onclick = () => this.back();
+    button("fit").onclick = () => this.#fit();
     button("example").onclick = () => this.#load(firstLight());
     button("meter").onclick = () => {
       this.player.over = false;
@@ -256,6 +256,7 @@ class App implements Desk {
     this.player.what = "song";
     this.player.seek(0);
     this.keep(() => song);
+    this.layout.reset();
     this.open(null);
   }
 
@@ -361,10 +362,16 @@ class App implements Desk {
       else if (event.code === "KeyQ") this.back();
       else if (event.code === "KeyX") takeAway(this);
       else if (event.code === "KeyF") this.#alone();
+      else if (event.code === "KeyE") this.#fit();
       else return;
       event.preventDefault();
       this.refresh();
     });
+  }
+
+  #fit(): void {
+    this.layout.fit();
+    this.refresh();
   }
 
   // ---- Every frame --------------------------------------------------------
@@ -421,7 +428,8 @@ class App implements Desk {
   #compass(): void {
     const { look, layout } = this;
     const ring = look.open ? layout.ring(look.open) : undefined;
-    const ready = !this.#hands.busy && (!ring || ring.r > layout.reach * 0.8);
+    const ready = !this.#hands.busy &&
+      (!ring || ring.r > Math.max(90, layout.reach * layout.camera.zoom * 0.8));
     const points = ready ? compass(this) : {};
     for (const each of by("compass").querySelectorAll("button")) {
       const way = each.dataset["way"] as Way, point = points[way];
@@ -433,6 +441,11 @@ class App implements Desk {
       const left = at.x - (way === "left" ? width : way === "right" ? 0 : width / 2);
       const x = between(left, 10, innerWidth - width - 10);
       const y = between(at.y - half, 70, innerHeight - 2 * half - 10);
+      // Close in, a label whose place is out of the window would only cover the notes.
+      if (layout.moved && Math.hypot(x - left, y - at.y + half) > 40) {
+        each.hidden = true;
+        continue;
+      }
       each.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
     }
   }
@@ -495,10 +508,13 @@ class App implements Desk {
     holding.hidden = !look.open;
     by("hint").textContent = look.open || !song.things.length
       ? ""
+      : this.layout.moved
+      ? "Scroll to look around, pinch to come closer, Shift and scroll to spread things out. E puts it all back."
       : "Press a ring to open it. Drag one onto another to join them. Press the sky to add something.";
     this.#chips(song);
     this.#slides(song);
     if (!look.open) return;
+    button("fit").hidden = !this.layout.moved;
     const kind = thing ? kindName(thing) : "Song";
     by("kind").textContent = (thing?.name ?? song.name).startsWith(kind) ? "" : kind;
     this.#value("name", thing?.name ?? song.name);

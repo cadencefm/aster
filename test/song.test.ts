@@ -241,3 +241,13 @@ Deno.test("new things never land on top of each other", () => {
     }
   }
 });
+
+Deno.test("a song with fifteen sections opens, saves unchanged and plays every part", () => {
+  const text = Deno.readTextFileSync(new URL("fivefold.aster.json", import.meta.url));
+  const song = read(text);
+  assert.deepEqual(read(write(song)), song);
+  assert.equal(song.visits.length, 15);
+  const { steps, cues } = plan(song, "song");
+  assert.equal(steps, 60 * 16);
+  assert.ok(cues.length > 2000);
+});

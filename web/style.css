@@ -359,10 +359,12 @@ footer > * {
 }
 #sliders output {
   float: right;
+  margin-left: 10px;
   color: var(--ink);
 }
 #sliders input {
-  width: 92px;
+  width: 100%;
+  min-width: 92px;
   accent-color: var(--warm);
 }
 .does {

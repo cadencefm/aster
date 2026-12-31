@@ -285,9 +285,14 @@ function section(desk: Desk, thing: Section): Compass {
     const now = partOn(part, at === null ? undefined : song.visits[at]);
     const change = (what: Parameters<typeof changePart>[3]) => () =>
       desk.keep((song) => changePart(song, thing.id, part.id, what, at ?? undefined));
+    const pitched = find(song, part.plays)!.kind !== "beat";
     return {
-      up: { label: "Octave up", act: change({ octave: Math.min(3, now.octave + 1) }) },
-      down: { label: "Octave down", act: change({ octave: Math.max(-3, now.octave - 1) }) },
+      ...(pitched
+        ? {
+          up: { label: "Octave up", act: change({ octave: Math.min(3, now.octave + 1) }) },
+          down: { label: "Octave down", act: change({ octave: Math.max(-3, now.octave - 1) }) },
+        }
+        : {}),
       left: { label: now.silent ? "Let it play" : "Silence it", act: change({ silent: !now.silent }) },
       right: { label: `Open ${find(song, part.plays)!.name}`, act: () => desk.open(part.plays) },
     };
@@ -306,7 +311,7 @@ function section(desk: Desk, thing: Section): Compass {
       },
     },
     right: {
-      label: "Then something new",
+      label: "Then a new section",
       act: () => desk.make((song) => andThen(song, thing.id, beside(song, thing.at, "right"))),
     },
     down: { label: "See the song", act: () => desk.open(SCORE, { item: at ?? Math.max(0, last) }) },

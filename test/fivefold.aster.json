@@ -1,0 +1,2090 @@
+{
+ "format": "aster",
+ "name": "Fivefold Current",
+ "tempo": 136,
+ "tonic": 2,
+ "scale": "minor",
+ "level": 0.7,
+ "room": 2.4,
+ "echo": 3,
+ "things": [
+  {
+   "kind": "sound",
+   "id": "acid",
+   "name": "Five-step Cell",
+   "at": {
+    "x": -560,
+    "y": -330
+   },
+   "pieces": [
+    {
+     "name": "Cell",
+     "patch": {
+      "stages": [
+       {
+        "kind": "envelope",
+        "rise": 0.002,
+        "fall": 0.22,
+        "hold": 0.25,
+        "tail": 0.08
+       },
+       {
+        "kind": "envelope",
+        "rise": 0.001,
+        "fall": 0.13,
+        "hold": 0,
+        "tail": 0.08
+       },
+       {
+        "kind": "wave",
+        "wave": "saw",
+        "ratio": 1,
+        "cents": 0,
+        "level": 0.34
+       },
+       {
+        "kind": "wave",
+        "wave": "square",
+        "ratio": 0.5,
+        "cents": 4,
+        "level": 0.14
+       },
+       {
+        "kind": "filter",
+        "pass": "low",
+        "cutoff": 520,
+        "peak": 0.62,
+        "track": 0.4,
+        "touch": 1.2,
+        "hears": [
+         2,
+         3
+        ],
+        "sweep": {
+         "by": 1,
+         "octaves": 2.6
+        }
+       },
+       {
+        "kind": "level",
+        "hears": [
+         4
+        ],
+        "by": 0
+       }
+      ],
+      "rings": false
+     }
+    }
+   ]
+  },
+  {
+   "kind": "sound",
+   "id": "air",
+   "name": "Refracted Air",
+   "at": {
+    "x": -560,
+    "y": 60
+   },
+   "pieces": [
+    {
+     "name": "Glass",
+     "patch": {
+      "stages": [
+       {
+        "kind": "envelope",
+        "rise": 0.002,
+        "fall": 1.5,
+        "hold": 0.08,
+        "tail": 0.5
+       },
+       {
+        "kind": "envelope",
+        "rise": 0.001,
+        "fall": 0.4,
+        "hold": 0,
+        "tail": 0.3
+       },
+       {
+        "kind": "wave",
+        "wave": "sine",
+        "ratio": 3,
+        "cents": 0,
+        "level": 1
+       },
+       {
+        "kind": "level",
+        "hears": [
+         2
+        ],
+        "by": 1
+       },
+       {
+        "kind": "wave",
+        "wave": "sine",
+        "ratio": 1,
+        "cents": 0,
+        "level": 0.42,
+        "shake": {
+         "by": 3,
+         "depth": 1.5
+        }
+       },
+       {
+        "kind": "wave",
+        "wave": "sine",
+        "ratio": 2,
+        "cents": 5,
+        "level": 0.09
+       },
+       {
+        "kind": "filter",
+        "pass": "low",
+        "cutoff": 3600,
+        "peak": 0.05,
+        "track": 0.4,
+        "touch": 1.4,
+        "hears": [
+         4,
+         5
+        ],
+        "sweep": {
+         "by": 1,
+         "octaves": 1.2
+        }
+       },
+       {
+        "kind": "level",
+        "hears": [
+         6
+        ],
+        "by": 0
+       }
+      ],
+      "rings": false
+     }
+    }
+   ]
+  },
+  {
+   "kind": "sound",
+   "id": "weight",
+   "name": "Harmonic Weight",
+   "at": {
+    "x": -560,
+    "y": 320
+   },
+   "pieces": [
+    {
+     "name": "Round",
+     "patch": {
+      "stages": [
+       {
+        "kind": "envelope",
+        "rise": 0.004,
+        "fall": 0.5,
+        "hold": 0.5,
+        "tail": 0.09
+       },
+       {
+        "kind": "envelope",
+        "rise": 0.002,
+        "fall": 0.2,
+        "hold": 0.1,
+        "tail": 0.1
+       },
+       {
+        "kind": "wave",
+        "wave": "triangle",
+        "ratio": 1,
+        "cents": 0,
+        "level": 0.5
+       },
+       {
+        "kind": "wave",
+        "wave": "saw",
+        "ratio": 1,
+        "cents": 3,
+        "level": 0.2
+       },
+       {
+        "kind": "filter",
+        "pass": "low",
+        "cutoff": 260,
+        "peak": 0.18,
+        "track": 0.4,
+        "touch": 1,
+        "hears": [
+         2,
+         3
+        ],
+        "sweep": {
+         "by": 1,
+         "octaves": 2.2
+        }
+       },
+       {
+        "kind": "level",
+        "hears": [
+         4
+        ],
+        "by": 0
+       }
+      ],
+      "rings": false
+     }
+    }
+   ]
+  },
+  {
+   "kind": "sound",
+   "id": "drums",
+   "name": "Drums",
+   "at": {
+    "x": 560,
+    "y": 420
+   },
+   "pieces": [
+    {
+     "name": "Pulse",
+     "patch": {
+      "stages": [
+       {
+        "kind": "envelope",
+        "rise": 0.0008,
+        "fall": 0.42,
+        "hold": 0,
+        "tail": 0.1
+       },
+       {
+        "kind": "envelope",
+        "rise": 0.0002,
+        "fall": 0.075,
+        "hold": 0,
+        "tail": 0.05
+       },
+       {
+        "kind": "wave",
+        "wave": "sine",
+        "ratio": 0.18,
+        "cents": 0,
+        "level": 0.85,
+        "bend": {
+         "by": 1,
+         "semitones": 28
+        }
+       },
+       {
+        "kind": "filter",
+        "pass": "low",
+        "cutoff": 2400,
+        "peak": 0,
+        "track": 0,
+        "touch": 1.5,
+        "hears": [
+         2
+        ]
+       },
+       {
+        "kind": "level",
+        "hears": [
+         3
+        ],
+        "by": 0
+       }
+      ],
+      "rings": true
+     }
+    },
+    {
+     "name": "Hands",
+     "patch": {
+      "stages": [
+       {
+        "kind": "envelope",
+        "rise": 0.0008,
+        "fall": 0.2,
+        "hold": 0,
+        "tail": 0.08
+       },
+       {
+        "kind": "envelope",
+        "rise": 0.0002,
+        "fall": 0.05,
+        "hold": 0,
+        "tail": 0.05
+       },
+       {
+        "kind": "wave",
+        "wave": "triangle",
+        "ratio": 0.72,
+        "cents": 0,
+        "level": 0.3,
+        "bend": {
+         "by": 1,
+         "semitones": 7
+        }
+       },
+       {
+        "kind": "noise",
+        "level": 0.36
+       },
+       {
+        "kind": "filter",
+        "pass": "high",
+        "cutoff": 170,
+        "peak": 0,
+        "track": 0,
+        "touch": 0,
+        "hears": [
+         2,
+         3
+        ]
+       },
+       {
+        "kind": "filter",
+        "pass": "low",
+        "cutoff": 5200,
+        "peak": 0.1,
+        "track": 0,
+        "touch": 1.5,
+        "hears": [
+         4
+        ]
+       },
+       {
+        "kind": "level",
+        "hears": [
+         5
+        ],
+        "by": 0
+       }
+      ],
+      "rings": true
+     }
+    },
+    {
+     "name": "Spark",
+     "patch": {
+      "stages": [
+       {
+        "kind": "envelope",
+        "rise": 0.0005,
+        "fall": 0.055,
+        "hold": 0,
+        "tail": 0.03
+       },
+       {
+        "kind": "noise",
+        "level": 0.34
+       },
+       {
+        "kind": "filter",
+        "pass": "high",
+        "cutoff": 7200,
+        "peak": 0.2,
+        "track": 0,
+        "touch": 0.6,
+        "hears": [
+         1
+        ]
+       },
+       {
+        "kind": "level",
+        "hears": [
+         2
+        ],
+        "by": 0
+       }
+      ],
+      "rings": true
+     }
+    },
+    {
+     "name": "Breath",
+     "patch": {
+      "stages": [
+       {
+        "kind": "envelope",
+        "rise": 0.0005,
+        "fall": 0.24,
+        "hold": 0,
+        "tail": 0.03
+       },
+       {
+        "kind": "noise",
+        "level": 0.34
+       },
+       {
+        "kind": "filter",
+        "pass": "high",
+        "cutoff": 7200,
+        "peak": 0.2,
+        "track": 0,
+        "touch": 0.6,
+        "hears": [
+         1
+        ]
+       },
+       {
+        "kind": "level",
+        "hears": [
+         2
+        ],
+        "by": 0
+       }
+      ],
+      "rings": true
+     }
+    }
+   ]
+  },
+  {
+   "kind": "sound",
+   "id": "lift",
+   "name": "Current Lift",
+   "at": {
+    "x": 760,
+    "y": 300
+   },
+   "pieces": [
+    {
+     "name": "Lift",
+     "patch": {
+      "stages": [
+       {
+        "kind": "envelope",
+        "rise": 0.35,
+        "fall": 1.2,
+        "hold": 0.75,
+        "tail": 1.6
+       },
+       {
+        "kind": "envelope",
+        "rise": 0.9,
+        "fall": 2,
+        "hold": 0.5,
+        "tail": 1.6
+       },
+       {
+        "kind": "wave",
+        "wave": "saw",
+        "ratio": 1,
+        "cents": -8,
+        "level": 0.15
+       },
+       {
+        "kind": "wave",
+        "wave": "saw",
+        "ratio": 1,
+        "cents": 7,
+        "level": 0.15
+       },
+       {
+        "kind": "wave",
+        "wave": "triangle",
+        "ratio": 0.5,
+        "cents": 0,
+        "level": 0.13
+       },
+       {
+        "kind": "filter",
+        "pass": "low",
+        "cutoff": 620,
+        "peak": 0.12,
+        "track": 0.5,
+        "touch": 0.8,
+        "hears": [
+         2,
+         3,
+         4
+        ],
+        "sweep": {
+         "by": 1,
+         "octaves": 1.3
+        }
+       },
+       {
+        "kind": "level",
+        "hears": [
+         5
+        ],
+        "by": 0
+       }
+      ],
+      "rings": false
+     }
+    }
+   ]
+  },
+  {
+   "kind": "phrase",
+   "id": "cell",
+   "name": "Five-step Cell",
+   "at": {
+    "x": -400,
+    "y": -330
+   },
+   "steps": 5,
+   "octave": 0,
+   "notes": [
+    {
+     "at": 0,
+     "degree": 0,
+     "length": 1,
+     "force": 0.82
+    },
+    {
+     "at": 1,
+     "degree": 2,
+     "length": 1,
+     "force": 0.65
+    },
+    {
+     "at": 2,
+     "degree": 4,
+     "length": 1,
+     "force": 0.73
+    },
+    {
+     "at": 3,
+     "degree": 7,
+     "length": 1,
+     "force": 0.7
+    },
+    {
+     "at": 4,
+     "degree": 6,
+     "length": 1,
+     "force": 0.78
+    }
+   ],
+   "sound": "acid"
+  },
+  {
+   "kind": "phrase",
+   "id": "cellAbove",
+   "name": "Cell Above",
+   "at": {
+    "x": -400,
+    "y": 40
+   },
+   "steps": 5,
+   "octave": 1,
+   "notes": [
+    {
+     "at": 0,
+     "degree": 0,
+     "length": 1,
+     "force": 0.82
+    },
+    {
+     "at": 1,
+     "degree": 2,
+     "length": 1,
+     "force": 0.65
+    },
+    {
+     "at": 2,
+     "degree": 4,
+     "length": 1,
+     "force": 0.73
+    },
+    {
+     "at": 3,
+     "degree": 7,
+     "length": 1,
+     "force": 0.7
+    },
+    {
+     "at": 4,
+     "degree": 6,
+     "length": 1,
+     "force": 0.78
+    }
+   ],
+   "sound": "air"
+  },
+  {
+   "kind": "phrase",
+   "id": "off",
+   "name": "Tonic Offbeats",
+   "at": {
+    "x": -400,
+    "y": 260
+   },
+   "steps": 16,
+   "octave": -2,
+   "notes": [
+    {
+     "at": 2,
+     "degree": 0,
+     "length": 1,
+     "force": 0.86
+    },
+    {
+     "at": 6,
+     "degree": 0,
+     "length": 1,
+     "force": 0.86
+    },
+    {
+     "at": 10,
+     "degree": 0,
+     "length": 1,
+     "force": 0.86
+    },
+    {
+     "at": 14,
+     "degree": 0,
+     "length": 1,
+     "force": 0.86
+    }
+   ],
+   "sound": "weight"
+  },
+  {
+   "kind": "phrase",
+   "id": "roll",
+   "name": "Tonic Rolling",
+   "at": {
+    "x": -400,
+    "y": 420
+   },
+   "steps": 16,
+   "octave": -2,
+   "notes": [
+    {
+     "at": 1,
+     "degree": 0,
+     "length": 1,
+     "force": 0.74
+    },
+    {
+     "at": 2,
+     "degree": 0,
+     "length": 1,
+     "force": 0.74
+    },
+    {
+     "at": 3,
+     "degree": 0,
+     "length": 1,
+     "force": 0.74
+    },
+    {
+     "at": 5,
+     "degree": 0,
+     "length": 1,
+     "force": 0.74
+    },
+    {
+     "at": 6,
+     "degree": 0,
+     "length": 1,
+     "force": 0.74
+    },
+    {
+     "at": 7,
+     "degree": 0,
+     "length": 1,
+     "force": 0.74
+    },
+    {
+     "at": 9,
+     "degree": 0,
+     "length": 1,
+     "force": 0.74
+    },
+    {
+     "at": 10,
+     "degree": 0,
+     "length": 1,
+     "force": 0.74
+    },
+    {
+     "at": 11,
+     "degree": 0,
+     "length": 1,
+     "force": 0.74
+    },
+    {
+     "at": 13,
+     "degree": 0,
+     "length": 1,
+     "force": 0.74
+    },
+    {
+     "at": 14,
+     "degree": 0,
+     "length": 1,
+     "force": 0.74
+    },
+    {
+     "at": 15,
+     "degree": 0,
+     "length": 1,
+     "force": 0.74
+    }
+   ],
+   "sound": "weight"
+  },
+  {
+   "kind": "chords",
+   "id": "current",
+   "name": "Harmonic Current",
+   "at": {
+    "x": -220,
+    "y": -140
+   },
+   "octave": -1,
+   "chords": [
+    {
+     "steps": 24,
+     "root": 0,
+     "seventh": false
+    },
+    {
+     "steps": 8,
+     "root": -2,
+     "seventh": false
+    },
+    {
+     "steps": 24,
+     "root": 2,
+     "seventh": false
+    },
+    {
+     "steps": 8,
+     "root": -1,
+     "seventh": false
+    }
+   ],
+   "sound": "air"
+  },
+  {
+   "kind": "follow",
+   "id": "cellC",
+   "name": "Cell + Current",
+   "at": {
+    "x": -200,
+    "y": -330
+   },
+   "phrase": "cell",
+   "chords": "current",
+   "how": "move"
+  },
+  {
+   "kind": "follow",
+   "id": "aboveC",
+   "name": "Current Above",
+   "at": {
+    "x": -200,
+    "y": 40
+   },
+   "phrase": "cellAbove",
+   "chords": "current",
+   "how": "move"
+  },
+  {
+   "kind": "follow",
+   "id": "offC",
+   "name": "Current Offbeats",
+   "at": {
+    "x": -200,
+    "y": 230
+   },
+   "phrase": "off",
+   "chords": "current",
+   "how": "move"
+  },
+  {
+   "kind": "follow",
+   "id": "rollC",
+   "name": "Current Rolling",
+   "at": {
+    "x": -200,
+    "y": 420
+   },
+   "phrase": "roll",
+   "chords": "current",
+   "how": "move"
+  },
+  {
+   "kind": "beat",
+   "id": "four",
+   "name": "Four on the Floor",
+   "at": {
+    "x": 400,
+    "y": -330
+   },
+   "steps": 16,
+   "hits": [
+    {
+     "at": 0,
+     "piece": 0,
+     "force": 0.96
+    },
+    {
+     "at": 4,
+     "piece": 0,
+     "force": 0.91
+    },
+    {
+     "at": 8,
+     "piece": 0,
+     "force": 0.91
+    },
+    {
+     "at": 12,
+     "piece": 0,
+     "force": 0.91
+    }
+   ],
+   "sound": "drums"
+  },
+  {
+   "kind": "beat",
+   "id": "spark",
+   "name": "Spark Eighths",
+   "at": {
+    "x": 400,
+    "y": -190
+   },
+   "steps": 16,
+   "hits": [
+    {
+     "at": 0,
+     "piece": 2,
+     "force": 0.42
+    },
+    {
+     "at": 2,
+     "piece": 2,
+     "force": 0.72
+    },
+    {
+     "at": 4,
+     "piece": 2,
+     "force": 0.42
+    },
+    {
+     "at": 6,
+     "piece": 2,
+     "force": 0.72
+    },
+    {
+     "at": 8,
+     "piece": 2,
+     "force": 0.42
+    },
+    {
+     "at": 10,
+     "piece": 2,
+     "force": 0.72
+    },
+    {
+     "at": 12,
+     "piece": 2,
+     "force": 0.42
+    },
+    {
+     "at": 14,
+     "piece": 2,
+     "force": 0.72
+    },
+    {
+     "at": 15,
+     "piece": 2,
+     "force": 0.48
+    }
+   ],
+   "sound": "drums"
+  },
+  {
+   "kind": "beat",
+   "id": "breath",
+   "name": "Open Offbeats",
+   "at": {
+    "x": 400,
+    "y": -50
+   },
+   "steps": 16,
+   "hits": [
+    {
+     "at": 2,
+     "piece": 3,
+     "force": 0.62
+    },
+    {
+     "at": 10,
+     "piece": 3,
+     "force": 0.62
+    }
+   ],
+   "sound": "drums"
+  },
+  {
+   "kind": "beat",
+   "id": "clap",
+   "name": "Clap Backbeat",
+   "at": {
+    "x": 400,
+    "y": 90
+   },
+   "steps": 16,
+   "hits": [
+    {
+     "at": 4,
+     "piece": 1,
+     "force": 0.72
+    },
+    {
+     "at": 12,
+     "piece": 1,
+     "force": 0.8
+    },
+    {
+     "at": 15,
+     "piece": 1,
+     "force": 0.29
+    }
+   ],
+   "sound": "drums"
+  },
+  {
+   "kind": "beat",
+   "id": "build8",
+   "name": "Clap Build Eighths",
+   "at": {
+    "x": 400,
+    "y": 230
+   },
+   "steps": 16,
+   "hits": [
+    {
+     "at": 0,
+     "piece": 1,
+     "force": 0.23
+    },
+    {
+     "at": 2,
+     "piece": 1,
+     "force": 0.262
+    },
+    {
+     "at": 4,
+     "piece": 1,
+     "force": 0.294
+    },
+    {
+     "at": 6,
+     "piece": 1,
+     "force": 0.326
+    },
+    {
+     "at": 8,
+     "piece": 1,
+     "force": 0.358
+    },
+    {
+     "at": 10,
+     "piece": 1,
+     "force": 0.39
+    },
+    {
+     "at": 12,
+     "piece": 1,
+     "force": 0.422
+    },
+    {
+     "at": 14,
+     "piece": 1,
+     "force": 0.454
+    }
+   ],
+   "sound": "drums"
+  },
+  {
+   "kind": "beat",
+   "id": "build16",
+   "name": "Clap Build Sixteenths",
+   "at": {
+    "x": 400,
+    "y": 370
+   },
+   "steps": 16,
+   "hits": [
+    {
+     "at": 0,
+     "piece": 1,
+     "force": 0.23
+    },
+    {
+     "at": 1,
+     "piece": 1,
+     "force": 0.246
+    },
+    {
+     "at": 2,
+     "piece": 1,
+     "force": 0.262
+    },
+    {
+     "at": 3,
+     "piece": 1,
+     "force": 0.278
+    },
+    {
+     "at": 4,
+     "piece": 1,
+     "force": 0.294
+    },
+    {
+     "at": 5,
+     "piece": 1,
+     "force": 0.31
+    },
+    {
+     "at": 6,
+     "piece": 1,
+     "force": 0.326
+    },
+    {
+     "at": 7,
+     "piece": 1,
+     "force": 0.342
+    },
+    {
+     "at": 8,
+     "piece": 1,
+     "force": 0.358
+    },
+    {
+     "at": 9,
+     "piece": 1,
+     "force": 0.374
+    },
+    {
+     "at": 10,
+     "piece": 1,
+     "force": 0.39
+    },
+    {
+     "at": 11,
+     "piece": 1,
+     "force": 0.40600002
+    },
+    {
+     "at": 12,
+     "piece": 1,
+     "force": 0.422
+    },
+    {
+     "at": 13,
+     "piece": 1,
+     "force": 0.43800002
+    },
+    {
+     "at": 14,
+     "piece": 1,
+     "force": 0.454
+    },
+    {
+     "at": 15,
+     "piece": 1,
+     "force": 0.47
+    }
+   ],
+   "sound": "drums"
+  },
+  {
+   "kind": "phrase",
+   "id": "rise",
+   "name": "Two-bar Lift",
+   "at": {
+    "x": 640,
+    "y": 200
+   },
+   "steps": 32,
+   "octave": 0,
+   "notes": [
+    {
+     "at": 0,
+     "degree": 0,
+     "length": 3,
+     "force": 0.33
+    },
+    {
+     "at": 4,
+     "degree": 0,
+     "length": 3,
+     "force": 0.38714287
+    },
+    {
+     "at": 8,
+     "degree": 0,
+     "length": 3,
+     "force": 0.44428575
+    },
+    {
+     "at": 12,
+     "degree": 0,
+     "length": 3,
+     "force": 0.5014286
+    },
+    {
+     "at": 16,
+     "degree": 0,
+     "length": 3,
+     "force": 0.55857146
+    },
+    {
+     "at": 20,
+     "degree": 0,
+     "length": 3,
+     "force": 0.6157143
+    },
+    {
+     "at": 24,
+     "degree": 0,
+     "length": 3,
+     "force": 0.67285717
+    },
+    {
+     "at": 28,
+     "degree": 0,
+     "length": 3,
+     "force": 0.73
+    }
+   ],
+   "sound": "lift"
+  },
+  {
+   "kind": "section",
+   "id": "section1",
+   "name": "Seed",
+   "at": {
+    "x": 40,
+    "y": -430
+   },
+   "bars": 4,
+   "parts": [
+    {
+     "id": "part10",
+     "plays": "cell",
+     "level": 0.62,
+     "side": 0,
+     "room": 0.3,
+     "echo": 0.3,
+     "octave": 0,
+     "silent": false
+    }
+   ]
+  },
+  {
+   "kind": "section",
+   "id": "section2",
+   "name": "Pulse",
+   "at": {
+    "x": 190,
+    "y": -342
+   },
+   "bars": 4,
+   "parts": [
+    {
+     "id": "part10",
+     "plays": "cell",
+     "level": 0.62,
+     "side": 0,
+     "room": 0.3,
+     "echo": 0.3,
+     "octave": 0,
+     "silent": false
+    },
+    {
+     "id": "part20",
+     "plays": "four",
+     "level": 0.8,
+     "side": 0,
+     "room": 0,
+     "echo": 0,
+     "octave": 0,
+     "silent": false
+    }
+   ]
+  },
+  {
+   "kind": "section",
+   "id": "section3",
+   "name": "Weight",
+   "at": {
+    "x": 40,
+    "y": -254
+   },
+   "bars": 8,
+   "parts": [
+    {
+     "id": "part10",
+     "plays": "cell",
+     "level": 0.62,
+     "side": 0,
+     "room": 0.3,
+     "echo": 0.3,
+     "octave": 0,
+     "silent": false
+    },
+    {
+     "id": "part20",
+     "plays": "four",
+     "level": 0.8,
+     "side": 0,
+     "room": 0,
+     "echo": 0,
+     "octave": 0,
+     "silent": false
+    },
+    {
+     "id": "part40",
+     "plays": "off",
+     "level": 0.7,
+     "side": 0,
+     "room": 0,
+     "echo": 0,
+     "octave": 0,
+     "silent": false
+    }
+   ]
+  },
+  {
+   "kind": "section",
+   "id": "section4",
+   "name": "Prism",
+   "at": {
+    "x": 190,
+    "y": -166
+   },
+   "bars": 8,
+   "parts": [
+    {
+     "id": "part10",
+     "plays": "cell",
+     "level": 0.62,
+     "side": 0,
+     "room": 0.3,
+     "echo": 0.3,
+     "octave": 0,
+     "silent": false
+    },
+    {
+     "id": "part20",
+     "plays": "four",
+     "level": 0.8,
+     "side": 0,
+     "room": 0,
+     "echo": 0,
+     "octave": 0,
+     "silent": false
+    },
+    {
+     "id": "part30",
+     "plays": "cellAbove",
+     "level": 0.55,
+     "side": 0.15,
+     "room": 0.45,
+     "echo": 0.35,
+     "octave": 0,
+     "silent": false
+    },
+    {
+     "id": "part40",
+     "plays": "off",
+     "level": 0.7,
+     "side": 0,
+     "room": 0,
+     "echo": 0,
+     "octave": 0,
+     "silent": false
+    },
+    {
+     "id": "part50",
+     "plays": "spark",
+     "level": 0.5,
+     "side": 0.12,
+     "room": 0.05,
+     "echo": 0,
+     "octave": 0,
+     "silent": false
+    },
+    {
+     "id": "part60",
+     "plays": "breath",
+     "level": 0.5,
+     "side": -0.12,
+     "room": 0.08,
+     "echo": 0,
+     "octave": 0,
+     "silent": false
+    },
+    {
+     "id": "part70",
+     "plays": "clap",
+     "level": 0.55,
+     "side": 0,
+     "room": 0.15,
+     "echo": 0.1,
+     "octave": 0,
+     "silent": false
+    }
+   ]
+  },
+  {
+   "kind": "section",
+   "id": "section5",
+   "name": "Unfold",
+   "at": {
+    "x": 40,
+    "y": -78
+   },
+   "bars": 6,
+   "parts": [
+    {
+     "id": "part10",
+     "plays": "cellC",
+     "level": 0.62,
+     "side": 0,
+     "room": 0.3,
+     "echo": 0.3,
+     "octave": 0,
+     "silent": false
+    },
+    {
+     "id": "part30",
+     "plays": "aboveC",
+     "level": 0.55,
+     "side": 0.15,
+     "room": 0.45,
+     "echo": 0.35,
+     "octave": 0,
+     "silent": false
+    }
+   ]
+  },
+  {
+   "kind": "section",
+   "id": "section6",
+   "name": "Unfold, later",
+   "at": {
+    "x": 190,
+    "y": 10
+   },
+   "bars": 1,
+   "parts": [
+    {
+     "id": "part10",
+     "plays": "cellC",
+     "level": 0.62,
+     "side": 0,
+     "room": 0.3,
+     "echo": 0.3,
+     "octave": 0,
+     "silent": false
+    },
+    {
+     "id": "part30",
+     "plays": "aboveC",
+     "level": 0.55,
+     "side": 0.15,
+     "room": 0.45,
+     "echo": 0.35,
+     "octave": 0,
+     "silent": false
+    },
+    {
+     "id": "part70",
+     "plays": "build8",
+     "level": 0.55,
+     "side": 0,
+     "room": 0.15,
+     "echo": 0.1,
+     "octave": 0,
+     "silent": false
+    },
+    {
+     "id": "part80",
+     "plays": "rise",
+     "level": 0.4,
+     "side": 0,
+     "room": 0.5,
+     "echo": 0.2,
+     "octave": 0,
+     "silent": false
+    }
+   ]
+  },
+  {
+   "kind": "section",
+   "id": "section7",
+   "name": "Unfold, later",
+   "at": {
+    "x": 40,
+    "y": 98
+   },
+   "bars": 1,
+   "parts": [
+    {
+     "id": "part10",
+     "plays": "cellC",
+     "level": 0.62,
+     "side": 0,
+     "room": 0.3,
+     "echo": 0.3,
+     "octave": 0,
+     "silent": false
+    },
+    {
+     "id": "part30",
+     "plays": "aboveC",
+     "level": 0.55,
+     "side": 0.15,
+     "room": 0.45,
+     "echo": 0.35,
+     "octave": 0,
+     "silent": false
+    },
+    {
+     "id": "part70",
+     "plays": "build16",
+     "level": 0.55,
+     "side": 0,
+     "room": 0.15,
+     "echo": 0.1,
+     "octave": 0,
+     "silent": false
+    },
+    {
+     "id": "part80",
+     "plays": "rise",
+     "level": 0.4,
+     "side": 0,
+     "room": 0.5,
+     "echo": 0.2,
+     "octave": 0,
+     "silent": false
+    }
+   ]
+  },
+  {
+   "kind": "section",
+   "id": "section8",
+   "name": "Current",
+   "at": {
+    "x": 190,
+    "y": 186
+   },
+   "bars": 8,
+   "parts": [
+    {
+     "id": "part10",
+     "plays": "cellC",
+     "level": 0.62,
+     "side": 0,
+     "room": 0.3,
+     "echo": 0.3,
+     "octave": 0,
+     "silent": false
+    },
+    {
+     "id": "part20",
+     "plays": "four",
+     "level": 0.8,
+     "side": 0,
+     "room": 0,
+     "echo": 0,
+     "octave": 0,
+     "silent": false
+    },
+    {
+     "id": "part30",
+     "plays": "aboveC",
+     "level": 0.55,
+     "side": 0.15,
+     "room": 0.45,
+     "echo": 0.35,
+     "octave": 0,
+     "silent": false
+    },
+    {
+     "id": "part40",
+     "plays": "rollC",
+     "level": 0.7,
+     "side": 0,
+     "room": 0,
+     "echo": 0,
+     "octave": 0,
+     "silent": false
+    },
+    {
+     "id": "part50",
+     "plays": "spark",
+     "level": 0.5,
+     "side": 0.12,
+     "room": 0.05,
+     "echo": 0,
+     "octave": 0,
+     "silent": false
+    },
+    {
+     "id": "part60",
+     "plays": "breath",
+     "level": 0.5,
+     "side": -0.12,
+     "room": 0.08,
+     "echo": 0,
+     "octave": 0,
+     "silent": false
+    },
+    {
+     "id": "part70",
+     "plays": "clap",
+     "level": 0.55,
+     "side": 0,
+     "room": 0.15,
+     "echo": 0.1,
+     "octave": 0,
+     "silent": false
+    }
+   ]
+  },
+  {
+   "kind": "section",
+   "id": "section9",
+   "name": "Crest",
+   "at": {
+    "x": 40,
+    "y": 274
+   },
+   "bars": 6,
+   "parts": [
+    {
+     "id": "part10",
+     "plays": "cellC",
+     "level": 0.62,
+     "side": 0,
+     "room": 0.3,
+     "echo": 0.3,
+     "octave": 0,
+     "silent": false
+    },
+    {
+     "id": "part20",
+     "plays": "four",
+     "level": 0.8,
+     "side": 0,
+     "room": 0,
+     "echo": 0,
+     "octave": 0,
+     "silent": false
+    },
+    {
+     "id": "part30",
+     "plays": "aboveC",
+     "level": 0.55,
+     "side": 0.15,
+     "room": 0.45,
+     "echo": 0.35,
+     "octave": 0,
+     "silent": false
+    },
+    {
+     "id": "part40",
+     "plays": "rollC",
+     "level": 0.7,
+     "side": 0,
+     "room": 0,
+     "echo": 0,
+     "octave": 0,
+     "silent": false
+    },
+    {
+     "id": "part50",
+     "plays": "spark",
+     "level": 0.5,
+     "side": 0.12,
+     "room": 0.05,
+     "echo": 0,
+     "octave": 0,
+     "silent": false
+    },
+    {
+     "id": "part60",
+     "plays": "breath",
+     "level": 0.5,
+     "side": -0.12,
+     "room": 0.08,
+     "echo": 0,
+     "octave": 0,
+     "silent": false
+    },
+    {
+     "id": "part70",
+     "plays": "clap",
+     "level": 0.55,
+     "side": 0,
+     "room": 0.15,
+     "echo": 0.1,
+     "octave": 0,
+     "silent": false
+    }
+   ]
+  },
+  {
+   "kind": "section",
+   "id": "section10",
+   "name": "Crest, later",
+   "at": {
+    "x": 190,
+    "y": 362
+   },
+   "bars": 1,
+   "parts": [
+    {
+     "id": "part10",
+     "plays": "cellC",
+     "level": 0.62,
+     "side": 0,
+     "room": 0.3,
+     "echo": 0.3,
+     "octave": 0,
+     "silent": false
+    },
+    {
+     "id": "part20",
+     "plays": "four",
+     "level": 0.8,
+     "side": 0,
+     "room": 0,
+     "echo": 0,
+     "octave": 0,
+     "silent": false
+    },
+    {
+     "id": "part30",
+     "plays": "aboveC",
+     "level": 0.55,
+     "side": 0.15,
+     "room": 0.45,
+     "echo": 0.35,
+     "octave": 0,
+     "silent": false
+    },
+    {
+     "id": "part40",
+     "plays": "rollC",
+     "level": 0.7,
+     "side": 0,
+     "room": 0,
+     "echo": 0,
+     "octave": 0,
+     "silent": false
+    },
+    {
+     "id": "part50",
+     "plays": "spark",
+     "level": 0.5,
+     "side": 0.12,
+     "room": 0.05,
+     "echo": 0,
+     "octave": 0,
+     "silent": false
+    },
+    {
+     "id": "part60",
+     "plays": "breath",
+     "level": 0.5,
+     "side": -0.12,
+     "room": 0.08,
+     "echo": 0,
+     "octave": 0,
+     "silent": false
+    },
+    {
+     "id": "part70",
+     "plays": "clap",
+     "level": 0.55,
+     "side": 0,
+     "room": 0.15,
+     "echo": 0.1,
+     "octave": 0,
+     "silent": false
+    },
+    {
+     "id": "part80",
+     "plays": "rise",
+     "level": 0.4,
+     "side": 0,
+     "room": 0.5,
+     "echo": 0.2,
+     "octave": 0,
+     "silent": false
+    }
+   ]
+  },
+  {
+   "kind": "section",
+   "id": "section11",
+   "name": "Crest, later",
+   "at": {
+    "x": 40,
+    "y": 450
+   },
+   "bars": 1,
+   "parts": [
+    {
+     "id": "part10",
+     "plays": "cellC",
+     "level": 0.62,
+     "side": 0,
+     "room": 0.3,
+     "echo": 0.3,
+     "octave": 0,
+     "silent": false
+    },
+    {
+     "id": "part20",
+     "plays": "four",
+     "level": 0.8,
+     "side": 0,
+     "room": 0,
+     "echo": 0,
+     "octave": 0,
+     "silent": false
+    },
+    {
+     "id": "part30",
+     "plays": "aboveC",
+     "level": 0.55,
+     "side": 0.15,
+     "room": 0.45,
+     "echo": 0.35,
+     "octave": 0,
+     "silent": false
+    },
+    {
+     "id": "part40",
+     "plays": "rollC",
+     "level": 0.7,
+     "side": 0,
+     "room": 0,
+     "echo": 0,
+     "octave": 0,
+     "silent": false
+    },
+    {
+     "id": "part50",
+     "plays": "spark",
+     "level": 0.5,
+     "side": 0.12,
+     "room": 0.05,
+     "echo": 0,
+     "octave": 0,
+     "silent": false
+    },
+    {
+     "id": "part60",
+     "plays": "breath",
+     "level": 0.5,
+     "side": -0.12,
+     "room": 0.08,
+     "echo": 0,
+     "octave": 0,
+     "silent": false
+    },
+    {
+     "id": "part70",
+     "plays": "clap",
+     "level": 0.55,
+     "side": 0,
+     "room": 0.15,
+     "echo": 0.1,
+     "octave": 0,
+     "silent": false
+    },
+    {
+     "id": "part80",
+     "plays": "rise",
+     "level": 0.4,
+     "side": 0,
+     "room": 0.5,
+     "echo": 0.2,
+     "octave": 0,
+     "silent": false
+    }
+   ]
+  },
+  {
+   "kind": "section",
+   "id": "section12",
+   "name": "Landing",
+   "at": {
+    "x": 190,
+    "y": 538
+   },
+   "bars": 4,
+   "parts": [
+    {
+     "id": "part10",
+     "plays": "cellC",
+     "level": 0.62,
+     "side": 0,
+     "room": 0.3,
+     "echo": 0.3,
+     "octave": 0,
+     "silent": false
+    },
+    {
+     "id": "part20",
+     "plays": "four",
+     "level": 0.8,
+     "side": 0,
+     "room": 0,
+     "echo": 0,
+     "octave": 0,
+     "silent": false
+    },
+    {
+     "id": "part30",
+     "plays": "aboveC",
+     "level": 0.55,
+     "side": 0.15,
+     "room": 0.45,
+     "echo": 0.35,
+     "octave": 0,
+     "silent": false
+    },
+    {
+     "id": "part40",
+     "plays": "rollC",
+     "level": 0.7,
+     "side": 0,
+     "room": 0,
+     "echo": 0,
+     "octave": 0,
+     "silent": false
+    },
+    {
+     "id": "part50",
+     "plays": "spark",
+     "level": 0.5,
+     "side": 0.12,
+     "room": 0.05,
+     "echo": 0,
+     "octave": 0,
+     "silent": false
+    },
+    {
+     "id": "part60",
+     "plays": "breath",
+     "level": 0.5,
+     "side": -0.12,
+     "room": 0.08,
+     "echo": 0,
+     "octave": 0,
+     "silent": false
+    },
+    {
+     "id": "part70",
+     "plays": "clap",
+     "level": 0.55,
+     "side": 0,
+     "room": 0.15,
+     "echo": 0.1,
+     "octave": 0,
+     "silent": false
+    }
+   ]
+  },
+  {
+   "kind": "section",
+   "id": "section13",
+   "name": "Landing, later",
+   "at": {
+    "x": 40,
+    "y": 626
+   },
+   "bars": 2,
+   "parts": [
+    {
+     "id": "part10",
+     "plays": "cellC",
+     "level": 0.62,
+     "side": 0,
+     "room": 0.3,
+     "echo": 0.3,
+     "octave": 0,
+     "silent": false
+    },
+    {
+     "id": "part20",
+     "plays": "four",
+     "level": 0.8,
+     "side": 0,
+     "room": 0,
+     "echo": 0,
+     "octave": 0,
+     "silent": false
+    },
+    {
+     "id": "part40",
+     "plays": "offC",
+     "level": 0.7,
+     "side": 0,
+     "room": 0,
+     "echo": 0,
+     "octave": 0,
+     "silent": false
+    },
+    {
+     "id": "part50",
+     "plays": "spark",
+     "level": 0.5,
+     "side": 0.12,
+     "room": 0.05,
+     "echo": 0,
+     "octave": 0,
+     "silent": false
+    },
+    {
+     "id": "part60",
+     "plays": "breath",
+     "level": 0.5,
+     "side": -0.12,
+     "room": 0.08,
+     "echo": 0,
+     "octave": 0,
+     "silent": false
+    },
+    {
+     "id": "part70",
+     "plays": "clap",
+     "level": 0.55,
+     "side": 0,
+     "room": 0.15,
+     "echo": 0.1,
+     "octave": 0,
+     "silent": false
+    }
+   ]
+  },
+  {
+   "kind": "section",
+   "id": "section14",
+   "name": "Landing, later",
+   "at": {
+    "x": 190,
+    "y": 714
+   },
+   "bars": 2,
+   "parts": [
+    {
+     "id": "part10",
+     "plays": "cellC",
+     "level": 0.62,
+     "side": 0,
+     "room": 0.3,
+     "echo": 0.3,
+     "octave": 0,
+     "silent": false
+    }
+   ]
+  },
+  {
+   "kind": "section",
+   "id": "section15",
+   "name": "Afterglow",
+   "at": {
+    "x": 40,
+    "y": 802
+   },
+   "bars": 4,
+   "parts": []
+  }
+ ],
+ "visits": [
+  {
+   "id": "visit1",
+   "section": "section1",
+   "changes": {}
+  },
+  {
+   "id": "visit2",
+   "section": "section2",
+   "changes": {}
+  },
+  {
+   "id": "visit3",
+   "section": "section3",
+   "changes": {}
+  },
+  {
+   "id": "visit4",
+   "section": "section4",
+   "changes": {}
+  },
+  {
+   "id": "visit5",
+   "section": "section5",
+   "changes": {}
+  },
+  {
+   "id": "visit6",
+   "section": "section6",
+   "changes": {}
+  },
+  {
+   "id": "visit7",
+   "section": "section7",
+   "changes": {}
+  },
+  {
+   "id": "visit8",
+   "section": "section8",
+   "changes": {}
+  },
+  {
+   "id": "visit9",
+   "section": "section9",
+   "changes": {}
+  },
+  {
+   "id": "visit10",
+   "section": "section10",
+   "changes": {}
+  },
+  {
+   "id": "visit11",
+   "section": "section11",
+   "changes": {}
+  },
+  {
+   "id": "visit12",
+   "section": "section12",
+   "changes": {}
+  },
+  {
+   "id": "visit13",
+   "section": "section13",
+   "changes": {}
+  },
+  {
+   "id": "visit14",
+   "section": "section14",
+   "changes": {}
+  },
+  {
+   "id": "visit15",
+   "section": "section15",
+   "changes": {}
+  }
+ ]
+}
