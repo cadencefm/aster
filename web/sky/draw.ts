@@ -390,7 +390,7 @@ export class Painter {
         break;
     }
     const size = thing.kind === "sound" ? 11.5 : 13;
-    if (open < 0.6 && ring.r > 9) {
+    if (open < 0.6 && (ring.r > 7 || look.hover === thing.id)) {
       this.#named.push({ thing, ring, size, light: ring.light * (1 - open / 0.6) });
     }
     c.restore();
@@ -403,9 +403,14 @@ export class Painter {
    * song and everything else's away from it, and a name moves along that line
    * until it's clear of the ones before it.
    */
-  #names({ song, layout }: Frame) {
+  #names({ song, look, layout }: Frame) {
     const c = this.#c, middle = layout.orbits!.middle, inward = song.visits.length > 0;
     const taken: { x: number; y: number; wide: number }[] = [];
+    const score = layout.ring(SCORE);
+    if (score) taken.push({ x: score.x, y: score.y + score.r + 17, wide: 32 });
+    // What you're pointing at always gets its name, and the others make way.
+    const pointed = (each: { thing: Thing }) => Number(each.thing.id === look.hover);
+    this.#named.sort((a, b) => pointed(b) - pointed(a));
     c.save();
     c.textAlign = "center";
     c.textBaseline = "middle";
@@ -420,13 +425,24 @@ export class Painter {
         y: ring.y + mix(y * (ring.r + 13 + more), ring.r + 15, layout.gathered),
         wide,
       });
-      const clear = (at: ReturnType<typeof spot>) =>
-        taken.every((each) =>
-          Math.abs(each.y - at.y) > 14 || Math.abs(each.x - at.x) > (each.wide + at.wide) / 2 + 4
+      // How far a name is from touching anything else, or how much it overlaps when that's below zero.
+      const room = (at: ReturnType<typeof spot>) => {
+        const others = taken.map((each) =>
+          Math.max(Math.abs(each.y - at.y) - 14, Math.abs(each.x - at.x) - (each.wide + at.wide) / 2 - 4)
         );
-      const at = [0, 8, 16, 24, 32, 40, 48].map(spot).find(clear) ?? spot(0);
-      if (light > 0.5) taken.push(at);
-      c.globalAlpha = light;
+        if (!score) return Math.min(...others);
+        const across = Math.max(0, Math.abs(score.x - at.x) - wide / 2);
+        const down = Math.max(0, Math.abs(score.y - at.y) - 7);
+        return Math.min(...others, Math.hypot(across, down) - score.r - 3);
+      };
+      // Never so far in that it comes out on the other side of the song.
+      const own = (at: Point) =>
+        (at.x - middle.x) * (ring.x - middle.x) + (at.y - middle.y) * (ring.y - middle.y) > 0;
+      const spots = [0, 8, 16, 24, 32, 40, 48].map(spot).filter((each, i) => i === 0 || own(each));
+      const at = spots.find((each) => room(each) > 0) ?? spots.reduce((a, b) => room(b) > room(a) ? b : a);
+      const fits = thing.id === look.hover ? 1 : mix(between(1 + room(at) / 2), 1, layout.gathered);
+      if (light * fits > 0.5) taken.push(at);
+      c.globalAlpha = light * fits;
       c.strokeStyle = sheer("#10162b", 0.8);
       if (wide < 150) c.strokeText(thing.name, at.x, at.y);
       this.#text(thing.name, at, sheer(INK, 0.86), size, 500, DISPLAY, 150);
