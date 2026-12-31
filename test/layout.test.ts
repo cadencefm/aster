@@ -174,14 +174,14 @@ Deno.test("every ring you go to is as close as you last chose, until you fit", (
   const [first, second] = song.things.filter((thing) => thing.kind === "phrase").map((thing) => thing.id);
   go(first!);
   const usual = layout.ring(first!)!.r;
-  layout.zoom(1.8, { x: 300, y: 200 });
+  layout.zoom(1.4, { x: 300, y: 200 });
   layout.pan({ x: 30, y: -40 });
   go(first!);
-  assert.ok(close(layout.ring(first!)!.r, usual * 1.8));
+  assert.ok(close(layout.ring(first!)!.r, usual * 1.4));
 
   go(second!);
   const next = layout.ring(second!)!;
-  assert.ok(close(next.r, usual * 1.8));
+  assert.ok(close(next.r, usual * 1.4));
   assert.ok(close(next.x, layout.centre.x) && close(next.y, layout.centre.y));
 
   assert.ok(layout.moved);
@@ -189,6 +189,17 @@ Deno.test("every ring you go to is as close as you last chose, until you fit", (
   settle();
   assert.ok(close(layout.ring(second!)!.r, usual));
   assert.ok(!layout.moved);
+});
+
+Deno.test("however far you looked into one ring, you can see all of the next", () => {
+  const { layout, song, go } = settled();
+  const [first, second] = song.things.filter((thing) => thing.kind === "phrase").map((thing) => thing.id);
+  go(first!);
+  layout.zoom(7, layout.centre);
+  go(second!);
+  const { x, y, r } = layout.ring(second!)!, { centre } = layout;
+  assert.ok(close(x, centre.x) && close(y, centre.y));
+  assert.ok(r > layout.reach && r <= Math.min(centre.x, centre.y) + 0.5);
 });
 
 Deno.test("a ring you left before you got there doesn't change how close you like to be", () => {
