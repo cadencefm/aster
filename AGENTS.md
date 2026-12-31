@@ -25,8 +25,8 @@ sounds in this sky. Read it before adding either, and add what you learn.
 - When something is easy to get wrong, change it so the mistake can't be made. A type that won't compile is
   best, then a test of something a person would notice. A test that searches our source for words only teaches
   people to use other words.
-- Name code and tests for what they do in Aster, not for the step, issue or review that asked for them. Code
-  and comments describe how things are now. What they used to be is in Git.
+- Git is for history. Name code and tests for what they do in Aster, not for the fix, step, issue or review
+  they came from. Comments describe how things are now, not what they used to be or why they changed.
 - When a check fails, work out whether the code or the check is wrong, and fix that one. Never change code
   only to get past a check.
 - Aster hasn't been released, so replace what's wrong instead of keeping an old way working beside it.
