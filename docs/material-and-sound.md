@@ -129,6 +129,20 @@ reaches. Here the weight of the line at a stop is **how much** it moves it.
 Point at an envelope and its line lights up through the filter, the level and the pitch. Point at the filter
 and every line that stops there lights up, which answers "why does this keep moving?"
 
+### Two waves that shake each other are one ring
+
+A patch like that has no inside or outside, so a line in each direction would only be a tangle. Draw the pair
+as one ring split like a yin-yang instead. Each half is one of the waves, and its dot in the other half shows
+how hard it's shaking it. The pair sits in the patch like any other ring, and the tangle stays inside it.
+
+Three or more could be a pinwheel, each one shaking the next. If only some of them are joined, they still need
+lines.
+
+- **It bends the first rule.** The halves are two waves, not two times in a note's life. The curve between
+  them might carry that instead, leaning one way or the other as the note goes on.
+- **It's a circle, so it needs a delay.** One sample is enough, but which wave goes first changes the sound.
+  Today a stage can only hear the ones before it.
+
 ### One shape, different clocks
 
 A melody, an automation curve, a wobble and an envelope are the same kind of thing: a value going round. What
@@ -173,7 +187,8 @@ and where the sound goes quiet.
   there's no room, spread out as you come closer.
 - **Three operations deep, writing through may surprise people.** You press one note and something two rings
   away changes. The bar saying where a change goes may not be enough.
-- **Some patches aren't trees.** Two waves that shake each other have no clear inside and outside.
+- **Some patches aren't trees.** A pair that shake each other can share a ring. A mix where everything reaches
+  everything else might still end up as a tangle.
 - **Drum kits are many sounds in one ring.** Perhaps a kit is a stack too, with a sky for each drum.
 - **Exact values.** A ring is good for shape and bad for "442 Hz". Numbers have to stay close by.
 - **Recorded audio** is a thing with a length and no notes. It fits round a ring, and slicing it makes hits.
