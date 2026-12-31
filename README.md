@@ -73,6 +73,8 @@ waits in the corner whenever it's out of sight.
 Recorded audio, automation, effects of your own, ducking, groups, and a part that starts partway through a
 section.
 
+[Material and sound](docs/material-and-sound.md) collects ideas for where it could go next.
+
 ## License
 
 [MIT](LICENSE)
