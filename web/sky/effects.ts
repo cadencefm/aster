@@ -26,7 +26,7 @@ import {
   type Thing,
   users,
 } from "../song/model.ts";
-import { asking, type Compass, MANY, nearest, rings } from "./choices.ts";
+import { type Compass, nearest, rings } from "./choices.ts";
 import { another } from "./mixer.ts";
 
 /** How many sounds to offer to make room for. */
@@ -51,7 +51,7 @@ export function waysThrough(song: Song, all: readonly Route[]): (() => Choice)[]
       const next = () => putThrough(song, each.id, all);
       return next() === song ? [] : [() => ({ label: `${each.name}, shared`, song: next(), shows: each.id })];
     }),
-  ].slice(0, MANY);
+  ];
 }
 
 /** Put something through an effect everywhere it plays. */
@@ -80,12 +80,16 @@ export function effect(desk: Desk, thing: Effect): Compass {
           asks: "Which one should have its own copy?",
           choices: () =>
             rings(
-              using.toSorted((a, b) => Number(b === desk.came) - Number(a === desk.came)).slice(0, MANY).map(
-                (user) => () => {
-                  const made = ownEffect(song, id, user);
-                  return { label: find(song, user)!.name, song: made.song, shows: made.id, goes: made.id };
-                },
-              ),
+              using.map((user) => () => {
+                const made = ownEffect(song, id, user);
+                return {
+                  label: find(song, user)!.name,
+                  song: made.song,
+                  shows: made.id,
+                  goes: made.id,
+                  likely: user === desk.came,
+                };
+              }),
             ),
         },
       }
@@ -112,7 +116,7 @@ function pushing(song: Song, { id, by }: Compressor): Option {
         ...(by === undefined
           ? []
           : [() => ({ label: "What goes through it", song: pushedBy(song, id, null), shows: id })]),
-        ...pushers(song, all).filter((each) => each !== by).slice(0, MANY - 1).map((each) => () => ({
+        ...pushers(song, all).filter((each) => each !== by).map((each) => () => ({
           label: find(song, each)!.name,
           song: pushedBy(song, id, each),
           shows: id,
@@ -133,7 +137,7 @@ function more(song: Song, id: Id): Option {
     each.kind === "strip" ? [{ strip: each.id }] : wherePlayed(song, each.id);
   return {
     label: "Drive more",
-    asks: asking("What else should go through it?", others.length),
+    asks: "What else should go through it?",
     choices: () =>
       rings(
         nearest(song, id, others).map((each) => () => ({

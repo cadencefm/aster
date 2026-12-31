@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import type { Choice, Desk } from "../web/desk.ts";
-import { type Compass, MANY } from "../web/sky/choices.ts";
+import type { Compass } from "../web/sky/choices.ts";
 import { compass } from "../web/sky/compass.ts";
-import { fan, type Way } from "../web/sky/fan.ts";
+import { fan, MANY, past, type Way } from "../web/sky/fan.ts";
 import { Layout } from "../web/sky/layout.ts";
 import { blank } from "../web/sky/look.ts";
 import type { Ring } from "../web/sky/ring.ts";
@@ -257,29 +257,84 @@ function long(): { song: Song; sections: readonly Id[]; beats: readonly Id[] } {
   return { song, sections: all.map(({ section }) => section), beats: all.map(({ beat }) => beat) };
 }
 
-Deno.test("there are never more choices than you can tell apart, however long the song is", () => {
-  // Its sections are all alike, and so is everything else, so one of each kind will do.
-  const { song } = long(), one = [...new Map(song.things.map((each) => [each.kind, each])).values()];
-  for (const [label, choices] of everyChoice(song, one)) {
-    assert.ok(choices.length <= MANY, `${label} offers ${choices.length}`);
+Deno.test("a section in a long song offers everything, starting with what's played nearest to it", () => {
+  const { song, sections, beats } = long(), made = addPhrase(song);
+  const all = choicesOn(at(made.song, sections[20]!), "left");
+  assert.equal(all.length, beats.length - 1 + 1 + 4);
+  assert.deepEqual(all.filter(({ likely }) => likely), [all[0]]);
+  // What isn't played anywhere yet comes first, and the new ones are next to it because a wheel goes round.
+  const [unplayed, ...there] = all.filter(({ goes }) => !goes).map(({ shows }) => shows);
+  assert.equal(unplayed, made.id);
+  assert.ok(all.slice(-4).every(({ goes }) => goes && !find(made.song, goes)));
+  const far = there.map((id) => Math.abs(beats.indexOf(id) - 20));
+  assert.deepEqual(far, far.toSorted((a, b) => a - b));
+});
+
+Deno.test("what fits is offered in the order you made it, however near it plays", () => {
+  let { song, id } = addSection(emptySong());
+  const beats: Id[] = [];
+  for (let i = 0; i < 6; i++) {
+    const beat = addBeat(song), section = addSection(beat.song);
+    beats.push(beat.id);
+    song = i % 2 ? bringIn(section.song, section.id, beat.id) : beat.song;
+  }
+  const offered = choicesOn(at(song, id), "left").slice(0, beats.length).map(({ shows }) => shows);
+  assert.deepEqual(offered, beats);
+});
+
+Deno.test("a wheel shows a few choices at a time, biggest in the middle, and they stay clear of each other", () => {
+  for (const [width, height] of windows) {
+    const stage = { width, height, top: 64, bottom: 112 };
+    const middle = { x: width / 2, y: (64 + height - 112) / 2 };
+    for (const ring of [{ ...middle, r: Math.min(width, height) * 0.27 }, { x: 0, y: height, r: 140 }]) {
+      for (const way of ways) {
+        for (const turned of [0, 0.5, 7.3, 199.9]) {
+          const seats = fan(way, 200, ring, stage, turned),
+            what = `${way} at ${turned} in ${width}×${height}`;
+          const seen = seats.filter(({ light }) => light > 0);
+          assert.ok(seen.length > 8 && seen.length <= MANY, `${what}: ${seen.length}`);
+          const largest = seats.reduce((a, b) => b.r > a.r ? b : a);
+          assert.ok(Math.abs(past(seats.indexOf(largest), turned, 200)) <= 0.5, `${what}: not in the middle`);
+          seen.forEach((seat, i) => {
+            assert.ok(seat.x - seat.r >= 0 && seat.x + seat.r <= width, `${what}: off the side`);
+            assert.ok(
+              seat.y - seat.r >= 64 && seat.y + seat.r <= height - 112,
+              `${what}: off the top or bottom`,
+            );
+            for (const other of seen.slice(i + 1)) {
+              assert.ok(apart(seat, other) >= seat.r + other.r, `${what}: two of them touch`);
+            }
+          });
+        }
+      }
+    }
   }
 });
 
-Deno.test("a section in a long song offers what's played nearest to it, and always something new", () => {
-  const { song, sections, beats } = long(), made = addPhrase(song);
-  const all = choicesOn(at(made.song, sections[20]!), "left");
-  const [unplayed, ...near] = all.filter(({ goes }) => !goes).map(({ shows }) => shows);
-  assert.equal(unplayed, made.id);
-  assert.deepEqual(
-    new Set(near),
-    new Set(beats.slice(11, 30).filter((id) => id !== beats[20]).slice(0, near.length)),
-  );
-  assert.equal(all.filter(({ goes }) => goes).length, 4);
-});
-
-Deno.test("a beat in a long song offers the sections nearest to where it's played", () => {
-  const { song, sections, beats } = long();
-  const into = choicesOn(at(song, beats[0]!), "down").map(({ goes }) => goes!);
-  assert.deepEqual(into.slice(0, -1), sections.slice(1, MANY));
-  assert.ok(!find(song, into.at(-1)!));
+Deno.test("a wheel goes round, and comes to rest on one choice", () => {
+  Object.assign(globalThis, { matchMedia: () => ({ matches: false }) });
+  const layout = new Layout(), { song, id } = addBeat(emptySong());
+  layout.resize({ width: 1124, height: 979, top: 64, bottom: 112 });
+  const settle = () => {
+    for (let i = 0; i < 400; i++) layout.advance(song, null, 1 / 60);
+  };
+  layout.go(id);
+  settle();
+  layout.open("left", 60);
+  assert.ok(layout.turns);
+  layout.turn(-1.2);
+  assert.equal(layout.facing, 59);
+  layout.face(layout.facing);
+  settle();
+  const middle = layout.choices[59]!;
+  assert.equal(middle.light, 1);
+  assert.equal(layout.choiceAt(middle), 59);
+  // Straight on past the end is nearer than all the way back.
+  layout.face(2);
+  layout.advance(song, null, 1 / 60);
+  assert.ok(layout.choices[30]!.light === 0);
+  settle();
+  assert.equal(layout.facing, 2);
+  layout.open("left", 24);
+  assert.ok(!layout.turns);
 });

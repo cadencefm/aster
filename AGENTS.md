@@ -37,7 +37,7 @@ Run `deno task check` before you commit. It covers formatting, lint, types and t
 - Each thing is written once. A section, a follow or a second visit points at it and holds only what's
   different.
 - Nothing in the sound is hidden. Every filter, effect or limit is a stage you can see and choose. Pausing
-  lets tails ring.
+  lets tails ring. Only trying one choice after another cuts the last one short.
 - A knob stays where you put it. A shape that moves it is drawn as a live mark beside it, and what several
   shapes do to one thing adds together.
 - What only one sound uses goes round that sound, out of sight until you're close. What several use has its
