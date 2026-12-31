@@ -14,6 +14,7 @@ import {
   addPhrase,
   addSection,
   andThen,
+  andThenEmpty,
   bringIn,
   emptySong,
   removePart,
@@ -231,4 +232,15 @@ Deno.test("a part can have a copy of its own, and the original stays as it was e
   assert.deepEqual(get(own.song, first.id, "section"), get(song, first.id, "section"));
   const { hits, sound } = get(own.song, own.goes!, "beat"), { sound: same } = get(song, beat.id, "beat");
   assert.deepEqual([hits, sound], [[], same]);
+});
+
+Deno.test("the song can move on to the same parts or to an empty section, right after this one", () => {
+  const beat = addBeat(emptySong()), first = addSection(beat.song), last = addSection(first.song);
+  const song = bringIn(last.song, first.id, beat.id);
+  const [same, empty] = choicesOn(at(song, first.id), "right");
+  assert.deepEqual(empty!.song, andThenEmpty(song, first.id).song);
+  for (const [choice, plays] of [[same!, [beat.id]], [empty!, []]] as const) {
+    assert.deepEqual(choice.song.visits.map(({ section }) => section), [first.id, choice.goes, last.id]);
+    assert.deepEqual(get(choice.song, choice.goes!, "section").parts.flatMap(playedBy), plays);
+  }
 });

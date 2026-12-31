@@ -127,7 +127,7 @@ class App implements Desk {
     look.visit = inside.visit ?? null;
     look.spot = id === null && !this.book.song.things.length ? { x: 0, y: 0 } : null;
     look.hover = null;
-    this.#count = this.#notes();
+    this.#count = this.#written(this.book.song, this.look.near) ?? 0;
     if (id === CORE) look.item ??= spotAt(this.book.song, this.player.position)?.index ?? 0;
     if (!this.player.playing) this.player.aim("song");
     this.refresh();
@@ -244,7 +244,8 @@ class App implements Desk {
     // What's playing already lets you hear it. Otherwise play it by itself.
     if (sounding(this, choice.shows)) return;
     if (isVoicing(find(choice.song, choice.shows)!)) return sample(this, choice.shows);
-    if (player.playing) return;
+    // There's nothing to hear in a ring you haven't written in.
+    if (player.playing || this.#written(choice.song, choice.shows) === 0) return;
     if (choice.item !== undefined) return strum(this, choice.shows, choice.item);
     this.#aside = { what: player.what, at: player.position };
     // What's new is on the strip you're at, so that's what to listen to.
@@ -320,11 +321,11 @@ class App implements Desk {
     return id === CORE ? this.book.song.visits.length > 0 : find(this.book.song, id) !== undefined;
   }
 
-  /** How many notes or hits are written where you are. */
-  #notes(): number {
-    const { song } = this.book, near = this.look.near ? find(song, this.look.near) : undefined;
-    if (!isWritten(near)) return 0;
-    const written = source(song, near);
+  /** How many notes or hits are written in a ring, if it's somewhere you write. */
+  #written(song: Song, id: Id | null): number | undefined {
+    const thing = id === null ? undefined : find(song, id);
+    if (!isWritten(thing)) return undefined;
+    const written = source(song, thing);
     return written.kind === "beat" ? written.hits.length : written.notes.length;
   }
 
@@ -336,7 +337,7 @@ class App implements Desk {
     if (look.near && !this.#there(look.near)) this.go(null);
     const near = look.near ? find(song, look.near) : undefined;
     // Notes are chosen by their place in the list, so adding or taking one away lets go of them.
-    const count = this.#notes();
+    const count = this.#written(this.book.song, this.look.near) ?? 0;
     if (count !== this.#count) look.chosen = nothing;
     this.#count = count;
     const inside = near?.kind === "chords"
@@ -396,6 +397,12 @@ class App implements Desk {
   // ---- The page -----------------------------------------------------------
 
   #page(): void {
+    // Pressing a button doesn't leave you on it, so it stays unlit when you go on with the keys.
+    addEventListener("mousedown", (event) => {
+      if (!(event.target instanceof Element && event.target.closest("button"))) return;
+      event.preventDefault();
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    });
     button("play").onclick = () => this.#toggle();
     button("loop").onclick = () => this.player.setLoop(!this.player.loop);
     button("undo").onclick = () => this.#travel("undo");

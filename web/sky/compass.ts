@@ -10,6 +10,7 @@ import {
   addSection,
   again,
   andThen,
+  andThenEmpty,
   another,
   apartFrom,
   bringIn,
@@ -360,7 +361,13 @@ function fromHere(desk: Desk, thing: Section, part: Part, bar: number): Option {
   /** Its own copy, which you go to because the point is to change it. */
   const own = (id: Id) => () => {
     const made = playOwn(song, at, bar, id);
-    return { label: `One like ${find(song, id)!.name}`, song: made.song, shows: made.id, goes: made.id };
+    return {
+      label: `One like ${find(song, id)!.name}`,
+      song: made.song,
+      shows: made.id,
+      goes: made.id,
+      likely: true,
+    };
   };
   return {
     label: bar ? `From bar ${bar + 1}` : "Something else",
@@ -426,7 +433,24 @@ function section(desk: Desk, thing: Section): Compass {
     },
     right: {
       label: "Then a new section",
-      act: () => desk.make((song) => andThen(song, thing.id)),
+      asks: "What should it start with?",
+      choices: () =>
+        rings([
+          () => {
+            const made = andThen(song, thing.id);
+            return {
+              label: `The same as ${thing.name}`,
+              song: made.song,
+              shows: made.id,
+              goes: made.id,
+              likely: true,
+            };
+          },
+          () => {
+            const made = andThenEmpty(song, thing.id);
+            return { label: "Nothing yet", song: made.song, shows: made.id, goes: made.id };
+          },
+        ]),
     },
     down: { label: "Go to the core", act: () => desk.go(CORE, { item: at ?? Math.max(0, last) }) },
   };

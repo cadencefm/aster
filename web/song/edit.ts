@@ -143,15 +143,20 @@ function arrives(song: Song, { id }: Material): Omit<Part, "id" | "stretches"> {
   return { level: 1, octave: 0, silent: false, through: usual(song, id) };
 }
 
-export function addSection(song: Song): Made {
+/** A section with nothing in it yet, played from a place in the song. */
+function sectionAt(song: Song, index: number, bars: number): Made {
   const made = add<Section>(song, "section", "Section", (id, name) => ({
     kind: "section",
     id,
     name,
-    bars: 4,
+    bars,
     parts: [],
   }));
-  return { song: visit(made.song, made.id, song.visits.length), id: made.id };
+  return { song: visit(made.song, made.id, index), id: made.id };
+}
+
+export function addSection(song: Song): Made {
+  return sectionAt(song, song.visits.length, 4);
 }
 
 /** What a section plays when you bring something in. A phrase that follows chords is played as it's heard. */
@@ -264,11 +269,18 @@ export function visit(song: Song, section: Id, index: number): Song {
   return { ...song, visits: song.visits.toSpliced(index, 0, { id, section, changes: {} }) };
 }
 
+/** Where the song goes after the last time it plays a section. */
+const after = (song: Song, section: Id) => song.visits.findLastIndex((each) => each.section === section) + 1;
+
 /** A new section that begins with the same parts, for the song to move on to. */
 export function andThen(song: Song, section: Id): Made {
   const made = another(song, section);
-  const last = song.visits.findLastIndex((each) => each.section === section);
-  return { song: visit(made.song, made.id, last + 1), id: made.id };
+  return { song: visit(made.song, made.id, after(song, section)), id: made.id };
+}
+
+/** A new section as long as this one with nothing in it yet, for the song to move on to. */
+export function andThenEmpty(song: Song, section: Id): Made {
+  return sectionAt(song, after(song, section), get(song, section, "section").bars);
 }
 
 export function moveVisit(song: Song, from: number, to: number): Song {
