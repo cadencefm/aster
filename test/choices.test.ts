@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import type { Choice, Desk } from "../web/desk.ts";
-import type { Compass } from "../web/sky/choices.ts";
+import { type Compass, MANY } from "../web/sky/choices.ts";
 import { compass } from "../web/sky/compass.ts";
 import { fan, type Way } from "../web/sky/fan.ts";
 import { Layout } from "../web/sky/layout.ts";
@@ -37,9 +37,9 @@ function choicesOn(points: Compass, way: Way): readonly Choice[] {
   return option.choices();
 }
 
-/** Every set of choices you could open anywhere in a song. */
-function* everyChoice(song: Song): Generator<readonly [string, readonly Choice[]]> {
-  for (const thing of song.things) {
+/** Every set of choices you could open anywhere in a song, or at some of what's in it. */
+function* everyChoice(song: Song, among = song.things): Generator<readonly [string, readonly Choice[]]> {
+  for (const thing of among) {
     const items = thing.kind === "chords"
       ? thing.chords.length
       : thing.kind === "section"
@@ -243,4 +243,43 @@ Deno.test("the song can move on to the same parts or to an empty section, right 
     assert.deepEqual(choice.song.visits.map(({ section }) => section), [first.id, choice.goes, last.id]);
     assert.deepEqual(get(choice.song, choice.goes!, "section").parts.flatMap(playedBy), plays);
   }
+});
+
+/** Forty sections in a row, each playing a beat of its own. */
+function long(): { song: Song; sections: readonly Id[]; beats: readonly Id[] } {
+  let song = emptySong();
+  const all: { section: Id; beat: Id }[] = [];
+  for (let i = 0; i < 40; i++) {
+    const beat = addBeat(song), section = addSection(beat.song);
+    song = bringIn(section.song, section.id, beat.id);
+    all.push({ section: section.id, beat: beat.id });
+  }
+  return { song, sections: all.map(({ section }) => section), beats: all.map(({ beat }) => beat) };
+}
+
+Deno.test("there are never more choices than you can tell apart, however long the song is", () => {
+  // Its sections are all alike, and so is everything else, so one of each kind will do.
+  const { song } = long(), one = [...new Map(song.things.map((each) => [each.kind, each])).values()];
+  for (const [label, choices] of everyChoice(song, one)) {
+    assert.ok(choices.length <= MANY, `${label} offers ${choices.length}`);
+  }
+});
+
+Deno.test("a section in a long song offers what's played nearest to it, and always something new", () => {
+  const { song, sections, beats } = long(), made = addPhrase(song);
+  const all = choicesOn(at(made.song, sections[20]!), "left");
+  const [unplayed, ...near] = all.filter(({ goes }) => !goes).map(({ shows }) => shows);
+  assert.equal(unplayed, made.id);
+  assert.deepEqual(
+    new Set(near),
+    new Set(beats.slice(11, 30).filter((id) => id !== beats[20]).slice(0, near.length)),
+  );
+  assert.equal(all.filter(({ goes }) => goes).length, 4);
+});
+
+Deno.test("a beat in a long song offers the sections nearest to where it's played", () => {
+  const { song, sections, beats } = long();
+  const into = choicesOn(at(song, beats[0]!), "down").map(({ goes }) => goes!);
+  assert.deepEqual(into.slice(0, -1), sections.slice(1, MANY));
+  assert.ok(!find(song, into.at(-1)!));
 });
