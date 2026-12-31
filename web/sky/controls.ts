@@ -76,7 +76,11 @@ export function controls(song: Song, look: Look): Control[] {
       return ofEcho(thing);
     case "strip":
       return ofStrip(song, thing);
-    default:
+    case "follow":
+    case "kit":
+    case "noise":
+    case "envelope":
+    case undefined:
       return [];
   }
 }

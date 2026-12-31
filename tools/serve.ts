@@ -7,6 +7,6 @@ Deno.serve(
   { hostname: "127.0.0.1", port: 8010 },
   files(
     new URL("../web/", import.meta.url),
-    (path, text) => path.endsWith(".ts") ? stripTypeScriptTypes(text) : text,
+    (path, file) => path.endsWith(".ts") ? stripTypeScriptTypes(new TextDecoder().decode(file)) : file,
   ),
 );
