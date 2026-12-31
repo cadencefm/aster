@@ -70,6 +70,19 @@ export function along(path: readonly Point[], t: number): Point {
   return { x: mix(path[i]!.x, path[i + 1]!.x, share), y: mix(path[i]!.y, path[i + 1]!.y, share) };
 }
 
+/** Where along a path is nearest to a point, from 0 to 1, and how far off the path it is. */
+export function nearest(path: readonly Point[], at: Point): { along: number; off: number } {
+  let far = 0, best = 0, off = Infinity;
+  for (const [i, to] of path.slice(1).entries()) {
+    const from = path[i]!, leg = apart(from, to), x = to.x - from.x, y = to.y - from.y;
+    const share = leg ? between(((at.x - from.x) * x + (at.y - from.y) * y) / leg ** 2) : 0;
+    const away = apart(at, { x: from.x + x * share, y: from.y + y * share });
+    if (away < off) [best, off] = [far + leg * share, away];
+    far += leg;
+  }
+  return { along: far ? best / far : 0, off };
+}
+
 /** A path in two, cut `t` of the way along. */
 export function split(path: readonly Point[], t: number): [Point[], Point[]] {
   const all = even(path), at = t * POINTS, before = Math.floor(at), cut = along(all, t);

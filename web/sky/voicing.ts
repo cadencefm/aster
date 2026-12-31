@@ -123,7 +123,7 @@ function trace(
 /** Every note going through a sound, or through every sound that uses a thing. */
 function notes({ song, moment }: Scene, thing: Sound | Making): Sounding[] {
   if (!moment.playing) return [];
-  return runsIn(song, thing.id).flatMap((id) => notesThrough(song, moment.heads, id));
+  return runsIn(song, thing.id).flatMap((id) => notesThrough(song, moment.struck, id));
 }
 
 function dots(
@@ -217,7 +217,7 @@ function kit(scene: Scene, thing: Kit) {
     c.fillStyle = sheer(hex, mix(0.75, 0.5, open));
     c.fill();
     if (moment.playing) {
-      const heard = notesThrough(song, moment.heads, id);
+      const heard = notesThrough(song, moment.struck, id);
       dots(scene, heard.filter(({ age }) => age < life.rise + life.fall), life, () => out);
     }
   });
@@ -241,7 +241,7 @@ function wave(scene: Scene, thing: Wave) {
     0,
     ...runsIn(song, thing.id).flatMap((id) => {
       const life = get(song, get(song, id, "sound").loudness, "envelope");
-      return notesThrough(song, scene.moment.heads, id).filter(({ age, gate }) => age <= gate + life.tail)
+      return notesThrough(song, scene.moment.struck, id).filter(({ age, gate }) => age <= gate + life.tail)
         .map(({ age, gate }) => heightAt(life, lifeTurn(life, age, gate)));
     }),
   );

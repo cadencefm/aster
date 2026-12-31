@@ -1,22 +1,27 @@
 // Where a drive sits on a line. Both the painter and your hands ask here, so
 // what you see is what you can take hold of.
 import { type Bead } from "../song/driving.ts";
-import { across, along } from "./paths.ts";
+import { across, along, nearest } from "./paths.ts";
 import { between, mix, type Point, type Ring } from "./ring.ts";
 
-/** Where a line stops carrying notes and starts carrying sound, from 0 at the notes to 1 at the section. */
-export const SOUNDS = 0.24;
-/** The stretch of a line where beads sit, all of it past there. */
-const FIRST = 0.36, LAST = 0.92;
+/** The stretch of a line where beads sit, from 0 at the section to 1 at what it plays. */
+const FIRST = 0.08, LAST = 0.64;
 /** How big a bead is, up close and in the sky. */
 const CLOSE = 11, FAR = 3.4;
 
 /** How far along its line a bead is. */
 const share = ({ place, of }: Bead) => mix(FIRST, LAST, (place + 0.5) / of);
 
-/** A bead on a line that goes straight from one ring to another. */
-export function onLine(bead: Bead, from: Ring, to: Ring): Ring {
-  const path = across(from, to), ends = Math.hypot(to.x - from.x, to.y - from.y) - from.r - to.r;
+/** The straight line out from a section to what it plays. */
+const out = (section: Ring, plays: Ring) => across(plays, section).toReversed();
+
+/**
+ * A bead on the straight line from a section to what it plays. The section asks
+ * for its drives on the way out, so the one the sound goes through first comes first.
+ */
+export function onLine(bead: Bead, section: Ring, plays: Ring): Ring {
+  const path = out(section, plays);
+  const ends = Math.hypot(plays.x - section.x, plays.y - section.y) - section.r - plays.r;
   const room = ends * (LAST - FIRST) / bead.of * 0.42;
   return { ...along(path, share(bead)), r: between(room, 3, CLOSE) };
 }
@@ -29,15 +34,9 @@ export function onLane(bead: Bead, to: Point, middle: Point, out: number, scale:
   return { x: middle.x + Math.sin(angle) * out, y: middle.y - Math.cos(angle) * out, r };
 }
 
-/** Where along a straight line a point is, and how far off it. */
-export function offLine(from: Ring, to: Ring, at: Point): { along: number; off: number } {
-  const path = across(from, to);
-  let best = 0, off = Infinity;
-  path.forEach((p, i) => {
-    const far = Math.hypot(p.x - at.x, p.y - at.y);
-    if (far < off) [best, off] = [i, far];
-  });
-  return { along: best / (path.length - 1), off };
+/** Where along that line a point is, and how far off it. */
+export function offLine(section: Ring, plays: Ring, at: Point): { along: number; off: number } {
+  return nearest(out(section, plays), at);
 }
 
 /** Which place on the line this is, among so many. */

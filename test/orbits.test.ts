@@ -15,6 +15,7 @@ import { read } from "../web/song/file.ts";
 import { addDrive, wherePlayed } from "../web/song/driving.ts";
 import { addShape } from "../web/song/shaping.ts";
 import { get, isPlayed, playedBy, sections, type Song, users } from "../web/song/model.ts";
+import { offLine, onLine, placeAt } from "../web/sky/beads.ts";
 import { apartBy, clearOf, orbits } from "../web/sky/orbits.ts";
 import type { Point } from "../web/sky/ring.ts";
 import { CORE, neighbours } from "../web/sky/seats.ts";
@@ -149,4 +150,17 @@ Deno.test("crowded neighbours move just far enough apart and keep their order", 
   const full = apartBy([0, 0.1, 6, 6.1, 6.2], TAU / 5);
   full.slice(1).forEach((angle, i) => assert.ok(angle - full[i]! >= TAU / 5 - 1e-9));
   assert.ok(full[0]! + TAU - full.at(-1)! >= TAU / 5 - 1e-9);
+});
+
+Deno.test("a sound meets the bead nearest its section first, and a bead you take hold of is where you see it", () => {
+  const section = { x: 100, y: 300, r: 80 }, plays = { x: 420, y: 120, r: 40 };
+  const [all, of] = [[], 3], ends = { drive: "drive", from: "beat", to: "section", all, of };
+  const beads = [0, 1, 2].map((place) => onLine({ ...ends, place }, section, plays));
+  const far = beads.map(({ x, y }) => Math.hypot(x - section.x, y - section.y));
+  assert.ok(section.r < far[0]! && far[0]! < far[1]! && far[1]! < far[2]!);
+  for (const [place, bead] of beads.entries()) {
+    const { along, off } = offLine(section, plays, bead);
+    assert.ok(off < 1e-6);
+    assert.equal(placeAt(along, of), place);
+  }
 });

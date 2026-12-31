@@ -542,9 +542,9 @@ export class Hands {
         : null;
       const joined = target && join(kept, drive, target.id, slot, look.visit);
       if (joined) return { verb: joined.verb, run: (song) => joined.run(song).song };
-      const near = layout.ring(bead.from)!, far = layout.ring(bead.to)!;
+      const plays = layout.ring(bead.from)!, section = layout.ring(bead.to)!;
       const straight = Math.max(layout.holding(bead.from), layout.holding(bead.to)) === 1;
-      const line = straight ? offLine(near, far, at) : { along: 0, off: apart(hung, at) };
+      const line = straight ? offLine(section, plays, at) : { along: 0, off: apart(hung, at) };
       if (line.off > OFF) return this.#pullOff(bead);
       const to = straight ? placeAt(line.along, bead.of) : bead.place;
       if (to === bead.place) return null;

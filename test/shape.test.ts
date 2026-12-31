@@ -145,7 +145,7 @@ Deno.test("a shape can bend a wave's pitch without a click", () => {
 
 Deno.test("what you see a shape move is what you hear it move", () => {
   const { song, filter } = held(), made = addShape(song, filter);
-  const at = (step: number) => lifts(made.song, heads(made.song, "song", step)).get(filter);
+  const at = (step: number) => lifts(made.song, heads(made.song, "song", step).all).get(filter);
   assert.deepEqual([0, 16, 32].map(at), [0, 1.5, 3]);
 });
 

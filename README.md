@@ -124,7 +124,8 @@ into a buzz.
 
 Go to a melody or beat, press **D** for **Drive it**, and try the four kinds. You can do it while the song
 plays. It goes on as a **bead**, sitting on the line between the melody and each section that plays it. The
-line is thin while it carries notes and thick once they've become sound, and the bead sits on the thick part.
+section asks for the melody through that drive, so the notes that pass it turn orange on their way to the
+sound.
 
 To drive a part in one section only, go to the section, press the part, then **S**. With **2nd** picked, only
 the second time is driven.
@@ -135,7 +136,7 @@ how loud it comes out.
 
 | To do this                             | Use                                                        |
 | -------------------------------------- | ---------------------------------------------------------- |
-| Put several on, and change their order | Slide a bead past another. You hear them in that order.    |
+| Put several on, and change their order | Slide a bead past another. Nearest the section comes first |
 | Take one off                           | Pull the bead off its line, or right-click it              |
 | Put something else through it          | Drop the bead on another melody or beat, or D in the drive |
 | Give one section its own copy          | **Split it off** in the drive                              |
@@ -175,13 +176,17 @@ other hand and let go of the key.
 ### Read the sky
 
 The **core** is in the middle. It's the whole song, and its sections go round it clockwise from the top, in
-the order you hear them. What they play goes round outside them, and the sounds and anything else those need
-are further out. Aster works out where everything goes from the music, so there's nothing to arrange.
+the order you hear them. The melodies, chords and beats they play go round outside them, and the sounds are
+furthest out, with the drives, filters and shapes that change them. Aster works out where everything goes from
+the music, so there's nothing to arrange.
 
 Every part has its own line, which stops at each section that plays it. The line is heavy while the part keeps
 playing and thin where it only passes a section, so you can see where a part drops out and comes back. Point
-at a part to light its line, or at a section to light every line that stops there. While the song plays, each
-note travels along the lines it's heard through.
+at a part to light its line, or at a section to light every line that stops there.
+
+While the song plays, lights run outwards. The core sets off each section as its turn comes, a section sets
+off a part each time the part comes round, and a part sets off its sound with every note. They leave early, so
+each one reaches the sound as you hear it.
 
 ### Look around
 
