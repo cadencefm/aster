@@ -9,7 +9,7 @@ import { Hands } from "./sky/hands.ts";
 import { Layout } from "./sky/layout.ts";
 import { blank, kindName, type Look } from "./sky/look.ts";
 import { between, type Point } from "./sky/ring.ts";
-import { SCORE } from "./sky/seats.ts";
+import { CORE } from "./sky/seats.ts";
 import { emptySong, type Made, rename } from "./song/edit.ts";
 import { firstLight } from "./song/example.ts";
 import { read, write } from "./song/file.ts";
@@ -88,14 +88,14 @@ class App implements Desk {
     look.visit = inside.visit ?? null;
     look.spot = id === null && !this.book.song.things.length ? { x: 0, y: 0 } : null;
     look.hover = null;
-    if (id === SCORE) look.item ??= spotAt(this.book.song, this.player.position)?.index ?? 0;
+    if (id === CORE) look.item ??= spotAt(this.book.song, this.player.position)?.index ?? 0;
     if (!this.player.playing) this.player.aim("song");
     this.refresh();
   }
 
   back(): void {
     if (this.#options.length) return this.#choose([]);
-    if (this.look.item !== null && this.look.near !== SCORE) {
+    if (this.look.item !== null && this.look.near !== CORE) {
       this.look.item = null;
       return this.refresh();
     }
@@ -186,7 +186,7 @@ class App implements Desk {
   // ---- Following the song -------------------------------------------------
 
   #there(id: Id): boolean {
-    return id === SCORE ? this.book.song.visits.length > 0 : find(this.book.song, id) !== undefined;
+    return id === CORE ? this.book.song.visits.length > 0 : find(this.book.song, id) !== undefined;
   }
 
   #changed(song: Song): void {
@@ -228,7 +228,7 @@ class App implements Desk {
   #alone(): void {
     const { near } = this.look;
     if (!near) return;
-    const thing = find(this.book.song, near), what = near === SCORE ? "song" : near;
+    const thing = find(this.book.song, near), what = near === CORE ? "song" : near;
     if (this.player.playing && this.player.what === what) return this.player.pause();
     if (thing?.kind === "sound") return sample(this, thing);
     this.player.play(what, 0);
@@ -268,7 +268,7 @@ class App implements Desk {
     const name = by<HTMLInputElement>("name");
     name.onchange = () => {
       const { near } = this.look;
-      if (near === SCORE) this.keep((song) => ({ ...song, name: name.value.trim() || song.name }));
+      if (near === CORE) this.keep((song) => ({ ...song, name: name.value.trim() || song.name }));
       else if (near) this.keep((song) => rename(song, near, name.value));
     };
     const file = by<HTMLInputElement>("file");
@@ -544,7 +544,7 @@ class App implements Desk {
     this.#value("tonic", String(song.tonic));
     this.#value("scale", song.scale);
 
-    const thing = look.near && look.near !== SCORE ? find(song, look.near) : undefined;
+    const thing = look.near && look.near !== CORE ? find(song, look.near) : undefined;
     const holding = by("holding");
     holding.hidden = !look.near;
     by("hint").textContent = look.near || !song.things.length
@@ -556,11 +556,11 @@ class App implements Desk {
     this.#slides(song);
     if (!look.near) return;
     button("fit").hidden = !this.layout.moved;
-    const kind = thing ? kindName(thing) : "Song";
+    const kind = thing ? kindName(thing) : "Core";
     by("kind").textContent = (thing?.name ?? song.name).startsWith(kind) ? "" : kind;
     this.#value("name", thing?.name ?? song.name);
     by("reach").textContent = this.#reach(song);
-    const alone = player.playing && player.what === (look.near === SCORE ? "song" : look.near);
+    const alone = player.playing && player.what === (look.near === CORE ? "song" : look.near);
     button("alone").querySelector("span")!.textContent = alone
       ? "Stop"
       : !thing
@@ -589,7 +589,7 @@ class App implements Desk {
   /** Say how far a change made here would be heard. */
   #reach(song: Song): string {
     const { look } = this;
-    const thing = look.near && look.near !== SCORE ? find(song, look.near) : undefined;
+    const thing = look.near && look.near !== CORE ? find(song, look.near) : undefined;
     if (!thing) {
       return `${song.visits.length} ${song.visits.length === 1 ? "visit" : "visits"}. Drag one to move it.`;
     }

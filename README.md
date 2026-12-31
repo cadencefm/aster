@@ -1,9 +1,9 @@
 # Aster
 
 Aster is a place to write music in a browser. You start in an empty sky, make one thing, and build outwards
-from it. Everything you make is a ring: a melody, a set of chords, a beat, a sound, a section and the song
-itself. Come closer to one and it shows more of itself, until you're writing in it with everything it's wired
-to gathered round.
+from it. Everything you make is a ring: a melody, a set of chords, a beat, a sound, a section and the core
+where the whole song comes together. Come closer to one and it shows more of itself, until you're writing in
+it with everything it's wired to gathered round.
 
 Aster is a working name for an experiment, so anything here may change.
 
@@ -64,9 +64,9 @@ Your work stays in this browser, and **Save to a file** in the song's menu keeps
 
 ### Read the sky
 
-The song is in the middle. Its sections go round it clockwise from the top, in the order you hear them. What
-they play goes round outside them, and the sounds and anything else those need are further out. Aster works
-out where everything goes from the music, so there's nothing to arrange.
+The **core** is in the middle. It's the whole song, and its sections go round it clockwise from the top, in
+the order you hear them. What they play goes round outside them, and the sounds and anything else those need
+are further out. Aster works out where everything goes from the music, so there's nothing to arrange.
 
 Every part has its own line, which stops at each section that plays it. The line is heavy while the part keeps
 playing and thin where it only passes a section, so you can see where a part drops out and comes back. Point
@@ -87,7 +87,7 @@ Whatever is in the middle gathers what it's wired to and takes the four keys, an
 without leaving its place. Halfway between two rings, both are in full view.
 
 Every ring you go to is as close as you last chose, up to where it fills the window, and the whole sky keeps
-its own view. The song's ring waits in the corner whenever it's out of sight.
+its own view. The core waits in the corner whenever it's out of sight.
 
 ## What it can't do yet
 

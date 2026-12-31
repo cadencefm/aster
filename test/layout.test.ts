@@ -3,7 +3,7 @@ import { firstLight } from "../web/song/example.ts";
 import { part } from "../web/sky/camera.ts";
 import { Layout } from "../web/sky/layout.ts";
 import { orbits } from "../web/sky/orbits.ts";
-import { neighbours, SCORE, seats } from "../web/sky/seats.ts";
+import { CORE, neighbours, seats } from "../web/sky/seats.ts";
 import type { Id } from "../web/song/model.ts";
 
 const TAU = Math.PI * 2;
@@ -140,20 +140,20 @@ Deno.test("what you're going to never swings away from you first", () => {
   }
 });
 
-Deno.test("the song's ring is in the sky with its sections and in the corner everywhere else", () => {
+Deno.test("the core is in the sky with its sections and in the corner everywhere else", () => {
   const { layout, song, go } = settled();
   const clear = () =>
     song.things.every((thing) => {
-      const a = layout.ring(SCORE)!, b = layout.ring(thing.id)!;
+      const a = layout.ring(CORE)!, b = layout.ring(thing.id)!;
       return Math.hypot(a.x - b.x, a.y - b.y) > a.r + b.r;
     });
-  assert.ok(!layout.away(SCORE) && clear());
+  assert.ok(!layout.away(CORE) && clear());
   go(song.things[0]!.id);
-  assert.ok(layout.away(SCORE));
-  assert.deepEqual([layout.ring(SCORE)!.x, layout.ring(SCORE)!.light], [62, 1]);
-  go(SCORE);
-  assert.ok(!layout.away(SCORE));
-  assert.ok(close(layout.ring(SCORE)!.r, layout.reach));
+  assert.ok(layout.away(CORE));
+  assert.deepEqual([layout.ring(CORE)!.x, layout.ring(CORE)!.light], [62, 1]);
+  go(CORE);
+  assert.ok(!layout.away(CORE));
+  assert.ok(close(layout.ring(CORE)!.r, layout.reach));
 });
 
 Deno.test("something beside a ring is still away from its place while you carry it", () => {

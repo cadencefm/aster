@@ -44,7 +44,7 @@ import {
 } from "../song/model.ts";
 import { handles, presets } from "../song/sounds.ts";
 import { type Chosen, isWritten, nothing, source, type Written } from "./chosen.ts";
-import { SCORE } from "./seats.ts";
+import { CORE } from "./seats.ts";
 
 export type Way = "up" | "left" | "down" | "right";
 export type Compass = Partial<Record<Way, Option>>;
@@ -52,7 +52,7 @@ export type Compass = Partial<Record<Way, Option>>;
 export function compass(desk: Desk): Compass {
   const { song } = desk.book, { look } = desk;
   if (look.near === null) return look.spot ? begin(desk) : {};
-  if (look.near === SCORE) return score(desk);
+  if (look.near === CORE) return core(desk);
   const thing = find(song, look.near);
   switch (thing?.kind) {
     case "phrase":
@@ -359,7 +359,7 @@ function section(desk: Desk, thing: Section): Compass {
       label: "Then a new section",
       act: () => desk.make((song) => andThen(song, thing.id)),
     },
-    down: { label: "See the song", act: () => desk.go(SCORE, { item: at ?? Math.max(0, last) }) },
+    down: { label: "Go to the core", act: () => desk.go(CORE, { item: at ?? Math.max(0, last) }) },
   };
   if (outside.length) {
     points.left = {
@@ -379,7 +379,7 @@ function section(desk: Desk, thing: Section): Compass {
   return points;
 }
 
-function score(desk: Desk): Compass {
+function core(desk: Desk): Compass {
   const { song } = desk.book;
   const at = desk.look.item;
   const here = at === null ? undefined : song.visits[at];
@@ -408,7 +408,7 @@ export function takeAway(desk: Desk): void {
   const { look } = desk, { song } = desk.book;
   if (look.near === null) return;
   const { item } = look;
-  if (look.near === SCORE) {
+  if (look.near === CORE) {
     if (item === null) return;
     desk.keep((song) => removeVisit(song, item));
     look.item = desk.book.song.visits.length ? Math.min(item, desk.book.song.visits.length - 1) : null;

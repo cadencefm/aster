@@ -7,11 +7,11 @@ material and for designing sounds, and what we'd have to try to find out. Change
 
 Four rules have held up so far. New ideas should keep them, or have a good reason not to.
 
-1. **Round is time.** One turn of a melody is its steps, one turn of a section its bars, one turn of the song
-   all of it, and one turn of a sound the life of a single note.
+1. **Round is time.** One turn of a melody is its steps, one turn of a section its bars, one turn of the core
+   the whole song, and one turn of a sound the life of a single note.
 2. **Out is more.** Higher in a melody, brighter or louder in a sound.
 3. **The middle is what you hear.** What it's made of is further out. Follow any line inwards and you end up
-   at the song.
+   at the core.
 4. **Each thing is written once.** A line shows every place it's used: heavy where it plays, thin where it
    only passes.
 
@@ -156,7 +156,7 @@ and where the sound goes quiet.
 
 - An effect on one part has one input, so it's a **bead on its line**, like a transposition is. Order on the
   line is order in the sound.
-- A room or echo that many parts share could sit on an orbit between the song and its sections, since that's
+- A room or echo that many parts share could sit on an orbit between the core and its sections, since that's
   what the sound passes on its way to the middle. How heavy a part's line is there would be how much it sends.
 - Every line runs clockwise. **Feedback could be the one line that runs the other way**, so you'd never
   mistake it for anything else. It always needs a delay in it, and the delay would be something you can see on

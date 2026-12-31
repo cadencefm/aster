@@ -2,12 +2,12 @@
 import { get, type Id, type Song, wires } from "../song/model.ts";
 import { type Point, TAU } from "./ring.ts";
 
-/** The song's own ring. It holds the visits, so it isn't one of the things. */
-export const SCORE = "score";
+/** The ring in the middle, where the whole song comes together. It holds the visits, so it isn't one of the things. */
+export const CORE = "core";
 
 /** Everything directly wired to a thing. */
 export function neighbours(song: Song, id: Id): Id[] {
-  if (id === SCORE) return [...new Set(song.visits.map((visit) => visit.section))];
+  if (id === CORE) return [...new Set(song.visits.map((visit) => visit.section))];
   const near = wires(song).flatMap((wire) =>
     wire.from === id ? [wire.to] : wire.to === id ? [wire.from] : []
   );
@@ -71,7 +71,7 @@ export function firstHeard(song: Song): Map<Id, number> {
 /** The direction each neighbour comes from, clockwise from straight up. */
 export function directions(song: Song, id: Id, places: ReadonlyMap<Id, Point>): { id: Id; angle: number }[] {
   const from = places.get(id)!;
-  const heard = id === SCORE ? firstHeard(song) : null;
+  const heard = id === CORE ? firstHeard(song) : null;
   return neighbours(song, id).map((each) => ({
     id: each,
     angle: heard?.get(each) ?? towards(from, places.get(each)!),

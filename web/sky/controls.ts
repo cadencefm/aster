@@ -2,7 +2,7 @@
 import { changeStage, mixPart, setOctave } from "../song/edit.ts";
 import { find, type Section, type Song, type Sound } from "../song/model.ts";
 import { handles } from "../song/sounds.ts";
-import { SCORE } from "./seats.ts";
+import { CORE } from "./seats.ts";
 import type { Look } from "./look.ts";
 
 export interface Slider {
@@ -16,7 +16,7 @@ export interface Slider {
 const percent = (value: number) => `${Math.round(value * 100)}`;
 
 export function controls(song: Song, look: Look): Slider[] {
-  if (look.near === SCORE) return ofSong(song);
+  if (look.near === CORE) return ofSong(song);
   const thing = look.near ? find(song, look.near) : undefined;
   switch (thing?.kind) {
     case "phrase":
