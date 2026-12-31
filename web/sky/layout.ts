@@ -46,7 +46,7 @@ export class Layout {
   #camera: View = { x: 0, y: 0, zoom: 1 };
   #rest: Rest | null = { on: null };
   #near: Id | null = null;
-  /** How close you like to be to a ring. 1 leaves room for what's around it. */
+  /** How close you like to be to a ring. 1 leaves room for what's around it. Going to one never crops it. */
   #closeness = 1;
   /** How you like to see the whole sky, if you've chosen. */
   #whole: View | null = null;
@@ -158,7 +158,7 @@ export class Layout {
   go(id: Id | null): void {
     // However you were looking just now is how you'll look next time, unless you were still on the way.
     if (!this.#rest) {
-      if (this.arrived) this.#closeness = Math.min(8, this.#fullness(this.#near!));
+      if (this.arrived) this.#closeness = this.#fullness(this.#near!);
       else if (this.#near === null && this.#camera.zoom * sizes.section < this.reach / 2) {
         this.#whole = this.#camera;
       }
@@ -345,7 +345,9 @@ export class Layout {
     if (!this.#rest) return null;
     const { on } = this.#rest;
     if (on === null) return this.#whole ?? this.#around();
-    return { ...this.#places.get(on)!, zoom: this.reach * this.#closeness / this.#homes.get(on)!.size };
+    const { width, height, top, bottom } = this.#stage;
+    const r = Math.min(this.reach * this.#closeness, width / 2, (height - top - bottom) / 2);
+    return { ...this.#places.get(on)!, zoom: r / this.#homes.get(on)!.size };
   }
 
   /** A view with everything in it. */
