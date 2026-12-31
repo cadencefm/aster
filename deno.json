@@ -1,0 +1,17 @@
+{
+  "tasks": {
+    "dev": "deno run --no-remote --allow-net=127.0.0.1:8010 --allow-read=web tools/serve.ts",
+    "test": "deno test --no-remote --allow-read test/",
+    "check": "deno fmt --check && deno lint && deno check web tools test && deno task test"
+  },
+  "compilerOptions": {
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "lib": ["dom", "dom.iterable", "esnext", "deno.ns"]
+  },
+  "fmt": { "lineWidth": 110, "exclude": ["dist", "tmp"] },
+  "lint": { "exclude": ["dist", "tmp"] }
+}

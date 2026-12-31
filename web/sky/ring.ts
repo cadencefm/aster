@@ -1,0 +1,172 @@
+// Turning music into places on a ring and back. Drawing and touch share these,
+// so what you see is what you can hold.
+import type { Song, Thing } from "../song/model.ts";
+import { get } from "../song/model.ts";
+import { strikes } from "../song/play.ts";
+
+export const TAU = 2 * Math.PI;
+
+export interface Point {
+  readonly x: number;
+  readonly y: number;
+}
+export interface Ring extends Point {
+  readonly r: number;
+}
+
+export const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+export const between = (value: number, low = 0, high = 1) => Math.min(high, Math.max(low, value));
+export const ease = (t: number) => t * t * (3 - 2 * t);
+export const apart = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
+
+/** `turn` runs from 0 to 1, clockwise from the top. `out` is 0 at the centre and 1 at the rim. */
+export function on(ring: Ring, turn: number, out: number): Point {
+  const angle = turn * TAU;
+  return { x: ring.x + Math.sin(angle) * out * ring.r, y: ring.y - Math.cos(angle) * out * ring.r };
+}
+
+export function where(ring: Ring, at: Point): { turn: number; out: number } {
+  const x = at.x - ring.x, y = at.y - ring.y;
+  const turn = Math.atan2(x, -y) / TAU;
+  return { turn: turn < 0 ? turn + 1 : turn, out: Math.hypot(x, y) / ring.r };
+}
+
+/** The canvas angle for a turn. */
+export const radians = (turn: number) => (turn - 0.25) * TAU;
+
+/** The middle of every ring is kept clear for its name. */
+export const HUB = 0.29;
+const INNER = 0.38, OUTER = 0.9;
+
+export interface Span {
+  readonly low: number;
+  readonly high: number;
+}
+
+/**
+ * The degrees a ring makes room for. It grows a whole octave at a time and
+ * already allows for where the chords will take a tune, so adding a note
+ * never moves the others from under your hand.
+ */
+export function spanOf(song: Song, thing: Thing): Span {
+  if (thing.kind === "chords") return { low: -3, high: 5 };
+  if (thing.kind !== "phrase" && thing.kind !== "follow") return { low: 0, high: 1 };
+  const degrees = strikes(song, thing).map((each) => each.degree);
+  let low = -2, high = 9;
+  if (thing.kind === "follow" && thing.how === "move") {
+    const roots = get(song, thing.chords, "chords").chords.map((chord) => chord.root);
+    low += Math.min(0, ...roots);
+    high += Math.max(0, ...roots);
+  }
+  while (degrees.some((each) => each < low)) low -= 7;
+  while (degrees.some((each) => each > high)) high += 7;
+  return { low, high };
+}
+
+export function outOf(span: Span, degree: number): number {
+  return mix(INNER, OUTER, (degree - span.low) / (span.high - span.low));
+}
+
+export function degreeAt(span: Span, out: number): number {
+  const degree = Math.round(
+    between(mix(span.low, span.high, (out - INNER) / (OUTER - INNER)), span.low, span.high),
+  );
+  // Rounding can leave a negative zero, which a saved song wouldn't keep.
+  return degree || 0;
+}
+
+/** Drums sit on their own circles, the first nearest the middle. */
+export function outOfPiece(count: number, piece: number): number {
+  return mix(0.46, 0.84, count > 1 ? piece / (count - 1) : 0.5);
+}
+
+export function pieceAt(count: number, out: number): number {
+  return Math.round(between(count > 1 ? (out - 0.46) / 0.38 : 0) * (count - 1));
+}
+
+/** A part's band in a section, the first part outermost. */
+export function band(count: number, index: number): { inner: number; outer: number } {
+  const height = Math.min(0.16, 0.58 / Math.max(1, count));
+  const outer = 0.94 - index * height;
+  return { inner: outer - height * 0.86, outer };
+}
+
+export function bandAt(count: number, out: number): number | undefined {
+  for (let i = 0; i < count; i++) {
+    const { inner, outer } = band(count, i);
+    if (out >= inner - 0.01 && out <= outer + 0.02) return i;
+  }
+  return undefined;
+}
+
+/** Turning the handle on the rim this far adds one step, or one bar in a section. */
+export const STEP_TURN = 1 / 48;
+export const BAR_TURN = 1 / 14;
+
+// One note's life round a ring: it rises, falls to where it holds, and leaves
+// a tail. Short times get more room than their share, since they matter most.
+const RISE = 0.2, FALL = 0.3, HOLD = 0.14, TAIL = 0.28;
+const shares = { rise: [0.0005, 4, RISE], fall: [0.01, 8, FALL], tail: [0.01, 8, TAIL] } as const;
+
+function share(seconds: number, kind: keyof typeof shares): number {
+  const [low, high, most] = shares[kind];
+  return most * (0.06 + 0.94 * between(Math.log(seconds / low) / Math.log(high / low)));
+}
+
+export function secondsFor(turn: number, kind: keyof typeof shares): number {
+  const [low, high, most] = shares[kind];
+  return low * (high / low) ** between((turn / most - 0.06) / 0.94);
+}
+
+export interface Life {
+  readonly rise: number;
+  readonly fall: number;
+  readonly hold: number;
+  readonly tail: number;
+}
+
+/** Where each stage of the note ends, in turns. */
+export function lifeOf(envelope: Life): { top: number; held: number; off: number; end: number } {
+  const top = share(envelope.rise, "rise");
+  const held = top + share(envelope.fall, "fall");
+  const off = held + (envelope.hold > 0.001 ? HOLD : 0);
+  return { top, held, off, end: off + share(envelope.tail, "tail") };
+}
+
+const DROP = Math.log(1000);
+
+/** The envelope's height at a turn round the ring. */
+export function heightAt(envelope: Life, turn: number): number {
+  const { top, held, off, end } = lifeOf(envelope);
+  if (turn < 0 || turn >= end) return 0;
+  if (turn < top) return turn / top;
+  if (turn < held) {
+    return envelope.hold + (1 - envelope.hold) * Math.exp(-DROP * ((turn - top) / (held - top)) ** 1.6);
+  }
+  if (turn < off) return envelope.hold;
+  const from = envelope.hold > 0.001 ? envelope.hold : 0;
+  return from * Math.exp(-DROP * (turn - off) / (end - off));
+}
+
+/** Where a note of this age is on the ring, given how long it's held. */
+export function lifeTurn(envelope: Life, age: number, gate: number): number {
+  const { top, held, off, end } = lifeOf(envelope);
+  if (age >= gate) return mix(off, end, between((age - gate) / envelope.tail));
+  if (age < envelope.rise) return top * age / envelope.rise;
+  const falling = (age - envelope.rise) / envelope.fall;
+  if (falling < 1) return mix(top, held, between(falling) ** (1 / 1.6));
+  return mix(
+    held,
+    off,
+    between((age - envelope.rise - envelope.fall) / Math.max(0.05, gate - envelope.rise - envelope.fall)),
+  );
+}
+
+const LOUD = [0.38, 0.92] as const;
+export const loudOut = (height: number) => mix(LOUD[0], LOUD[1], height);
+export const loudAt = (out: number) => between((out - LOUD[0]) / (LOUD[1] - LOUD[0]));
+
+const DARK = 40, BRIGHT = 16000;
+export const brightOut = (hz: number) =>
+  mix(LOUD[0], LOUD[1], between(Math.log(hz / DARK) / Math.log(BRIGHT / DARK)));
+export const brightAt = (out: number) => DARK * (BRIGHT / DARK) ** loudAt(out);

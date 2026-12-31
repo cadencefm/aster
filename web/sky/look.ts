@@ -1,0 +1,78 @@
+// What you're looking at and holding. None of this is part of the song.
+import type { Id, Song, Thing } from "../song/model.ts";
+import type { Playing } from "../song/play.ts";
+import type { Point, Span } from "./ring.ts";
+
+export interface Look {
+  /** The ring that's open, or null for the whole sky. */
+  open: Id | null;
+  /** A chord, a part or a visit chosen inside the open ring. */
+  item: number | null;
+  /** The visit a section was opened from. Null means every time it plays. */
+  visit: number | null;
+  /** Which drum of a kit is open. */
+  piece: number;
+  /** An empty spot you pressed, waiting for you to choose what goes there. */
+  spot: Point | null;
+  hover: Id | null;
+  carried: { id: Id; at: Point } | null;
+  /** What letting go of the carried thing here would do. */
+  join: { onto: Id; verb: string } | null;
+  /** The note under your hand, and whether letting go would remove it. */
+  note: { index: number; leaving: boolean } | null;
+  /** The pitches a ring made room for when the gesture began, so it stays still. */
+  span: { id: Id; span: Span } | null;
+}
+
+export function blank(): Look {
+  return {
+    open: null,
+    item: null,
+    visit: null,
+    piece: 0,
+    spot: null,
+    hover: null,
+    carried: null,
+    join: null,
+    note: null,
+    span: null,
+  };
+}
+
+export interface Moment {
+  readonly playing: boolean;
+  readonly what: Playing;
+  readonly position: number;
+  readonly heads: ReadonlyMap<Id, number>;
+  /** How loud each channel is, by section and part. */
+  readonly peaks: ReadonlyMap<string, number>;
+}
+
+const hues = {
+  phrase: ["#ffcb86", "#8fc4ff", "#ffa3a0", "#e9e08c", "#ffb7d5", "#9fe3c0"],
+  chords: ["#bba6ff", "#8fa4ff", "#dba0f5"],
+  beat: ["#ff8f9f", "#ffad85", "#f58fd0"],
+  section: ["#a9c9ff", "#9fd9e8", "#c3bdff", "#b8d6c8"],
+  sound: ["#7fdcca"],
+} as const;
+
+/** Each thing keeps a colour of its own, and what it feeds borrows it. */
+export function colour(song: Song, thing: Thing): string {
+  if (thing.kind === "follow") return colour(song, song.things.find((each) => each.id === thing.phrase)!);
+  const alike = song.things.filter((each) => each.kind === thing.kind);
+  const set = hues[thing.kind];
+  return set[alike.indexOf(thing) % set.length] ?? set[0];
+}
+
+export function kindName(thing: Thing): string {
+  return {
+    phrase: "Melody",
+    chords: "Chords",
+    follow: "Follow",
+    beat: "Beat",
+    sound: "Sound",
+    section: "Section",
+  }[
+    thing.kind
+  ];
+}

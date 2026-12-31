@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#080c1a">
+    <title>Aster</title>
+    <link rel="icon" href="./aster.svg">
+    <link rel="stylesheet" href="./style.css">
+    <script type="module" src="./app.ts"></script>
+  </head>
+  <body>
+    <canvas id="night" aria-hidden="true"></canvas>
+    <canvas id="sky" tabindex="0" aria-label="The song, as rings you can open"></canvas>
+
+    <header>
+      <button type="button" id="menu" aria-haspopup="true">
+        <img src="./aster.svg" alt="" width="24" height="24"><span id="title">New song</span>
+      </button>
+      <div class="transport">
+        <button type="button" id="play" aria-label="Play">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path class="go" d="M8 5.4v13.2L18.6 12z" />
+            <path class="wait" d="M7 5.5h3.6v13H7zM13.4 5.5H17v13h-3.6z" />
+          </svg>
+        </button>
+        <output id="place" aria-label="Where the music is">1.1</output>
+        <button type="button" id="loop" aria-pressed="true" aria-label="Start over at the end">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M17 4l3 3-3 3M20 7H8a4 4 0 0 0-4 4v1M7 20l-3-3 3-3M4 17h12a4 4 0 0 0 4-4v-1" />
+          </svg>
+        </button>
+      </div>
+      <div class="settings">
+        <label>Tempo <input id="tempo" type="number" min="40" max="220" step="1"></label>
+        <label><span class="hidden">Key</span><select id="tonic"></select></label>
+        <label><span class="hidden">Scale</span><select id="scale"></select></label>
+        <button type="button" id="meter" aria-label="Output level"><i></i><i></i></button>
+        <button type="button" id="undo"
+          aria-label="Undo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7L4 12l5 5M4.6 12H14a5 5 0 0 1 5 5v1" /></svg></button>
+        <button type="button" id="redo"
+          aria-label="Redo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 7l5 5-5 5M19.4 12H10a5 5 0 0 0-5 5v1" /></svg></button>
+      </div>
+    </header>
+
+    <div id="welcome">
+      <p>Start with anything.</p>
+      <button type="button" id="example">or open a small song</button>
+    </div>
+
+    <nav id="compass" aria-label="What next">
+      <button type="button" data-way="up"><kbd>W</kbd><span></span></button>
+      <button type="button" data-way="left"><kbd>A</kbd><span></span></button>
+      <button type="button" data-way="down"><kbd>S</kbd><span></span></button>
+      <button type="button" data-way="right"><kbd>D</kbd><span></span></button>
+    </nav>
+    <div id="choices" role="menu" hidden></div>
+
+    <footer>
+      <div id="chips"></div>
+      <div id="holding">
+        <div class="who">
+          <span id="kind"></span>
+          <input id="name" aria-label="Name" maxlength="40" spellcheck="false">
+          <span id="reach"></span>
+        </div>
+        <div id="sliders"></div>
+        <div class="does">
+          <button type="button" id="alone"><kbd>F</kbd><span>Hear just this</span></button>
+          <button type="button" id="take"><kbd>X</kbd><span>Remove</span></button>
+          <button type="button" id="back"><kbd>Q</kbd><span>Back</span></button>
+        </div>
+      </div>
+      <p id="hint"></p>
+    </footer>
+    <p id="message" role="status"></p>
+    <input id="file" type="file" accept=".json,application/json" hidden>
+  </body>
+</html>
