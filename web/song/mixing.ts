@@ -107,8 +107,11 @@ function reaches(song: Song, from: Id, to: Id): boolean {
   return from === to || get(song, from, "strip").sends.some((send) => reaches(song, send.to, to));
 }
 
-/** Send some of a strip to another. Turned all the way down, it's still there to turn up. */
-export function sendTo(song: Song, id: Id, to: Id, level: number): Song {
+/**
+ * Send some of a strip to another, enough to hear unless you say how much.
+ * Turned all the way down, it's still there to turn up.
+ */
+export function sendTo(song: Song, id: Id, to: Id, level = 0.25): Song {
   const strip = get(song, id, "strip"), at = strip.sends.findIndex((send) => send.to === to);
   const send = { to, level: clamp(level, ...limits.level) };
   if (at >= 0) return put(song, { ...strip, sends: strip.sends.with(at, send) });

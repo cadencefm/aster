@@ -256,6 +256,18 @@ Deno.test("until there is a section, play sounds everything in the sky", () => {
   assert.deepEqual([...heads(song, "song", 20).all], [[tune.id, 4], [beat.id, 8]]);
 });
 
+Deno.test("a full beat takes no more hits, and still lets you change the ones it has", () => {
+  const made = addBeat(emptySong()), beat = get(made.song, made.id, "beat");
+  const hits = Array.from({ length: limits.notes }, (_, i) => ({ at: i / 64, piece: 0, force: 0.5 }));
+  const full = {
+    ...made.song,
+    things: made.song.things.map((each) => each === beat ? { ...beat, hits } : each),
+  };
+  assert.throws(() => setHit(full, made.id, 1, 0, true), /can't hold any more/);
+  assert.equal(get(setHit(full, made.id, 0, 0, true, 1), made.id, "beat").hits.length, limits.notes);
+  assert.equal(get(setHit(full, made.id, 0, 0, false), made.id, "beat").hits.length, limits.notes - 1);
+});
+
 Deno.test("each new chord leads somewhere from the last", () => {
   const made = addChords(emptySong());
   let song = made.song;

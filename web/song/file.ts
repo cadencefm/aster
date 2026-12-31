@@ -6,6 +6,7 @@ import {
   type Chord,
   comesOut,
   type Dial,
+  effectKinds,
   find,
   get,
   type Hit,
@@ -21,6 +22,7 @@ import {
   type Part,
   playedBy,
   type Send,
+  shapingKinds,
   type Song,
   type Stretch,
   type Thing,
@@ -450,7 +452,7 @@ export function read(text: string): Song {
 /** Every reference has to lead to the right kind of thing. */
 function connect(song: Song): void {
   const kinds = new Map(song.things.map((each) => [each.id, each.kind]));
-  const want = (id: Id, options: string[], from: string) => {
+  const want = (id: Id, options: readonly string[], from: string) => {
     if (!options.includes(kinds.get(id) ?? "")) {
       throw new Error(`This file can't be opened: ${from} is missing its ${options[0]}.`);
     }
@@ -459,7 +461,7 @@ function connect(song: Song): void {
     for (const id of all.flatMap(playedBy)) want(id, ["phrase", "chords", "follow", "beat", "shape"], from);
     for (const { through = [] } of all) {
       unique([...through], "effects on a part");
-      for (const id of through) want(id, ["drive", "compressor"], from);
+      for (const id of through) want(id, shapingKinds, from);
     }
   };
   unique(song.things.map((each) => each.id), "things");
@@ -520,7 +522,7 @@ function connect(song: Song): void {
         unique([...each.through], "effects on a strip");
         unique(each.sends.map(({ to }) => to), "sends from a strip");
         for (const id of each.hears) want(id, ["sound", "kit"], each.name);
-        for (const id of each.through) want(id, ["drive", "compressor", "room", "echo"], each.name);
+        for (const id of each.through) want(id, effectKinds, each.name);
         for (const { to } of each.sends) want(to, ["strip"], each.name);
         break;
       case "noise":

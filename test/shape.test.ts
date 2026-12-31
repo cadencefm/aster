@@ -1,5 +1,14 @@
 import assert from "node:assert/strict";
-import { addBeat, addPhrase, addSection, bringIn, changePart, emptySong, remove } from "../web/song/edit.ts";
+import {
+  addBeat,
+  addPhrase,
+  addSection,
+  bringIn,
+  changePart,
+  emptySong,
+  remove,
+  resize,
+} from "../web/song/edit.ts";
 import { copySound } from "../web/song/making.ts";
 import { read, write } from "../web/song/file.ts";
 import { find, get, playedBy, type Shape, type Song, type Target } from "../web/song/model.ts";
@@ -122,6 +131,17 @@ Deno.test("a corner stays between its neighbours, and a shape keeps its last one
   assert.deepEqual(get(song, made.id, "shape").corners, [{ at: 32, height: 1 }, { at: 32, height: 1 }]);
   song = removeCorner(removeCorner(song, made.id, 0), made.id, 0);
   assert.deepEqual(get(song, made.id, "shape").corners.length, 1);
+});
+
+Deno.test("in a shape made shorter, the last corner still can't go behind the one before it", () => {
+  const made = addShape(emptySong());
+  const close = drawTo(made.song, made.id, { at: 62, height: 0.2 }, { at: 63, height: 0.9 });
+  const short = resize(close, made.id, 8), last = get(short, made.id, "shape").corners.length - 1;
+  const song = moveCorner(short, made.id, last, { at: 0, height: 0.5 });
+  const [before, after] = get(song, made.id, "shape").corners.slice(-2);
+  assert.ok(before!.at <= after!.at);
+  assert.equal(after!.height, 0.5);
+  assert.deepEqual(read(write(song)), song);
 });
 
 Deno.test("turning a shape over or back twice leaves it as it was, and slower takes twice as long", () => {

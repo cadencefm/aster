@@ -8,9 +8,6 @@ import { type Compass, rings } from "./choices.ts";
 import { waysThrough } from "./effects.ts";
 import { moveIt } from "./moving.ts";
 
-/** How much a new send starts at. */
-const SOME = 0.25;
-
 export function mixer(desk: Desk, strip: Strip): Compass {
   return strip.hears.length ? comingOut(desk, strip) : comingBack(desk, strip);
 }
@@ -48,7 +45,7 @@ function comingBack(desk: Desk, strip: Strip): Compass {
             rings(
               others.map((each) => () => ({
                 label: each.name,
-                song: sendTo(song, each.id, id, SOME),
+                song: sendTo(song, each.id, id),
                 shows: each.id,
               })),
             ),
@@ -80,7 +77,7 @@ function sending({ book: { song } }: Desk, { id, sends }: Strip) {
   const already = new Set([id, ...sends.map(({ to }) => to)]);
   const made = (like: Fresh) => (): Choice => {
     const { song: next, id: to } = addReturn(song, like);
-    return { label: like.name, song: sendTo(next, id, to, SOME), shows: to };
+    return { label: like.name, song: sendTo(next, id, to), shows: to };
   };
   return {
     label: "Send it",
@@ -89,7 +86,7 @@ function sending({ book: { song } }: Desk, { id, sends }: Strip) {
       rings([
         ...returns(song).filter((each) => !already.has(each.id)).map((each) => () => ({
           label: `To ${each.name}`,
-          song: sendTo(song, id, each.id, SOME),
+          song: sendTo(song, id, each.id),
           shows: each.id,
         })),
         ...[...characters.room, ...characters.echo].map(made),

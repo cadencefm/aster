@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import type { Choice, Desk } from "../web/desk.ts";
-import type { Compass } from "../web/sky/choices.ts";
+import { type Compass, rings } from "../web/sky/choices.ts";
 import { compass } from "../web/sky/compass.ts";
 import { fan, MANY, past, type Way } from "../web/sky/fan.ts";
 import { Layout } from "../web/sky/layout.ts";
@@ -25,6 +25,10 @@ import { find, get, type Id, isMaterial, limits, playedBy, type Song } from "../
 
 const ways: readonly Way[] = ["up", "right", "down", "left"];
 const apart = (a: Ring, b: Ring) => Math.hypot(a.x - b.x, a.y - b.y);
+
+Deno.test("a key with nothing to choose from says so", () => {
+  assert.throws(() => rings([]), /nothing to choose from/);
+});
 
 /** What the four keys offer when you're at a ring, or at something inside it. */
 function at(song: Song, near: Id, item: number | null = null): Compass {

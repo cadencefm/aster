@@ -567,6 +567,7 @@ export function apartFrom(song: Song, id: Id, notes: readonly number[]): Made {
 export function setHit(song: Song, id: Id, piece: number, at: number, on: boolean, force = 0.8): Song {
   const beat = get(song, id, "beat");
   const others = beat.hits.filter((hit) => hit.piece !== piece || hit.at !== at);
+  if (on && others.length >= limits.notes) throw new Error("This beat can't hold any more hits.");
   return put(song, { ...beat, hits: on ? [...others, { at, piece, force }] : others });
 }
 

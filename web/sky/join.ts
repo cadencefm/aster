@@ -62,7 +62,7 @@ export function join(
       song,
       `Send ${thing.name} to ${target.name}`,
       onto,
-      (song) => sendTo(song, carried, onto, 0.25),
+      (song) => sendTo(song, carried, onto),
     );
   }
   if (target.kind === "section" && isMaterial(thing)) {
@@ -167,7 +167,7 @@ function send(song: Song, effect: Id, other: Thing, to: Id): Join | null {
     song,
     `Send ${name} to ${back.name}`,
     to,
-    (song) => fresh.reduce((next, { id }) => sendTo(next, id, back.id, 0.25), song),
+    (song) => fresh.reduce((next, { id }) => sendTo(next, id, back.id), song),
   );
 }
 
