@@ -227,8 +227,8 @@ function ofShape(song: Song, { id, moves }: Shape): Slider[] {
     const size = (value: number) => {
       const by = Math.abs(value);
       if (kind === "filter") return `${by.toFixed(1)} oct`;
-      if (kind === "wave") return `${by} semitones`;
-      return move.dial === "side" ? `${percent(by)}%` : `${by} dB`;
+      if (kind === "wave") return `${decimal(by)} semitones`;
+      return move.dial === "side" ? `${percent(by)}%` : `${decimal(by)} dB`;
     };
     const { dial } = move;
     return {
@@ -237,7 +237,7 @@ function ofShape(song: Song, { id, moves }: Shape): Slider[] {
         : dial === "level" && kind === "drive"
         ? `${name} level`
         : typeof dial === "object"
-        ? `To ${find(song, dial.sends)!.name}`
+        ? `${name} to ${find(song, dial.sends)!.name}`
         : name,
       range: [-far, far, kind === "filter" ? 0.1 : dial === "side" ? 0.02 : 1] as const,
       value: move.by,

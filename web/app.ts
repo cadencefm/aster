@@ -866,6 +866,7 @@ class App implements Desk {
     this.#sliders = controls(song, this.look);
     const row = by("sliders");
     const key = this.#sliders.map((slider) => slider.name).join();
+    row.classList.toggle("many", this.#sliders.length > 5);
     if (row.dataset["key"] !== key) {
       row.dataset["key"] = key;
       row.replaceChildren(...this.#sliders.map((slider, index) => {
