@@ -1,0 +1,16 @@
+name: Something you wish you could do
+description: A musical idea that Aster gets in the way of
+labels: [enhancement]
+body:
+  - type: textarea
+    id: music
+    attributes:
+      label: What were you trying to make?
+      description: Tell us about the music first.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How could it work?
+      description: What would you see, hear and do? A sketch or another instrument that does it well helps too.

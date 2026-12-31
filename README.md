@@ -252,6 +252,11 @@ of instruments, adding a drum to a kit, and a part that starts partway through a
 
 [Material and sound](docs/material-and-sound.md) collects ideas for where it could go next.
 
+## Work on it
+
+[How Aster works](ARCHITECTURE.md) is the way in to the code, and [contributing](CONTRIBUTING.md) says how to
+try, check and send a change.
+
 ## License
 
 [MIT](LICENSE)
