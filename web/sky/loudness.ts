@@ -1,6 +1,6 @@
 // How loud everything is, falling away smoothly so your eye can follow it.
 import type { Id } from "../song/model.ts";
-import type { Loud } from "./look.ts";
+import type { Loud, Pressed } from "./look.ts";
 
 /** How many places round the main remember how loud it was. */
 const PLACES = 720;
@@ -8,6 +8,7 @@ const GONE = 1e-4;
 
 export class Loudness {
   readonly strips = new Map<Id, Loud>();
+  readonly presses = new Map<Id, Pressed>();
   heard = new Float32Array(PLACES);
   /** Whether anything is still falling away. */
   moving = false;
@@ -21,7 +22,7 @@ export class Loudness {
   }
 
   /** Take what the engine has said since last time. */
-  hear(now: Map<Id, Loud>, seconds: number): void {
+  hear(now: Map<Id, Loud>, pressed: Map<Id, Pressed>, seconds: number): void {
     const fall = Math.exp(-seconds * 9);
     this.moving = false;
     for (const id of new Set([...this.strips.keys(), ...now.keys()])) {
@@ -37,6 +38,19 @@ export class Loudness {
       }
     }
     now.clear();
+    for (const id of new Set([...this.presses.keys(), ...pressed.keys()])) {
+      const { loud, held } = this.presses.get(id) ?? { loud: 0, held: 0 }, next = pressed.get(id);
+      const press = {
+        loud: Math.max(loud * fall, next?.loud ?? 0),
+        held: Math.max(held * fall * fall, next?.held ?? 0),
+      };
+      if (press.loud < GONE && press.held < GONE) this.presses.delete(id);
+      else {
+        this.presses.set(id, press);
+        this.moving = true;
+      }
+    }
+    pressed.clear();
   }
 
   /** Remember how loud the song is here. What was there from last time goes as soon as it's passed. */

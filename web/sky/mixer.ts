@@ -21,8 +21,8 @@ function comingOut(desk: Desk, strip: Strip): Compass {
   const drums = kit?.sounds.filter((drum) => !stripFor(song, drum)) ?? [];
   return {
     up: {
-      label: "Drive it",
-      asks: "How hard should it be pushed?",
+      label: "Put it through",
+      asks: "What should it go through?",
       choices: () => rings(waysThrough(song, [{ strip: id }])),
     },
     left: sending(desk, strip),
@@ -72,15 +72,18 @@ function comingBack(desk: Desk, strip: Strip): Compass {
   };
 }
 
+const ASKS: Readonly<Record<Effect["kind"], string>> = {
+  drive: "How hard should it be pushed?",
+  compressor: "How firmly should it hold things down?",
+  room: "How big should it be?",
+  echo: "How often should it come back?",
+};
+
 /** Swap an effect for another of its kind, without touching what goes through it. */
 export function another(song: Song, effect: Effect, shows: Id = effect.id) {
   return {
     label: "Another kind",
-    asks: effect.kind === "drive"
-      ? "How hard should it be pushed?"
-      : effect.kind === "room"
-      ? "How big should it be?"
-      : "How often should it come back?",
+    asks: ASKS[effect.kind],
     choices: () =>
       rings(otherKinds(song, effect.id).map(({ name, song }) => () => ({ label: name, song, shows }))),
   };

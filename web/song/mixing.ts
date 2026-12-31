@@ -40,8 +40,13 @@ export function stripFor(song: Song, sound: Id): Strip | undefined {
 
 /** The strip one drum of a kit comes out on: its own, or the one for the whole kit. */
 export function stripOf(song: Song, sound: Id, piece: number): Strip | undefined {
-  const thing = find(song, sound), drum = thing?.kind === "kit" ? thing.sounds[piece] : undefined;
-  return stripFor(song, drum ?? sound) ?? stripFor(song, sound);
+  return stripFor(song, drumOf(song, sound, piece)) ?? stripFor(song, sound);
+}
+
+/** The sound of one drum of a kit. A sound by itself is its own. */
+export function drumOf(song: Song, sound: Id, piece: number): Id {
+  const thing = find(song, sound);
+  return (thing?.kind === "kit" ? thing.sounds[piece] : undefined) ?? sound;
 }
 
 /** Where you'd hear a sound that may be inside others: on the strip of the nearest one that has one. */

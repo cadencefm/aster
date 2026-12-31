@@ -158,6 +158,10 @@ function letGo(thing: Thing, left: ReadonlySet<Id>): Thing {
   if (thing.kind === "strip" && !thing.hears.every((id) => left.has(id))) {
     return { ...thing, hears: thing.hears.filter((id) => left.has(id)) };
   }
+  if (thing.kind === "compressor" && thing.by !== undefined && !left.has(thing.by)) {
+    const { by: _, ...alone } = thing;
+    return alone;
+  }
   if (thing.kind !== "shape" || thing.moves.every(({ of }) => left.has(of))) return thing;
   return { ...thing, moves: thing.moves.filter(({ of }) => left.has(of)) };
 }

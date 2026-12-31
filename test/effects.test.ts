@@ -207,6 +207,8 @@ function drones(onStrip: boolean): void {
     tempo: 120,
     level: 1,
     rides: [],
+    compressors: [],
+    ears: [],
     lanes: [{ id: "out", level: 1, side: 0, through: onStrip ? all : [], direct: true, sends: [] }],
     tracks: [{ key: "a", sound: "s", out: 0, level: 1, through: onStrip ? [] : all }],
     cues: [{ at: 0, length: 250, pitch: 40, force: 0.7, piece: 0, track: 0 }],
@@ -215,6 +217,7 @@ function drones(onStrip: boolean): void {
   engine.send({
     kits: {
       s: [{
+        of: "s",
         rings: false,
         stages: [
           { kind: "envelope", rise: 0.05, fall: 1, hold: 1, tail: 0.1 },

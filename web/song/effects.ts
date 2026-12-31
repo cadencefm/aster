@@ -8,6 +8,7 @@ import {
   find,
   get,
   type Id,
+  isPlayed,
   limits,
   once,
   type Part,
@@ -16,6 +17,7 @@ import {
   relinked,
   sections,
   type Song,
+  soundOf,
 } from "./model.ts";
 import { add, addStrip, copyIn, type Made, prune, put } from "./things.ts";
 
@@ -33,6 +35,13 @@ export const characters: { readonly [K in Kind]: readonly Like<K>[] } = {
     { kind: "drive", name: "Fuzz", push: 34, edge: 0.7, level: 0.11 },
     { kind: "drive", name: "Flat", push: 46, edge: 1, level: 0.1 },
   ],
+  // These go by what goes through them, and are about as loud as that too.
+  compressor: [
+    { kind: "compressor", name: "Glue", over: -18, ratio: 2, attack: 0.02, release: 0.2, gain: 3 },
+    { kind: "compressor", name: "Punch", over: -24, ratio: 4, attack: 0.03, release: 0.08, gain: 7 },
+    { kind: "compressor", name: "Firm", over: -24, ratio: 4, attack: 0.004, release: 0.12, gain: 10 },
+    { kind: "compressor", name: "Squash", over: -34, ratio: 12, attack: 0.001, release: 0.09, gain: 20 },
+  ],
   room: [
     { kind: "room", name: "Small room", seconds: 0.5 },
     { kind: "room", name: "Studio", seconds: 1.1 },
@@ -47,10 +56,51 @@ export const characters: { readonly [K in Kind]: readonly Like<K>[] } = {
   ],
 };
 
+/** Ways to make room for a sound whenever it plays. Nothing is made louder to make up for it. */
+const ducks: readonly Like<"compressor">[] = [
+  { kind: "compressor", name: "Lean", over: -26, ratio: 1.6, attack: 0.004, release: 0.12, gain: 0 },
+  { kind: "compressor", name: "Duck", over: -26, ratio: 4, attack: 0.002, release: 0.16, gain: 0 },
+  { kind: "compressor", name: "Dive", over: -40, ratio: 10, attack: 0.001, release: 0.12, gain: 0 },
+  { kind: "compressor", name: "Pump", over: -36, ratio: 6, attack: 0.002, release: 0.4, gain: 0 },
+];
+export function duck(by: Id): Fresh {
+  return { ...ducks[1]!, by };
+}
+
+/** What these could make room for: every drum, then every other sound, that plays and isn't already one of them. */
+export function pushers(song: Song, all: readonly Route[]): Id[] {
+  const drums = (id: Id) => {
+    const thing = find(song, id);
+    return thing?.kind === "kit" ? thing.sounds : [id];
+  };
+  const mine = new Set(
+    all.flatMap((route) =>
+      "strip" in route
+        ? get(song, route.strip, "strip").hears
+        : playedBy(partAt(song, route)).flatMap((id) => {
+          const played = find(song, id)!;
+          return isPlayed(played) ? [soundOf(song, played)] : [];
+        })
+    ).flatMap(drums),
+  );
+  const played = song.things.filter(isPlayed).map((each) => soundOf(song, each));
+  const [kits, others] = [true, false].map((kit) =>
+    played.filter((id) => (find(song, id)!.kind === "kit") === kit)
+  );
+  return [...new Set([...kits!, ...others!].flatMap(drums))].filter((id) => !mine.has(id));
+}
+
+/** Have a compressor go by a sound or a kit, or by what goes through it. */
+export function pushedBy(song: Song, id: Id, by: Id | null): Song {
+  const { by: _, ...now } = get(song, id, "compressor");
+  return put(song, by === null ? now : { ...now, by });
+}
+
 /** The same effect as every other one of its kind you could start from. */
 export function otherKinds(song: Song, id: Id): { readonly name: string; readonly song: Song }[] {
   const now = find(song, id) as Effect;
-  return characters[now.kind].flatMap(({ name, ...like }) => {
+  const kinds = now.kind === "compressor" && now.by !== undefined ? ducks : characters[now.kind];
+  return kinds.flatMap(({ name, ...like }) => {
     const next = { ...now, ...like } as Effect;
     return JSON.stringify(next) === JSON.stringify(now) ? [] : [{ name, song: put(song, next) }];
   });
@@ -164,6 +214,15 @@ function within(effect: Effect): Effect {
         steps: clamp(effect.steps, ...limits.echo),
         again: clamp(effect.again, ...limits.again),
       };
+    case "compressor":
+      return {
+        ...effect,
+        over: clamp(effect.over, ...limits.over),
+        ratio: clamp(effect.ratio, ...limits.squeeze),
+        attack: clamp(effect.attack, ...limits.attack),
+        release: clamp(effect.release, ...limits.release),
+        gain: clamp(effect.gain, ...limits.gain),
+      };
   }
 }
 
@@ -216,6 +275,11 @@ export const beads = once((song: Song): readonly Bead[] => {
   );
   return [...onParts, ...onStrips];
 });
+
+/** Everywhere that goes through an effect. */
+export function throughWhere(song: Song, id: Id): Route[] {
+  return beads(song).filter(({ effect }) => effect === id).flatMap(({ all }) => all);
+}
 
 /** Whether a bead has sound going through it, on its way out. The others are asked for by a section. */
 export function onSound({ all }: Bead): boolean {

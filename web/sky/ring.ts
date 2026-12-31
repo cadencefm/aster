@@ -241,6 +241,15 @@ export const ceilingAt = (out: number) => {
 export const flatTurn = (push: number) => 0.97 - 0.94 * push / 48;
 export const pushFor = (turn: number) => between((0.97 - turn) / 0.94) * 48;
 
+// A compressor's ring goes from quiet to loud too, and how far out it is says how
+// much gets through. Whatever it holds down bends in from the rim.
+export const THROUGH_OUT = 0.88;
+const HELD_OUT = 0.44, MOST_HELD = 40;
+export const heldOut = (held: number) => mix(THROUGH_OUT, HELD_OUT, between(held / MOST_HELD));
+export const heldAt = (out: number) => between((THROUGH_OUT - out) / (THROUGH_OUT - HELD_OUT)) * MOST_HELD;
+/** Where on the way round something this loud is, in dB. */
+export const loudTurn = (loud: number) => flatTurn(between(-loud / 48) * 48);
+
 export function shapeAt(shape: WaveShape, turn: number): number {
   const t = turn - Math.floor(turn);
   switch (shape) {

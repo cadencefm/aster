@@ -137,7 +137,7 @@ Deno.test("a melody can have its own copy of a sound, and a drum can be played b
   const own = ownSound(shared, bell, melody!);
   same(own.song);
   assert.deepEqual(users(own.song, own.id), [melody]);
-  assert.deepEqual(patchOf(own.song, own.id), patchOf(shared, bell));
+  assert.deepEqual({ ...patchOf(own.song, own.id), of: bell }, patchOf(shared, bell));
   const beat = addBeat(song), kit = get(beat.song, get(beat.song, beat.id, "beat").sound, "kit");
   const drummed = playThrough(beat.song, melody!, kit.sounds[0]!);
   same(drummed);

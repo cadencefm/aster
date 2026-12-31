@@ -1,7 +1,7 @@
 // What happens when you drop one thing on another.
 import { bringIn, follow, playFrom, playThrough, visit } from "../song/edit.ts";
-import { putThrough, wherePlayed } from "../song/effects.ts";
-import { moves, share } from "../song/making.ts";
+import { pushedBy, putThrough, wherePlayed } from "../song/effects.ts";
+import { isPart, moves, share } from "../song/making.ts";
 import { sendTo } from "../song/mixing.ts";
 import { movable, wireTo } from "../song/shaping.ts";
 import {
@@ -11,6 +11,7 @@ import {
   isMaking,
   isMaterial,
   isPlayed,
+  shapesParts,
   type Song,
   type Thing,
 } from "../song/model.ts";
@@ -122,7 +123,17 @@ function through(song: Song, thing: Thing, target: Thing, slot: Slot | null, vis
     const at = { section: other.id, part: part.id, ...(visited === null ? {} : { visit: visited }) };
     return fits(song, `Put it through ${effect.name}`, other.id, (song) => putThrough(song, effect.id, [at]));
   }
-  if (other.kind === "strip" && effect.kind === "drive") {
+  if (
+    effect.kind === "compressor" && (other.kind === "kit" || other.kind === "sound" && !isPart(song, other))
+  ) {
+    return fits(
+      song,
+      `${other.name} pushes ${effect.name}`,
+      effect.id,
+      (song) => pushedBy(song, effect.id, other.id),
+    );
+  }
+  if (other.kind === "strip" && shapesParts(effect)) {
     const verb = `Put all of ${other.name} through ${effect.name}`;
     return fits(song, verb, target.id, (song) => putThrough(song, effect.id, [{ strip: other.id }]));
   }

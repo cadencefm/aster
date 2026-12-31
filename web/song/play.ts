@@ -31,7 +31,7 @@ import {
   type Thing,
   users,
 } from "./model.ts";
-import { onlyThrough, stripOf, strips } from "./mixing.ts";
+import { drumOf, onlyThrough, stripOf, strips } from "./mixing.ts";
 import { heardAt, swingOf, writtenAt } from "./swing.ts";
 import { chordTones, pitch, through } from "./pitch.ts";
 
@@ -218,8 +218,8 @@ export interface Track {
   /** Stays the same between edits, so a ringing note keeps its channel. */
   readonly key: string;
   readonly sound: Id;
-  /** The strip it comes out on, by its place among them. */
-  readonly out: number;
+  /** The strip it comes out on, by its place among them. Without one, it's only there to push a compressor. */
+  readonly out: number | null;
   readonly level: number;
   readonly through: readonly Effect[];
 }
@@ -252,6 +252,10 @@ export interface Ride {
   readonly shape: Shape;
 }
 
+export interface Ear {
+  readonly by: Id;
+  readonly hears: readonly Id[];
+}
 export interface Plan {
   readonly steps: number;
   readonly tempo: number;
@@ -260,6 +264,10 @@ export interface Plan {
   readonly tracks: readonly Track[];
   readonly cues: readonly Cue[];
   readonly rides: readonly Ride[];
+  /** Every compressor, for the engine to say how far each is holding things down. */
+  readonly compressors: readonly Id[];
+  /** What pushes them, and the sounds to listen to for each. A kit is all of its drums. */
+  readonly ears: readonly Ear[];
 }
 
 /** The whole song, or one thing going round by itself. */
@@ -381,17 +389,29 @@ export function plan(song: Song, playing: Playing): Plan {
   const cues: Cue[] = [], rides: Ride[] = [];
   const { song: whole, strip: alone, section, materials } = byItself(song, playing);
   const heard = alone && onlyThrough(song, alone.id);
+  const compressors = song.things.filter((each) => each.kind === "compressor");
+  const ears = [...new Set(compressors.flatMap(({ by }) => by ?? []))].map((by): Ear => {
+    const thing = find(song, by);
+    return { by, hears: thing?.kind === "kit" ? thing.sounds : [by] };
+  });
+  const pushing = new Set(ears.flatMap(({ hears }) => hears));
   const channels = new Map<string, number>(), outs = lanes(song).map(({ id }) => id);
   /**
-   * The track a hit or a note goes on, unless nobody would hear it. Each has one
+   * The track a hit or a note goes on, unless nobody would hear what it does. Each has one
    * sound and comes out on one strip, so a kit whose kick has a strip to itself needs two.
    */
   const trackFor = (key: string, sound: Id, piece: number, { level, through }: Mix): number | undefined => {
-    const strip = stripOf(song, sound, piece)!;
-    if (heard && !heard.has(strip.id)) return undefined;
-    const own = `${key}/${sound}/${strip.id}`;
+    const strip = stripOf(song, sound, piece)!, silent = heard && !heard.has(strip.id);
+    if (silent && !pushing.has(drumOf(song, sound, piece))) return undefined;
+    const own = `${key}/${sound}/${silent ? "unheard" : strip.id}`;
     if (!channels.has(own)) {
-      const track = { key: own, sound, out: outs.indexOf(strip.id), level, through: effects(song, through) };
+      const track = {
+        key: own,
+        sound,
+        out: silent ? null : outs.indexOf(strip.id),
+        level,
+        through: effects(song, through),
+      };
       channels.set(own, tracks.push(track) - 1);
     }
     return channels.get(own)!;
@@ -450,7 +470,17 @@ export function plan(song: Song, playing: Playing): Plan {
       ? { ...lane, direct: false, sends: lane.sends.filter(({ to }) => heard.has(outs[to]!)) }
       : lane
   );
-  return { steps, tempo, level, lanes: mixed, tracks, cues, rides };
+  return {
+    steps,
+    tempo,
+    level,
+    lanes: mixed,
+    tracks,
+    cues,
+    rides,
+    compressors: compressors.map(({ id }) => id),
+    ears,
+  };
 }
 
 export interface Spot {
@@ -515,7 +545,9 @@ export function heads(song: Song, playing: Playing, step: number): Heads {
 
 /** Where to start so you hear something: here if it's about to come in, or else the bar where it next does. */
 export function soonest(song: Song, playing: Playing, from: number): number {
-  const { cues } = plan(song, playing), next = cues.find(({ at }) => at >= from) ?? cues[0];
+  const { tracks, cues: all } = plan(song, playing);
+  const cues = all.filter(({ track }) => tracks[track]!.out !== null);
+  const next = cues.find(({ at }) => at >= from) ?? cues[0];
   if (!next || next.at >= from && next.at - from < STEPS_PER_BAR) return from;
   return Math.floor(next.at / STEPS_PER_BAR) * STEPS_PER_BAR;
 }

@@ -77,7 +77,7 @@ Deno.test("one drum can have a strip to itself, and the rest of the kit stays to
   assert.equal(stripOf(alone.song, kit, 1)!.id, stripFor(song, kit)!.id);
   assert.equal(stripFor(alone.song, snare!), undefined);
   const { tracks, lanes, cues } = plan(alone.song, id);
-  assert.deepEqual(cues.map(({ track }) => lanes[tracks[track]!.out]!.id), [
+  assert.deepEqual(cues.map(({ track }) => lanes[tracks[track]!.out!]!.id), [
     alone.id,
     stripFor(song, kit)!.id,
   ]);
@@ -202,7 +202,7 @@ Deno.test("one strip by itself is the song with nothing else in it, and a return
     if (!hears.length) continue;
     const { steps, cues, lanes, tracks } = plan(song, id);
     assert.equal(steps, all.steps);
-    assert.ok(cues.length && tracks.every(({ out }) => lanes[out]!.id === id));
+    assert.ok(cues.length && tracks.every(({ out }) => lanes[out!]!.id === id));
     assert.deepEqual(lanes, all.lanes);
   }
   const echo = named("Echo"), room = named("Room"), { lanes } = plan(song, echo.id);

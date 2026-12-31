@@ -7,6 +7,7 @@ import { setMove } from "../song/shaping.ts";
 import { setSwing, swingOf } from "../song/swing.ts";
 import {
   type Chords,
+  type Compressor,
   type Drive,
   type Echo,
   type Filter,
@@ -63,6 +64,8 @@ export function controls(song: Song, look: Look): Slider[] {
       return ofFilter(thing);
     case "drive":
       return ofDrive(thing);
+    case "compressor":
+      return ofCompressor(thing);
     case "room":
       return ofRoom(thing);
     case "echo":
@@ -127,6 +130,52 @@ function ofStrip(song: Song, { id, level, side, sends }: Strip): Slider[] {
     ...sends.map(({ to, level }) =>
       loudness(find(song, to)!.name, level, (song, level) => sendTo(song, id, to, level))
     ),
+  ];
+}
+
+function ofCompressor({ id, over, ratio, attack, release, gain }: Compressor): Slider[] {
+  const set = (change: (value: number) => Partial<Compressor>) => (song: Song, value: number) =>
+    changeEffect(song, id, "compressor", change(value));
+  // Times are spread so that twice as long is always as far along.
+  const time = (
+    name: string,
+    seconds: number,
+    [low, high]: readonly [number, number],
+    to: (s: number) => Partial<Compressor>,
+  ) => ({
+    name,
+    range: [Math.log2(low), Math.log2(high), 0.05] as const,
+    value: Math.log2(seconds),
+    show: (value: number) => {
+      const ms = 1000 * 2 ** value;
+      return `${ms < 10 ? decimal(ms) : Math.round(ms)} ms`;
+    },
+    set: set((value) => to(2 ** value)),
+  });
+  return [
+    {
+      name: "Start",
+      range: [...limits.over, 0.5],
+      value: over,
+      show: (v) => `${decimal(v)} dB`,
+      set: set((over) => ({ over })),
+    },
+    {
+      name: "Ratio",
+      range: [...limits.squeeze, 0.1],
+      value: ratio,
+      show: (v) => `${decimal(v)} : 1`,
+      set: set((ratio) => ({ ratio })),
+    },
+    time("Attack", attack, limits.attack, (attack) => ({ attack })),
+    time("Release", release, limits.release, (release) => ({ release })),
+    {
+      name: "Gain",
+      range: [...limits.gain, 0.5],
+      value: gain,
+      show: (v) => `+${decimal(v)} dB`,
+      set: set((gain) => ({ gain })),
+    },
   ];
 }
 

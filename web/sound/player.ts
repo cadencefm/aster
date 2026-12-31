@@ -15,6 +15,8 @@ export class Player {
   over = false;
   /** How loud each strip has been since the page last took it, left and right. */
   readonly loud = new Map<string, { left: number; right: number }>();
+  /** The same for what each compressor goes by, and how far down it has held things, in dB. */
+  readonly pressed = new Map<string, { loud: number; held: number }>();
   readonly #onChange: () => void;
   readonly #onError: (message: string) => void;
   #context: AudioContext | null = null;
@@ -164,6 +166,14 @@ export class Player {
       this.loud.set(id, {
         left: Math.max(left, report.meters[2 * i] ?? 0),
         right: Math.max(right, report.meters[2 * i + 1] ?? 0),
+      });
+    });
+    const after = 2 * (this.#plan?.lanes.length ?? 0);
+    this.#plan?.compressors.forEach((id, i) => {
+      const { loud, held } = this.pressed.get(id) ?? { loud: 0, held: 0 };
+      this.pressed.set(id, {
+        loud: Math.max(loud, report.meters[after + 2 * i] ?? 0),
+        held: Math.max(held, report.meters[after + 2 * i + 1] ?? 0),
       });
     });
     if (this.playing) {

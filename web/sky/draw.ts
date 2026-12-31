@@ -94,6 +94,7 @@ const VERBS: Readonly<Record<Wire["verb"], string>> = {
   through: "",
   out: "",
   sends: "",
+  pushes: "",
 };
 
 /** How heavy a part's line is where it only passes a section, and where it plays. */
@@ -197,6 +198,7 @@ export class Painter {
   #wire(frame: Frame, wire: Wire, rest: number) {
     const { layout } = frame;
     if (wire.verb === "through") return this.#effectWire(frame, wire, rest);
+    if (wire.verb === "pushes") return this.#pushing(frame, wire, rest);
     const ends = [wire.from, wire.to] as const;
     const out = Math.min(...ends.map((id) => layout.ring(id)?.out ?? 0));
     if (out > 0) this.#strand(frame, wire, ends, rest, out);
@@ -295,6 +297,28 @@ export class Painter {
       ? { turn: moment.position / steps % 1, loud: most * song.level }
       : null;
     main(this.#pen, middle, out, moment.heard, now, light);
+  }
+
+  /**
+   * What pushes a compressor has a line to it, wherever that sits on what it's holding down.
+   * It carries sound, as loud as it is before anything is done to it.
+   */
+  #pushing(frame: Frame, { from: sound, to: compressor }: Wire, rest: number) {
+    const { song, look, layout, moment } = frame, from = layout.ring(sound), itself = layout.ring(compressor);
+    if (!from) return;
+    const hung = layout.beads.filter(({ bead }) => bead.effect === compressor),
+      only = alongOne(song).get(compressor);
+    const here = layout.gathering(compressor), hex = colour(song, find(song, compressor)!);
+    const to = only && here < 1 ? hung[0] ?? itself : itself;
+    if (!to) return;
+    const near = Math.max(here, layout.gathering(sound));
+    const pointed = [sound, compressor].includes(look.hover ?? "");
+    const light = Math.min(from.light, to.light) * (pointed ? 1 : mix(rest, 1, near));
+    if (light < 0.01) return;
+    const sky = this.#path(frame, from, to, [sound, only?.to ?? compressor]);
+    const path = blend(sky, across(from, to), ease(here));
+    this.#thread(path, hex, light, pointed ? 1 : near, 1);
+    this.#pour(path, hex, light, moment.presses.get(compressor)?.loud ?? 0);
   }
 
   /** Up close to an effect, the line into it starts out carrying notes and ends up carrying sound. */
