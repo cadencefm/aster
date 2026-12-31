@@ -1,0 +1,81 @@
+// The notes or hits you've chosen in a ring, and the handles they show. The
+// hands and the painter both read this, so a handle is always where you see it.
+import { type Beat, type Follow, get, type Phrase, type Song, type Thing } from "../song/model.ts";
+import { cycle, type Strike, strikes } from "../song/play.ts";
+import { apart, between, on, outOf, outOfPiece, type Point, type Ring, type Span } from "./ring.ts";
+
+/** A ring you write single notes or hits in. */
+export type Written = Phrase | Follow | Beat;
+
+export interface Chosen {
+  /** Where each one is in the thing that wrote it. */
+  readonly notes: readonly number[];
+  /** The one that keeps its handles when there's no room for all of them, and which time round it is. */
+  readonly lead: { readonly note: number; readonly round: number } | null;
+  /** The stretch of time you chose by the rim, in steps. It can run past the top. */
+  readonly slice: { readonly from: number; readonly long: number } | null;
+}
+
+export const nothing: Chosen = { notes: [], lead: null, slice: null };
+
+export function isWritten(thing: Thing | undefined): thing is Written {
+  return thing?.kind === "phrase" || thing?.kind === "follow" || thing?.kind === "beat";
+}
+
+/** What you're really writing in. A follow writes in its melody. */
+export function source(song: Song, thing: Written): Phrase | Beat {
+  return thing.kind === "follow" ? get(song, thing.phrase, "phrase") : thing;
+}
+
+/** Choose what these strikes were written as. The first is the lead. */
+export function choose(
+  song: Song,
+  thing: Written,
+  picked: readonly Strike[],
+  slice: Chosen["slice"] = null,
+): Chosen {
+  const first = picked[0];
+  return {
+    notes: [...new Set(picked.map((strike) => strike.note))],
+    lead: first ? { note: first.note, round: Math.floor(first.at / source(song, thing).steps) } : null,
+    slice,
+  };
+}
+
+/** Everything that starts in a stretch of the ring, from its beginning. */
+export function inSlice(all: readonly Strike[], steps: number, from: number, long: number): Strike[] {
+  const after = (strike: Strike) => (((strike.at - from) % steps) + steps) % steps;
+  return all.filter((strike) => after(strike) < long).sort((a, b) => after(a) - after(b));
+}
+
+/** How far out a note or hit sits. */
+export function rowOf(song: Song, thing: Written, span: Span, strike: Strike): number {
+  return thing.kind === "beat"
+    ? outOfPiece(get(song, thing.sound, "sound").pieces.length, strike.piece)
+    : outOf(span, strike.degree);
+}
+
+export function headOf(ring: Ring, song: Song, thing: Written, span: Span, strike: Strike): Point {
+  return on(ring, strike.at / cycle(song, thing), rowOf(song, thing, span, strike));
+}
+
+/** How far you turn the ring round a note to take it from silent to as loud as it goes. */
+export const DIAL_TURN = 0.72;
+export const dialSize = (ring: Ring) => between(ring.r * 0.033, 6, 11) * 1.12 + 8;
+
+export function knobOf(ring: Ring, head: Point, force: number): Point {
+  return on({ ...head, r: dialSize(ring) }, (force - 0.5) * DIAL_TURN, 1);
+}
+
+/** The chosen strikes that show handles: all of them, or the lead when they'd run into each other. */
+export function handled(ring: Ring, song: Song, thing: Written, span: Span, chosen: Chosen): Strike[] {
+  if (!chosen.notes.length) return [];
+  const picked = new Set(chosen.notes);
+  const all = strikes(song, thing).filter((strike) => picked.has(strike.note));
+  const heads = all.map((strike) => headOf(ring, song, thing, span, strike)), room = 2 * dialSize(ring) + 6;
+  const fits = all.length <= 48 &&
+    heads.every((a, i) => heads.every((b, j) => i >= j || apart(a, b) >= room));
+  if (fits) return all;
+  const { steps } = source(song, thing), { lead } = chosen;
+  return all.filter((strike) => strike.note === lead?.note && Math.floor(strike.at / steps) === lead.round);
+}

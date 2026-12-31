@@ -2,6 +2,7 @@
 import { Book } from "./book.ts";
 import type { Desk, Option } from "./desk.ts";
 import { compass, sample, takeAway, type Way } from "./sky/compass.ts";
+import { choose, isWritten, nothing, source } from "./sky/chosen.ts";
 import { controls, type Slider } from "./sky/controls.ts";
 import { night, Painter } from "./sky/draw.ts";
 import { Hands } from "./sky/hands.ts";
@@ -23,7 +24,7 @@ import {
   STEPS_PER_BEAT,
 } from "./song/model.ts";
 import { scales, tonicName } from "./song/pitch.ts";
-import { heads, heardIn, spotAt } from "./song/play.ts";
+import { heads, heardIn, spotAt, strikes } from "./song/play.ts";
 import { Player } from "./sound/player.ts";
 
 const by = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -49,6 +50,8 @@ class App implements Desk {
   #stale = true;
   #sliders: Slider[] = [];
   #levels = [0, 0];
+  /** How many notes or hits the ring you're at had. If that changes, what you chose may have moved. */
+  #count = 0;
   #hush: ReturnType<typeof setTimeout> | undefined;
 
   start(): void {
@@ -81,6 +84,7 @@ class App implements Desk {
     if (look.near !== id) look.piece = 0;
     look.near = id;
     look.item = inside.item ?? null;
+    look.chosen = nothing;
     look.visit = inside.visit ?? null;
     look.spot = id === null && !this.book.song.things.length ? { x: 0, y: 0 } : null;
     look.hover = null;
@@ -95,14 +99,34 @@ class App implements Desk {
       this.look.item = null;
       return this.refresh();
     }
+    if (this.look.chosen.notes.length) return this.#letGo();
     const from = this.#trail.pop();
     if (!from || !this.#there(from.id)) return this.#out();
     this.layout.go(from.id);
     this.#arrive(from.id, { visit: from.visit });
   }
 
+  /** Chosen notes stay chosen, but the stretch of rim you chose may not be where they are any more. */
+  #travel(way: "undo" | "redo"): void {
+    this.look.chosen = { ...this.look.chosen, slice: null };
+    this.book[way]();
+  }
+
+  #letGo(): void {
+    this.look.chosen = nothing;
+    this.refresh();
+  }
+
+  #chooseAll(): void {
+    const { look, layout } = this, { song } = this.book;
+    const thing = look.near ? find(song, look.near) : undefined;
+    if (isWritten(thing) && layout.within(thing.id)) look.chosen = choose(song, thing, strikes(song, thing));
+    this.refresh();
+  }
+
   /** From a ring to the sky, then from part of the sky to all of it. */
   #out(): void {
+    if (this.look.chosen.notes.length) return this.#letGo();
     if (this.look.near) return this.go(null);
     if (this.look.spot && this.book.song.things.length) this.look.spot = null;
     else this.layout.fit();
@@ -168,6 +192,11 @@ class App implements Desk {
   #changed(song: Song): void {
     const { look } = this;
     if (look.near && !this.#there(look.near)) this.go(null);
+    const near = look.near ? find(song, look.near) : undefined;
+    const written = isWritten(near) ? source(song, near) : undefined;
+    const count = written?.kind === "beat" ? written.hits.length : written?.notes.length ?? 0;
+    if (count !== this.#count) look.chosen = nothing;
+    this.#count = count;
     if (look.visit !== null && song.visits[look.visit]?.section !== look.near) look.visit = null;
     if (!song.things.length && !look.spot) look.spot = { x: 0, y: 0 };
     if (this.player.what !== "song" && !this.#there(this.player.what)) {
@@ -210,8 +239,8 @@ class App implements Desk {
   #page(): void {
     button("play").onclick = () => this.#toggle();
     button("loop").onclick = () => this.player.setLoop(!this.player.loop);
-    button("undo").onclick = () => this.book.undo();
-    button("redo").onclick = () => this.book.redo();
+    button("undo").onclick = () => this.#travel("undo");
+    button("redo").onclick = () => this.#travel("redo");
     button("alone").onclick = () => this.#alone();
     button("take").onclick = () => takeAway(this);
     button("back").onclick = () => this.back();
@@ -353,11 +382,11 @@ class App implements Desk {
         return;
       }
       if (event.metaKey || event.ctrlKey) {
-        if (event.code !== "KeyZ") return;
+        if (event.code !== "KeyZ" && event.code !== "KeyA") return;
         event.preventDefault();
         this.#hands.cancel();
-        if (event.shiftKey) this.book.redo();
-        else this.book.undo();
+        if (event.code === "KeyA") return this.#chooseAll();
+        this.#travel(event.shiftKey ? "redo" : "undo");
         return;
       }
       if (event.altKey) return;
@@ -543,7 +572,13 @@ class App implements Desk {
     button("take").hidden = thing?.kind === "sound" || (!thing && look.item === null);
     button("take").querySelector("span")!.textContent = inside
       ? thing?.kind === "section" ? "Remove part" : thing ? "Remove chord" : "Remove visit"
+      : look.chosen.notes.length
+      ? this.#counted(look.chosen.notes.length, thing?.kind === "beat" ? "hit" : "note")
       : "Remove";
+  }
+
+  #counted(count: number, what: string): string {
+    return count === 1 ? `Remove ${what}` : `Remove ${count} ${what}s`;
   }
 
   #value(id: string, value: string): void {

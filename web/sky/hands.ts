@@ -8,11 +8,13 @@ import {
   changeStage,
   moveChange,
   moveVisit,
-  removeNote,
   resize,
   setHit,
+  shift,
+  takeOut,
 } from "../song/edit.ts";
 import {
+  type Beat,
   type Chords,
   find,
   type Follow,
@@ -27,6 +29,19 @@ import {
 import { chordTones, pitch } from "../song/pitch.ts";
 import { chordAt, chordSteps, cycle, spots, type Strike, strikes } from "../song/play.ts";
 import { handles } from "../song/sounds.ts";
+import {
+  choose,
+  DIAL_TURN,
+  handled,
+  headOf,
+  inSlice,
+  isWritten,
+  knobOf,
+  nothing,
+  rowOf,
+  source,
+  type Written,
+} from "./chosen.ts";
 import { sample } from "./compass.ts";
 import { join } from "./join.ts";
 import { SCORE } from "./seats.ts";
@@ -43,13 +58,14 @@ import {
   loudAt,
   loudOut,
   on,
-  outOf,
   pieceAt,
   type Point,
   type Ring,
   secondsFor,
+  type Span,
   spanOf,
   STEP_TURN,
+  TAU,
   where,
 } from "./ring.ts";
 
@@ -70,6 +86,8 @@ interface Gesture {
 /** Far enough that you meant to drag. */
 const SLOP = 5;
 const REMOVE_INSIDE = HUB - 0.04, REMOVE_OUTSIDE = 1.16;
+/** The rim itself, clear of the highest note. Drag along it to choose a stretch of time. */
+const RIM = 0.955;
 
 /** Turns travelled since the start, counting past the top. */
 function winding(ring: Ring, from: Point): (at: Point) => number {
@@ -127,7 +145,7 @@ export class Hands {
       this.cancel();
     });
     canvas.addEventListener("pointerleave", () => {
-      if (!this.#gesture) this.#desk.look.hover = null;
+      if (!this.#gesture) this.#desk.look.hover = this.#desk.look.rim = null;
       desk.refresh();
     });
     canvas.addEventListener("dblclick", (event) => this.#double(this.#at(event)));
@@ -154,7 +172,8 @@ export class Hands {
 
   #release() {
     const { look } = this.#desk;
-    look.note =
+    look.held =
+      look.sweep =
       look.span =
       look.carried =
       look.join =
@@ -195,17 +214,20 @@ export class Hands {
     const { look, book, layout } = this.#desk;
     const found = this.#under(at);
     look.hover = found === look.near ? null : found;
+    look.rim = null;
     let cursor = found ? "pointer" : "default";
     if (found && layout.within(found) && found !== SCORE) {
       const thing = find(book.song, found)!, ring = layout.ring(found)!;
       const spot = where(ring, at);
       cursor = "default";
       if (this.#onHandle(ring, at) && thing.kind !== "follow" && thing.kind !== "sound") cursor = "ew-resize";
-      else if (spot.out > HUB && spot.out < 1) {
-        if (thing.kind === "phrase" || thing.kind === "follow") {
-          const note = this.#noteAt(ring, thing, at);
-          cursor = note ? (note.end ? "ew-resize" : "grab") : "crosshair";
-        } else if (thing.kind === "section") {
+      else if (isWritten(thing) && spot.out > HUB) {
+        const knob = this.#knobAt(ring, thing, at), note = this.#noteAt(ring, thing, at);
+        if (knob || note) cursor = !knob && note?.end ? "ew-resize" : "grab";
+        else if (spot.out > RIM) [cursor, look.rim] = ["col-resize", spot.turn];
+        else cursor = "crosshair";
+      } else if (spot.out > HUB && spot.out < 1) {
+        if (thing.kind === "section") {
           const part = bandAt(thing.parts.length, spot.out);
           look.hover = part === undefined ? null : thing.parts[part]!.plays;
           if (part !== undefined) cursor = "pointer";
@@ -220,20 +242,38 @@ export class Hands {
     return apart(on(ring, 0, 1), at) < 16;
   }
 
-  #noteAt(ring: Ring, thing: Phrase | Follow, at: Point): { strike: Strike; end: boolean } | null {
+  #noteAt(ring: Ring, thing: Written, at: Point): { strike: Strike; end: boolean } | null {
     const { song } = this.#desk.book;
     const steps = cycle(song, thing), span = spanOf(song, thing);
     const spot = where(ring, at);
     let best: { strike: Strike; end: boolean } | null = null, nearest = 15;
     for (const strike of strikes(song, thing)) {
-      const out = outOf(span, strike.degree);
+      const out = rowOf(song, thing, span, strike);
       const head = apart(on(ring, strike.at / steps, out), at);
+      if (thing.kind === "beat") {
+        // Leave room to press the empty step beside a hit.
+        const reach = Math.PI * out * ring.r / steps;
+        if (head < Math.min(nearest, Math.max(6, reach))) [best, nearest] = [{ strike, end: false }, head];
+        continue;
+      }
       if (head < nearest) [best, nearest] = [{ strike, end: false }, head];
       const tail = apart(on(ring, (strike.at + strike.length) / steps, out), at) + 3;
       if (tail < Math.min(12, nearest)) [best, nearest] = [{ strike, end: true }, tail];
       const along = ((spot.turn - strike.at / steps + 1) % 1) * steps;
       const off = Math.abs(spot.out - out) * ring.r + 6;
       if (along < strike.length && off < nearest) [best, nearest] = [{ strike, end: false }, off];
+    }
+    return best;
+  }
+
+  /** The chosen note whose loudness is under your hand. */
+  #knobAt(ring: Ring, thing: Written, at: Point): Strike | null {
+    const { look, book: { song } } = this.#desk;
+    const span = spanOf(song, thing);
+    let best: Strike | null = null, nearest = 11;
+    for (const strike of handled(ring, song, thing, span, look.chosen)) {
+      const knob = apart(knobOf(ring, headOf(ring, song, thing, span, strike), strike.force), at);
+      if (knob < nearest) [best, nearest] = [strike, knob];
     }
     return best;
   }
@@ -306,7 +346,7 @@ export class Hands {
     this.#gesture = found === null
       ? this.#sky(at)
       : found === look.near
-      ? this.#inside(layout.ring(found)!, found, at)
+      ? this.#inside(layout.ring(found)!, found, at, event.shiftKey)
       : this.#carry(found, at);
     this.#desk.refresh();
   }
@@ -362,7 +402,7 @@ export class Hands {
     };
   }
 
-  #inside(ring: Ring, id: Id, at: Point): Gesture | null {
+  #inside(ring: Ring, id: Id, at: Point, adding: boolean): Gesture | null {
     if (!this.#desk.layout.within(id)) return { move: () => {}, end: () => this.#desk.go(id) };
     if (id === SCORE) return this.#score(ring, at);
     const { song } = this.#desk.book;
@@ -375,7 +415,9 @@ export class Hands {
       return {
         move: () => {},
         end: () => {
-          if (this.#desk.look.item !== null) this.#desk.look.item = null;
+          const { look } = this.#desk;
+          if (look.item !== null) look.item = null;
+          else if (look.chosen.notes.length) look.chosen = nothing;
           else if (thing.kind === "sound") sample(this.#desk, thing);
           this.#desk.refresh();
         },
@@ -384,11 +426,10 @@ export class Hands {
     switch (thing.kind) {
       case "phrase":
       case "follow":
-        return this.#tune(ring, thing, at);
+      case "beat":
+        return this.#write(ring, thing, at, adding);
       case "chords":
         return this.#chords(ring, thing, at);
-      case "beat":
-        return this.#beat(ring, id, at);
       case "section":
         return this.#section(thing, out);
       case "sound":
@@ -411,33 +452,117 @@ export class Hands {
     };
   }
 
-  #hearNote(id: Id, degree: number, force: number) {
+  #hearNote(thing: Written, row: number, force: number) {
+    if (thing.kind === "beat") return this.#desk.hear(thing.id, [60], force, row);
     const { song } = this.#desk.book;
-    const thing = find(song, id)!;
-    const phrase = thing.kind === "follow" ? get(song, thing.phrase, "phrase") : thing as Phrase;
-    this.#desk.hear(id, [pitch(song, degree, phrase.octave)], force);
+    const { octave } = get(song, source(song, thing).id, "phrase");
+    this.#desk.hear(thing.id, [pitch(song, row, octave)], force);
   }
 
-  #tune(ring: Ring, thing: Phrase | Follow, from: Point): Gesture {
-    const { book, look } = this.#desk;
-    const span = spanOf(book.song, thing);
-    look.span = { id: thing.id, span };
+  /** The degree or the drum at this distance from the middle. */
+  #rowAt(thing: Written, span: Span, out: number): number {
+    const { song } = this.#desk.book;
+    return thing.kind === "beat"
+      ? pieceAt(get(song, thing.sound, "sound").pieces.length, out)
+      : degreeAt(span, out);
+  }
+
+  #write(ring: Ring, thing: Written, from: Point, adding: boolean): Gesture {
+    const { book: { song }, look } = this.#desk;
+    look.span = { id: thing.id, span: spanOf(song, thing) };
+    look.rim = null;
+    const knob = adding ? null : this.#knobAt(ring, thing, from);
+    if (knob) return this.#turn(ring, thing, knob, from);
     const found = this.#noteAt(ring, thing, from);
+    if (found && adding) return this.#include(thing, found.strike);
     if (found?.end) return this.#stretch(ring, thing, found.strike, from);
-    if (found) return this.#moveNote(ring, thing, found.strike, from, book.song);
-    return this.#drawNote(ring, thing, from);
+    if (found) return this.#moveNotes(ring, thing, found.strike, from, song);
+    if (where(ring, from).out > RIM) return this.#slice(ring, thing, from);
+    if (adding) return this.#sweep(ring, thing, from);
+    return thing.kind === "beat" ? this.#paint(ring, thing, from) : this.#drawNote(ring, thing, from);
   }
 
-  /** The phrase a tune's notes are written in, even when you're holding it through chords. */
-  #written(thing: Phrase | Follow): Id {
-    return thing.kind === "follow" ? thing.phrase : thing.id;
+  // ---- Choosing notes and hits ------------------------------------------
+
+  /** Everything chosen, if this is part of it. Otherwise only this one. */
+  #together(strike: Strike): readonly number[] {
+    const { notes } = this.#desk.look.chosen;
+    return notes.includes(strike.note) ? notes : [strike.note];
   }
+
+  /** Add one to what's chosen, or let it go. */
+  #include(thing: Written, strike: Strike): Gesture {
+    const { look, book: { song } } = this.#desk;
+    return {
+      move: () => {},
+      end: () => {
+        const others = look.chosen.notes.filter((note) => note !== strike.note);
+        const all = strikes(song, thing).filter((each) => others.includes(each.note));
+        look.chosen = choose(song, thing, others.length < look.chosen.notes.length ? all : [strike, ...all]);
+      },
+    };
+  }
+
+  /** Drag along the rim to choose a stretch of time, whatever's in it. Take hold of an end to change it. */
+  #slice(ring: Ring, thing: Written, from: Point): Gesture {
+    const { look, book: { song } } = this.#desk;
+    const before = look.chosen, steps = cycle(song, thing), all = strikes(song, thing);
+    const { turn } = where(ring, from), turned = winding(ring, from), { slice } = before;
+    const holds = (step: number) => {
+      const off = Math.abs(turn - (step / steps) % 1);
+      return Math.min(off, 1 - off) * TAU * ring.r < 12;
+    };
+    const ends = slice ? [slice.from + slice.long, slice.from] as const : null;
+    const held = ends?.findIndex(holds) ?? -1, pressed = turn * steps;
+    const [start, grip] = held < 0 ? [Math.round(pressed), pressed] : [ends![1 - held]!, ends![held]!];
+    if (held < 0) look.chosen = nothing;
+    return {
+      move: (at) => {
+        const end = Math.round(grip + turned(at) * steps);
+        const long = Math.min(steps, Math.abs(end - start));
+        const first = ((Math.min(start, end) % steps) + steps) % steps;
+        look.chosen = long
+          ? choose(song, thing, inSlice(all, steps, first, long), { from: first, long })
+          : nothing;
+      },
+      end: () => {
+        if (!look.chosen.notes.length) look.chosen = nothing;
+      },
+      cancel: () => look.chosen = before,
+    };
+  }
+
+  /** Sweep across part of the ring to add what's in it. */
+  #sweep(ring: Ring, thing: Written, from: Point): Gesture {
+    const { look, book: { song } } = this.#desk;
+    const before = look.chosen, steps = cycle(song, thing), all = strikes(song, thing);
+    const spot = where(ring, from), turned = winding(ring, from), span = look.span!.span;
+    const already = all.filter((strike) => before.notes.includes(strike.note));
+    return {
+      move: (at) => {
+        const by = between(turned(at), -1, 1), { out } = where(ring, at);
+        const start = by < 0 ? spot.turn + by : spot.turn;
+        const inner = Math.max(HUB, Math.min(out, spot.out)), outer = Math.min(1, Math.max(out, spot.out));
+        look.sweep = { from: start, to: start + Math.abs(by), inner, outer };
+        const inside = all.filter((strike) => {
+          const row = rowOf(song, thing, span, strike);
+          const after = (((strike.at / steps - start) % 1) + 1) % 1;
+          return after <= Math.abs(by) && row >= inner && row <= outer;
+        });
+        look.chosen = choose(song, thing, [...inside, ...already]);
+      },
+      end: () => {},
+      cancel: () => look.chosen = before,
+    };
+  }
+
+  // ---- Changing notes and hits ------------------------------------------
 
   #drawNote(ring: Ring, thing: Phrase | Follow, from: Point): Gesture {
     const { book, look } = this.#desk;
     const kept = book.song;
     const steps = cycle(kept, thing), span = look.span!.span;
-    const phrase = get(kept, this.#written(thing), "phrase");
+    const phrase = get(kept, thing.kind === "follow" ? thing.phrase : thing.id, "phrase");
     const spot = where(ring, from);
     const at = Math.round(spot.turn * steps) % steps;
     const heard = degreeAt(span, spot.out);
@@ -456,8 +581,8 @@ export class Hands {
       return { move: () => {}, end: () => {} };
     }
     book.attempt(made.song);
-    look.note = { index: made.index, leaving: false };
-    this.#hearNote(thing.id, heard, note.force);
+    look.held = { notes: [made.index], doing: "moving" };
+    this.#hearNote(thing, heard, note.force);
     const turned = winding(ring, from);
     let way: "along" | "across" | null = null;
     let across: Gesture | null = null;
@@ -478,52 +603,102 @@ export class Hands {
         const strike = strikes(made.song, find(made.song, thing.id) as Phrase | Follow).find((each) =>
           each.note === made.index && each.at === at
         );
-        if (strike) (across ??= this.#moveNote(ring, thing, strike, from, made.song)).move(to);
+        if (strike) (across ??= this.#moveNotes(ring, thing, strike, from, made.song)).move(to);
       },
       end: (to) => across ? across.end(to) : book.keep(),
     };
   }
 
-  #moveNote(ring: Ring, thing: Phrase | Follow, strike: Strike, from: Point, kept: Song): Gesture {
+  #moveNotes(ring: Ring, thing: Written, strike: Strike, from: Point, kept: Song): Gesture {
     const { book, look } = this.#desk;
-    const id = this.#written(thing), phrase = get(kept, id, "phrase"), note = phrase.notes[strike.note]!;
-    const steps = cycle(kept, thing), span = look.span!.span;
-    const grip = where(ring, from).out - outOf(span, strike.degree);
-    const turned = winding(ring, from);
-    let heard = strike.degree, leaving = false;
-    look.note = { index: strike.note, leaving };
-    if (kept === book.kept) this.#hearNote(thing.id, heard, note.force);
+    const { id } = source(kept, thing), notes = this.#together(strike), before = look.chosen;
+    const group = notes === before.notes, steps = cycle(kept, thing), span = look.span!.span;
+    const start = thing.kind === "beat" ? strike.piece : strike.degree;
+    const grip = where(ring, from).out - rowOf(kept, thing, span, strike);
+    const turned = winding(ring, from), fresh = kept !== book.kept;
+    let heard = start, leaving = false, moved = false;
+    look.held = { notes, doing: "moving" };
+    if (!fresh) this.#hearNote(thing, heard, strike.force);
     return {
       move: (at) => {
-        const { out } = where(ring, at);
+        moved ||= apart(from, at) > SLOP;
+        if (!moved) return;
+        const { out } = where(ring, at), later = Math.round(turned(at) * steps);
         leaving = out < REMOVE_INSIDE || out > REMOVE_OUTSIDE;
-        look.note = { index: strike.note, leaving };
-        const later = Math.round(turned(at) * steps);
-        const degree = degreeAt(span, out - grip);
-        const next = changeNote(kept, id, strike.note, {
-          at: ((note.at + later) % phrase.steps + phrase.steps) % phrase.steps,
-          degree: note.degree + degree - strike.degree,
-        });
-        book.attempt(next);
-        if (degree !== heard && !leaving) this.#hearNote(thing.id, heard = degree, note.force);
+        const row = this.#rowAt(thing, span, out - grip);
+        const next = shift(kept, id, notes, { steps: later, up: row - start });
+        book.attempt(next.song);
+        look.held = { notes: next.notes, doing: leaving ? "leaving" : "moving" };
+        if (group) {
+          const { slice } = before;
+          look.chosen = {
+            ...before,
+            notes: next.notes,
+            slice: slice && { ...slice, from: (((slice.from + later) % steps) + steps) % steps },
+          };
+        }
+        if (row !== heard && !leaving) this.#hearNote(thing, heard = row, strike.force);
       },
-      end: () => book.keep(leaving ? removeNote(kept, id, strike.note) : book.song),
+      end: () => {
+        if (moved || fresh) return book.keep(leaving ? takeOut(kept, id, notes) : book.song);
+        const alone = before.notes.length === 1 && before.notes[0] === strike.note;
+        look.chosen = alone ? nothing : choose(kept, thing, [strike]);
+      },
+      cancel: () => look.chosen = before,
     };
   }
 
-  #stretch(ring: Ring, thing: Phrase | Follow, strike: Strike, from: Point): Gesture {
+  #stretch(ring: Ring, thing: Written, strike: Strike, from: Point): Gesture {
     const { book, look } = this.#desk;
-    const kept = book.song, steps = cycle(kept, thing);
-    const turned = winding(ring, from);
-    look.note = { index: strike.note, leaving: false };
+    const kept = book.song, steps = cycle(kept, thing), notes = this.#together(strike);
+    const { id } = source(kept, thing), turned = winding(ring, from);
+    look.held = { notes, doing: "moving" };
     return {
       move: (at) => {
-        const length = Math.max(1, Math.round(strike.length + turned(at) * steps));
-        this.#length = length;
-        book.attempt(changeNote(kept, this.#written(thing), strike.note, { length }));
+        const longer = Math.round(turned(at) * steps);
+        this.#length = Math.max(1, Math.round(strike.length + longer));
+        book.attempt(shift(kept, id, notes, { longer }).song);
       },
       end: () => book.keep(),
     };
+  }
+
+  /** Turn the ring round a note to make it louder or softer. */
+  #turn(ring: Ring, thing: Written, strike: Strike, from: Point): Gesture {
+    const { book, look } = this.#desk;
+    const kept = book.song, notes = this.#together(strike), { id } = source(kept, thing);
+    const turned = winding({ ...headOf(ring, kept, thing, look.span!.span, strike), r: 1 }, from);
+    let louder = 0;
+    look.held = { notes, doing: "loudness" };
+    return {
+      move: (at) => {
+        louder = turned(at) / DIAL_TURN;
+        book.attempt(shift(kept, id, notes, { louder }).song);
+      },
+      end: () => {
+        book.keep();
+        const row = thing.kind === "beat" ? strike.piece : strike.degree;
+        if (!this.#desk.player.playing) this.#hearNote(thing, row, between(strike.force + louder, 0.05, 1));
+      },
+    };
+  }
+
+  /** Press an empty step to add a hit, and keep going round to add more on the same drum. */
+  #paint(ring: Ring, thing: Beat, from: Point): Gesture {
+    const { book, look } = this.#desk;
+    const piece = this.#rowAt(thing, look.span!.span, where(ring, from).out);
+    const stepAt = (at: Point) => Math.round(where(ring, at).turn * thing.steps) % thing.steps;
+    let last = -1;
+    const paint = (step: number) => {
+      if (step === last) return;
+      last = step;
+      const { hits } = get(book.song, thing.id, "beat");
+      if (hits.some((hit) => hit.piece === piece && hit.at === step)) return;
+      book.attempt(setHit(book.song, thing.id, piece, step, true));
+      this.#hearNote(thing, piece, 0.8);
+    };
+    paint(stepAt(from));
+    return { move: (at) => paint(stepAt(at)), end: () => book.keep() };
   }
 
   #chords(ring: Ring, thing: Chords, from: Point): Gesture {
@@ -567,32 +742,6 @@ export class Hands {
         book.keep();
       },
       cancel: () => look.item = null,
-    };
-  }
-
-  #beat(ring: Ring, id: Id, from: Point): Gesture {
-    const { book } = this.#desk;
-    const thing = get(book.song, id, "beat");
-    const count = get(book.song, thing.sound, "sound").pieces.length;
-    const cell = (at: Point) => {
-      const { turn, out } = where(ring, at);
-      return { step: Math.round(turn * thing.steps) % thing.steps, piece: pieceAt(count, out) };
-    };
-    const first = cell(from);
-    const adding = !thing.hits.some((hit) => hit.piece === first.piece && hit.at === first.step);
-    const paint = (step: number) => {
-      book.attempt(setHit(book.song, id, first.piece, step, adding));
-      if (adding) this.#desk.hear(id, [60], 0.8, first.piece);
-    };
-    let last = first.step;
-    paint(last);
-    return {
-      // Stay on the drum you started with, however your hand drifts.
-      move: (at) => {
-        const { step } = cell(at);
-        if (step !== last) paint(last = step);
-      },
-      end: () => book.keep(),
     };
   }
 
@@ -704,10 +853,8 @@ export class Hands {
       return;
     }
     const thing = find(book.song, look.near)!, ring = layout.ring(look.near)!;
-    if (thing.kind === "phrase" || thing.kind === "follow") {
-      const note = this.#noteAt(ring, thing, at);
-      if (note) this.#desk.keep((song) => removeNote(song, this.#written(thing), note.strike.note));
-    }
+    const note = isWritten(thing) ? this.#noteAt(ring, thing, at) : null;
+    if (note) this.#desk.keep((song) => takeOut(song, source(song, thing as Written).id, [note.strike.note]));
   }
 
   #wheel(event: WheelEvent) {
@@ -718,10 +865,9 @@ export class Hands {
     const thing = look.near !== null && look.near !== SCORE && layout.within(look.near)
       ? find(book.song, look.near)
       : undefined;
-    const note =
-      !closer && !wider && this.#scroll !== "view" && (thing?.kind === "phrase" || thing?.kind === "follow")
-        ? this.#noteAt(layout.ring(thing.id)!, thing, at)
-        : null;
+    const note = !closer && !wider && this.#scroll !== "view" && isWritten(thing)
+      ? this.#noteAt(layout.ring(thing.id)!, thing, at)
+      : null;
     this.#scroll ??= note ? "loudness" : "view";
     clearTimeout(this.#settling);
     this.#settling = setTimeout(() => {
@@ -737,10 +883,9 @@ export class Hands {
         // Holding Shift turns a mouse's wheel sideways, so take whichever way it moved.
         layout.spread(Math.exp(-(event.deltaY || event.deltaX) * 0.004), at);
       } else layout.pan({ x: -event.deltaX, y: -event.deltaY });
-    } else if (note && thing && (thing.kind === "phrase" || thing.kind === "follow")) {
-      const id = this.#written(thing);
-      const { force } = get(book.song, id, "phrase").notes[note.strike.note]!;
-      book.attempt(changeNote(book.song, id, note.strike.note, { force: force - event.deltaY * 0.002 }));
+    } else if (note && isWritten(thing)) {
+      const { id } = source(book.song, thing);
+      book.attempt(shift(book.song, id, this.#together(note.strike), { louder: -event.deltaY * 0.002 }).song);
     }
     this.#desk.refresh();
   }

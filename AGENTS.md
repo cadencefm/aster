@@ -10,7 +10,8 @@ Run `deno task check` before you commit. It covers formatting, lint, types and t
   plays.
 - `web/sky/` draws the song and reads your hands. `layout.ts` owns where everything is, how you're looking at
   it and which ring you're at. `orbits.ts` works out every ring's place from the song, `paths.ts` the shape of
-  a wire, `seats.ts` what gathers around a ring, and `camera.ts` how the view travels.
+  a wire, `seats.ts` what gathers around a ring, `camera.ts` how the view travels, and `chosen.ts` which notes
+  you have chosen and where their handles are.
 - `web/book.ts` owns the current song, undo and saving. A gesture tries a change with `attempt`, then calls
   `keep` or `drop`.
 - `web/app.ts` joins them to the page.

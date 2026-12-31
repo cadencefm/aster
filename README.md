@@ -28,6 +28,28 @@ Then open <http://localhost:8010>.
 4. Pick **2nd** above the bar, then press a part and change it. Only the second time changes.
 5. Go to the sound a melody is wired to. Drag its handles while the song plays.
 
+### Change what you wrote
+
+Press a note or a drum hit to choose it. Turn the ring round it to make it louder or softer, and drag the bar
+at a note's end to change its length. Drag it round to move it in time, or in and out to change its pitch or
+drum.
+
+Choose several and they all change together, keeping their shape. The four keys change too: play them again
+straight after, shift them an octave, or make a new melody or beat from them. In a melody that follows chords,
+every repeat of the note lights up, because you wrote it once.
+
+| To do this                                 | Use                                               |
+| ------------------------------------------ | ------------------------------------------------- |
+| Choose a stretch of time                   | Drag along the rim. Drag either end to change it. |
+| Choose more, or let one go                 | Shift and press it                                |
+| Choose everything in an area               | Shift and drag across it                          |
+| Choose everything in the ring              | ⌘/Ctrl and A                                      |
+| Let go of what you chose                   | Q, Esc, or press the ring's middle                |
+| Add a run of drum hits                     | Press an empty step and drag round                |
+| Make a note or hit louder without choosing | Scroll over it                                    |
+
+### Keys
+
 The four keys around a ring always say what comes next. Undo covers everything, including starting a new song.
 Your work stays in this browser, and **Save to a file** in the song's menu keeps a copy.
 
@@ -37,8 +59,7 @@ Your work stays in this browser, and **Save to a file** in the song's menu keeps
 | Hear only the ring you're at    | F                                        |
 | Go back, or see the whole sky   | Q, Esc                                   |
 | Remove what you're at, or chose | X                                        |
-| Remove a note                   | Right-click it, or drag it to the middle |
-| Make a note louder or softer    | Scroll over it                           |
+| Remove a note or hit            | Right-click it, or drag it to the middle |
 | Change a ring's length          | Drag the handle at the top of its rim    |
 
 ### Read the sky
@@ -65,8 +86,8 @@ Press a ring to go to it, or pinch towards it. You can also just move the view f
 Whatever is in the middle gathers what it's wired to and takes the four keys, and everything else goes faint
 without leaving its place. Halfway between two rings, both are in full view.
 
-Every ring you go to is as close as you last chose, and the whole sky keeps its own view. The song's ring
-waits in the corner whenever it's out of sight.
+Every ring you go to is as close as you last chose, up to where it fills the window, and the whole sky keeps
+its own view. The song's ring waits in the corner whenever it's out of sight.
 
 ## What it can't do yet
 

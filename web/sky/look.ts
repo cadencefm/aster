@@ -1,6 +1,7 @@
 // What you're looking at and holding. None of this is part of the song.
 import type { Id, Song, Thing } from "../song/model.ts";
 import type { Playing } from "../song/play.ts";
+import { type Chosen, nothing } from "./chosen.ts";
 import type { Point, Span } from "./ring.ts";
 
 export interface Look {
@@ -18,8 +19,14 @@ export interface Look {
   carried: { id: Id; at: Point } | null;
   /** What letting go of the carried thing here would do. */
   join: { onto: Id; verb: string } | null;
-  /** The note under your hand, and whether letting go would remove it. */
-  note: { index: number; leaving: boolean } | null;
+  /** Notes or hits chosen inside that ring. */
+  chosen: Chosen;
+  /** The notes or hits under your hand, and what letting go or turning would do to them. */
+  held: { notes: readonly number[]; doing: "moving" | "leaving" | "loudness" } | null;
+  /** The part of the ring you're sweeping across. */
+  sweep: { from: number; to: number; inner: number; outer: number } | null;
+  /** Where on the rim you're pointing, in turns. */
+  rim: number | null;
   /** The pitches a ring made room for when the gesture began, so it stays still. */
   span: { id: Id; span: Span } | null;
 }
@@ -34,7 +41,10 @@ export function blank(): Look {
     hover: null,
     carried: null,
     join: null,
-    note: null,
+    chosen: nothing,
+    held: null,
+    sweep: null,
+    rim: null,
     span: null,
   };
 }

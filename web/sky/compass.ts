@@ -7,8 +7,10 @@ import {
   addChords,
   addPhrase,
   addSection,
+  again,
   andThen,
   another,
+  apartFrom,
   bringIn,
   changeChord,
   changePart,
@@ -22,7 +24,9 @@ import {
   removeVisit,
   setHow,
   setSound,
+  shift,
   splitChord,
+  takeOut,
   visit,
 } from "../song/edit.ts";
 import {
@@ -39,6 +43,7 @@ import {
   type Wave,
 } from "../song/model.ts";
 import { handles, presets } from "../song/sounds.ts";
+import { type Chosen, isWritten, nothing, source, type Written } from "./chosen.ts";
 import { SCORE } from "./seats.ts";
 
 export type Way = "up" | "left" | "down" | "right";
@@ -116,8 +121,49 @@ function intoSection(desk: Desk, thing: Material): Option {
   };
 }
 
+/** What you can do with the notes or hits you've chosen. */
+function picked(desk: Desk, thing: Written, chosen: Chosen): Compass {
+  const { song } = desk.book, { notes, slice } = chosen, { id, steps } = source(song, thing);
+  const points: Compass = {
+    left: {
+      label: thing.kind === "beat" ? "A beat of these" : "A melody of these",
+      act: () => desk.make((song) => apartFrom(song, thing.id, notes)),
+    },
+  };
+  const octave = (up: 7 | -7) => {
+    const next = shift(song, id, notes, { up }).song;
+    const [before, after] = [song, next].map((each) => get(each, id, "phrase").notes[notes[0]!]!.degree);
+    return after! - before! === up ? () => desk.keep(() => next) : null;
+  };
+  if (thing.kind !== "beat") {
+    const up = octave(7), down = octave(-7);
+    if (up) points.up = { label: "Octave up", act: up };
+    if (down) points.down = { label: "Octave down", act: down };
+  }
+  // A slice repeats at its own length, unless it takes in more than one time round.
+  const long = slice && slice.long <= steps ? slice.long : undefined;
+  const next = again(song, id, notes, long);
+  if (next) {
+    const longer = source(next.song, get(next.song, thing.id, thing.kind) as Written).steps > steps;
+    points.right = {
+      label: longer ? "Again, twice as long" : "Again",
+      act: () => {
+        desk.keep(() => next.song);
+        // Hold the copy, so you can keep going round.
+        desk.look.chosen = {
+          notes: next.notes,
+          lead: { note: next.notes[0]!, round: chosen.lead?.round ?? 0 },
+          slice: longer || !slice || long === undefined ? null : { ...slice, from: slice.from + long },
+        };
+      },
+    };
+  }
+  return points;
+}
+
 function material(desk: Desk, thing: Material): Compass {
-  const { song } = desk.book, { item } = desk.look;
+  const { song } = desk.book, { item, chosen } = desk.look;
+  if (isWritten(thing) && chosen.notes.length) return picked(desk, thing, chosen);
   const points: Compass = { down: intoSection(desk, thing) };
   if (thing.kind === "chords" && item !== null && thing.chords[item]) {
     const chord = thing.chords[item];
@@ -370,7 +416,10 @@ export function takeAway(desk: Desk): void {
     return;
   }
   const thing = find(song, look.near)!;
-  if (thing.kind === "chords" && item !== null) {
+  if (isWritten(thing) && look.chosen.notes.length) {
+    desk.keep((song) => takeOut(song, source(song, thing).id, look.chosen.notes));
+    look.chosen = nothing;
+  } else if (thing.kind === "chords" && item !== null) {
     desk.keep((song) => removeChord(song, thing.id, item));
     look.item = null;
   } else if (thing.kind === "section" && item !== null) {
