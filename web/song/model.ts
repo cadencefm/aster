@@ -190,7 +190,22 @@ export interface Echo extends Named {
 }
 
 /** What a part or a strip can go through. A part only goes through what shapes it. */
-export type Effect = Drive | Room | Echo;
+/** Turns things down when something gets loud. */
+export interface Compressor extends Named {
+  readonly kind: "compressor";
+  /** How loud it has to get before anything happens, in dB. */
+  readonly over: number;
+  /** How many dB louder it has to get past that for each dB you'd hear. */
+  readonly ratio: number;
+  /** How long it takes to turn things down and to let them back up, in seconds. */
+  readonly attack: number;
+  readonly release: number;
+  /** How much louder everything is made afterwards, in dB. */
+  readonly gain: number;
+  /** The sound or kit it goes by, before anything else is done to that. Without one, it goes by what goes through it. */
+  readonly by?: Id;
+}
+export type Effect = Drive | Room | Echo | Compressor;
 
 /** How much of a strip goes to another, as well as on its way out. */
 export interface Send {
@@ -309,6 +324,11 @@ export const limits = {
   room: [0.1, 20],
   echo: [0.25, 32],
   again: [0, 0.95],
+  over: [-48, 0],
+  squeeze: [1, 20],
+  attack: [0.0001, 0.2],
+  release: [0.005, 2],
+  gain: [0, 30],
   hears: 64,
   sends: 16,
   visits: 512,
@@ -371,11 +391,11 @@ export function isMaking(thing: Thing): thing is Making {
     thing.kind === "filter";
 }
 export function isEffect(thing: Thing): thing is Effect {
-  return thing.kind === "drive" || thing.kind === "room" || thing.kind === "echo";
+  return shapesParts(thing) || thing.kind === "room" || thing.kind === "echo";
 }
-/** Whether an effect shapes a part, instead of adding something after it. */
-export function shapesParts(thing: Thing): thing is Drive {
-  return thing.kind === "drive";
+/** Whether an effect shapes what goes through it, instead of adding something after it. */
+export function shapesParts(thing: Thing): thing is Drive | Compressor {
+  return thing.kind === "drive" || thing.kind === "compressor";
 }
 /** Whether there's a strip for all of a sound, or for every drum of a kit. */
 export function comesOut(song: Song, sound: Id): boolean {
@@ -424,6 +444,7 @@ export interface Wire {
     | "through"
     | "out"
     | "sends"
+    | "pushes"
     | Moves;
 }
 type Moves = "bends" | "shakes" | "fades" | "opens";
@@ -476,6 +497,8 @@ export const wires = once((song: Song): readonly Wire[] => {
           ...thing.through.map((from): Wire => ({ from, to, verb: "through" })),
           ...thing.sends.map(({ to: other }): Wire => ({ from: to, to: other, verb: "sends" })),
         ];
+      case "compressor":
+        return thing.by === undefined ? [] : [{ from: thing.by, to, verb: "pushes" }];
       case "noise":
       case "envelope":
       case "drive":
@@ -535,6 +558,8 @@ export function relinked(thing: Thing, link: (id: Id) => Id): Thing {
         through: thing.through.map(link),
         sends: thing.sends.map(({ to, level }) => ({ to: link(to), level })),
       };
+    case "compressor":
+      return thing.by === undefined ? thing : { ...thing, by: link(thing.by) };
     case "noise":
     case "envelope":
     case "drive":
@@ -546,13 +571,13 @@ export function relinked(thing: Thing, link: (id: Id) => Id): Thing {
 
 /**
  * What each thing points at, and what points at it. A melody needs its sound, and a section what it plays.
- * A shape and what it moves can each do without the other. A strip is there for the sounds it hears, not they for it.
+ * A shape and what it moves can each do without the other, and so can a compressor and what pushes it. A strip is there for the sounds it hears, not they for it.
  */
 const links = once((song: Song) => {
   const needs = new Map<Id, Set<Id>>(song.things.map((thing) => [thing.id, new Set()]));
   const users = new Map<Id, Set<Id>>(song.things.map((thing) => [thing.id, new Set()]));
   for (const { from, to, verb } of wires(song)) {
-    if (verb === "moves" || verb === "out") continue;
+    if (verb === "moves" || verb === "out" || verb === "pushes") continue;
     const [user, used] = verb === "plays" || verb === "sends" ? [from, to] : [to, from];
     needs.get(user)!.add(used);
     users.get(used)!.add(user);
@@ -579,6 +604,11 @@ const movers = once((song: Song): ReadonlyMap<Id, Shape[]> => {
   return all;
 });
 
+/** The compressors that go by a sound or a kit. */
+export function pushedOf(song: Song, id: Id): Compressor[] {
+  return song.things.filter((each) => each.kind === "compressor" && each.by === id) as Compressor[];
+}
+
 /** The closest sounds a thing is part of, by whatever way it gets there. */
 export function soundsOf(song: Song, id: Id): Id[] {
   if (find(song, id)?.kind === "sound") return [id];
@@ -599,7 +629,7 @@ export function runsIn(song: Song, id: Id): Id[] {
  * What keeps each thing to itself: the closest sound or kit that all its uses go through.
  * A wave two drums share belongs to their kit. Anything used more widely belongs to nobody,
  * and keeps whatever only it needs, like the envelope that opens a shared filter.
- * An effect that one section or strip uses belongs to that one.
+ * An effect that one section or strip uses belongs to that one. A drum that pushes a compressor is out in the open.
  */
 export const keepers = once((song: Song): ReadonlyMap<Id, Id> => {
   const known = new Map<Id, readonly Id[]>();
@@ -607,7 +637,8 @@ export const keepers = once((song: Song): ReadonlyMap<Id, Id> => {
   const through = (id: Id): readonly Id[] => {
     const already = known.get(id);
     if (already) return already;
-    const [first = [], ...others] = users(song, id).map((user) => {
+    const uses = [...users(song, id), ...pushedOf(song, id).map((each) => each.id)];
+    const [first = [], ...others] = uses.map((user) => {
       const { kind } = find(song, user)!;
       return kind === "sound" || kind === "kit" ? [user, ...through(user)] : through(user);
     });

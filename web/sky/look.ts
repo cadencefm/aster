@@ -86,10 +86,17 @@ export interface Moment {
   readonly lifts: ReadonlyMap<Id, number>;
   /** How loud each strip is. */
   readonly loud: ReadonlyMap<Id, Loud>;
+  /** What each compressor is doing. */
+  readonly presses: ReadonlyMap<Id, Pressed>;
   /** How loud all of it was, round the song, the last time it came by. */
   readonly heard: Float32Array;
 }
 
+/** How loud what a compressor goes by is, and how far down it's holding things, in dB. */
+export interface Pressed {
+  readonly loud: number;
+  readonly held: number;
+}
 export interface Loud {
   readonly left: number;
   readonly right: number;
@@ -113,6 +120,7 @@ const makings = {
   envelope: "#f3a8d0",
   noise: "#b4c0dc",
   drive: "#ff7a4d",
+  compressor: "#e46bff",
   room: "#8fa0ff",
   echo: "#6fd0ff",
 } as const;
@@ -146,6 +154,7 @@ export function colour(song: Song, thing: Thing): string {
     case "envelope":
     case "noise":
     case "drive":
+    case "compressor":
     case "room":
     case "echo":
       return makings[thing.kind];
@@ -168,6 +177,7 @@ export function kindName(thing: Thing): string {
     envelope: "Envelope",
     filter: "Filter",
     drive: "Drive",
+    compressor: "Compressor",
     room: "Room",
     echo: "Echo",
     strip: thing.kind === "strip" && !thing.hears.length ? "Return" : "Strip",

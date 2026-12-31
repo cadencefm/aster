@@ -7,6 +7,7 @@ import {
   kept,
   needs,
   outermost,
+  pushedOf,
   shapesOn,
   type Song,
   users,
@@ -27,7 +28,7 @@ export function neighbours(song: Song, id: Id): Id[] {
     ? outermost(song, thing.moves.map(({ of }) => of))
     : [id, ...inside].flatMap((each) => shapesOn(song, each)).map((each) => each.id);
   // What goes through an effect sits on one side of it and where it goes on the other. An effect on one line stays on it.
-  const through = thing && isEffect(thing) ? goingThrough(song, id) : [];
+  const through = thing && isEffect(thing) ? [...goingThrough(song, id), ...soundsThrough(song, id)] : [];
   const beads = alongOne(song);
   return [
     ...new Set([
@@ -37,9 +38,32 @@ export function neighbours(song: Song, id: Id): Id[] {
       ...moving,
       ...through,
       ...outOf(song, id),
+      ...pushed(song, id),
     ]),
   ]
     .filter((each) => !beads.has(each));
+}
+
+/** What comes out on the strips an effect is on. */
+function soundsThrough(song: Song, effect: Id): Id[] {
+  return strips(song).filter(({ through }) => through.includes(effect)).flatMap(({ hears }) => hears);
+}
+
+/**
+ * What makes room for a sound, and what a compressor or a strip makes room for. A
+ * compressor on one line has no place but that line, so both ends of the line come.
+ */
+function pushed(song: Song, id: Id): Id[] {
+  const thing = find(song, id), on = thing?.kind === "strip" ? thing.through : [id];
+  const by = on.flatMap((each) => {
+    const effect = find(song, each);
+    return effect?.kind === "compressor" && effect.by !== undefined ? [effect.by] : [];
+  });
+  const makingRoom = pushedOf(song, id).flatMap((each) => {
+    const bead = alongOne(song).get(each.id);
+    return bead ? [bead.from, bead.to] : [each.id];
+  });
+  return [...by, ...makingRoom];
 }
 
 /** The strip a sound comes out on, or the sounds a strip hears. There's nowhere to come out until there's a song. */
@@ -110,11 +134,16 @@ export function firstHeard(song: Song): Map<Id, number> {
 export function directions(song: Song, id: Id, places: ReadonlyMap<Id, Point>): { id: Id; angle: number }[] {
   const from = places.get(id)!;
   const heard = id === CORE ? firstHeard(song) : null;
-  const inside = new Set(kept(song, id));
+  const inside = new Set(kept(song, id)), at = find(song, id);
   return neighbours(song, id).map((each) => {
     const thing = find(song, each);
     // A shape sits by the piece it moves, so its line doesn't have to cross the ring.
     const moved = thing?.kind === "shape" ? thing.moves.find(({ of }) => inside.has(of))?.of : undefined;
-    return { id: each, angle: heard?.get(each) ?? towards(from, places.get(moved ?? each)!) };
+    // What pushes a strip's compressor sits by what that holds down, for the same reason.
+    const holding = at?.kind === "strip" &&
+        pushedOf(song, each).some((compressor) => at.through.includes(compressor.id))
+      ? at.hears[0]
+      : undefined;
+    return { id: each, angle: heard?.get(each) ?? towards(from, places.get(moved ?? holding ?? each)!) };
   });
 }

@@ -560,7 +560,7 @@ class App implements Desk {
     const arrived = layout.advance(look.offer?.from ?? song, look.carried, seconds, look.visit);
     if (layout.near !== look.near) this.#arrive(layout.near);
     const { position } = player;
-    this.#loudness.hear(player.loud, seconds);
+    this.#loudness.hear(player.loud, player.pressed, seconds);
     if (player.playing && player.what === "song" && player.steps) {
       this.#loudness.mark(position / player.steps % 1, player.steps, Math.max(player.left, player.right));
     }
@@ -580,6 +580,7 @@ class App implements Desk {
           : [],
         lifts: lifts(song, sounding.all),
         loud: this.#loudness.strips,
+        presses: this.#loudness.presses,
         heard: this.#loudness.heard,
       },
     });
@@ -782,7 +783,7 @@ class App implements Desk {
   #passing(song: Song, id: Id): string {
     const all = goingThrough(song, id), using = users(song, id);
     if (!using.length) return "Nothing goes through it yet";
-    if (!all.length) return `All of ${this.#few(song, using, "strips")} goes through it`;
+    if (!all.length) return `On ${this.#few(song, using, "strips", 2)}`;
     return `${this.#few(song, all, "parts")} ${all.length === 1 ? "goes" : "go"} through it in ${
       this.#few(song, using, "sections")
     }`;

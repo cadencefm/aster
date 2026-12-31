@@ -3,39 +3,63 @@ import type { Choice, Desk, Option } from "../desk.ts";
 import {
   addEffect,
   characters,
+  duck,
+  type Fresh,
   goingThrough,
   ownEffect,
+  pushedBy,
+  pushers,
   putThrough,
   type Route,
+  throughWhere,
   wherePlayed,
 } from "../song/effects.ts";
 import { strips } from "../song/mixing.ts";
-import { type Effect, find, type Id, isPlayed, type Song, users } from "../song/model.ts";
+import {
+  type Compressor,
+  type Effect,
+  find,
+  type Id,
+  isPlayed,
+  shapesParts,
+  type Song,
+  users,
+} from "../song/model.ts";
 import { type Compass, MANY, rings } from "./choices.ts";
 import { another } from "./mixer.ts";
 
-/** Every way to drive something: a new drive of each character, or one that's already in the song. */
+/** How many sounds to offer to make room for. */
+const PUSHERS = 4;
+
+/**
+ * Everything something could go through: a new drive or compressor of each character,
+ * one that makes room for another sound, or any that's already in the song.
+ */
 export function waysThrough(song: Song, all: readonly Route[]): (() => Choice)[] {
-  const already = song.things.filter((each) => each.kind === "drive").slice(0, MANY);
+  const already = song.things.filter(shapesParts);
+  const fresh = (label: string, like: Fresh) => () => {
+    const made = addEffect(song, all, like);
+    return { label, song: made.song, shows: made.id };
+  };
   return [
-    ...characters.drive.map((like) => () => {
-      const made = addEffect(song, all, like);
-      return { label: like.name, song: made.song, shows: made.id };
-    }),
+    ...[...characters.drive, ...characters.compressor].map((like) => fresh(like.name, like)),
+    ...pushers(song, all).slice(0, PUSHERS).map((id) =>
+      fresh(`Duck under ${find(song, id)!.name}`, duck(id))
+    ),
     ...already.flatMap((each) => {
       const next = () => putThrough(song, each.id, all);
       return next() === song ? [] : [() => ({ label: `${each.name}, shared`, song: next(), shows: each.id })];
     }),
-  ];
+  ].slice(0, MANY);
 }
 
-/** Drive something everywhere it plays. */
-export function driveIt({ book: { song } }: Desk, id: Id): Option | undefined {
+/** Put something through an effect everywhere it plays. */
+export function putIt({ book: { song } }: Desk, id: Id): Option | undefined {
   const all = wherePlayed(song, id);
   if (!all.length) return undefined;
   return {
-    label: "Drive it",
-    asks: "How hard should it be pushed?",
+    label: "Put it through",
+    asks: "What should it go through?",
     choices: () => rings(waysThrough(song, all)),
   };
 }
@@ -47,6 +71,7 @@ export function effect(desk: Desk, thing: Effect): Compass {
     up: another(song, thing),
     // A room or an echo is somewhere to send things, so that's where you'd send more.
     ...(thing.kind === "drive" ? { right: more(song, id) } : {}),
+    ...(thing.kind === "compressor" ? { right: pushing(song, thing) } : {}),
     ...(using.length > 1
       ? {
         left: {
@@ -70,6 +95,26 @@ export function effect(desk: Desk, thing: Effect): Compass {
         },
       }
       : {}),
+  };
+}
+
+/** What a compressor goes by. */
+function pushing(song: Song, { id, by }: Compressor): Option {
+  const all = throughWhere(song, id);
+  return {
+    label: "What pushes it",
+    asks: "What should it make room for?",
+    choices: () =>
+      rings([
+        ...(by === undefined
+          ? []
+          : [() => ({ label: "What goes through it", song: pushedBy(song, id, null), shows: id })]),
+        ...pushers(song, all).filter((each) => each !== by).slice(0, MANY - 1).map((each) => () => ({
+          label: find(song, each)!.name,
+          song: pushedBy(song, id, each),
+          shows: id,
+        })),
+      ]),
   };
 }
 

@@ -40,6 +40,7 @@ export const sizes: Record<Kind, number> = {
   envelope: 17,
   filter: 17,
   drive: 30,
+  compressor: 30,
   room: 24,
   echo: 24,
   strip: 30,

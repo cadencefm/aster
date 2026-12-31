@@ -54,7 +54,7 @@ import { type Turn, turned } from "../song/shape.ts";
 import { couldMove, wireTo } from "../song/shaping.ts";
 import { type Chosen, isWritten, nothing, source, type Written } from "./chosen.ts";
 import { type Compass, MANY, rings } from "./choices.ts";
-import { driveIt, effect, waysThrough } from "./effects.ts";
+import { effect, putIt, waysThrough } from "./effects.ts";
 import { mixer } from "./mixer.ts";
 import { CORE } from "./seats.ts";
 import { workshop } from "./workshop.ts";
@@ -74,6 +74,7 @@ export function compass(desk: Desk): Compass {
     case "section":
       return section(desk, thing);
     case "drive":
+    case "compressor":
     case "room":
     case "echo":
       return effect(desk, thing);
@@ -321,7 +322,7 @@ function material(desk: Desk, thing: Material): Compass {
       };
     }
   }
-  const driven = thing.kind === "shape" ? undefined : driveIt(desk, thing.id);
+  const driven = thing.kind === "shape" ? undefined : putIt(desk, thing.id);
   if (driven) points.right = driven;
   points.left = {
     label: "Another like it",

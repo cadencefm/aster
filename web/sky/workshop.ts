@@ -319,7 +319,8 @@ export function voiceOf(song: Song, id: Id): Id | undefined {
     case "sound":
     case "kit":
       return id;
-    case "drive": {
+    case "drive":
+    case "compressor": {
       const first = firstThrough(song, id);
       return first && soundOf(song, first.of);
     }

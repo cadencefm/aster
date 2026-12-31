@@ -41,6 +41,8 @@ function touching(patch: Patch, pitch: number, seconds: number): Engine {
       tracks: [],
       cues: [],
       rides: [],
+      compressors: [],
+      ears: [],
     },
   });
   engine.send({
@@ -64,6 +66,7 @@ function amount(samples: Float32Array, hz: number): number {
 }
 
 const plain = (wave: "saw" | "square" | "triangle"): Patch => ({
+  of: "s",
   rings: false,
   stages: [
     { kind: "envelope", rise: 0.005, fall: 1, hold: 1, tail: 0.1 },
@@ -77,6 +80,7 @@ Deno.test("a layer that is a sound fades by itself, and the note ends when every
     ({ kind: "envelope", rise: 0.001, fall, hold, tail: 0.05 }) as const;
   const tone = (ratio: number) => ({ kind: "wave", shape: "sine", ratio, cents: 0, level: 0.5 }) as const;
   const drum = (fall: number): Patch => ({
+    of: "s",
     rings: true,
     stages: [
       life(fall, 1),
@@ -199,6 +203,7 @@ Deno.test("a note that makes room for another fades from where it was", () => {
   const cue = (at: number, pitch: number) => ({ at, length: 64, pitch, force: 0.7, piece: 0, track: 0 });
   const cues = [...Array.from({ length: 64 }, (_, i) => cue(0, 40 + i % 5)), cue(late, 100)];
   const soft: Patch = {
+    of: "s",
     rings: false,
     stages: [
       { kind: "envelope", rise: 0.5, fall: 1, hold: 1, tail: 0.1 },
@@ -209,7 +214,17 @@ Deno.test("a note that makes room for another fades from where it was", () => {
   const track = { key: "a", sound: "s", out: 0, level: 1, through: [] };
   engine.send({
     kits: { s: [soft] },
-    plan: { steps: 64, tempo, level: 1, lanes: [out], tracks: [track], cues, rides: [] },
+    plan: {
+      steps: 64,
+      tempo,
+      level: 1,
+      lanes: [out],
+      tracks: [track],
+      cues,
+      rides: [],
+      compressors: [],
+      ears: [],
+    },
     play: 0,
   });
   const { left } = render(engine, Math.round(step * 8)), at = Math.round(late * step);

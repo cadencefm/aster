@@ -351,7 +351,7 @@ footer > * {
 #sliders {
   display: flex;
   align-items: end;
-  gap: 16px;
+  gap: 14px;
   min-width: 0;
 }
 #sliders label {
@@ -365,7 +365,7 @@ footer > * {
 }
 #sliders output {
   float: right;
-  margin-left: 10px;
+  margin-left: 4px;
   color: var(--ink);
 }
 #sliders input {

@@ -215,6 +215,7 @@ function thing(entry: Entry): Thing {
     "envelope",
     "filter",
     "drive",
+    "compressor",
     "room",
     "echo",
     "strip",
@@ -312,6 +313,19 @@ function thing(entry: Entry): Thing {
         edge: entry.at("edge").number(unit),
         level: entry.at("level").number(unit),
       };
+    case "compressor": {
+      const by = entry.at("by");
+      return {
+        kind,
+        ...named,
+        over: entry.at("over").number(limits.over),
+        ratio: entry.at("ratio").number(limits.squeeze),
+        attack: entry.at("attack").number(limits.attack),
+        release: entry.at("release").number(limits.release),
+        gain: entry.at("gain").number(limits.gain),
+        ...(by.missing ? {} : { by: name(by) }),
+      };
+    }
     case "room":
       return { kind, ...named, seconds: entry.at("seconds").number(limits.room) };
     case "echo":
@@ -414,7 +428,7 @@ function connect(song: Song): void {
     for (const id of all.flatMap(playedBy)) want(id, ["phrase", "chords", "follow", "beat", "shape"], from);
     for (const { through = [] } of all) {
       unique([...through], "effects on a part");
-      for (const id of through) want(id, ["drive"], from);
+      for (const id of through) want(id, ["drive", "compressor"], from);
     }
   };
   unique(song.things.map((each) => each.id), "things");
@@ -462,11 +476,14 @@ function connect(song: Song): void {
       case "filter":
         envelope(each.sweep?.by);
         break;
+      case "compressor":
+        if (each.by !== undefined) want(each.by, ["sound", "kit"], each.name);
+        break;
       case "strip":
         unique([...each.through], "effects on a strip");
         unique(each.sends.map(({ to }) => to), "sends from a strip");
         for (const id of each.hears) want(id, ["sound", "kit"], each.name);
-        for (const id of each.through) want(id, ["drive", "room", "echo"], each.name);
+        for (const id of each.through) want(id, ["drive", "compressor", "room", "echo"], each.name);
         for (const { to } of each.sends) want(to, ["strip"], each.name);
         break;
     }

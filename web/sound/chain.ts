@@ -1,6 +1,7 @@
 // What a sound goes through, one effect after another. Effects come in and go
 // gently, so you can put one on or take it off while you listen.
-import type { Effect } from "../song/model.ts";
+import type { Effect, Id } from "../song/model.ts";
+import { Compressed } from "./compressor.ts";
 import { Driven } from "./drive.ts";
 import { Repeats, Walls } from "./space.ts";
 import { BLOCK } from "./voice.ts";
@@ -8,20 +9,26 @@ import { BLOCK } from "./voice.ts";
 /** One side for a part, which hasn't been put anywhere yet, and two for a strip. */
 export type Sides = readonly Float32Array[];
 
-/** The music's own time, for effects that keep to it. */
-export interface Time {
+/** What effects can go by, besides what goes through them. */
+export interface Around {
   readonly rate: number;
-  /** Samples in a step. */
+  /** Samples in a step of the music. */
   readonly step: number;
+  /** What a sound is playing right now, before anything else is done to it. */
+  hear(sound: Id): Sides | null;
+  /** Say how loud what a compressor goes by is, and how far it's holding things down, in dB. */
+  press(compressor: Id, loud: number, held: number): void;
 }
 
 /** An effect at work. It changes what it's given in place. */
 export interface Running {
-  run(sides: Sides, count: number, glide: number, time: Time): void;
+  run(sides: Sides, count: number, glide: number, around: Around): void;
+  /** Nothing is going through. For effects that go by something else, that could still be playing. */
+  wait?(count: number, around: Around): void;
   /** Nothing has gone through for as long as its tail lasts. */
   rest(): void;
   /** How long it goes on after what went in, in samples. */
-  tail(time: Time): number;
+  tail(around: Around): number;
 }
 
 /** How long an effect takes to come in or go, in seconds. */
@@ -31,6 +38,8 @@ function start(effect: Effect, sides: number, rate: number): Running & { set(eff
   switch (effect.kind) {
     case "drive":
       return new Driven(effect, sides);
+    case "compressor":
+      return new Compressed(effect, rate);
     case "room":
       return new Walls(effect, rate);
     case "echo":
@@ -93,13 +102,13 @@ export class Chain {
     this.#links = next;
   }
 
-  run(sides: Sides, count: number, glide: number, time: Time): void {
+  run(sides: Sides, count: number, glide: number, around: Around): void {
     for (let i = 0; i < this.#links.length; i++) {
       const link = this.#links[i]!;
       if (link.gone) continue;
       const fading = link.faded !== link.wanted;
       if (fading) { for (let side = 0; side < sides.length; side++) dry[side]!.set(sides[side]!); }
-      link.running.run(sides, count, glide, time);
+      link.running.run(sides, count, glide, around);
       if (fading) this.#fade(link, sides, count);
     }
   }
@@ -119,6 +128,10 @@ export class Chain {
     link.faded = faded;
   }
 
+  wait(count: number, around: Around): void {
+    for (let i = 0; i < this.#links.length; i++) this.#links[i]!.running.wait?.(count, around);
+  }
+
   rest(): void {
     for (let i = 0; i < this.#links.length; i++) {
       this.#links[i]!.running.rest();
@@ -127,14 +140,15 @@ export class Chain {
   }
 
   /** How long all of it goes on after what went in, in samples. */
-  tail(time: Time): number {
+  tail(around: Around): number {
     let long = 0;
-    for (let i = 0; i < this.#links.length; i++) long += this.#links[i]!.running.tail(time);
+    for (let i = 0; i < this.#links.length; i++) long += this.#links[i]!.running.tail(around);
     return long;
   }
 }
 
 /** Whether one is the other after a change, and not something else in its place. */
 function same(a: Effect, b: Effect): boolean {
+  if (a.kind === "compressor" && b.kind === "compressor" && a.by !== b.by) return false;
   return a.id === b.id;
 }

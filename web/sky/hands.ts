@@ -17,6 +17,7 @@ import {
 import {
   type Beat,
   type Chords,
+  type Compressor,
   type Envelope,
   type Filter,
   find,
@@ -56,6 +57,7 @@ import {
   source,
   type Written,
 } from "./chosen.ts";
+import { heldBack, ratioFor } from "../sound/compressor.ts";
 import { offLine, placeAt } from "./beads.ts";
 import { join } from "./join.ts";
 import type { Hung } from "./layout.ts";
@@ -72,10 +74,13 @@ import {
   degreeAt,
   edgeAt,
   flatTurn,
+  heldAt,
+  heldOut,
   HUB,
   lifeOf,
   loudAt,
   loudOut,
+  loudTurn,
   on,
   openest,
   pieceAt,
@@ -89,6 +94,7 @@ import {
   spanOf,
   STEP_TURN,
   TAU,
+  THROUGH_OUT,
   TIMES_TURN,
   timesFrom,
   where,
@@ -638,6 +644,18 @@ export class Hands {
           set: (by, out) =>
             changeEffect(song, thing.id, "drive", { push: pushFor(flat + by), level: ceilingAt(out) }),
         }]);
+      }
+      case "compressor": {
+        const start = loudTurn(thing.over), most = heldOut(heldBack(0, thing));
+        const change = (to: Partial<Compressor>) => changeEffect(song, thing.id, "compressor", to);
+        return this.#knobs(ring, thing.id, at, [
+          { turn: start, out: THROUGH_OUT, set: (by) => change({ over: -pushFor(start + by) }) },
+          {
+            turn: loudTurn(0),
+            out: most,
+            set: (_, out) => change({ ratio: ratioFor(heldAt(out), thing.over) }),
+          },
+        ]);
       }
       case "kit":
         return {

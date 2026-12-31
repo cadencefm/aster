@@ -43,6 +43,8 @@ export type Stage =
   };
 
 export interface Patch {
+  /** The sound it plays. */
+  readonly of: Id;
   readonly stages: readonly Stage[];
   /** A ringing sound runs its course. Otherwise it is released when the note ends. */
   readonly rings: boolean;
@@ -126,5 +128,5 @@ export function patchOf(song: Pick<Song, "things">, id: Id): Patch {
     return at;
   };
   sound(id, 1);
-  return { stages, rings: get(song, id, "sound").rings };
+  return { of: id, stages, rings: get(song, id, "sound").rings };
 }

@@ -1,7 +1,9 @@
 // The rings of sounds and what they're made from. Round is one note's life, or
 // one turn of it for a wave, and out is always more: louder, brighter, higher.
+import { heldBack } from "../sound/compressor.ts";
 import { flatten } from "../sound/drive.ts";
 import {
+  type Compressor,
   type Drive,
   type Envelope,
   type Filter,
@@ -24,19 +26,23 @@ import {
   edgeOut,
   flatTurn,
   heightAt,
+  heldOut,
   HUB,
   LEVEL_OUT,
   lifeOf,
   lifeTurn,
   loudOut,
+  loudTurn,
   mix,
   on,
   openest,
   outOfPiece,
   type Point,
+  pushFor,
   type Ring,
   shapeAt,
   swingOut,
+  THROUGH_OUT,
   waveAt,
 } from "./ring.ts";
 
@@ -54,10 +60,12 @@ interface Scene {
 /** Points round a ring for a smooth line. */
 const SLICES = 120;
 
-export function drawVoicing(scene: Scene, thing: Sound | Kit | Making | Drive): void {
+export function drawVoicing(scene: Scene, thing: Sound | Kit | Making | Drive | Compressor): void {
   switch (thing.kind) {
     case "drive":
       return drive(scene, thing);
+    case "compressor":
+      return compressor(scene, thing);
     case "sound":
       return sound(scene, thing);
     case "kit":
@@ -363,3 +371,40 @@ function drive({ pen, ring, hex, open }: Scene, { name, push, edge, level }: Dri
 
 /** Where a filter's own brightness is held, clear of the place it opens to. */
 export const brightTurn = (filter: Filter): number => filter.sweep ? 0.97 : 0;
+
+// Round is how loud what it goes by is, up to as loud as can be. In from the rim is
+// how far that holds everything down, so the deeper the bite, the firmer it is.
+function compressor({ pen, song, moment, ring, hex, open }: Scene, thing: Compressor) {
+  const { c } = pen, { name, over, ratio, by } = thing;
+  const outAt = (turn: number) => heldOut(heldBack(-pushFor(turn), thing));
+  const from = loudTurn(-48), to = loudTurn(0), slices = open > 0.3 ? SLICES : 40;
+  c.beginPath();
+  trace(pen, ring, from, to, outAt, slices);
+  trace(pen, ring, to, from, () => THROUGH_OUT, slices);
+  c.fillStyle = sheer(hex, mix(0.45, 0.24, open));
+  c.fill();
+  c.beginPath();
+  trace(pen, ring, from, to, outAt, slices);
+  c.strokeStyle = sheer(hex, 0.95);
+  c.lineWidth = mix(1, 1.8, open);
+  c.stroke();
+  const press = moment.presses.get(thing.id);
+  if (press && press.loud > 0.004) {
+    // It takes a moment to catch up, so the light leaves the curve and comes back to it.
+    const at = on(ring, loudTurn(20 * Math.log10(press.loud)), heldOut(press.held));
+    pen.glow(at, mix(8, 26, open), hex, 0.7);
+    pen.disc(at, mix(1.8, 5, open), LIVE);
+  }
+  if (open > 0.4) {
+    const alpha = (open - 0.4) / 0.6;
+    pen.knob(ring, loudTurn(over), THROUGH_OUT, "Start", hex, alpha);
+    pen.knob(ring, to, heldOut(heldBack(0, { over, ratio })), "Holds", hex, alpha);
+  }
+  pen.hub(
+    ring,
+    hex,
+    open,
+    name,
+    by === undefined ? `${Math.round(ratio * 10) / 10} to 1` : `under ${find(song, by)!.name}`,
+  );
+}
