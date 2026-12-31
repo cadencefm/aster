@@ -11,7 +11,6 @@ import {
   get,
   type Hit,
   type Id,
-  isMaking,
   isMaterial,
   limits,
   type Material,
@@ -28,7 +27,7 @@ import {
   type Stretch,
   type Visit,
 } from "./model.ts";
-import { addSound, copySound, takeApart } from "./making.ts";
+import { addSound, copySound, isPart, takeApart } from "./making.ts";
 import { glass, halo, kit, round } from "./sounds.ts";
 import { add, copyIn, fresh, type Made, prune, put } from "./things.ts";
 
@@ -310,7 +309,7 @@ export function removePart(song: Song, section: Id, part: Id): Song {
 export function remove(song: Song, id: Id): Song {
   const thing = find(song, id);
   if (!thing) return song;
-  if (isMaking(thing)) return takeApart(song, id);
+  if (isPart(song, thing)) return takeApart(song, id);
   if (thing.kind === "sound" || thing.kind === "kit") {
     throw new Error("Something still plays through this.");
   }

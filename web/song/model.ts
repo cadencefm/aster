@@ -108,7 +108,7 @@ export interface Filter extends Named {
   readonly sweep?: { readonly by: Id; readonly octaves: number };
 }
 
-/** A wave or noise in a sound, and how much of it. */
+/** A wave, some noise or a whole sound in a sound, and how much of it. */
 export interface Layer {
   readonly of: Id;
   readonly level: number;
@@ -117,13 +117,17 @@ export interface Layer {
 /**
  * Layers, through filters one after another, with an envelope for how loud it is.
  * It points at each of them, so two sounds can share one. Every note still runs its own.
+ * A layer that is a sound fades by its own loudness, like the click at the start of a drum.
  */
 export interface Sound extends Named {
   readonly kind: "sound";
   readonly hears: readonly Layer[];
   readonly through: readonly Id[];
   readonly loudness: Id;
-  /** A ringing sound runs its course. Otherwise it is released when the note ends. */
+  /**
+   * A ringing sound runs its course. Otherwise it is released when the note ends.
+   * The sound you play decides, and not the ones inside it.
+   */
   readonly rings: boolean;
 }
 
@@ -399,38 +403,47 @@ export function users(song: Song, id: Id): Id[] {
   return [...links(song).users.get(id) ?? []];
 }
 
-/** Every sound a thing ends up in, by whatever way it gets there. */
+/** The closest sounds a thing is part of, by whatever way it gets there. */
 export function soundsOf(song: Song, id: Id): Id[] {
   if (find(song, id)?.kind === "sound") return [id];
   return [...new Set(users(song, id).flatMap((user) => soundsOf(song, user)))];
 }
 
+/** Every sound that runs a thing, from the closest to the ones they're part of. */
+export function runsIn(song: Song, id: Id): Id[] {
+  const found = new Set(soundsOf(song, id));
+  // A set visits what's added to it on the way, so this reaches everything.
+  for (const each of found) {
+    for (const user of users(song, each)) if (find(song, user)!.kind === "sound") found.add(user);
+  }
+  return [...found];
+}
+
 /**
- * What keeps each thing to itself. A sound keeps what only it uses, and a kit keeps
- * its drums and what only they share. Anything used more widely belongs to nobody,
+ * What keeps each thing to itself: the closest sound or kit that all its uses go through.
+ * A wave two drums share belongs to their kit. Anything used more widely belongs to nobody,
  * and keeps whatever only it needs, like the envelope that opens a shared filter.
  */
 export const keepers = once((song: Song): ReadonlyMap<Id, Id> => {
-  const kinds = new Map(song.things.map((thing) => [thing.id, thing.kind]));
-  const kitOf = (sound: Id) => {
-    const [kit, ...others] = users(song, sound);
-    return kit && !others.length && kinds.get(kit) === "kit" ? kit : undefined;
+  const known = new Map<Id, readonly Id[]>();
+  /** Every sound and kit that all of a thing's uses go through, closest first. */
+  const through = (id: Id): readonly Id[] => {
+    const already = known.get(id);
+    if (already) return already;
+    const [first = [], ...others] = users(song, id).map((user) => {
+      const { kind } = find(song, user)!;
+      return kind === "sound" || kind === "kit" ? [user, ...through(user)] : through(user);
+    });
+    const all = first.filter((each) => others.every((other) => other.includes(each)));
+    known.set(id, all);
+    return all;
   };
-  const found = new Map<Id, Id>();
-  for (const thing of song.things) {
-    if (thing.kind !== "sound" && !isMaking(thing)) continue;
-    const sounds = soundsOf(song, thing.id), kits = new Set(sounds.map(kitOf));
+  return new Map(song.things.flatMap((thing): [Id, Id][] => {
+    if (thing.kind !== "sound" && !isMaking(thing)) return [];
     const [user, ...others] = users(song, thing.id);
-    const keeper = isMaking(thing) && sounds.length === 1
-      ? sounds[0]
-      : kits.size === 1 && !kits.has(undefined)
-      ? [...kits][0]
-      : isMaking(thing) && !others.length
-      ? user
-      : undefined;
-    if (keeper) found.set(thing.id, keeper);
-  }
-  return found;
+    const keeper = through(thing.id)[0] ?? (isMaking(thing) && !others.length ? user : undefined);
+    return keeper ? [[thing.id, keeper]] : [];
+  }));
 });
 
 /** What a sound or a kit keeps to itself, in the order it runs. What moves something comes straight after it. */

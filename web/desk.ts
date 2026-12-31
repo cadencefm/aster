@@ -33,6 +33,8 @@ export interface Desk {
   readonly player: Player;
   readonly layout: Layout;
   readonly look: Look;
+  /** The ring you were at before this one. */
+  readonly came: Id | null;
   /** Go to a ring, or step back to the whole sky with null. */
   go(id: Id | null, inside?: { item?: number; visit?: number | null }): void;
   /** Keep a change. A change that can't be made says why and leaves the song alone. */

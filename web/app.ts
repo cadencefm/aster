@@ -30,7 +30,9 @@ import {
   STEPS_PER_BAR,
   STEPS_PER_BEAT,
   stretchAt,
+  users,
 } from "./song/model.ts";
+import { isPart } from "./song/making.ts";
 import { scales, tonicName } from "./song/pitch.ts";
 import { heads, heardIn, type Playing, spotAt, strikes } from "./song/play.ts";
 import { Player } from "./sound/player.ts";
@@ -104,6 +106,10 @@ class App implements Desk {
     if (id === CORE) look.item ??= spotAt(this.book.song, this.player.position)?.index ?? 0;
     if (!this.player.playing) this.player.aim("song");
     this.refresh();
+  }
+
+  get came(): Id | null {
+    return this.#trail.at(-1)?.id ?? null;
   }
 
   back(): void {
@@ -654,7 +660,7 @@ class App implements Desk {
       ? "Hear a note"
       : "Hear just this";
     const inside = look.item !== null && (thing?.kind === "section" || thing?.kind === "chords" || !thing);
-    button("take").hidden = thing?.kind === "sound" || thing?.kind === "kit" ||
+    button("take").hidden = thing?.kind === "kit" || thing?.kind === "sound" && !isPart(song, thing) ||
       (!thing && look.item === null);
     button("alone").disabled = button("take").disabled = look.offer !== null;
     button("take").querySelector("span")!.textContent = inside
@@ -705,7 +711,8 @@ class App implements Desk {
       const times = song.visits.filter((visit) => visit.section === section.id).length;
       return times === 1 ? section.name : `${section.name} ×${times}`;
     });
-    const list = new Intl.ListFormat("en"), sounds = isMaking(thing) ? soundsOf(song, thing.id) : [];
+    const list = new Intl.ListFormat("en"),
+      sounds = isMaking(thing) ? soundsOf(song, thing.id) : isPart(song, thing) ? users(song, thing.id) : [];
     const shared = sounds.length > 1
       ? `Shared by ${list.format(sounds.map((id) => find(song, id)!.name))}. `
       : "";

@@ -11,10 +11,11 @@ import {
   kept,
   limits,
   type Making,
+  needs,
   relinked,
+  runsIn,
   type Song,
   type Sound,
-  soundsOf,
   type Thing,
   users,
   type Wave,
@@ -41,7 +42,7 @@ export function setSound(song: Song, id: Id, from: Preset): Song {
   const made = copyIn(others, from.things);
   const things = made.song.things.filter((thing) => thing.id !== made.id);
   const sound = { ...get(made.song, made.id, "sound"), id, name: named({ ...song, things }, from.name) };
-  return prune({ ...song, things: things.toSpliced(at, 0, sound) });
+  return roomy(prune({ ...song, things: things.toSpliced(at, 0, sound) }), id);
 }
 
 export function changeMaking<K extends Making["kind"]>(
@@ -58,11 +59,11 @@ export function setLayer(song: Song, id: Id, of: Id, level: number): Song {
   return put(song, { ...sound, hears: sound.hears.map((each) => each.of === of ? { of, level } : each) });
 }
 
-/** A voice only has room for so many stages, so a sound can't grow past that. */
-function roomy(song: Song, ids: readonly Id[]): Song {
-  for (const id of ids) {
-    if (patchOf(song, id).stages.length > STAGES) {
-      throw new Error(`${find(song, id)!.name} can't hold any more.`);
+/** A voice only has room for so many stages, so no sound that runs this can grow past that. */
+function roomy(song: Song, id: Id): Song {
+  for (const each of runsIn(song, id)) {
+    if (patchOf(song, each).stages.length > STAGES) {
+      throw new Error(`${find(song, each)!.name} can't hold any more.`);
     }
   }
   return song;
@@ -83,7 +84,7 @@ export function addWave(song: Song, id: Id, shape: WaveShape): Made {
     `${sound.name} ${shape}`,
     (id, name) => ({ kind: "wave", id, name, shape, ratio: 1, cents: 0 }),
   );
-  return { song: roomy(put(made.song, layered(sound, made.id)), [id]), id: made.id };
+  return { song: roomy(put(made.song, layered(sound, made.id)), id), id: made.id };
 }
 
 export function addNoise(song: Song, id: Id): Made {
@@ -94,7 +95,34 @@ export function addNoise(song: Song, id: Id): Made {
     `${sound.name} noise`,
     (id, name) => ({ kind: "noise", id, name }) as const,
   );
-  return { song: roomy(put(made.song, layered(sound, made.id)), [id]), id: made.id };
+  return { song: roomy(put(made.song, layered(sound, made.id)), id), id: made.id };
+}
+
+/** A sound of its own inside another, which fades by itself. It starts as a short click. */
+export function addInside(song: Song, id: Id): Made {
+  const sound = get(song, id, "sound"), name = `${sound.name} inside`;
+  const made = copyIn(song, [
+    {
+      kind: "sound",
+      id: "inside",
+      name,
+      hears: [{ of: "wave", level: 0.8 }],
+      through: [],
+      loudness: "loudness",
+      rings: false,
+    },
+    { kind: "wave", id: "wave", name: `${name} wave`, shape: "sine", ratio: 4, cents: 0 },
+    {
+      kind: "envelope",
+      id: "loudness",
+      name: `${name} loudness`,
+      rise: 0.001,
+      fall: 0.06,
+      hold: 0,
+      tail: 0.06,
+    },
+  ]);
+  return { song: roomy(put(made.song, layered(sound, made.id)), id), id: made.id };
 }
 
 const starts: Readonly<Record<Filter["pass"], number>> = { low: 1200, high: 300, band: 900 };
@@ -118,7 +146,7 @@ export function addFilter(song: Song, id: Id, pass: Filter["pass"]): Made {
     }),
   );
   const next = put(made.song, { ...sound, through: [...sound.through, made.id] });
-  return { song: roomy(next, [id]), id: made.id };
+  return { song: roomy(next, id), id: made.id };
 }
 
 /** An envelope can open a filter or bend a wave, and a wave can shake another. */
@@ -133,7 +161,7 @@ export function moves(song: Song, by: Id, onto: Id): Song {
   } else if (mover.kind === "wave" && thing.kind === "wave") {
     next = put(song, { ...thing, shake: { depth: 1.5, ...thing.shake, by } });
   } else throw new Error(`${mover.name} can't move ${thing.name}.`);
-  return roomy(prune(next), soundsOf(next, onto));
+  return roomy(prune(next), onto);
 }
 
 /** A new envelope for a filter or a wave, short enough to hear as a movement at the start of the note. */
@@ -161,27 +189,27 @@ export function addShaker(song: Song, onto: Id, ratio: number): Made {
 }
 
 function dependsOn(song: Song, id: Id, on: Id): boolean {
-  if (id === on) return true;
-  const thing = find(song, id);
-  return thing?.kind === "wave" && thing.shake !== undefined && dependsOn(song, thing.shake.by, on);
+  return id === on || needs(song, id).some((each) => dependsOn(song, each, on));
 }
 
 /**
- * Use the same wave, filter or envelope in another sound. A wave joins the sound's
- * others. A filter or an envelope takes the place of the one it had.
+ * Use the same thing in another sound. A wave or a whole sound joins the layers it has.
+ * A filter or an envelope takes the place of the one it had.
  */
 export function share(song: Song, making: Id, into: Id): Song {
   const thing = find(song, making)!, sound = get(song, into, "sound");
   switch (thing.kind) {
     case "wave":
     case "noise":
+    case "sound":
+      if (dependsOn(song, making, into)) throw new Error(`${sound.name} is already part of ${thing.name}.`);
       return sound.hears.some(({ of }) => of === making)
         ? song
-        : roomy(put(song, layered(sound, making)), [into]);
+        : roomy(put(song, layered(sound, making)), into);
     case "filter": {
       if (sound.through.includes(making)) return song;
       const through = [...sound.through.slice(0, -1), making];
-      return roomy(prune(put(song, { ...sound, through })), [into]);
+      return roomy(prune(put(song, { ...sound, through })), into);
     }
     case "envelope": {
       // It does the same job here as where it came from.
@@ -214,10 +242,16 @@ export function unshare(song: Song, making: Id, sound: Id): Made {
   };
 }
 
-/** Take a wave, filter or envelope out of everything that uses it. */
+/** Whether a thing is only there as part of sounds, so it can be taken out of them. */
+export function isPart(song: Song, thing: Thing): boolean {
+  const using = users(song, thing.id).map((id) => find(song, id)!.kind);
+  return isMaking(thing) ||
+    thing.kind === "sound" && using.length > 0 && using.every((kind) => kind === "sound");
+}
+
+/** Take a wave, a filter, an envelope or a sound out of every sound that uses it. */
 export function takeApart(song: Song, making: Id): Song {
-  const thing = find(song, making)!;
-  if (!isMaking(thing)) return song;
+  if (!isPart(song, find(song, making)!)) return song;
   const next = users(song, making).reduce((next, id) => put(next, without(find(next, id)!, making)), song);
   return prune(next);
 }

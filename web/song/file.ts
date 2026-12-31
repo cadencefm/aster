@@ -3,11 +3,14 @@
 import {
   type Change,
   type Chord,
+  find,
   type Hit,
   type Id,
+  isVoicing,
   type Layer,
   limits,
   type Making,
+  needs,
   type Note,
   type Part,
   playedBy,
@@ -15,7 +18,6 @@ import {
   type Stretch,
   type Thing,
   type Visit,
-  wires,
 } from "./model.ts";
 import { patchOf, STAGES } from "./patch.ts";
 import { scales } from "./pitch.ts";
@@ -253,7 +255,7 @@ function thing(entry: Entry): Thing {
         of: name(each.at("of")),
         level: each.at("level").number(unit),
       }));
-      if (!hears.length) entry.at("hears").fail("at least one wave or noise");
+      if (!hears.length) entry.at("hears").fail("at least one wave, noise or sound");
       return {
         kind,
         ...named,
@@ -366,7 +368,7 @@ function connect(song: Song): void {
       case "sound":
         unique(each.hears.map((layer) => layer.of), "layers");
         unique([...each.through], "filters");
-        for (const layer of each.hears) want(layer.of, ["wave", "noise"], each.name);
+        for (const layer of each.hears) want(layer.of, ["wave", "noise", "sound"], each.name);
         for (const filter of each.through) want(filter, ["filter"], each.name);
         envelope(each.loudness);
         break;
@@ -389,16 +391,16 @@ function connect(song: Song): void {
 
 /** Every sound has to have an order to run in, and room to run. */
 function runs(song: Song): void {
-  const shaking = new Map(
-    wires(song).flatMap((wire) => wire.verb === "shakes" ? [[wire.to, wire.from]] : []),
-  );
-  for (const start of shaking.keys()) {
-    const seen = new Set<Id>();
-    for (let at: Id | undefined = start; at !== undefined; at = shaking.get(at)) {
-      if (seen.has(at)) throw new Error("This file can't be opened: two waves shake each other.");
-      seen.add(at);
+  const clear = new Set<Id>();
+  const follow = (id: Id, from: readonly Id[]): void => {
+    if (from.includes(id)) {
+      throw new Error(`This file can't be opened: ${find(song, id)!.name} is made from itself.`);
     }
-  }
+    if (clear.has(id)) return;
+    for (const each of needs(song, id)) follow(each, [...from, id]);
+    clear.add(id);
+  };
+  for (const each of song.things) if (isVoicing(each)) follow(each.id, []);
   for (const each of song.things) {
     if (each.kind === "sound" && patchOf(song, each.id).stages.length > STAGES) {
       throw new Error(`This file can't be opened: ${each.name} has more than ${STAGES} stages.`);

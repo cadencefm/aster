@@ -4,6 +4,7 @@ import { firstLight } from "../web/song/example.ts";
 import { read, write } from "../web/song/file.ts";
 import {
   addFilter,
+  addInside,
   addMover,
   addNoise,
   addShaker,
@@ -11,12 +12,13 @@ import {
   addWave,
   changeMaking,
   moves,
+  setLayer,
   setSound,
   share,
   takeApart,
   unshare,
 } from "../web/song/making.ts";
-import { find, get, type Id, keepers, kept, type Song, soundsOf, users } from "../web/song/model.ts";
+import { find, get, type Id, keepers, kept, runsIn, type Song, soundsOf, users } from "../web/song/model.ts";
 import { patchOf, STAGES } from "../web/song/patch.ts";
 import { glass, halo, round } from "../web/song/sounds.ts";
 
@@ -149,10 +151,54 @@ Deno.test("a file with a sound that can't run says why", () => {
     return () => read(JSON.stringify(data));
   };
   assert.throws(damage((first) => first("sound").loudness = first("wave").id), /is missing its/);
-  assert.throws(damage((first) => first("sound").hears = []), /at least one wave or noise/);
+  assert.throws(damage((first) => first("sound").hears = []), /at least one wave, noise or sound/);
   assert.throws(damage((first) => first("beat").sound = first("sound").id), /is missing its/);
   assert.throws(
     damage((first) => first("wave").shake = { by: first("wave").id, depth: 1 }),
-    /shake each other/,
+    /made from itself/,
   );
+  assert.throws(
+    damage((first) => first("sound").hears = [{ of: first("sound").id, level: 0.5 }]),
+    /made from itself/,
+  );
+});
+
+Deno.test("a sound can be a layer in others, and each of them runs it once", () => {
+  const { song, bell, pad } = two(), made = addInside(song, bell), inside = made.id;
+  same(made.song);
+  assert.equal(keepers(made.song).get(inside), bell);
+  assert.deepEqual(soundsOf(made.song, kept(made.song, inside)[0]!), [inside]);
+  assert.deepEqual(new Set(runsIn(made.song, kept(made.song, inside)[0]!)), new Set([inside, bell]));
+  const before = patchOf(song, bell).stages.length;
+  assert.equal(patchOf(made.song, bell).stages.length, before + 3, "a loudness, a wave and a level");
+
+  const both = share(made.song, inside, pad);
+  same(both);
+  assert.equal(keepers(both).has(inside), false, "it's in the open once two sounds use it");
+  assert.equal(share(both, inside, pad), both);
+  // Reached twice and just as loud each way, it still runs once. Any louder and it's a wave and a level more.
+  const twice = share(both, pad, bell);
+  const level = get(twice, bell, "sound").hears.find(({ of }) => of === inside)!.level;
+  const [alike, louder] = [level, level * 2].map((level) =>
+    patchOf(setLayer(twice, pad, inside, level), bell)
+  );
+  assert.equal(louder!.stages.length, alike!.stages.length + 2);
+
+  assert.throws(() => share(twice, bell, pad), /already part of/);
+  assert.throws(() => share(twice, bell, bell), /already part of/);
+  assert.throws(() => remove(twice, pad), /still plays through this/, "a melody plays through it too");
+  const apart = remove(both, inside);
+  same(apart);
+  assert.deepEqual(patchOf(apart, bell), patchOf(song, bell));
+  assert.deepEqual(patchOf(apart, pad), patchOf(song, pad));
+});
+
+Deno.test("a sound that drums of one kit share belongs to the kit", () => {
+  const beat = addBeat(emptySong()), kit = get(beat.song, get(beat.song, beat.id, "beat").sound, "kit");
+  const [first, second] = kit.sounds, made = addInside(beat.song, first!);
+  assert.equal(keepers(made.song).get(made.id), first);
+  const shared = share(made.song, made.id, second!);
+  assert.equal(keepers(shared).get(made.id), kit.id);
+  assert.equal(keepers(shared).get(kept(shared, made.id)[0]!), made.id);
+  same(shared);
 });
