@@ -398,6 +398,12 @@ export class Painter {
     if (core) taken.push({ x: core.x, y: core.y + core.r + 17, wide: 32 });
     // What you're pointing at always gets its name, and the others make way.
     const pointed = (each: { thing: Thing }) => Number(each.thing.id === look.hover);
+    // What a ring keeps comes out on its far side, so its own name slides round underneath while that's still faint.
+    const crowded = new Map<Id, number>();
+    for (const { id } of song.things) {
+      const keeper = layout.keeper(id), out = layout.ring(id)?.out ?? 0;
+      if (keeper !== undefined) crowded.set(keeper, Math.max(crowded.get(keeper) ?? 0, out));
+    }
     this.#named.sort((a, b) => pointed(b) - pointed(a));
     c.save();
     c.textAlign = "center";
@@ -407,7 +413,11 @@ export class Painter {
       c.font = `500 ${size}px ${DISPLAY}`;
       const wide = Math.min(150, c.measureText(thing.name).width), far = apart(ring, middle);
       const way = far < 1 ? 0 : (thing.kind === "section" && inward ? -1 : 1) / far;
-      const x = (ring.x - middle.x) * way, y = way ? (ring.y - middle.y) * way : 1;
+      const side = ring.x < middle.x ? -1 : 1, aside = between((crowded.get(thing.id) ?? 0) * 4) * 2 * side;
+      const angle = way
+        ? Math.atan2((ring.y - middle.y) * way, (ring.x - middle.x) * way) + aside
+        : Math.PI / 2;
+      const x = Math.cos(angle), y = Math.sin(angle);
       const spot = (more: number) => ({
         x: ring.x + mix(x * (ring.r + 9 + more + wide / 2), 0, layout.gathered),
         y: ring.y + mix(y * (ring.r + 13 + more), ring.r + 15, layout.gathered),
