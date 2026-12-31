@@ -1,0 +1,97 @@
+# How Aster works
+
+A song is a set of things that point at each other. Everything else, what you see, what you hear and what the
+next key offers, is worked out from it.
+
+```mermaid
+flowchart LR
+    Hands["Hands and keys"] -->|a different song| Book["The song<br>web/book.ts"]
+    Book --> Sky["What you see<br>web/sky"]
+    Book --> Plan["What to play, and when<br>web/song/play.ts"]
+    Plan --> Engine["What you hear<br>web/sound"]
+    Engine -->|where it's got to, how loud it is| Sky
+```
+
+Say you raise one note in a melody that plays in three sections. Your hand asks for the same song with that
+one note higher. The book shows it to you straight away, and keeps it when you let go. The sky draws it
+wherever the melody is, and the next time it comes round in any of those sections, you hear it. Nothing had to
+be told about the other two.
+
+Songs never change in place. A change makes a new song that shares everything it didn't touch with the last
+one. That's why undo is only a list of songs, why you can hear a choice before you keep it, and why anything
+worked out from a song can be kept until there's a new one.
+
+## Where things belong
+
+- `web/song/` is the song and the rules of music. It knows nothing about drawing, sound or the browser. Every
+  change is a function from one song to the next: `edit.ts` for what you write, `making.ts` for sounds and
+  what they're made from, and `things.ts` for what both do, like copying a thing with everything it needs.
+  `patch.ts` turns a sound into the list of stages a voice runs. `swing.ts` bends time between how music is
+  written and how it's heard. `shape.ts` is a shape's line and what it does to it, and `shaping.ts` wires it
+  to what it moves. `effects.ts` puts parts and strips through effects, and says which bead is on which line.
+  `mixing.ts` works out where every instrument comes out and what it sends, and `fader.ts` how far a level
+  travels. `triggers.ts` says what sets off what while the song plays, from the core out to the sounds.
+- `web/sound/` turns a plan of notes into sound. It runs on the audio thread, so it makes no garbage while it
+  plays. `engine.ts` runs each part through its own effects and then its level, adds the parts up on the strip
+  their instrument comes out on, and sends strips on to returns and the main. `chain.ts` is what a part or a
+  strip goes through, one after another, and `drive.ts`, `compressor.ts` and `space.ts` are what can be in it.
+- `web/sky/` draws the song and reads your hands. `layout.ts` owns where everything is, how you're looking at
+  it and which ring you're at. `orbits.ts` works out every ring's place from the song, in shells: the core,
+  its sections, what they play, what makes the sound, then the strips and returns it comes out on, `paths.ts`
+  the shape of a wire, `seats.ts` what gathers around a ring, `camera.ts` how the view travels, `chosen.ts`
+  which notes you have chosen and where their handles are, `compass.ts` what the four keys offer,
+  `workshop.ts` what they offer inside a sound, `effects.ts` what they offer for effects, `mixer.ts` on a
+  strip, `moving.ts` for what shapes move, and `fan.ts` where choices open. `controls.ts` lists what you can
+  set on the ring you're at, and `dials.ts` is the dials you set it with. `beads.ts` says where a bead sits on
+  its line, for both the painter and your hands. `draw.ts` paints the sky, `voicing.ts` the rings of sounds
+  and what they're made from, and `strips.ts` those of strips, rooms and echoes. All use the marks in
+  `pen.ts`. `loudness.ts` is how brightly a line glows for how loud it is. `shaped.ts` turns a shape into a
+  line round a ring, and a place in the ring back into a corner.
+- `web/book.ts` owns the current song, undo and saving. A gesture tries a change with `attempt`, then calls
+  `keep` or `drop`.
+- `web/desk.ts` is what the compass, the hands and the page can ask of each other.
+- `web/app.ts` joins them to the page.
+- `tools/serve.ts` is the server you work with, and `tools/build.ts` makes the files we publish. `browser/`
+  uses those files in a real Chrome.
+
+## What to hold on to
+
+- Each thing is written once. A section, a follow or a second visit points at it and holds only what's
+  different.
+- Nothing in the sound is hidden. Every filter, effect or limit is a stage you can see and choose. Pausing
+  lets tails ring. Only trying one choice after another cuts the last one short.
+- A knob stays where you put it. A shape that moves it is drawn as a live mark beside it, and what several
+  shapes do to one thing adds together.
+- What only one sound uses goes round that sound, out of sight until you're close. What several use has its
+  own place in the sky. The song works that out in `keepers`, so nothing has to say which it is.
+- Where things go comes from the music. A song never stores a position, and nobody has to tidy the sky.
+- There are no modes. Going somewhere only moves the camera, and how big a ring is decides what it shows and
+  whether you can write in it. Only what's wired to the ring you're at leaves its place, and it goes home
+  again.
+- Following, moving and playing never change the size or spacing of a ring under your hand.
+- Show what comes next, not everything that's possible.
+- Offer rings to choose from, not a list of names. A choice is the song you'd have, so its picture, what you
+  hear and what you keep are always the same thing. A broken rim means it isn't yours yet.
+- No packages, and nothing to build while you work. Browsers can't read TypeScript, so types are erased on the
+  way out and nothing else changes. Ask before adding either.
+- A file is checked completely before it's opened, and a bad one leaves the current song alone. When a change
+  means older songs can't be read, raise `version` in `file.ts` so they say so.
+
+## From a note to your ears
+
+1. `play.ts` reads the song and writes a plan: every note in time order, which part it's on, and what that
+   part goes through.
+2. The page sends the plan to the audio thread. The engine carries on from where it was, so notes that are
+   already sounding aren't cut off.
+3. A note starts a voice, which runs its sound's stages one after another: waves, noise, filters, and the
+   envelopes that open and close them.
+4. Voices on the same part add up and go through the part's effects. Parts add up on the strip their
+   instrument comes out on. Strips go on to the returns they send to, and to the main.
+5. Sixty times a second at most, the engine says where it is and how loud each strip has been. The lights and
+   meters come from that.
+
+## Publishing
+
+`deno task build` erases the types and writes plain files to `dist/`. Everything except the page itself goes
+in a folder named after what's in it, so a browser never mixes modules from two versions. `deno task browser`
+builds the site, then writes and plays music in it.
