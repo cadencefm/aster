@@ -1,7 +1,7 @@
 // The sliders the ring you're at offers, for what a hand on the ring can't show.
 import { changePart, setOctave } from "../song/edit.ts";
 import { changeMaking, setLayer } from "../song/making.ts";
-import { changeDrive } from "../song/driving.ts";
+import { changeEffect } from "../song/effects.ts";
 import { setMove } from "../song/shaping.ts";
 import { setSwing, swingOf } from "../song/swing.ts";
 import {
@@ -203,21 +203,21 @@ function ofDrive({ id, push, edge, level }: Drive): Slider[] {
       range: [...limits.push, 0.5],
       value: push,
       show: (value) => `+${decimal(value)} dB`,
-      set: (song, push) => changeDrive(song, id, { push }),
+      set: (song, push) => changeEffect(song, id, { push }),
     },
     {
       name: "Edge",
       range: [0, 1, 0.01],
       value: edge,
       show: (value) => value < 0.005 ? "soft" : value > 0.995 ? "hard" : percent(value),
-      set: (song, edge) => changeDrive(song, id, { edge }),
+      set: (song, edge) => changeEffect(song, id, { edge }),
     },
     {
       name: "Level",
       range: [QUIETEST, 0, 0.5],
       value: Math.max(QUIETEST, 20 * Math.log10(level)),
       show: (value) => value <= QUIETEST ? "silent" : `${decimal(value)} dB`,
-      set: (song, value) => changeDrive(song, id, { level: value <= QUIETEST ? 0 : 10 ** (value / 20) }),
+      set: (song, value) => changeEffect(song, id, { level: value <= QUIETEST ? 0 : 10 ** (value / 20) }),
     },
   ];
 }

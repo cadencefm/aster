@@ -30,7 +30,7 @@ export interface Trigger {
   /** From 0 as it leaves to 1 as it lands, and a little past that. */
   readonly along: number;
   readonly force: number;
-  /** The drives it's asking to be heard through. */
+  /** The effects it's asking to be heard through. */
   readonly through: readonly Id[];
 }
 

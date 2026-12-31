@@ -12,7 +12,7 @@ import {
   follow,
 } from "../web/song/edit.ts";
 import { read } from "../web/song/file.ts";
-import { addDrive, wherePlayed } from "../web/song/driving.ts";
+import { addEffect, wherePlayed } from "../web/song/effects.ts";
 import { addShape } from "../web/song/shaping.ts";
 import { get, isPlayed, playedBy, sections, type Song, users } from "../web/song/model.ts";
 import { offLine, onLine, placeAt } from "../web/sky/beads.ts";
@@ -43,7 +43,7 @@ function growing(): Song[] {
 /** The same song with a drive that two things share, and a shape. */
 function rich(song: Song): Song {
   const [first, second] = song.things.filter((thing) => wherePlayed(song, thing.id).length > 0);
-  const drive = addDrive(song, [...wherePlayed(song, first!.id), ...wherePlayed(song, second!.id)]);
+  const drive = addEffect(song, [...wherePlayed(song, first!.id), ...wherePlayed(song, second!.id)]);
   return addShape(drive.song, drive.song.things.find((thing) => thing.kind === "filter")!.id).song;
 }
 const turn = ({ x, y }: Point) => (Math.atan2(x, -y) + TAU) % TAU;
@@ -154,7 +154,7 @@ Deno.test("crowded neighbours move just far enough apart and keep their order", 
 
 Deno.test("a sound meets the bead nearest its section first, and a bead you take hold of is where you see it", () => {
   const section = { x: 100, y: 300, r: 80 }, plays = { x: 420, y: 120, r: 40 };
-  const [all, of] = [[], 3], ends = { drive: "drive", from: "beat", to: "section", all, of };
+  const [all, of] = [[], 3], ends = { effect: "drive", from: "beat", to: "section", all, of };
   const beads = [0, 1, 2].map((place) => onLine({ ...ends, place }, section, plays));
   const far = beads.map(({ x, y }) => Math.hypot(x - section.x, y - section.y));
   assert.ok(section.r < far[0]! && far[0]! < far[1]! && far[1]! < far[2]!);

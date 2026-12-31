@@ -12,7 +12,7 @@ import { blank, kindName, type Look, nowhere, type Offer } from "./sky/look.ts";
 import { between, type Point } from "./sky/ring.ts";
 import { CORE } from "./sky/seats.ts";
 import { sample, sounding, voiceOf } from "./sky/workshop.ts";
-import { drivenBy } from "./song/driving.ts";
+import { goingThrough } from "./song/effects.ts";
 import { alter, emptySong, heardAs, type Made, rename } from "./song/edit.ts";
 import { firstLight } from "./song/example.ts";
 import { read, write } from "./song/file.ts";
@@ -20,6 +20,7 @@ import {
   find,
   get,
   type Id,
+  isEffect,
   isMaking,
   isMaterial,
   isVoicing,
@@ -37,7 +38,7 @@ import { isPart } from "./song/making.ts";
 import { scales, tonicName } from "./song/pitch.ts";
 import { lifts } from "./song/shape.ts";
 import { triggers } from "./song/triggers.ts";
-import { drives, firstThrough, heads, heardIn, type Playing, spotAt, strikes, usual } from "./song/play.ts";
+import { effects, firstThrough, heads, heardIn, type Playing, spotAt, strikes, usual } from "./song/play.ts";
 import { Player } from "./sound/player.ts";
 
 const by = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -188,7 +189,7 @@ class App implements Desk {
       pitches,
       force,
       seconds: pitches.length > 1 ? 0.9 : 0.32,
-      through: drives(song, way),
+      through: effects(song, way),
     });
   }
 
@@ -727,7 +728,7 @@ class App implements Desk {
       const times = song.visits.filter((visit) => visit.section === section.id).length;
       return times === 1 ? section.name : `${section.name} ×${times}`;
     });
-    if (thing.kind === "drive") return this.#drives(song, thing.id);
+    if (isEffect(thing)) return this.#passing(song, thing.id);
     const list = new Intl.ListFormat("en"),
       sounds = isMaking(thing) ? soundsOf(song, thing.id) : isPart(song, thing) ? users(song, thing.id) : [];
     const shared = sounds.length > 1
@@ -739,9 +740,9 @@ class App implements Desk {
     return `${shared}Changes here reach ${reached}`;
   }
 
-  /** What goes through a drive, and where. */
-  #drives(song: Song, id: Id): string {
-    const list = new Intl.ListFormat("en"), all = drivenBy(song, id), inside = users(song, id);
+  /** What goes through an effect, and where. */
+  #passing(song: Song, id: Id): string {
+    const list = new Intl.ListFormat("en"), all = goingThrough(song, id), inside = users(song, id);
     const few = (ids: readonly Id[], what: string) =>
       ids.length > 4 ? `${ids.length} ${what}` : list.format(ids.map((each) => find(song, each)!.name));
     if (!all.length) return "Nothing goes through it yet";

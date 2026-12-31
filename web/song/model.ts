@@ -174,6 +174,9 @@ export interface Drive extends Named {
   readonly level: number;
 }
 
+/** What a part can go through on its way into its section. */
+export type Effect = Drive;
+
 /** A sound for each drum. A hit says which one by its place here. */
 export interface Kit extends Named {
   readonly kind: "kit";
@@ -232,7 +235,7 @@ export type Played = Phrase | Chords | Follow | Beat;
 export type Material = Played | Shape;
 /** What sounds are made from. */
 export type Making = Wave | Noise | Envelope | Filter;
-export type Thing = Material | Section | Sound | Kit | Making | Drive;
+export type Thing = Material | Section | Sound | Kit | Making | Effect;
 export type Kind = Thing["kind"];
 
 export type Scale = "major" | "minor" | "dorian" | "lydian" | "mixolydian";
@@ -329,6 +332,9 @@ export function isMaking(thing: Thing): thing is Making {
     thing.kind === "filter";
 }
 /** Whether a thing is a sound or a kit, or something they're made from. */
+export function isEffect(thing: Thing): thing is Effect {
+  return thing.kind === "drive";
+}
 export function isVoicing(thing: Thing): thing is Sound | Kit | Making {
   return thing.kind === "sound" || thing.kind === "kit" || isMaking(thing);
 }
@@ -366,7 +372,7 @@ export interface Wire {
     | "filters"
     | "shapes"
     | "moves"
-    | "drives"
+    | "through"
     | Moves;
 }
 type Moves = "bends" | "shakes" | "fades" | "opens";
@@ -389,10 +395,10 @@ export const wires = once((song: Song): readonly Wire[] => {
           ...thing.parts,
           ...(sometimes.get(to) ?? []).flatMap((visit) => Object.values(visit.changes)),
         ];
-        const drives = new Set(ways.flatMap(({ through = [] }) => through));
+        const effects = new Set(ways.flatMap(({ through = [] }) => through));
         return [
           ...[...new Set(ways.flatMap(playedBy))].map((from): Wire => ({ from, to, verb: "in" })),
-          ...[...drives].map((from): Wire => ({ from, to, verb: "drives" })),
+          ...[...effects].map((from): Wire => ({ from, to, verb: "through" })),
         ];
       }
       case "kit":
@@ -525,7 +531,7 @@ export function runsIn(song: Song, id: Id): Id[] {
  * What keeps each thing to itself: the closest sound or kit that all its uses go through.
  * A wave two drums share belongs to their kit. Anything used more widely belongs to nobody,
  * and keeps whatever only it needs, like the envelope that opens a shared filter.
- * A drive that one section uses belongs to that section, on the way in.
+ * An effect that one section uses belongs to that section, on the way in.
  */
 export const keepers = once((song: Song): ReadonlyMap<Id, Id> => {
   const known = new Map<Id, readonly Id[]>();
@@ -543,7 +549,7 @@ export const keepers = once((song: Song): ReadonlyMap<Id, Id> => {
   };
   return new Map(song.things.flatMap((thing): [Id, Id][] => {
     const [user, ...others] = users(song, thing.id);
-    if (thing.kind === "drive") return user && !others.length ? [[thing.id, user]] : [];
+    if (isEffect(thing)) return user && !others.length ? [[thing.id, user]] : [];
     if (thing.kind !== "sound" && !isMaking(thing)) return [];
     const keeper = through(thing.id)[0] ?? (isMaking(thing) && !others.length ? user : undefined);
     return keeper ? [[thing.id, keeper]] : [];

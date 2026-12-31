@@ -1,6 +1,6 @@
 // What you're looking at and holding. None of this is part of the song.
 import { get, type Id, once, type Song, type Thing } from "../song/model.ts";
-import type { Bead } from "../song/driving.ts";
+import type { Bead } from "../song/effects.ts";
 import type { Playing } from "../song/play.ts";
 import type { Trigger } from "../song/triggers.ts";
 import type { Choice } from "../desk.ts";
@@ -34,7 +34,7 @@ export interface Look {
   carried: { id: Id; at: Point } | null;
   /** What letting go of the carried thing here would do. */
   join: { onto: Id; verb: string; slot?: Slot } | null;
-  /** A drive you're pulling along its line or off it, and what letting go here would do. */
+  /** An effect you're pulling along its line or off it, and what letting go here would do. */
   pulled: { bead: Bead; at: Point; verb: string | null } | null;
   /** Notes or hits chosen inside that ring. */
   chosen: Chosen;

@@ -11,6 +11,7 @@ import {
   get,
   type Hit,
   type Id,
+  isEffect,
   isMaterial,
   limits,
   type Material,
@@ -301,7 +302,7 @@ export function removePart(song: Song, section: Id, part: Id): Song {
 }
 
 /** Every part goes on without it. */
-function withoutDrive(song: Song, id: Id): Song {
+function withoutEffect(song: Song, id: Id): Song {
   const off = <T extends { readonly through?: readonly Id[] }>(way: T): T =>
     way.through?.includes(id) ? { ...way, through: way.through.filter((each) => each !== id) } : way;
   const all = sections(song).reduce((next, each) => put(next, { ...each, parts: each.parts.map(off) }), song);
@@ -317,7 +318,7 @@ export function remove(song: Song, id: Id): Song {
   const thing = find(song, id);
   if (!thing) return song;
   if (isPart(song, thing)) return takeApart(song, id);
-  if (thing.kind === "drive") return withoutDrive(song, id);
+  if (isEffect(thing)) return withoutEffect(song, id);
   if (thing.kind === "sound" || thing.kind === "kit") {
     throw new Error("Something still plays through this.");
   }

@@ -390,7 +390,7 @@ function connect(song: Song): void {
   const playable = (all: readonly Change[], from: string) => {
     for (const id of all.flatMap(playedBy)) want(id, ["phrase", "chords", "follow", "beat", "shape"], from);
     for (const { through = [] } of all) {
-      unique([...through], "drives on a part");
+      unique([...through], "effects on a part");
       for (const id of through) want(id, ["drive"], from);
     }
   };

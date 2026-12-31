@@ -36,7 +36,7 @@ import {
   type Thing,
   type Wave,
 } from "../song/model.ts";
-import { type Bead, changeDrive, slide, takeOff } from "../song/driving.ts";
+import { type Bead, changeEffect, slide, takeOff } from "../song/effects.ts";
 import { changeMaking } from "../song/making.ts";
 import { drawTo, moveCorner, removeCorner, settle } from "../song/shape.ts";
 import { chordTones, pitch } from "../song/pitch.ts";
@@ -111,7 +111,7 @@ interface Gesture {
 
 /** Far enough that you meant to drag. */
 const SLOP = 5;
-/** How far off its line you pull a drive to take it off. */
+/** How far off its line you pull a bead to take it off. */
 const OFF = 30;
 const REMOVE_INSIDE = HUB - 0.04, REMOVE_OUTSIDE = 1.16;
 /** The rim itself, clear of the highest note. Drag along it to choose a stretch of time. */
@@ -253,7 +253,7 @@ export class Hands {
     const core = layout.ring(CORE);
     if (core && apart(core, at) <= core.r + 8) return CORE;
     const hung = this.#beadAt(at);
-    if (hung) return hung.bead.drive;
+    if (hung) return hung.bead.effect;
     let best: Id | null = null, nearest = Infinity;
     for (const thing of book.song.things) {
       const ring = layout.ring(thing.id);
@@ -266,12 +266,12 @@ export class Hands {
     }
     return best;
   }
-  /** The drive on a line under a point. One too small to aim at isn't there to press. */
+  /** The bead on a line under a point. One too small to aim at isn't there to press. */
   #beadAt(at: Point): Hung | null {
     const { layout } = this.#desk;
     let best: Hung | null = null, nearest = Infinity;
     for (const each of layout.beads) {
-      if (each.r < 2.6 || each.light < 0.4 || layout.holding(each.bead.drive) > 0) continue;
+      if (each.r < 2.6 || each.light < 0.4 || layout.holding(each.bead.effect) > 0) continue;
       const far = apart(each, at);
       if (far < Math.min(nearest, Math.max(each.r, 6) + 4)) [best, nearest] = [each, far];
     }
@@ -520,27 +520,27 @@ export class Hands {
     };
   }
 
-  /** Taking a drive off one line. Anything else that goes through it still does. */
-  #pullOff({ drive, from, to, all }: Bead): { verb: string; run: (song: Song) => Song; says: string } {
-    const [name, what, where] = [drive, from, to].map((id) => find(this.#desk.book.song, id)!.name);
+  /** Taking an effect off one line. Anything else that goes through it still does. */
+  #pullOff({ effect, from, to, all }: Bead): { verb: string; run: (song: Song) => Song; says: string } {
+    const [name, what, where] = [effect, from, to].map((id) => find(this.#desk.book.song, id)!.name);
     return {
       verb: `Take it off ${what} in ${where}`,
-      run: (song) => takeOff(song, drive, all),
+      run: (song) => takeOff(song, effect, all),
       says: `Took ${name} off ${what} in ${where}. Undo brings it back.`,
     };
   }
 
-  /** Slide a drive along its line, pull it off, or drop it on something else that should go through it too. */
+  /** Slide an effect along its line, pull it off, or drop it on something else that should go through it too. */
   #pull(hung: Hung, from: Point): Gesture {
-    const { layout, look, book } = this.#desk, { bead } = hung, { drive, all } = bead, kept = book.song;
+    const { layout, look, book } = this.#desk, { bead } = hung, { effect, all } = bead, kept = book.song;
     let dragged = false, run: ((song: Song) => Song) | null = null, says: string | null = null;
     const plan = (at: Point): { verb: string; run: (song: Song) => Song; says?: string } | null => {
       const onto = this.#under(at);
-      const target = onto && onto !== drive && !this.#faint(onto) ? find(kept, onto) : undefined;
+      const target = onto && onto !== effect && !this.#faint(onto) ? find(kept, onto) : undefined;
       const slot = target?.kind === "section" && layout.within(target.id)
         ? slotAt(layout.ring(target.id)!, target, at)
         : null;
-      const joined = target && join(kept, drive, target.id, slot, look.visit);
+      const joined = target && join(kept, effect, target.id, slot, look.visit);
       if (joined) return { verb: joined.verb, run: (song) => joined.run(song).song };
       const plays = layout.ring(bead.from)!, section = layout.ring(bead.to)!;
       const straight = Math.max(layout.holding(bead.from), layout.holding(bead.to)) === 1;
@@ -550,7 +550,7 @@ export class Hands {
       if (to === bead.place) return null;
       return {
         verb: to < bead.place ? "Comes earlier" : "Comes later",
-        run: (song) => slide(song, drive, all, to),
+        run: (song) => slide(song, effect, all, to),
       };
     };
     return {
@@ -563,7 +563,7 @@ export class Hands {
         look.pulled = { bead, at, verb: next?.verb ?? null };
       },
       end: () => {
-        if (!dragged) return this.#desk.go(drive);
+        if (!dragged) return this.#desk.go(effect);
         const change = run;
         if (change) this.#desk.keep(change);
         if (says && book.song !== kept) this.#desk.say(says);
@@ -619,7 +619,7 @@ export class Hands {
         return this.#knobs(ring, thing.id, at, [{
           turn: flat,
           out: ceilingOut(thing.level),
-          set: (by, out) => changeDrive(song, thing.id, { push: pushFor(flat + by), level: ceilingAt(out) }),
+          set: (by, out) => changeEffect(song, thing.id, { push: pushFor(flat + by), level: ceilingAt(out) }),
         }]);
       }
       case "kit":

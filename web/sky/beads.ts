@@ -1,6 +1,6 @@
-// Where a drive sits on a line. Both the painter and your hands ask here, so
+// Where an effect sits on a line. Both the painter and your hands ask here, so
 // what you see is what you can take hold of.
-import { type Bead } from "../song/driving.ts";
+import { type Bead } from "../song/effects.ts";
 import { across, along, nearest } from "./paths.ts";
 import { between, mix, type Point, type Ring } from "./ring.ts";
 
@@ -17,7 +17,7 @@ const out = (section: Ring, plays: Ring) => across(plays, section).toReversed();
 
 /**
  * A bead on the straight line from a section to what it plays. The section asks
- * for its drives on the way out, so the one the sound goes through first comes first.
+ * for its effects on the way out, so the one the sound goes through first comes first.
  */
 export function onLine(bead: Bead, section: Ring, plays: Ring): Ring {
   const path = out(section, plays);
