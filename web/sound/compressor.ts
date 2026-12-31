@@ -1,7 +1,7 @@
 // Turns things down when something gets loud: whatever goes through it, or another
 // sound it makes room for, like a kick. How far is one curve, so the ring shows
 // exactly what you hear.
-import type { Compressor } from "../song/model.ts";
+import { clamp, type Compressor, limits } from "../song/model.ts";
 import type { Around, Sides } from "./chain.ts";
 
 /** How gradually it starts, in dB either side of where it does. */
@@ -27,6 +27,8 @@ export function ratioFor(held: number, over: number): number {
 export class Compressed {
   readonly #rate: number;
   #how: Compressor;
+  /** Its curve, wherever shapes have moved the start of it to. */
+  readonly #curve = { over: 0, ratio: 1 };
   #attack = 0;
   #release = 0;
   /** How far down it's holding things, in dB. */
@@ -60,12 +62,15 @@ export class Compressed {
 
   #follow(heard: Sides | null, sides: Sides | null, count: number, louder: number, around: Around): void {
     if (!heard && !sides && this.#held === 0) return;
-    const how = this.#how, least = 10 ** ((how.over - KNEE) / 20);
+    const how = this.#how, curve = this.#curve;
+    curve.over = clamp(how.over + (around.lifts.get(how.id) ?? 0), ...limits.over);
+    curve.ratio = how.ratio;
+    const least = 10 ** ((curve.over - KNEE) / 20);
     let held = this.#held, most = held, loudest = 0;
     for (let n = 0; n < count; n++) {
       let loud = 0;
       if (heard) { for (let i = 0; i < heard.length; i++) loud = Math.max(loud, Math.abs(heard[i]![n]!)); }
-      const goal = loud > least ? heldBack(Math.log(loud) * DB, how) : 0;
+      const goal = loud > least ? heldBack(Math.log(loud) * DB, curve) : 0;
       held = goal + (held - goal) * (goal > held ? this.#attack : this.#release);
       if (held > most) most = held;
       if (loud > loudest) loudest = loud;

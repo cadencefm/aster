@@ -14,6 +14,8 @@ export interface Around {
   readonly rate: number;
   /** Samples in a step of the music. */
   readonly step: number;
+  /** How far shapes have moved everything they move from where it rests. */
+  readonly lifts: ReadonlyMap<string, number>;
   /** What a sound is playing right now, before anything else is done to it. */
   hear(sound: Id): Sides | null;
   /** Say how loud what a compressor goes by is, and how far it's holding things down, in dB. */

@@ -5,6 +5,8 @@ import { strips } from "./mixing.ts";
 import { dialOf } from "./shape.ts";
 import {
   clamp,
+  type Compressor,
+  type Drive,
   type Filter,
   find,
   get,
@@ -25,13 +27,14 @@ import {
 import { heardIn } from "./play.ts";
 import { add, type Made, put } from "./things.ts";
 
+type Movable = Filter | Wave | Drive | Compressor | Strip;
 /** Whether a shape can move a thing. */
-export function movable(thing: Thing | undefined): thing is Filter | Wave | Strip {
-  return thing?.kind === "filter" || thing?.kind === "wave" || thing?.kind === "strip";
+export function movable(thing: Thing | undefined): thing is Movable {
+  return thing !== undefined && ["filter", "wave", "drive", "compressor", "strip"].includes(thing.kind);
 }
 
 /** Everything about a thing that a shape can move, starting with what you'd reach for first. */
-export function dials(thing: Filter | Wave | Strip): Target[] {
+export function dials(thing: Movable): Target[] {
   const { id: of } = thing;
   if (thing.kind !== "strip") return [{ of }];
   const sends = thing.sends.map(({ to }): Target => ({ of, dial: { sends: to } }));
@@ -42,6 +45,8 @@ export function dials(thing: Filter | Wave | Strip): Target[] {
 function start(song: Song, { of, dial }: Target): number {
   const thing = find(song, of)!;
   if (thing.kind === "filter") return 3;
+  if (thing.kind === "drive") return thing.push > 24 ? -18 : 18;
+  if (thing.kind === "compressor") return thing.over < -24 ? 18 : -18;
   if (thing.kind !== "strip") return 12;
   if (dial === "side") return thing.side > 0 ? -1 : 1;
   if (typeof dial !== "object") return thing.level < 0.1 ? 24 : -24;
@@ -51,8 +56,18 @@ function start(song: Song, { of, dial }: Target): number {
 /** How far a shape can move something either way. */
 export function reach(song: Song, { of, dial }: Target): number {
   if (dial === "side") return 2;
-  const { kind } = find(song, of)!;
-  return kind === "filter" ? 6 : kind === "wave" ? 24 : LOUDEST - QUIETEST;
+  switch (find(song, of)!.kind) {
+    case "filter":
+      return 6;
+    case "wave":
+      return 24;
+    case "drive":
+      return limits.push[1];
+    case "compressor":
+      return -limits.over[0];
+    default:
+      return LOUDEST - QUIETEST;
+  }
 }
 
 const moves = (shape: Shape, target: Target) => shape.moves.some((each) => dialOf(each) === dialOf(target));
@@ -78,6 +93,7 @@ export function couldMove(song: Song, id: Id): Target[] {
   const mine = out.filter(({ id }) => already.has(id));
   const all = [
     ...mine.flatMap(dials),
+    ...out.flatMap(({ through }) => through).map((of): Target => ({ of })),
     ...[...new Set([...rest, ...beside])].map((of): Target => ({ of })),
     ...(song.visits.length ? out : []).map(({ id: of }): Target => ({ of, dial: "level" })),
   ];

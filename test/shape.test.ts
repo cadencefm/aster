@@ -15,7 +15,8 @@ import {
   turned,
 } from "../web/song/shape.ts";
 import { addShape, couldBeMovedBy, couldMove, dials, outlet, setMove, wireTo } from "../web/song/shaping.ts";
-import { addReturn, characters } from "../web/song/effects.ts";
+import { addEffect, addReturn, changeEffect, characters } from "../web/song/effects.ts";
+import { join } from "../web/sky/join.ts";
 import {
   changeStrip,
   comeOutAlone,
@@ -291,4 +292,29 @@ Deno.test("a new fade goes in wherever you hear the strip, and turns what's loud
   assert(
     !couldMove(made.song, made.id).some((each) => dialOf(each) === dialOf({ of: strip, dial: "level" })),
   );
+});
+
+Deno.test("a shape can push a drive that a strip goes through, and stops when the drive goes", () => {
+  const { song, strip, room } = strung(), quiet = sendTo(song, strip, room, 0);
+  const { song: driven, id: drive } = addEffect(quiet, [{ strip }], characters.drive[0]!);
+  const plain = changeEffect(driven, drive, "drive", { push: 0, edge: 0, level: 1 });
+  const made = addShape(plain, { of: drive }), pushed = setMove(made.song, made.id, { of: drive }, 30);
+  const [before, after] = [plain, pushed].map((each) => hear(each, 5));
+  near(loudness(after!, 0, 0.1) / loudness(before!, 0, 0.1), 1, 0.2);
+  assert(loudness(after!, 3.5, 4.5) > loudness(before!, 3.5, 4.5) * 3);
+  assert(join(plain, made.id, drive) === null || join(made.song, made.id, drive) === null);
+  assert.equal(join(addShape(plain).song, made.id, drive)?.verb, "Shape pushes Warm");
+  assert.deepEqual(get(remove(pushed, drive), made.id, "shape").moves, []);
+  assert.deepEqual(read(write(pushed)), pushed);
+});
+
+Deno.test("a shape can loosen a compressor, and only what it moves", () => {
+  const { song, strip, room } = strung(), quiet = sendTo(song, strip, room, 0);
+  const made = addEffect(quiet, [{ strip }], characters.compressor.find(({ name }) => name === "Squash")!);
+  const firm = changeEffect(made.song, made.id, "compressor", { over: -40, gain: 0 });
+  const loose = addShape(firm, { of: made.id }), moved = setMove(loose.song, loose.id, { of: made.id }, 40);
+  const [held, eased, free] = [firm, moved, quiet].map((each) => hear(each, 5));
+  assert(loudness(held!, 3.95, 4.05) < loudness(free!, 3.95, 4.05) / 4);
+  near(loudness(eased!, 3.95, 4.05) / loudness(free!, 3.95, 4.05), 1, 0.1);
+  near(loudness(eased!, 0.1, 0.15) / loudness(held!, 0.1, 0.15), 1, 0.2);
 });
