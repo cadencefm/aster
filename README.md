@@ -209,6 +209,11 @@ other hand and let go of the key.
 | Keep it                       | Press it               | The same key again                          |
 | Put them away, change nothing | Press anywhere else    | The opposite key, Q or Esc                  |
 
+A long song can have hundreds to choose from. Then they turn past you like a big wheel, starting with what's
+played nearest to where you are. Scroll, drag or flick to turn it, or hold down one of the two keys either
+side. The one that comes to rest in the middle is the one you hear. The wheel goes all the way round, so the
+new ones are just before the first.
+
 ### Read the sky
 
 The **core** is in the middle. It's the whole song, and its sections go round it clockwise from the top, in
