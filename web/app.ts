@@ -1,6 +1,7 @@
 // Puts the desk together: the song, the sound, the sky and the page round them.
 import { Book } from "./book.ts";
 import type { Desk } from "./desk.ts";
+import { Shelf } from "./shelf.ts";
 import { compass, strum, takeAway } from "./sky/compass.ts";
 import { choose, isWritten, nothing, source } from "./sky/chosen.ts";
 import { controls } from "./sky/controls.ts";
@@ -18,6 +19,7 @@ import { goingThrough } from "./song/effects.ts";
 import { alter, emptySong, heardAs, type Made, rename } from "./song/edit.ts";
 import { firstLight } from "./song/example.ts";
 import { read, write } from "./song/file.ts";
+import { unused } from "./song/things.ts";
 import {
   find,
   get,
@@ -69,7 +71,11 @@ class App implements Desk {
   readonly look: Look = blank();
   readonly layout = new Layout();
   readonly player = new Player(() => this.refresh(), (message) => this.say(message));
-  readonly book = new Book((song) => this.#changed(song), (message) => this.say(message));
+  readonly book = new Book(
+    new Shelf(localStorage, sessionStorage),
+    (song) => this.#changed(song),
+    (message) => this.say(message),
+  );
   readonly #hands = new Hands(by<HTMLCanvasElement>("sky"), this);
   readonly #dials = new Dials(by("dials"), {
     free: () => !this.#hands.busy,
@@ -78,6 +84,8 @@ class App implements Desk {
     drop: () => this.book.drop(),
   });
   readonly #painter = new Painter(by<HTMLCanvasElement>("sky"));
+  /** Where the song you're looking at is kept. */
+  #place = this.book.place;
   /** The rings you came through, so you can go back the way you came. */
   #trail: { id: Id; visit: number | null }[] = [];
   /** The key that opened the choices, while it's still down. */
@@ -99,6 +107,7 @@ class App implements Desk {
     this.#page();
     this.#keys();
     addEventListener("resize", () => this.#resize());
+    addEventListener("storage", () => this.book.follow());
     this.#resize();
     this.book.restore();
     if (!this.book.song.things.length) this.look.spot = { x: 0, y: 0 };
@@ -363,6 +372,7 @@ class App implements Desk {
 
   #changed(song: Song): void {
     const { look, book } = this, { offer } = look;
+    if (book.place !== this.#place) this.#elsewhere();
     // Choices are made from one song. If that changes some other way, they no longer apply.
     const tried = offer?.choices[offer.aim ?? -1]?.song;
     if (offer && (book.kept !== offer.from || song !== offer.from && song !== tried)) this.#putAway();
@@ -389,6 +399,18 @@ class App implements Desk {
     }
     this.player.load(song);
     this.refresh();
+  }
+
+  /** It's a different song now, so look at all of it from its start. */
+  #elsewhere(): void {
+    this.#place = this.book.place;
+    if (this.player.playing) this.player.pause();
+    this.player.what = "song";
+    this.player.seek(0);
+    this.#loudness.forget();
+    this.#putAway();
+    this.layout.reset();
+    this.go(null);
   }
 
   /** Play the song, or everything in the sky until there is one. */
@@ -443,15 +465,23 @@ class App implements Desk {
     button("take").onclick = () => takeAway(this);
     button("back").onclick = () => this.back();
     button("fit").onclick = () => this.#fit();
-    button("example").onclick = () => this.#load(firstLight());
+    button("example").onclick = () => this.book.begin(firstLight());
     button("meter").onclick = () => {
       this.player.over = false;
       this.refresh();
     };
-    button("new").onclick = () => this.#load(emptySong());
-    button("first").onclick = () => this.#load(firstLight());
+    button("new").onclick = () => {
+      const names = new Set(this.book.songs.map(({ name }) => name ?? ""));
+      this.book.begin(emptySong(unused(names, "New song")));
+    };
+    button("first").onclick = () => this.book.begin(firstLight());
     button("open").onclick = () => by("file").click();
     button("save").onclick = () => this.#save();
+    // It leaves an empty sky, so undo brings it back like anything else you take away.
+    button("discard").onclick = () => this.keep(() => emptySong());
+    by("files").addEventListener("beforetoggle", (event) => {
+      if (event.newState === "open") this.#songs();
+    });
     const wayOf = (event: Event) =>
       (event.target as Element).closest("button")?.dataset["way"] as Way | undefined;
     by("compass").addEventListener("pointerdown", (event) => {
@@ -485,22 +515,39 @@ class App implements Desk {
       file.value = "";
       if (!chosen) return;
       try {
-        this.#load(read(await chosen.text()));
+        this.book.begin(read(await chosen.text()));
       } catch (error) {
         this.say(error instanceof Error ? error.message : String(error));
       }
     };
   }
 
-  /** Replace the song. Undo brings the last one back, so nothing needs confirming. */
-  #load(song: Song): void {
-    if (this.player.playing) this.player.pause();
-    this.player.what = "song";
-    this.player.seek(0);
-    this.keep(() => song);
-    this.layout.reset();
-    this.#loudness.forget();
-    this.go(null);
+  /** List every song in this browser in the menu, with the one you changed last first. */
+  #songs(): void {
+    button("discard").hidden = !this.book.song.things.length;
+    const songs = this.book.songs, today = new Date().toDateString();
+    by("songs").hidden = !songs.length;
+    by("songs").replaceChildren(...songs.map(({ place, name, when }) => {
+      const each = document.createElement("button"), changed = new Date(when);
+      const time = changed.toDateString() === today
+        ? changed.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
+        : changed.toLocaleDateString([], { day: "numeric", month: "short" });
+      each.type = "button";
+      each.append(
+        Object.assign(document.createElement("span"), { textContent: name ?? "A song Aster can't read" }),
+        Object.assign(document.createElement("small"), { textContent: when ? time : "" }),
+      );
+      if (place === this.book.place) each.ariaCurrent = "true";
+      each.onclick = () => {
+        by("files").hidePopover();
+        try {
+          this.book.open(place);
+        } catch (error) {
+          this.say(error instanceof Error ? error.message : String(error));
+        }
+      };
+      return each;
+    }));
   }
 
   #save(): void {

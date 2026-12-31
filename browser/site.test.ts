@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { files } from "../tools/files.ts";
 import { browse, type Page } from "./chrome.ts";
 
-const song = "JSON.parse(localStorage.getItem('aster:song') ?? 'null')";
+/** The song in the tab, as it's kept. */
+const song = "JSON.parse(localStorage.getItem(sessionStorage.getItem('aster:here')) ?? 'null')";
 const loudness = `Math.max(...[...document.querySelectorAll("#meter i")].map((bar) =>
   parseFloat(getComputedStyle(bar).getPropertyValue("--level")) || 0))`;
 
@@ -64,45 +65,30 @@ Deno.test("a slow computer, whose frames begin before they're asked for, still d
   });
 });
 
-Deno.test("a song from a newer Aster is kept until a newer Aster can open it", async () => {
+Deno.test("a new song leaves the last one in the menu, and you can go back to it", async () => {
   await visit(async (page) => {
-    const example = await page.middle("#example");
-    await page.press(example.x, example.y);
+    const press = async (what: string) => {
+      const { x, y } = await page.middle(what);
+      await page.press(x, y);
+    };
+    await press("#example");
     await page.until("document.title.startsWith('First light')", "the small song");
-    const saveAs = (from: string, version: number) =>
-      page.ask(`localStorage.setItem("${from}", JSON.stringify(
-        { ...JSON.parse(localStorage.getItem("${from}")), version: ${version} }))`);
-    await saveAs("aster:song", 1000);
-    await page.reload();
-    await page.until(
-      "document.querySelector('#message').textContent.includes('newer Aster')",
-      "it to say so",
-    );
-
-    // Nothing was written over it, so a newer Aster just opens it.
-    const spare = "localStorage.getItem('aster:song:unread')";
-    assert.notEqual(await page.ask(spare), null);
-    await saveAs("aster:song", 1);
-    await saveAs("aster:song:unread", 1);
-    await page.reload();
-    await page.until(`document.title.startsWith('First light') && ${spare} === null`, "the song to open");
-    assert.equal(await page.ask("document.querySelector('#undo').disabled"), true);
-
-    // This time something new is saved where the old song was.
-    await saveAs("aster:song", 1000);
-    await page.reload();
-    await page.until(`${spare} !== null`, "the song to be set aside");
+    await press("#menu");
+    await press("#new");
+    await page.until("document.title.startsWith('New song')", "a new song");
     await page.key("w");
-    await page.until(`${song}.name === "New song" && ${song}.things.length > 0`, "a melody");
-    await saveAs("aster:song:unread", 1);
+    await page.until(`${song}?.things.length > 0`, "a melody");
     await page.reload();
-    await page.until("document.title.startsWith('First light')", "the first song to come back");
-    const undo = await page.middle("#undo");
-    await page.press(undo.x, undo.y);
-    await page.until(
-      `${song}.name === "New song" && ${song}.things.length > 0`,
-      "undo to go back to the melody",
+    await page.until("document.title.startsWith('New song')", "the new song to come back");
+
+    await press("#menu");
+    assert.equal(
+      await page.ask("document.querySelector('#songs [aria-current]').textContent.slice(0, 8)"),
+      "New song",
     );
+    await press("#songs button:not([aria-current])");
+    await page.until("document.title.startsWith('First light')", "the small song again");
+    assert.equal(await page.ask("document.querySelector('#files').matches(':popover-open')"), false);
   });
 });
 
