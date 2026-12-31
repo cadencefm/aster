@@ -170,6 +170,9 @@ export async function browse(
   }
 }
 
+/** How long Chrome has to start. A machine that has never run it can need more than twenty seconds. */
+const STARTING = 60_000;
+
 /** Start Chrome, talk to it, and see that it's gone afterwards however that went. */
 async function run(chrome: string, home: string, use: (socket: WebSocket) => Promise<void>): Promise<void> {
   const running = new Deno.Command(chrome, {
@@ -198,7 +201,7 @@ async function run(chrome: string, home: string, use: (socket: WebSocket) => Pro
   const late = setTimeout(() => {
     stop();
     said.cancel();
-  }, 20_000);
+  }, STARTING);
   try {
     let text = "", address: string | undefined;
     while (!(address = text.match(/DevTools listening on (ws:\S+)/)?.[1])) {
