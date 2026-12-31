@@ -7,7 +7,7 @@ const song = "JSON.parse(localStorage.getItem('aster:song') ?? 'null')";
 const loudness = `Math.max(...[...document.querySelectorAll("#meter i")].map((bar) =>
   parseFloat(getComputedStyle(bar).getPropertyValue("--level")) || 0))`;
 
-async function visit(use: (page: Page) => Promise<void>, size?: { width: number; height: number }) {
+async function visit(use: (page: Page) => Promise<void>, how?: Parameters<typeof browse>[2]) {
   const server = Deno.serve(
     { hostname: "127.0.0.1", port: 0, onListen: () => {} },
     files(new URL("../dist/", import.meta.url)),
@@ -17,7 +17,7 @@ async function visit(use: (page: Page) => Promise<void>, size?: { width: number;
       await page.until("!document.querySelector('#welcome').hidden", "an empty sky");
       await use(page);
       assert.deepEqual(page.wrong, []);
-    }, size);
+    }, how);
   } finally {
     await server.shutdown();
   }
@@ -43,6 +43,18 @@ Deno.test("you can write a melody, hear it, and find it again when you come back
     await page.reload();
     await page.until("document.querySelector('#welcome')?.hidden", "the song to come back");
     assert.equal(await page.ask(`JSON.stringify(${song})`), kept);
+  });
+});
+
+Deno.test("a slow computer, whose frames begin before they're asked for, still draws everything", async () => {
+  await visit(async (page) => {
+    await page.ask(`(() => {
+      const ask = requestAnimationFrame;
+      window.requestAnimationFrame = (draw) => ask((now) => draw(now - 40));
+    })()`);
+    await page.key("w");
+    await page.until(`${song}?.things.some(({ kind }) => kind === "phrase")`, "a melody");
+    await new Promise((done) => setTimeout(done, 500));
   });
 });
 
