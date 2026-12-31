@@ -71,8 +71,9 @@ class App implements Desk {
   readonly look: Look = blank();
   readonly layout = new Layout();
   readonly player = new Player(() => this.refresh(), (message) => this.say(message));
+  readonly #shelf = Shelf.ofBrowser();
   readonly book = new Book(
-    new Shelf(localStorage, sessionStorage),
+    this.#shelf,
     (song) => this.#changed(song),
     (message) => this.say(message),
   );
@@ -109,9 +110,15 @@ class App implements Desk {
     this.#page();
     this.#keys();
     addEventListener("resize", () => this.#resize());
-    addEventListener("storage", () => this.book.follow());
+    addEventListener("storage", () => {
+      this.book.follow();
+      this.#relist();
+    });
     this.#resize();
     this.book.restore();
+    if (!this.#shelf.lasts) {
+      this.say("This browser won't keep songs. Save yours to a file before you close the page.");
+    }
     if (!this.book.song.things.length) this.look.spot = { x: 0, y: 0 };
     this.refresh();
   }
@@ -404,6 +411,7 @@ class App implements Desk {
       this.player.what = "song";
     }
     this.player.load(song);
+    this.#relist();
     this.refresh();
   }
 
@@ -483,8 +491,13 @@ class App implements Desk {
     button("first").onclick = () => this.book.begin(firstLight());
     button("open").onclick = () => by("file").click();
     button("save").onclick = () => this.#save();
-    // It leaves an empty sky, so undo brings it back like anything else you take away.
-    button("discard").onclick = () => this.keep(() => emptySong());
+    button("discard").onclick = () => {
+      const { name } = this.book.song;
+      this.close();
+      this.book.remove();
+      this.#elsewhere();
+      this.say(`${name} is gone. Undo brings it back until you close this page.`);
+    };
     by("files").addEventListener("beforetoggle", (event) => {
       if (event.newState === "open") this.#songs();
     });
@@ -528,10 +541,17 @@ class App implements Desk {
     };
   }
 
+  /** Songs can change while you're looking at the list of them. */
+  #relist(): void {
+    if (by("files").matches(":popover-open")) this.#songs();
+  }
+
   /** List every song in this browser in the menu, with the one you changed last first. */
   #songs(): void {
-    button("discard").hidden = !this.book.song.things.length;
     const songs = this.book.songs, today = new Date().toDateString();
+    // One there was no room for isn't in the list, and you can still be done with it.
+    button("discard").hidden = !this.book.song.things.length &&
+      !songs.some(({ place }) => place === this.book.place);
     by("songs").hidden = !songs.length;
     by("songs").replaceChildren(...songs.map(({ place, name, when }) => {
       const each = document.createElement("button"), changed = new Date(when);

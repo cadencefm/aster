@@ -14,6 +14,26 @@ export interface Kept {
 
 type Store = Pick<Storage, "getItem" | "setItem" | "removeItem" | "key" | "length">;
 
+/** Keeps things for as long as the page is open, when a browser won't keep them any longer. */
+export class Pocket implements Store {
+  readonly #all = new Map<string, string>();
+  get length(): number {
+    return this.#all.size;
+  }
+  key(index: number): string | null {
+    return [...this.#all.keys()][index] ?? null;
+  }
+  getItem(key: string): string | null {
+    return this.#all.get(key) ?? null;
+  }
+  setItem(key: string, value: string): void {
+    this.#all.set(key, value);
+  }
+  removeItem(key: string): void {
+    this.#all.delete(key);
+  }
+}
+
 function parsed(text: string | null): Record<string, unknown> {
   try {
     const value: unknown = JSON.parse(text ?? "");
@@ -26,11 +46,23 @@ function parsed(text: string | null): Record<string, unknown> {
 export class Shelf {
   readonly #songs: Store;
   readonly #tab: Store;
+  /** Whether songs are still here after you close the page. */
+  readonly lasts: boolean;
 
   /** Songs are shared by every tab. Which one is open is up to each. */
-  constructor(songs: Store, tab: Store) {
+  constructor(songs: Store, tab: Store, lasts = true) {
     this.#songs = songs;
     this.#tab = tab;
+    this.lasts = lasts;
+  }
+
+  /** The songs in this browser. Some people set theirs to keep nothing, and only asking is an error then. */
+  static ofBrowser(): Shelf {
+    try {
+      return new Shelf(localStorage, sessionStorage);
+    } catch {
+      return new Shelf(new Pocket(), new Pocket(), false);
+    }
   }
 
   /** Every place with a song in it, with the one you changed last first. */

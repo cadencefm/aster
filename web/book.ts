@@ -11,10 +11,15 @@ const DEEPEST = 200;
 interface Step {
   readonly place: string;
   readonly song: Song;
+  /** What was in that place. */
+  readonly seen: string | null;
 }
 
-/** What's kept of a song. There's nothing to keep of an empty sky. */
-const textOf = (song: Song) => song.things.length ? write(song) : null;
+/** What's kept of a song. There's nothing to keep of an empty sky you haven't changed. */
+function textOf(song: Song): string | null {
+  const text = write(song);
+  return !song.things.length && text === write(emptySong(song.name)) ? null : text;
+}
 
 export class Book {
   readonly #shelf: Shelf;
@@ -78,8 +83,9 @@ export class Book {
 
   keep(song: Song = this.#song): void {
     if (song !== this.#kept) {
+      let text: string | null;
       try {
-        read(write(song));
+        text = textOf(song);
       } catch (error) {
         // A mistake of ours. It costs you this one change, and not the song.
         console.error(error);
@@ -90,7 +96,7 @@ export class Book {
       }
       this.#meet();
       this.#remember();
-      this.#settle(song);
+      this.#settle(song, text);
     }
     this.#song = song;
     this.#onChange(song);
@@ -98,6 +104,15 @@ export class Book {
 
   drop(): void {
     this.attempt(this.#kept);
+    this.follow();
+  }
+
+  /** Take this song out of the browser. That leaves an empty sky, and undo brings the song back. */
+  remove(): void {
+    this.#meet();
+    this.#remember();
+    this.#settle(emptySong());
+    this.#onChange(this.#song = this.#kept);
   }
 
   /** Start a song in a place of its own. One that's here already, just as it is, isn't kept twice. */
@@ -117,23 +132,23 @@ export class Book {
   /** Go to a song you have. If it can't be read, you stay where you are. */
   open(place: string): void {
     if (place === this.#place) return;
-    const from = { place: this.#place, song: this.#kept };
+    if (this.#shelf.read(place) === null) throw new Error("That song isn't here any more.");
+    const from = this.#here();
     this.#enter(place);
     this.#remember(from);
     this.#onChange(this.#song);
   }
 
   undo(): void {
-    this.#step(this.#past, this.#future);
+    this.#step("back");
   }
   redo(): void {
-    this.#step(this.#future, this.#past);
+    this.#step("on");
   }
 
   /** Follow what another tab did to this song. In the middle of a gesture, that waits until you keep it. */
   follow(): void {
     if (this.#song !== this.#kept || !this.#meet()) return;
-    this.#future = [];
     this.#onChange(this.#song = this.#kept);
   }
 
@@ -148,19 +163,34 @@ export class Book {
       this.#onError(
         "A newer Aster changed this song in another tab. What you do here is now a song of its own.",
       );
-      this.#place = this.#shelf.here = this.#shelf.fresh();
+      // Everything you did to it is yours. Nothing says this tab is there until you've kept
+      // something, so if you reload to get the newer Aster, it's the newer song that opens.
+      const place = this.#shelf.fresh();
+      const moved = (step: Step) => step.place === this.#place ? { ...step, place } : step;
+      this.#past = this.#past.map(moved);
+      this.#future = this.#future.map(moved);
+      this.#place = place;
       this.#seen = null;
       return false;
     }
-    this.#past.push({ place: this.#place, song: this.#kept });
+    this.#push(this.#here());
     this.#kept = song;
     this.#seen = text;
     return true;
   }
 
-  #remember(step: Step = { place: this.#place, song: this.#kept }): void {
+  #here(): Step {
+    return { place: this.#place, song: this.#kept, seen: this.#seen };
+  }
+
+  #push(step: Step): void {
     this.#past.push(step);
     if (this.#past.length > DEEPEST) this.#past.shift();
+  }
+
+  /** You're about to do something new, so what you could do again goes. */
+  #remember(step = this.#here()): void {
+    this.#push(step);
     this.#future = [];
   }
 
@@ -171,24 +201,31 @@ export class Book {
     this.#place = this.#shelf.here = place;
   }
 
-  #step(from: Step[], to: Step[]): void {
+  #step(way: "back" | "on"): void {
     this.#meet();
-    const step = from.pop();
-    if (!step) return;
-    to.push({ place: this.#place, song: this.#kept });
-    if (step.place === this.#place) this.#settle(step.song);
-    else {
-      this.#place = this.#shelf.here = step.place;
-      this.#kept = step.song;
-      this.#seen = textOf(step.song);
-      this.#meet();
+    const step = (way === "back" ? this.#past : this.#future).pop();
+    if (step) {
+      if (way === "back") this.#future.push(this.#here());
+      else this.#push(this.#here());
+      if (step.place === this.#place) this.#settle(step.song);
+      else this.#return(step);
     }
     this.#onChange(this.#song = this.#kept);
   }
 
-  #settle(song: Song): void {
+  /** Go back to a different song, as it was or as another tab has left it since. */
+  #return({ place, song, seen }: Step): void {
+    this.#place = place;
     this.#kept = song;
-    const text = textOf(song);
+    this.#seen = seen;
+    this.#meet();
+    if (this.#place === place) this.#shelf.here = place;
+    // A newer Aster has that place, so this is a song of its own now.
+    else this.#settle(song);
+  }
+
+  #settle(song: Song, text = textOf(song)): void {
+    this.#kept = song;
     try {
       this.#shelf.write(this.#place, text);
       this.#shelf.here = this.#place;

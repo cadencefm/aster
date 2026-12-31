@@ -581,6 +581,11 @@ function runs(song: Song): void {
   }
 }
 
+/**
+ * What a song is in a file. It's read back first, so a song that wouldn't open is never
+ * written, and the same song is written the same way however you came to it.
+ */
 export function write(song: Song): string {
-  return `${JSON.stringify({ format, version, ...song }, null, 1)}\n`;
+  const opened = read(JSON.stringify({ format, version, ...song }));
+  return `${JSON.stringify({ format, version, ...opened }, null, 1)}\n`;
 }
