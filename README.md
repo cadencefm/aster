@@ -23,8 +23,8 @@ Then open <http://localhost:8010>.
    longer. Further out is higher.
 2. Press **W** again to hear it with chords. The melody now follows them, so change a chord and the tune goes
    with it.
-3. Press **S** to put the chords in a section, then **A** to bring in the melody. Press **W** in the section
-   to play it again.
+3. Press **S** to put the chords in a section, then **A** and pick the melody. **A** can also add something
+   new, and a new melody follows the section's chords. Press **W** to play the section again.
 4. Pick **2nd** above the bar, then press a part and change it. Only the second time changes.
 5. Go to the sound a melody is wired to. Drag its handles while the song plays, and notice what's gathered
    round it: the waves it's made of, the filter they go through and the envelopes that move them.
@@ -61,6 +61,9 @@ and press **Esc** before you let go to put it back.
 A part in a section can move on to something else partway through, so a verse can change its beat without
 being a new section. Go to a section and press a bar in one of its parts. **W** now says **From bar 5**, and
 opens everything that part could play from there until its next change. **Nothing** leaves a rest.
+
+**One like** what's playing gives this section a copy of its own. Change the copy, and everywhere else keeps
+the original.
 
 | To do this                     | Use                                                             |
 | ------------------------------ | --------------------------------------------------------------- |

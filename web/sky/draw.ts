@@ -772,12 +772,14 @@ export class Painter {
       const angle = way
         ? Math.atan2((ring.y - middle.y) * way, (ring.x - middle.x) * way) + aside
         : Math.PI / 2;
-      const x = Math.cos(angle), y = Math.sin(angle);
-      const spot = (more: number) => ({
-        x: ring.x + mix(x * (ring.r + 9 + more + wide / 2), 0, layout.gathered),
-        y: ring.y + mix(y * (ring.r + 13 + more), ring.r + 15, layout.gathered),
-        wide,
-      });
+      const spot = (more: number, turn = 0) => {
+        const x = Math.cos(angle + turn), y = Math.sin(angle + turn);
+        return {
+          x: ring.x + mix(x * (ring.r + 9 + more + wide / 2), 0, layout.gathered),
+          y: ring.y + mix(y * (ring.r + 13 + more), ring.r + 15, layout.gathered),
+          wide,
+        };
+      };
       const reach = ring.r + wide + 80;
       const close = rings.filter((each) => apart(each, ring) > 0 && apart(each, ring) < reach + each.r);
       const gap = (at: Point, to: Ring) =>
@@ -798,10 +800,11 @@ export class Painter {
       const own = (at: Point) =>
         (at.x - middle.x) * (ring.x - middle.x) + (at.y - middle.y) * (ring.y - middle.y) > 0;
       const mine = (at: Point) => close.every((each) => gap(at, ring) < gap(at, each));
-      const spots = [0, 8, 16, 24, 32, 40, 48].map(spot).filter((each, i) =>
-        i === 0 || own(each) && mine(each)
-      );
-      const at = spots.find((each) => room(each) > 0) ?? spots.reduce((a, b) => room(b) > room(a) ? b : a);
+      const spots = [0, 8, 16, 24, 32, 40, 48].map((more) => spot(more));
+      // In a short song a section is too close to the core for a name in between, so it goes to one side.
+      if (thing.kind === "section") spots.push(spot(0, Math.PI / 2), spot(0, -Math.PI / 2));
+      const good = spots.filter((each, i) => i === 0 || own(each) && mine(each));
+      const at = good.find((each) => room(each) > 0) ?? good.reduce((a, b) => room(b) > room(a) ? b : a);
       // What a ring keeps is close together, so its names wait until each has room.
       const roomy = layout.keeper(thing.id) === undefined ? 1 : between((ring.r - 12) / 6);
       const fits = thing.id === look.hover ? 1 : mix(between(1 + room(at) / 2), 1, layout.gathered) * roomy;
