@@ -379,8 +379,9 @@ export function heads(song: Song, playing: Playing, step: number): Map<Id, numbe
   };
   const inside = (section: Section, local: number, visit?: Song["visits"][number]) => {
     enter(section, local);
-    for (const part of section.parts) {
-      if (partOn(part, visit).silent) continue;
+    for (const written of section.parts) {
+      const part = partOn(written, visit);
+      if (part.silent) continue;
       const now = passages(song, section, part).find(({ from, to }) => local >= from && local < to);
       if (now?.plays) enter(now.plays, local - now.from);
     }

@@ -141,6 +141,8 @@ Deno.test("one visit can play its own row, and what it needs is wired to the sec
   assert.ok(needs(fill, section).includes(c));
   assert.deepEqual(read(write(fill)), fill);
   assert.equal(plan(fill, "song").cues.filter((cue) => cue.piece === 2).length, 1);
+  const lit = (bar: number) => [b, c].filter((id) => heads(fill, "song", bar * 16).has(id));
+  assert.deepEqual([lit(7), lit(15)], [[b], [c]], "what lights up is what's playing");
   assert.deepEqual(removeStretch(fill, second, 2), twice, "the same as everywhere is no change at all");
   assert.equal(row(remove(fill, c), 1), "aaaabbb.");
   assert.equal(row(remove(fill, a), 0), "....bbbb");
