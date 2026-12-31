@@ -7,13 +7,19 @@ const song = "JSON.parse(localStorage.getItem('aster:song') ?? 'null')";
 const loudness = `Math.max(...[...document.querySelectorAll("#meter i")].map((bar) =>
   parseFloat(getComputedStyle(bar).getPropertyValue("--level")) || 0))`;
 
+/** Serve the site from a folder, as some hosts do, so a path that only works from the top goes missing. */
+const folder = "/aster/", site = files(new URL("../dist/", import.meta.url));
+function serve(request: Request) {
+  const url = new URL(request.url);
+  if (!url.pathname.startsWith(folder)) return new Response("Not found", { status: 404 });
+  url.pathname = url.pathname.slice(folder.length - 1);
+  return site(new Request(url));
+}
+
 async function visit(use: (page: Page) => Promise<void>, how?: Parameters<typeof browse>[2]) {
-  const server = Deno.serve(
-    { hostname: "127.0.0.1", port: 0, onListen: () => {} },
-    files(new URL("../dist/", import.meta.url)),
-  );
+  const server = Deno.serve({ hostname: "127.0.0.1", port: 0, onListen: () => {} }, serve);
   try {
-    await browse(`http://127.0.0.1:${server.addr.port}/`, async (page) => {
+    await browse(`http://127.0.0.1:${server.addr.port}${folder}`, async (page) => {
       await page.until("!document.querySelector('#welcome').hidden", "an empty sky");
       await use(page);
       assert.deepEqual(page.wrong, []);
