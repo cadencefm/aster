@@ -22,8 +22,9 @@ Run `deno task check` before you commit. It covers formatting, lint, types and t
   the shape of a wire, `seats.ts` what gathers around a ring, `camera.ts` how the view travels, `chosen.ts`
   which notes you have chosen and where their handles are, `compass.ts` what the four keys offer,
   `workshop.ts` what they offer inside a sound, `effects.ts` what they offer for effects, `mixer.ts` on a
-  strip, `moving.ts` for what shapes move, and `fan.ts` where choices open. `beads.ts` says where a bead sits
-  on its line, for both the painter and your hands. `draw.ts` paints the sky, `voicing.ts` the rings of sounds
+  strip, `moving.ts` for what shapes move, and `fan.ts` where choices open. `controls.ts` lists what you can
+  set on the ring you're at, and `dials.ts` is the dials you set it with. `beads.ts` says where a bead sits on
+  its line, for both the painter and your hands. `draw.ts` paints the sky, `voicing.ts` the rings of sounds
   and what they're made from, and `strips.ts` those of strips, rooms and echoes. All use the marks in
   `pen.ts`. `loudness.ts` is how brightly a line glows for how loud it is. `shaped.ts` turns a shape into a
   line round a ring, and a place in the ring back into a corner.

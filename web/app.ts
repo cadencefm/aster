@@ -3,13 +3,14 @@ import { Book } from "./book.ts";
 import type { Desk } from "./desk.ts";
 import { compass, strum, takeAway } from "./sky/compass.ts";
 import { choose, isWritten, nothing, source } from "./sky/chosen.ts";
-import { controls, type Slider } from "./sky/controls.ts";
+import { controls } from "./sky/controls.ts";
+import { Dials } from "./sky/dials.ts";
 import { night, Painter } from "./sky/draw.ts";
 import { opposite, type Way } from "./sky/fan.ts";
 import { Hands } from "./sky/hands.ts";
 import { Layout } from "./sky/layout.ts";
 import { Loudness } from "./sky/loudness.ts";
-import { blank, kindName, type Look, nowhere, type Offer } from "./sky/look.ts";
+import { blank, colour, kindName, type Look, nowhere, type Offer } from "./sky/look.ts";
 import { between, type Point } from "./sky/ring.ts";
 import { CORE } from "./sky/seats.ts";
 import { sample, sounding, voiceOf } from "./sky/workshop.ts";
@@ -70,6 +71,12 @@ class App implements Desk {
   readonly player = new Player(() => this.refresh(), (message) => this.say(message));
   readonly book = new Book((song) => this.#changed(song), (message) => this.say(message));
   readonly #hands = new Hands(by<HTMLCanvasElement>("sky"), this);
+  readonly #dials = new Dials(by("dials"), {
+    free: () => !this.#hands.busy,
+    turn: (control, value) => this.book.attempt(control.set(this.book.kept, value)),
+    keep: () => this.book.keep(),
+    drop: () => this.book.drop(),
+  });
   readonly #painter = new Painter(by<HTMLCanvasElement>("sky"));
   /** The rings you came through, so you can go back the way you came. */
   #trail: { id: Id; visit: number | null }[] = [];
@@ -80,7 +87,6 @@ class App implements Desk {
   #before = performance.now();
   #awake = false;
   #stale = true;
-  #sliders: Slider[] = [];
   #levels = [0, 0];
   readonly #loudness = new Loudness();
   /** How many notes or hits the ring you're at had. If that changes, what you chose may have moved. */
@@ -445,14 +451,6 @@ class App implements Desk {
         this.say(error instanceof Error ? error.message : String(error));
       }
     };
-    const sliders = by("sliders");
-    const slide = (event: Event) => {
-      const input = event.target as HTMLInputElement;
-      const slider = this.#sliders[Number(input.dataset["index"])];
-      if (slider) this.book.attempt(slider.set(this.book.kept, Number(input.value)));
-    };
-    sliders.addEventListener("input", slide);
-    sliders.addEventListener("change", () => this.book.keep());
   }
 
   /** Replace the song. Undo brings the last one back, so nothing needs confirming. */
@@ -497,6 +495,7 @@ class App implements Desk {
         if (event.code !== "KeyZ" && event.code !== "KeyA") return;
         event.preventDefault();
         this.#hands.cancel();
+        this.#dials.cancel();
         if (this.look.offer) return this.close();
         if (event.code === "KeyA") return this.#chooseAll();
         this.#travel(event.shiftKey ? "redo" : "undo");
@@ -506,10 +505,12 @@ class App implements Desk {
       const way = ways[event.code];
       if (event.key === "Escape") {
         if (this.#hands.busy) this.#hands.cancel();
+        else if (this.#dials.busy) this.#dials.cancel();
         else if (this.look.offer) this.close();
         else this.#out();
       } else if (event.repeat || this.#hands.busy) return;
       else if (event.code === "Space") this.#toggle();
+      else if (this.#dials.busy) return;
       else if (way) {
         const before = this.look.offer;
         this.#point(way);
@@ -691,7 +692,10 @@ class App implements Desk {
       ? "Scroll to look around, pinch to come closer, Shift and scroll to spread things out. E puts it all back."
       : "Press a ring to go to it, or pinch towards it. Drag one onto another to join them. Press the sky to add something.";
     this.#chips(song);
-    this.#slides(song);
+    this.#dials.show(controls(song, look), (of) => {
+      const changes = of ? find(song, of) : thing;
+      return changes ? colour(song, changes) : "var(--warm)";
+    });
     if (!look.near) return;
     button("fit").hidden = !this.layout.moved;
     const kind = thing ? kindName(thing) : "Core";
@@ -860,32 +864,6 @@ class App implements Desk {
       each.onclick = chip.act;
       return each;
     }));
-  }
-
-  #slides(song: Song): void {
-    this.#sliders = controls(song, this.look);
-    const row = by("sliders");
-    const key = this.#sliders.map((slider) => slider.name).join();
-    row.classList.toggle("many", this.#sliders.length > 5);
-    if (row.dataset["key"] !== key) {
-      row.dataset["key"] = key;
-      row.replaceChildren(...this.#sliders.map((slider, index) => {
-        const label = document.createElement("label"), top = document.createElement("span");
-        const value = document.createElement("output"), input = document.createElement("input");
-        const [low, high, step] = slider.range;
-        input.type = "range";
-        Object.assign(input, { min: String(low), max: String(high), step: String(step) });
-        input.dataset["index"] = String(index);
-        top.append(slider.name, value);
-        label.append(top, input);
-        return label;
-      }));
-    }
-    row.querySelectorAll("label").forEach((label, i) => {
-      const slider = this.#sliders[i]!, input = label.querySelector("input")!;
-      if (Number(input.value) !== slider.value) input.value = String(slider.value);
-      label.querySelector("output")!.textContent = slider.show(slider.value);
-    });
   }
 }
 

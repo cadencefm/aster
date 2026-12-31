@@ -50,6 +50,12 @@ every repeat of the note lights up, because you wrote it once.
 | Add a run of drum hits                     | Press an empty step and drag round                |
 | Make a note or hit louder without choosing | Scroll over it                                    |
 
+### Turn a dial
+
+What a ring can't show has a dial in the bottom corner, in the colour of what it changes. Grab its rim and
+turn it, or slide up and down from its middle. You can also scroll over it. Hold **Shift** for finer steps,
+and press **Esc** before you let go to put it back.
+
 ### Play one thing after another
 
 A part in a section can move on to something else partway through, so a verse can change its beat without
@@ -65,7 +71,7 @@ opens everything that part could play from there until its next change. **Nothin
 
 ### Make it swing
 
-The core has a **Swing** slider that brings every second step of the song in late. You see it as well as hear
+The core has a **Swing** dial that brings every second step of the song in late. You see it as well as hear
 it: the off-beat spokes in each ring lean towards the next beat. A third gives the long and short of a
 triplet. A melody or beat can have its own swing, so the hats can lean while the kick stays straight.
 
@@ -103,7 +109,7 @@ things as they were.
 1. Go to a sound, press **W** and pick **A shape to open it**. The new shape goes into every section where you
    hear that sound.
 2. Press in its ring and go round to draw. What you draw replaces what was there.
-3. Set how far it moves things with the slider in the bar.
+3. Set how far it moves things with the dial in the corner.
 4. Play, and go to the sound's filter to watch it open.
 
 One shape can move several things, each by its own amount. Press **D** in the shape to pick another, or go to
