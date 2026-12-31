@@ -27,3 +27,16 @@ jobs:
         with:
           deno-version: 2.9.x
       - run: deno task check
+
+  site:
+    name: Build the site and use it in Chrome
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: 2.9.x
+      - run: deno task browser

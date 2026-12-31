@@ -1,0 +1,58 @@
+// Opens the built site in Chrome and writes some music in it.
+import assert from "node:assert/strict";
+import { files } from "../tools/files.ts";
+import { browse, type Page } from "./chrome.ts";
+
+const song = "JSON.parse(localStorage.getItem('aster:song') ?? 'null')";
+const loudness = `Math.max(...[...document.querySelectorAll("#meter i")].map((bar) =>
+  parseFloat(getComputedStyle(bar).getPropertyValue("--level")) || 0))`;
+
+async function visit(use: (page: Page) => Promise<void>, size?: { width: number; height: number }) {
+  const server = Deno.serve(
+    { hostname: "127.0.0.1", port: 0, onListen: () => {} },
+    files(new URL("../dist/", import.meta.url)),
+  );
+  try {
+    await browse(`http://127.0.0.1:${server.addr.port}/`, async (page) => {
+      await page.until("!document.querySelector('#welcome').hidden", "an empty sky");
+      await use(page);
+      assert.deepEqual(page.wrong, []);
+    }, size);
+  } finally {
+    await server.shutdown();
+  }
+}
+
+Deno.test("you can write a melody, hear it, and find it again when you come back", async () => {
+  await visit(async (page) => {
+    await page.key("w");
+    await page.until(`${song}?.things.some(({ kind }) => kind === "phrase")`, "a melody");
+    // The view takes a moment to travel to it.
+    await new Promise((done) => setTimeout(done, 1500));
+    const { x, y } = await page.middle("#sky");
+    for (const [across, down] of [[0, -150], [150, 0], [0, 150]]) await page.press(x + across!, y + down!);
+    await page.until(`${song}.things.find(({ kind }) => kind === "phrase").notes.length > 1`, "notes in it");
+    await page.key("Escape");
+    await page.key(" ");
+    await page.until(`${loudness} > 5`, "sound");
+    await page.until("document.querySelector('#play').ariaLabel === 'Pause'", "it to say it's playing");
+    await page.key(" ");
+    await page.until("document.querySelector('#play').ariaLabel === 'Play'", "it to stop");
+
+    const kept = await page.ask(`JSON.stringify(${song})`);
+    await page.reload();
+    await page.until("document.querySelector('#welcome')?.hidden", "the song to come back");
+    assert.equal(await page.ask(`JSON.stringify(${song})`), kept);
+  });
+});
+
+Deno.test("the small song opens and plays on a phone, by touch", async () => {
+  await visit(async (page) => {
+    const example = await page.middle("#example");
+    await page.tap(example.x, example.y);
+    await page.until("document.title.startsWith('First light')", "the small song");
+    const play = await page.middle("#play");
+    await page.tap(play.x, play.y);
+    await page.until(`${loudness} > 5`, "sound");
+  }, { width: 390, height: 844 });
+});
