@@ -60,6 +60,24 @@ The last two are already here under other names. The song is a chain of sections
 parts. If anything could be a chain or a stack, a verse and chorus could be one thing you place twice, and a
 melody could be an opening phrase and an answer that are written separately.
 
+### A melody that answers itself
+
+Send a melody back into itself two beats later and you get a canon. Put a change on the way round and it does
+more: softer each time is an echo made of notes, a step higher each time is a sequence that climbs, and
+following the chords makes each answer fit where it lands. It would be a bead that starts the line later, on a
+line that comes back to where it left.
+
+Because the answers are notes, you could see each one, write through it, and give it a different sound. That's
+what an echo on the sound can't do.
+
+Two things to settle:
+
+- **The top of the ring.** The answers could stop there, or carry on into the next time round. Carrying on
+  sounds better in a loop, but then the first time round is different from the rest, and one ring can't show
+  both.
+- **When it ends.** Softer each time fades out by itself. Anything that doesn't fade needs a number of
+  answers, or the ring fills up.
+
 ### How far a change reaches
 
 There are three answers to "change this note", and you should always be able to tell which one you're giving:
@@ -83,8 +101,9 @@ it back in.
 
 - A thing has to know how long it is before it plays. Every ring, line and orbit depends on that, and so does
   drawing a song you haven't heard yet.
-- Material can't go round in a circle. A melody can't follow something made from itself. Sound can, through a
-  delay, and that's a different kind of line.
+- A circle needs a delay in it, for notes as much as for sound. A melody can follow something made from itself
+  as long as it looks back at notes that already exist, so it can always be worked out going forward. Without
+  the delay there's no first note to start from.
 - A note before the start of its thing, such as a pickup, needs an answer to "what if it starts before the
   song?" Letting a section start its parts partway through gets most of the way without asking.
 
@@ -140,7 +159,9 @@ and where the sound goes quiet.
 - A room or echo that many parts share could sit on an orbit between the song and its sections, since that's
   what the sound passes on its way to the middle. How heavy a part's line is there would be how much it sends.
 - Every line runs clockwise. **Feedback could be the one line that runs the other way**, so you'd never
-  mistake it for anything else. It always needs a delay in it, and the delay would be a ring you can see.
+  mistake it for anything else. It always needs a delay in it, and the delay would be something you can see on
+  the line. A melody that answers itself is the same shape, so one gesture could do both: send a line back to
+  where it came from, then choose how much later.
 - Nothing hidden still applies. A filter that stops feedback building up is a bead you can see and take off.
 
 ## What could go wrong
