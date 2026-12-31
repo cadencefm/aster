@@ -10,6 +10,7 @@ import {
   kept,
   type Kind,
   needs,
+  outermost,
   sections,
   type Song,
   users,
@@ -23,6 +24,7 @@ export const sizes: Record<Kind, number> = {
   chords: 44,
   beat: 44,
   follow: 34,
+  shape: 40,
   section: 56,
   sound: 21,
   kit: 24,
@@ -178,13 +180,6 @@ export function orbits(song: Song): Orbits {
       return mix(low, high, 0.62);
     },
   };
-}
-
-/** The rings in the open sky that these are, or are kept by. */
-export function outermost(song: Song, ids: readonly Id[]): Id[] {
-  const mine = keepers(song);
-  const out = (id: Id): Id => mine.has(id) ? out(mine.get(id)!) : id;
-  return [...new Set(ids.map(out))];
 }
 
 /** How many steps out from the song each thing in the open sky is. */

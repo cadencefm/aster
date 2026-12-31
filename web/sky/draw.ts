@@ -11,6 +11,7 @@ import {
   once,
   partOn,
   type Section,
+  type Shape,
   type Song,
   STEPS_PER_BAR,
   STEPS_PER_BEAT,
@@ -21,6 +22,7 @@ import {
 } from "../song/model.ts";
 import { chordName, chordNumeral, chordTones, noteName } from "../song/pitch.ts";
 import { chordSteps, cycle, partStrikes, passages, spots, type Strike, strikes } from "../song/play.ts";
+import { levelAt } from "../song/shape.ts";
 import { swingOf, writtenAt } from "../song/swing.ts";
 import { DIAL_TURN, dialSize, handled, headOf, knobOf, rowOf, type Written } from "./chosen.ts";
 import type { Layout, Shown } from "./layout.ts";
@@ -29,6 +31,7 @@ import type { Line } from "./orbits.ts";
 import { across, along, blend, round } from "./paths.ts";
 import { DISPLAY, INK, LIVE, Pen, PLAIN, sheer } from "./pen.ts";
 import { CORE } from "./seats.ts";
+import { cornerOf, type Lane, lineOf, whole } from "./shaped.ts";
 import { drawSource, drawVoicing } from "./voicing.ts";
 import {
   apart,
@@ -38,6 +41,7 @@ import {
   ease,
   feelOf,
   HUB,
+  loudOut,
   mix,
   on,
   outOf,
@@ -79,6 +83,7 @@ const VERBS: Readonly<Record<Wire["verb"], string>> = {
   shakes: "shakes it",
   fades: "how hard",
   opens: "opens it",
+  moves: "moves",
 };
 
 /** How heavy a part's line is where it only passes a section, and where it plays. */
@@ -176,7 +181,7 @@ export class Painter {
     const source = find(song, wire.from)!;
     const head = moment.heads.get(wire.from);
     const sounding = moment.playing && head !== undefined &&
-      (moment.heads.has(wire.to) || wire.verb === "plays");
+      (moment.heads.has(wire.to) || wire.verb === "plays" || wire.verb === "moves");
     const pointed = look.hover === wire.from || look.hover === wire.to;
     const keeper = layout.keeper(ends[0]);
     const mine = Math.max(
@@ -272,6 +277,14 @@ export class Painter {
     const { song } = frame;
     const turn = cycle(song, source);
     const flight = song.tempo * 4 / 60 * 0.42;
+    if (source.kind === "shape") {
+      // A shape has nothing to strike, so what travels is how high it is.
+      for (let step = Math.floor(head); step > head - flight; step--) {
+        const t = (head - step) / flight, height = levelAt(source, (step + turn) % turn);
+        this.#pen.glow(along(path, t), 5 + 6 * height, colour(song, source), light * (1 - t) * height);
+      }
+      return;
+    }
     for (const strike of strikes(song, source)) {
       const since = (head - strike.at + turn) % turn;
       if (since > flight) continue;
@@ -341,6 +354,9 @@ export class Painter {
         break;
       case "beat":
         this.#beat(frame, ring, thing.id, hex, open, head);
+        break;
+      case "shape":
+        this.#shape(frame, ring, thing, hex, open, head);
         break;
       case "section":
         this.#section(frame, ring, thing, open, head);
@@ -837,6 +853,49 @@ export class Painter {
     );
   }
 
+  #shape(frame: Frame, ring: Ring, thing: Shape, hex: string, open: number, head?: number) {
+    this.#clock(ring, thing.steps, hex, open);
+    this.#pen.circle(ring, loudOut(0) * ring.r, sheer(hex, mix(0.3, 0.22, open)));
+    this.#pen.circle(ring, loudOut(1) * ring.r, sheer(hex, 0.12 * open));
+    this.#line(ring, thing, whole(thing), hex, mix(0.22, 0.13, open), mix(1.3, 2.4, open));
+    if (open > 0.4) {
+      // The more corners a line has, the less each needs to stand out from it.
+      const size = open * between(80 / thing.corners.length, 2.4, 4.5);
+      thing.corners.forEach((_, i) => {
+        const at = cornerOf(ring, thing, i);
+        this.#pen.disc(at, size + 1.5, "#0b1020");
+        this.#pen.disc(at, size, hex);
+      });
+    }
+    if (head !== undefined) {
+      this.#pen.hand(ring, head / thing.steps, open);
+      const at = on(ring, head / thing.steps, loudOut(levelAt(thing, head)));
+      this.#pen.glow(at, mix(7, 20, open), LIVE, 0.9);
+      this.#pen.disc(at, mix(1.6, 5, open), LIVE);
+    }
+    this.#handle(frame, thing.id, ring, hex, open);
+    const bars = thing.steps / STEPS_PER_BAR;
+    const long = Number.isInteger(bars) ? `${bars} ${bars === 1 ? "bar" : "bars"}` : `${thing.steps} steps`;
+    this.#pen.hub(ring, hex, open, thing.name, thing.moves.length ? long : "drop it on a sound");
+  }
+
+  /** A shape's line, filled down to where things rest. */
+  #line(ring: Ring, shape: Shape, lane: Lane, hex: string, fill: number, wide: number) {
+    const c = this.#c, line = lineOf(ring, shape, lane), rest = lane.out(0);
+    c.beginPath();
+    for (const p of line) c.lineTo(p.x, p.y);
+    c.strokeStyle = sheer(hex, 0.95);
+    c.lineWidth = wide;
+    c.stroke();
+    for (let i = 48; i >= 0; i--) {
+      const p = on(ring, mix(lane.from, lane.to, i / 48), rest);
+      c.lineTo(p.x, p.y);
+    }
+    c.closePath();
+    c.fillStyle = sheer(hex, fill);
+    c.fill();
+  }
+
   #section(frame: Frame, ring: Ring, thing: Section, open: number, head?: number) {
     const { song, look, moment } = frame;
     const steps = thing.bars * STEPS_PER_BAR;
@@ -901,6 +960,12 @@ export class Painter {
         if (small) {
           const height = (outer - inner) * ring.r * 0.5;
           this.#pen.arc(ring, start, end, middle, sheer(shade, dim * 0.6), Math.max(1, height));
+          continue;
+        }
+        if (plays.kind === "shape") {
+          const out = (height: number) => mix(inner + 0.012, outer - 0.012, height);
+          const lane = { from: start, to: end, steps: to - from, out };
+          this.#line(ring, plays, lane, shade, dim * 0.2, mix(1, 1.8, open) * (part.silent ? 0.5 : 1));
           continue;
         }
         const lane = { ...ring, ...feelOf(song, plays, steps) };

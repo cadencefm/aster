@@ -6,6 +6,8 @@ import { put } from "./things.ts";
 /** How late every second step is, as a share of a step. At a third, two steps make a triplet's long and short. */
 export function swingOf(song: Song, material: Material): number {
   const written = material.kind === "follow" ? get(song, material.phrase, "phrase") : material;
+  // A shape is a line and not steps, so it goes round evenly.
+  if (written.kind === "shape") return 0;
   return written.kind === "chords" ? song.swing : written.swing ?? song.swing;
 }
 

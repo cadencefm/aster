@@ -1,5 +1,5 @@
 // What gathers around the ring you're at, and where each of those things sits.
-import { get, type Id, kept, needs, type Song, users } from "../song/model.ts";
+import { find, get, type Id, kept, needs, outermost, shapesOn, type Song, users } from "../song/model.ts";
 import { type Point, TAU } from "./ring.ts";
 
 /** The ring in the middle, where the whole song comes together. It holds the visits, so it isn't one of the things. */
@@ -8,7 +8,12 @@ export const CORE = "core";
 /** Everything directly wired to a thing, and everything it keeps to itself. */
 export function neighbours(song: Song, id: Id): Id[] {
   if (id === CORE) return [...new Set(song.visits.map((visit) => visit.section))];
-  return [...new Set([...users(song, id), ...needs(song, id), ...kept(song, id)])];
+  const thing = find(song, id), inside = kept(song, id);
+  // A shape goes beside the whole sound it moves, and a sound beside the shapes that move anything in it.
+  const moving = thing?.kind === "shape"
+    ? outermost(song, thing.moves.map(({ of }) => of))
+    : [id, ...inside].flatMap((each) => shapesOn(song, each)).map((each) => each.id);
+  return [...new Set([...users(song, id), ...needs(song, id), ...inside, ...moving])];
 }
 
 /** Where a neighbour sits around the ring you're at, and the most room it can take. */
@@ -69,8 +74,11 @@ export function firstHeard(song: Song): Map<Id, number> {
 export function directions(song: Song, id: Id, places: ReadonlyMap<Id, Point>): { id: Id; angle: number }[] {
   const from = places.get(id)!;
   const heard = id === CORE ? firstHeard(song) : null;
-  return neighbours(song, id).map((each) => ({
-    id: each,
-    angle: heard?.get(each) ?? towards(from, places.get(each)!),
-  }));
+  const inside = new Set(kept(song, id));
+  return neighbours(song, id).map((each) => {
+    const thing = find(song, each);
+    // A shape sits by the piece it moves, so its line doesn't have to cross the ring.
+    const moved = thing?.kind === "shape" ? thing.moves.find(({ of }) => inside.has(of))?.of : undefined;
+    return { id: each, angle: heard?.get(each) ?? towards(from, places.get(moved ?? each)!) };
+  });
 }

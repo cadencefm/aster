@@ -69,6 +69,8 @@ export interface Moment {
   readonly what: Playing;
   readonly position: number;
   readonly heads: ReadonlyMap<Id, number>;
+  /** How far shapes have moved each thing from where it rests. */
+  readonly lifts: ReadonlyMap<Id, number>;
   /** How loud each channel is, by section and part. */
   readonly peaks: ReadonlyMap<string, number>;
 }
@@ -77,6 +79,7 @@ const hues = {
   phrase: ["#ffcb86", "#8fc4ff", "#ffa3a0", "#e9e08c", "#ffb7d5", "#9fe3c0"],
   chords: ["#bba6ff", "#8fa4ff", "#dba0f5"],
   beat: ["#ff8f9f", "#ffad85", "#f58fd0"],
+  shape: ["#c6ea8c", "#9fe6a0", "#e4ec94"],
   section: ["#a9c9ff", "#9fd9e8", "#c3bdff", "#b8d6c8"],
   sound: ["#7fdcca"],
   kit: ["#7fdcca"],
@@ -122,6 +125,7 @@ export function kindName(thing: Thing): string {
     chords: "Chords",
     follow: "Follow",
     beat: "Beat",
+    shape: "Shape",
     sound: "Sound",
     kit: "Kit",
     wave: "Wave",

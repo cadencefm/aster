@@ -1,6 +1,6 @@
 // How a sound runs. In the song, a sound points at the waves, filters and
 // envelopes it's made from. Here they're put in the order they have to run in.
-import { get, type Id, type Song, type WaveShape } from "./model.ts";
+import { get, type Id, once, type Song, type WaveShape } from "./model.ts";
 
 /** One stage of a patch. A stage can only listen to stages listed before it. */
 export type Stage =
@@ -12,6 +12,8 @@ export type Stage =
     readonly level: number;
     readonly bend?: { readonly by: number; readonly semitones: number };
     readonly shake?: { readonly by: number; readonly depth: number };
+    /** Which wave it is, when a shape moves it. */
+    readonly moved?: Id;
   }
   | { readonly kind: "noise"; readonly level: number }
   | {
@@ -30,6 +32,8 @@ export type Stage =
     readonly touch: number;
     readonly hears: readonly number[];
     readonly sweep?: { readonly by: number; readonly octaves: number };
+    /** Which filter it is, when a shape moves it. */
+    readonly moved?: Id;
   }
   | {
     readonly kind: "level";
@@ -47,9 +51,15 @@ export interface Patch {
 /** The most stages a voice has room for. */
 export const STAGES = 32;
 
+/** Everything a shape moves. */
+const moving = once((things: Song["things"]) =>
+  new Set(things.flatMap((thing) => thing.kind === "shape" ? thing.moves.map(({ of }) => of) : []))
+);
+
 export function patchOf(song: Pick<Song, "things">, id: Id): Patch {
   const stages: Stage[] = [];
   const add = (stage: Stage) => stages.push(stage) - 1;
+  const moved = (id: Id) => moving(song.things).has(id) ? { moved: id } : {};
 
   // However many things an envelope moves in this sound, a note runs it once.
   const running = new Map<Id, number>();
@@ -80,6 +90,7 @@ export function patchOf(song: Pick<Song, "things">, id: Id): Patch {
       level,
       ...(bent ? { bend: bent } : {}),
       ...(shaken ? { shake: shaken } : {}),
+      ...moved(id),
     });
   };
 
@@ -96,7 +107,19 @@ export function patchOf(song: Pick<Song, "things">, id: Id): Patch {
     for (const each of thing.through) {
       const { kind, pass, cutoff, peak, track, touch, sweep } = get(song, each, "filter");
       const swept = sweep && { by: envelope(sweep.by), octaves: sweep.octaves };
-      hears = [add({ kind, pass, cutoff, peak, track, touch, hears, ...(swept ? { sweep: swept } : {}) })];
+      hears = [
+        add({
+          kind,
+          pass,
+          cutoff,
+          peak,
+          track,
+          touch,
+          hears,
+          ...(swept ? { sweep: swept } : {}),
+          ...moved(each),
+        }),
+      ];
     }
     const at = add({ kind: "level", hears, by: loudness, level });
     heard.set(key, at);

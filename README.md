@@ -94,6 +94,29 @@ drum skin and its wires. Press **W** and pick **A sound inside** for a layer wit
 sound you have onto another. A sound inside can be shared too, so two hats and a cymbal can all be filtered
 out of one piece of metal.
 
+### Open a sound over the music
+
+An envelope moves a sound the same way for every note. A **shape** moves it over bars, so a bass line can open
+up slowly through a verse. It's a line you draw round a ring. Further out is more, and the middle leaves
+things as they were.
+
+1. Go to a sound, press **W** and pick **A shape to open it**. The new shape goes into every section where you
+   hear that sound.
+2. Press in its ring and go round to draw. What you draw replaces what was there.
+3. Set how far it moves things with the slider in the bar.
+4. Play, and go to the sound's filter to watch it open.
+
+One shape can move several things, each by its own amount. Press **D** in the shape to pick another, or go to
+a filter and press **A** to have it follow a shape you have. A filter opens, and a wave bends up in pitch.
+
+| To do this                        | Use                                              |
+| --------------------------------- | ------------------------------------------------ |
+| Move one corner                   | Pull it in or out, then put it anywhere          |
+| Take a corner away                | Right-click it                                   |
+| Stretch it over more or less time | Drag the handle at the top of its rim            |
+| Flip it, reverse it or halve it   | W                                                |
+| Take it out of one section        | Go to the section, press the shape in it, then X |
+
 ### Keys
 
 The four keys around a ring always say what comes next. Undo covers everything, including starting a new song.
@@ -152,8 +175,8 @@ its own view. The core waits in the corner whenever it's out of sight.
 
 ## What it can't do yet
 
-Recorded audio, automation, effects of your own, ducking, groups, adding a drum to a kit, and a part that
-starts partway through a section.
+Recorded audio, shapes that move a part's level or its room and echo, effects of your own, ducking, groups,
+adding a drum to a kit, and a part that starts partway through a section.
 
 [Material and sound](docs/material-and-sound.md) collects ideas for where it could go next.
 

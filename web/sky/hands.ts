@@ -28,13 +28,16 @@ import {
   type Phrase,
   type Section,
   sectionOn,
+  type Shape,
   type Song,
   STEPS_PER_BAR,
+  STEPS_PER_BEAT,
   stretchAt,
   type Thing,
   type Wave,
 } from "../song/model.ts";
 import { changeMaking } from "../song/making.ts";
+import { drawTo, moveCorner, removeCorner, settle } from "../song/shape.ts";
 import { chordTones, pitch } from "../song/pitch.ts";
 import { chordAt, chordSteps, cycle, spots, type Strike, strikes } from "../song/play.ts";
 import {
@@ -55,6 +58,7 @@ import { CORE } from "./seats.ts";
 import {
   apart,
   BAR_TURN,
+  BEAT_TURN,
   between,
   brightAt,
   brightOut,
@@ -80,6 +84,7 @@ import {
   timesFrom,
   where,
 } from "./ring.ts";
+import { cornerOf } from "./shaped.ts";
 import { brightTurn } from "./voicing.ts";
 import { sample } from "./workshop.ts";
 
@@ -103,6 +108,13 @@ const REMOVE_INSIDE = HUB - 0.04, REMOVE_OUTSIDE = 1.16;
 /** The rim itself, clear of the highest note. Drag along it to choose a stretch of time. */
 const RIM = 0.955;
 
+/** The corner of a shape under a point, the closest first. */
+function cornerAt(ring: Ring, shape: Shape, at: Point): number | null {
+  const far = shape.corners.map((_, i) => apart(cornerOf(ring, shape, i), at));
+  const nearest = far.reduce((best, each, i) => each < far[best]! ? i : best, 0);
+  return far[nearest]! < 13 ? nearest : null;
+}
+
 /** Something to hold inside a ring. It's set by how far round and how far out you take it. */
 interface Knob {
   readonly turn: number;
@@ -113,8 +125,7 @@ interface Knob {
 /** Whether a ring's rim can be turned, to make a round longer or a wave faster. */
 function turnable(thing: Thing): boolean {
   return thing.kind === "phrase" || thing.kind === "chords" || thing.kind === "beat" ||
-    thing.kind === "section" ||
-    thing.kind === "wave";
+    thing.kind === "shape" || thing.kind === "section" || thing.kind === "wave";
 }
 
 /** Turns travelled since the start, counting past the top. */
@@ -299,6 +310,7 @@ export class Hands {
       const spot = where(ring, at);
       cursor = "default";
       if (this.#onHandle(ring, at) && turnable(thing)) cursor = "ew-resize";
+      else if (thing.kind === "shape" && cornerAt(ring, thing, at) !== null) cursor = "grab";
       else if (isWritten(thing) && spot.out > HUB) {
         const knob = this.#knobAt(ring, thing, at), note = this.#noteAt(ring, thing, at);
         if (knob || note) cursor = !knob && note?.end ? "ew-resize" : "grab";
@@ -511,6 +523,8 @@ export class Hands {
         return this.#write(ring, thing, at, adding);
       case "chords":
         return this.#chords(ring, thing, at);
+      case "shape":
+        return this.#shape(ring, thing, at);
       case "section":
         return this.#section(ring, thing, at);
       case "sound": {
@@ -540,13 +554,66 @@ export class Hands {
   #resize(ring: Ring, id: Id, from: Point): Gesture {
     const { book } = this.#desk;
     const kept = book.song, thing = find(kept, id)!;
-    const bars = thing.kind === "section";
-    const start = bars ? thing.bars : cycle(kept, thing);
+    const start = thing.kind === "section" ? thing.bars : cycle(kept, thing);
+    // A shape is long and slow, so it changes a beat at a time.
+    const [turn, by] = thing.kind === "section"
+      ? [BAR_TURN, 1]
+      : thing.kind === "shape"
+      ? [BEAT_TURN, STEPS_PER_BEAT]
+      : [STEP_TURN, 1];
     const turned = winding(ring, from);
     return {
-      move: (at) =>
-        book.attempt(resize(kept, id, start + Math.round(turned(at) / (bars ? BAR_TURN : STEP_TURN)))),
+      move: (at) => book.attempt(resize(kept, id, start + by * Math.round(turned(at) / turn))),
       end: () => book.keep(),
+    };
+  }
+
+  /**
+   * Go round to draw. It replaces what was there and settles into a few corners.
+   * Pull a corner in or out and you're holding it instead, to put it where you like.
+   */
+  #shape(ring: Ring, shape: Shape, from: Point): Gesture {
+    const { book } = this.#desk, { id, steps } = shape, kept = book.song;
+    const here = (at: Point) => {
+      const { turn, out } = where(ring, at);
+      return { at: turn * steps, height: loudAt(out) };
+    };
+    const start = here(from), turned = winding(ring, from);
+    let last = start;
+    const drawing: Gesture = {
+      move: (at) => {
+        const to = here(at);
+        book.attempt(drawTo(book.song, id, last, to));
+        last = to;
+      },
+      end: () => book.keep(settle(book.song, id)),
+    };
+    const corner = cornerAt(ring, shape, from);
+    if (corner === null) {
+      drawing.move(from);
+      return drawing;
+    }
+    const held = shape.corners[corner]!;
+    const holding: Gesture = {
+      move: (at) => {
+        const height = held.height + here(at).height - start.height;
+        book.attempt(moveCorner(kept, id, corner, { at: held.at + turned(at) * steps, height }));
+      },
+      end: () => book.keep(),
+    };
+    let doing: Gesture | null = null;
+    return {
+      move: (at) => {
+        const round = turned(at);
+        if (!doing) {
+          const { out } = where(ring, from), aside = Math.abs(where(ring, at).out - out) * ring.r;
+          const along = Math.abs(round) * TAU * out * ring.r;
+          if (Math.max(aside, along) < SLOP) return;
+          doing = along > aside ? drawing : holding;
+        }
+        doing.move(at);
+      },
+      end: (at) => doing?.end(at),
     };
   }
 
@@ -1026,6 +1093,11 @@ export class Hands {
         const from = { section: thing.id, part: part.id, visit: look.visit ?? undefined };
         this.#desk.keep((song) => removeStretch(song, from, stretchAt(part, slot.bar)));
       }
+      return;
+    }
+    if (thing.kind === "shape") {
+      const corner = cornerAt(ring, thing, at);
+      if (corner !== null) this.#desk.keep((song) => removeCorner(song, thing.id, corner));
       return;
     }
     const note = isWritten(thing) ? this.#noteAt(ring, thing, at) : null;

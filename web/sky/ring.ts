@@ -138,9 +138,10 @@ export function edgeAt(ring: Ring, { bars, parts }: Section, part: number, at: P
   return near < 0 ? null : near;
 }
 
-/** Turning the handle on the rim this far adds one step, or one bar in a section. */
+/** Turning the handle on the rim this far adds one step, one bar in a section, or one beat in a shape. */
 export const STEP_TURN = 1 / 48;
 export const BAR_TURN = 1 / 14;
+export const BEAT_TURN = 1 / 24;
 
 // One note's life round a ring: it rises, falls to where it holds, and leaves
 // a tail. Short times get more room than their share, since they matter most.
@@ -212,9 +213,9 @@ export const brightAt = (out: number) => DARK * (BRIGHT / DARK) ** loudAt(out);
 
 // A filter's ring is one note's life, the same as its envelope's. How bright it
 // lets the sound be is how far out its edge is.
-export function edgeOut(song: Song, { cutoff, sweep }: Filter, turn: number): number {
+export function edgeOut(song: Song, { cutoff, sweep }: Filter, turn: number, moved = 0): number {
   const lift = sweep ? sweep.octaves * heightAt(get(song, sweep.by, "envelope"), turn) : 0;
-  return brightOut(cutoff * 2 ** lift);
+  return brightOut(cutoff * 2 ** (lift + moved));
 }
 /** When the envelope that opens a filter is all the way open. */
 export function openest(song: Song, { sweep }: Filter): number {

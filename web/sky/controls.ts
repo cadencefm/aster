@@ -1,15 +1,19 @@
 // The sliders the ring you're at offers, for what a hand on the ring can't show.
 import { changePart, setOctave } from "../song/edit.ts";
 import { changeMaking, setLayer } from "../song/making.ts";
+import { setMove } from "../song/shaping.ts";
 import { setSwing, swingOf } from "../song/swing.ts";
 import {
   type Chords,
   type Filter,
   find,
+  isPlayed,
   limits,
   partOn,
   type Phrase,
+  playedBy,
   type Section,
+  type Shape,
   type Song,
   type Sound,
   type Wave,
@@ -37,6 +41,8 @@ export function controls(song: Song, look: Look): Slider[] {
       return [octave(thing)];
     case "beat":
       return [swing(swingOf(song, thing), (song, value) => setSwing(song, thing.id, value))];
+    case "shape":
+      return ofShape(song, thing);
     case "section":
       return look.item === null ? [] : ofPart(song, thing, look.item, look.visit ?? undefined);
     case "sound":
@@ -102,6 +108,8 @@ function ofPart(song: Song, section: Section, index: number, visit?: number): Sl
   const written = section.parts[index];
   if (!written) return [];
   const part = partOn(written, visit === undefined ? undefined : song.visits[visit]);
+  // A shape has nothing of its own to hear, so there's nothing to mix.
+  if (!playedBy(part).some((id) => isPlayed(find(song, id)!))) return [];
   const share = (name: string, key: "level" | "room" | "echo"): Slider => ({
     name,
     range: [0, 1, 0.01],
@@ -122,6 +130,21 @@ function ofPart(song: Song, section: Section, index: number, visit?: number): Sl
     share("Room", "room"),
     share("Echo", "echo"),
   ];
+}
+
+/** How far a shape takes each thing it moves. */
+function ofShape(song: Song, { id, moves }: Shape): Slider[] {
+  return moves.map(({ of, by }) => {
+    const { kind, name } = find(song, of)!, sign = (value: number) => value > 0 ? "+" : "";
+    return {
+      name,
+      range: kind === "filter" ? [-6, 6, 0.1] : [-24, 24, 1],
+      value: by,
+      show: (value) =>
+        `${sign(value)}${kind === "filter" ? `${value.toFixed(1)} oct` : `${value} semitones`}`,
+      set: (song, value) => setMove(song, id, of, value),
+    };
+  });
 }
 
 /** How much a sound has of each thing you hear in it. */

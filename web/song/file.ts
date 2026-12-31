@@ -200,6 +200,7 @@ function thing(entry: Entry): Thing {
     "chords",
     "follow",
     "beat",
+    "shape",
     "section",
     "sound",
     "kit",
@@ -250,6 +251,27 @@ function thing(entry: Entry): Thing {
         ...swing(entry),
         hits: entry.at("hits").list(limits.notes, (each) => hit(each, steps)),
         sound: entry.at("sound").text(limits.name),
+      };
+    }
+    case "shape": {
+      const steps = entry.at("steps").whole(limits.shape);
+      const corners = entry.at("corners").list(limits.corners, (each) => ({
+        at: each.at("at").number([0, steps]),
+        height: each.at("height").number(unit),
+      }));
+      if (!corners.length) entry.at("corners").fail("at least one");
+      if (corners.some(({ at }, i) => at === steps || at < (corners[i - 1]?.at ?? 0))) {
+        entry.at("corners").fail("in order, before the end");
+      }
+      return {
+        kind,
+        ...named,
+        steps,
+        corners,
+        moves: entry.at("moves").list(limits.moves, (each) => ({
+          of: name(each.at("of")),
+          by: each.at("by").number(limits.bend),
+        })),
       };
     }
     case "sound": {
@@ -349,7 +371,7 @@ function connect(song: Song): void {
     }
   };
   const playable = (all: readonly Change[], from: string) => {
-    for (const id of all.flatMap(playedBy)) want(id, ["phrase", "chords", "follow", "beat"], from);
+    for (const id of all.flatMap(playedBy)) want(id, ["phrase", "chords", "follow", "beat", "shape"], from);
   };
   unique(song.things.map((each) => each.id), "things");
   unique(song.visits.map((each) => each.id), "visits");
@@ -372,6 +394,10 @@ function connect(song: Song): void {
       case "section":
         unique(each.parts.map((part) => part.id), "parts");
         playable(each.parts, each.name);
+        break;
+      case "shape":
+        unique(each.moves.map(({ of }) => of), "things a shape moves");
+        for (const { of } of each.moves) want(of, ["filter", "wave"], each.name);
         break;
       case "kit":
         unique([...each.sounds], "drums");

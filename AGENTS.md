@@ -7,7 +7,9 @@ Run `deno task check` before you commit. It covers formatting, lint, types and t
 - `web/song/` is the song and the rules of music. It knows nothing about drawing, sound or the browser. Every
   change is a function from one song to the next: `edit.ts` for what you write, `making.ts` for sounds and
   what they're made from, and `things.ts` for what both do, like copying a thing with everything it needs.
-  `patch.ts` turns a sound into the list of stages a voice runs.
+  `patch.ts` turns a sound into the list of stages a voice runs. `swing.ts` bends time between how music is
+  written and how it's heard. `shape.ts` is a shape's line and what it does to it, and `shaping.ts` wires it
+  to what it moves.
 - `web/sound/` turns a plan of notes into sound. It runs on the audio thread, so it makes no garbage while it
   plays.
 - `web/sky/` draws the song and reads your hands. `layout.ts` owns where everything is, how you're looking at
@@ -15,7 +17,8 @@ Run `deno task check` before you commit. It covers formatting, lint, types and t
   a wire, `seats.ts` what gathers around a ring, `camera.ts` how the view travels, `chosen.ts` which notes you
   have chosen and where their handles are, `compass.ts` what the four keys offer, `workshop.ts` what they
   offer inside a sound, and `fan.ts` where choices open. `draw.ts` paints the sky, `voicing.ts` the rings of
-  sounds and what they're made from, and both use the marks in `pen.ts`.
+  sounds and what they're made from, and both use the marks in `pen.ts`. `shaped.ts` turns a shape into a line
+  round a ring, and a place in the ring back into a corner.
 - `web/book.ts` owns the current song, undo and saving. A gesture tries a change with `attempt`, then calls
   `keep` or `drop`.
 - `web/app.ts` joins them to the page.

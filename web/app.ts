@@ -34,6 +34,7 @@ import {
 } from "./song/model.ts";
 import { isPart } from "./song/making.ts";
 import { scales, tonicName } from "./song/pitch.ts";
+import { lifts } from "./song/shape.ts";
 import { heads, heardIn, type Playing, spotAt, strikes } from "./song/play.ts";
 import { Player } from "./sound/player.ts";
 
@@ -525,6 +526,7 @@ class App implements Desk {
     const arrived = layout.advance(look.offer?.from ?? song, look.carried, seconds);
     if (layout.near !== look.near) this.#arrive(layout.near);
     const { position } = player;
+    const sounding = player.playing ? heads(song, player.what, position) : new Map<Id, number>();
     this.#painter.draw({
       song,
       look,
@@ -533,7 +535,8 @@ class App implements Desk {
         playing: player.playing,
         what: player.what,
         position,
-        heads: player.playing ? heads(song, player.what, position) : new Map(),
+        heads: sounding,
+        lifts: lifts(song, sounding),
         peaks: player.peaks,
       },
     });
