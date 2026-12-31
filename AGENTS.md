@@ -30,7 +30,10 @@ sounds in this sky. Read it before adding either, and add what you learn.
 - When something works for one kind of thing, ask about every other kind it could be. The ones you missed
   don't fail. They just do nothing.
 - Test with real hands. People press a little off, too early, and change their minds. A test that presses
-  exactly on the spot can pass while half of what they write goes missing.
+  exactly on the spot can pass while half of what they write goes missing. So can one that only tries the
+  length of note and size of ring you had in mind.
+- When you split one thing into several, or share one between several, ask what else it was carrying. Giving
+  each visit its own channel also gave each one a compressor that started over.
 - See a new test fail before you trust it. Break what it guards, watch it fail, then put it back.
 - Measure before you pick a limit, somewhere as slow as it has to work. A guess that's fine on your computer
   can fail on someone else's.
