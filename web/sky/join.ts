@@ -1,8 +1,9 @@
 // What happens when you drop one thing on another.
 import { bringIn, follow, playFrom, playThrough, visit } from "../song/edit.ts";
+import { putThrough, wherePlayed } from "../song/driving.ts";
 import { moves, share } from "../song/making.ts";
 import { movable, wireTo } from "../song/shaping.ts";
-import { find, type Id, isMaking, isMaterial, type Song } from "../song/model.ts";
+import { find, type Id, isMaking, isMaterial, isPlayed, type Song, type Thing } from "../song/model.ts";
 import type { Slot } from "./ring.ts";
 import { CORE } from "./seats.ts";
 
@@ -30,6 +31,9 @@ export function join(
   }
   const target = find(song, onto);
   if (!target) return null;
+  if (thing.kind === "drive" || target.kind === "drive") {
+    return through(song, thing, target, slot, visited);
+  }
   if (target.kind === "section" && isMaterial(thing)) {
     const part = slot && target.parts[slot.part];
     if (part) {
@@ -89,6 +93,19 @@ export function join(
     return fits(song, `${thing.name} shakes ${target.name}`, onto, (song) => moves(song, carried, onto));
   }
   return null;
+}
+
+/** Drop a drive on a melody to put it everywhere that melody plays, or on a part to put it only there. */
+function through(song: Song, thing: Thing, target: Thing, slot: Slot | null, visited: number | null) {
+  const [drive, other] = thing.kind === "drive" ? [thing, target] : [target, thing];
+  const part = other.kind === "section" && slot ? other.parts[slot.part] : undefined;
+  if (part) {
+    const at = { section: other.id, part: part.id, ...(visited === null ? {} : { visit: visited }) };
+    return fits(song, `Put it through ${drive.name}`, other.id, (song) => putThrough(song, drive.id, [at]));
+  }
+  if (!isPlayed(other)) return null;
+  const verb = `Put ${other.name} through ${drive.name}`;
+  return fits(song, verb, target.id, (song) => putThrough(song, drive.id, wherePlayed(song, other.id)));
 }
 
 /** Offer a change only when there's room for it and it would change something. */

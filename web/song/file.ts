@@ -177,6 +177,11 @@ function row(entry: Entry): Stretch[] {
   return stretches;
 }
 
+/** What a part goes through. */
+function way(entry: Entry): Id[] {
+  return entry.missing ? [] : entry.list(limits.through, name);
+}
+
 function part(entry: Entry): Part {
   return {
     id: entry.at("id").text(limits.name),
@@ -185,6 +190,7 @@ function part(entry: Entry): Part {
     side: entry.at("side").number([-1, 1]),
     room: entry.at("room").number(unit),
     echo: entry.at("echo").number(unit),
+    through: way(entry.at("through")),
     octave: entry.at("octave").whole(limits.octave),
     silent: entry.at("silent").flag(),
   };
@@ -208,6 +214,7 @@ function thing(entry: Entry): Thing {
     "noise",
     "envelope",
     "filter",
+    "drive",
   ]);
   switch (kind) {
     case "phrase": {
@@ -294,6 +301,14 @@ function thing(entry: Entry): Thing {
       if (!sounds.length) entry.at("sounds").fail("at least one sound");
       return { kind, ...named, sounds };
     }
+    case "drive":
+      return {
+        kind,
+        ...named,
+        push: entry.at("push").number(limits.push),
+        edge: entry.at("edge").number(unit),
+        level: entry.at("level").number(unit),
+      };
     case "section":
       return {
         kind,
@@ -314,12 +329,14 @@ function swing(entry: Entry): { swing?: number } {
 
 function change(entry: Entry): Change {
   const silent = entry.at("silent"), octave = entry.at("octave"), stretches = entry.at("stretches");
+  const through = entry.at("through");
   const mix = (["level", "side", "room", "echo"] as const).filter((key) => !entry.at(key).missing);
   return {
     ...Object.fromEntries(mix.map((key) => [key, entry.at(key).number(key === "side" ? [-1, 1] : unit)])),
     ...(silent.missing ? {} : { silent: silent.flag() }),
     ...(octave.missing ? {} : { octave: octave.whole(limits.octave) }),
     ...(stretches.missing ? {} : { stretches: row(stretches) }),
+    ...(through.missing ? {} : { through: way(through) }),
   };
 }
 
@@ -372,6 +389,10 @@ function connect(song: Song): void {
   };
   const playable = (all: readonly Change[], from: string) => {
     for (const id of all.flatMap(playedBy)) want(id, ["phrase", "chords", "follow", "beat", "shape"], from);
+    for (const { through = [] } of all) {
+      unique([...through], "drives on a part");
+      for (const id of through) want(id, ["drive"], from);
+    }
   };
   unique(song.things.map((each) => each.id), "things");
   unique(song.visits.map((each) => each.id), "visits");

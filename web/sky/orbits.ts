@@ -32,6 +32,7 @@ export const sizes: Record<Kind, number> = {
   noise: 17,
   envelope: 17,
   filter: 17,
+  drive: 30,
 };
 
 /** How big each kind is beside the ring you're at. */
@@ -86,7 +87,7 @@ export function orbits(song: Song): Orbits {
   const inOrder = [...heard].toSorted((a, b) => a[1] - b[1]).map(([id]) => id);
   const usedBy = (id: Id) => outermost(song, users(song, id));
   const parts = things.filter((thing) =>
-    isMaterial(thing) && usedBy(thing.id).some((to) => depths.get(to) === 1)
+    (isMaterial(thing) || thing.kind === "drive") && usedBy(thing.id).some((to) => depths.get(to) === 1)
   );
   const bus = 30 + TRACK * parts.length;
 

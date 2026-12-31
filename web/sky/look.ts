@@ -1,5 +1,6 @@
 // What you're looking at and holding. None of this is part of the song.
 import { get, type Id, once, type Song, type Thing } from "../song/model.ts";
+import type { Bead } from "../song/driving.ts";
 import type { Playing } from "../song/play.ts";
 import type { Choice } from "../desk.ts";
 import { type Chosen, nothing } from "./chosen.ts";
@@ -32,6 +33,8 @@ export interface Look {
   carried: { id: Id; at: Point } | null;
   /** What letting go of the carried thing here would do. */
   join: { onto: Id; verb: string; slot?: Slot } | null;
+  /** A drive you're pulling along its line or off it, and what letting go here would do. */
+  pulled: { bead: Bead; at: Point; verb: string | null } | null;
   /** Notes or hits chosen inside that ring. */
   chosen: Chosen;
   /** The notes or hits under your hand, and what letting go or turning would do to them. */
@@ -55,6 +58,7 @@ export function blank(): Look {
     hover: null,
     carried: null,
     join: null,
+    pulled: null,
     chosen: nothing,
     held: null,
     sweep: null,
@@ -85,12 +89,13 @@ const hues = {
   kit: ["#7fdcca"],
 } as const;
 
-/** What sounds are made from is coloured by what it does, so you can tell it apart without reading it. */
+/** What sounds are made from and go through is coloured by what it does, so you can tell it apart without reading it. */
 const makings = {
   wave: { sine: "#86c5ff", triangle: "#8fb0ff", saw: "#a59bff", square: "#c79bf5" },
   filter: { low: "#ffd8a3", band: "#ffc9b0", high: "#fff0b8" },
   envelope: "#f3a8d0",
   noise: "#b4c0dc",
+  drive: "#ff7a4d",
 } as const;
 
 /** How many things of its own kind each thing comes after. */
@@ -113,6 +118,7 @@ export function colour(song: Song, thing: Thing): string {
       return makings.filter[thing.pass];
     case "envelope":
     case "noise":
+    case "drive":
       return makings[thing.kind];
   }
   const set = hues[thing.kind];
@@ -132,6 +138,7 @@ export function kindName(thing: Thing): string {
     noise: "Noise",
     envelope: "Envelope",
     filter: "Filter",
+    drive: "Drive",
     section: "Section",
   }[
     thing.kind

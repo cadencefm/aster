@@ -70,6 +70,12 @@ export function along(path: readonly Point[], t: number): Point {
   return { x: mix(path[i]!.x, path[i + 1]!.x, share), y: mix(path[i]!.y, path[i + 1]!.y, share) };
 }
 
+/** A path in two, cut `t` of the way along. */
+export function split(path: readonly Point[], t: number): [Point[], Point[]] {
+  const all = even(path), at = t * POINTS, before = Math.floor(at), cut = along(all, t);
+  return [[...all.slice(0, before + 1), cut], [cut, ...all.slice(before + 1)]];
+}
+
 /** The same path as points an equal way apart. */
 function even(path: readonly Point[]): Point[] {
   const lengths = path.slice(1).map((p, i) => apart(p, path[i]!));

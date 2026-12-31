@@ -35,6 +35,7 @@ import {
   type Id,
   isMaking,
   isMaterial,
+  isPlayed,
   type Material,
   needs,
   type Part,
@@ -52,6 +53,7 @@ import { type Turn, turned } from "../song/shape.ts";
 import { couldMove, wireTo } from "../song/shaping.ts";
 import { type Chosen, isWritten, nothing, source, type Written } from "./chosen.ts";
 import { type Compass, MANY, rings } from "./choices.ts";
+import { driveIt, driving, waysThrough } from "./drives.ts";
 import { CORE } from "./seats.ts";
 import { workshop } from "./workshop.ts";
 
@@ -69,6 +71,8 @@ export function compass(desk: Desk): Compass {
       return material(desk, thing);
     case "section":
       return section(desk, thing);
+    case "drive":
+      return driving(desk, thing);
     case undefined:
       return {};
     default:
@@ -311,6 +315,8 @@ function material(desk: Desk, thing: Material): Compass {
       };
     }
   }
+  const driven = thing.kind === "shape" ? undefined : driveIt(desk, thing.id);
+  if (driven) points.right = driven;
   points.left = {
     label: "Another like it",
     act: () => desk.make((song) => another(song, thing.id)),
@@ -358,23 +364,30 @@ function section(desk: Desk, thing: Section): Compass {
     const change = (what: Parameters<typeof changePart>[3]) => () =>
       desk.keep((song) => changePart(song, thing.id, part.id, what, at ?? undefined));
     const { plays } = now.stretches[stretchAt(now, bar)]!;
-    const pitched = playedBy(now).some((id) => !["beat", "shape"].includes(find(song, id)!.kind));
+    const heard = playedBy(now).map((id) => find(song, id)!).filter(isPlayed);
+    const pitched = heard.some(({ kind }) => kind !== "beat");
     const octaves = [["An octave up", now.octave + 1], ["An octave down", now.octave - 1]] as const;
+    const here = { section: thing.id, part: part.id, ...(at === null ? {} : { visit: at }) };
     return {
       up: fromHere(desk, thing, now, bar),
       left: { label: now.silent ? "Let it play" : "Silence it", act: change({ silent: !now.silent }) },
       ...(plays ? { right: { label: `Open ${find(song, plays)!.name}`, act: () => desk.go(plays) } } : {}),
-      ...(pitched
+      ...(heard[0]
         ? {
           down: {
-            label: "Higher or lower",
-            asks: "How high should it play?",
+            label: "Change its sound",
+            asks: "How should it sound here?",
             choices: () =>
-              octaves.filter(([, octave]) => Math.abs(octave) <= 3).map(([label, octave]) => ({
-                label,
-                song: changePart(song, thing.id, part.id, { octave }, at ?? undefined),
-                shows: thing.id,
-              })),
+              rings([
+                ...octaves.filter(([, octave]) => pitched && Math.abs(octave) <= 3).map(
+                  ([label, octave]) => () => ({
+                    label,
+                    song: changePart(song, thing.id, part.id, { octave }, at ?? undefined),
+                    shows: thing.id,
+                  }),
+                ),
+                ...waysThrough(song, [here]),
+              ]),
           },
         }
         : {}),
@@ -471,7 +484,7 @@ export function takeAway(desk: Desk): void {
     desk.keep((song) => remove(song, thing.id));
     if (desk.book.song === song) return;
     // Without a wave or a filter you're still working on the sound it was in.
-    desk.go(isMaking(thing) ? users(song, thing.id)[0] ?? null : null);
+    desk.go(isMaking(thing) || thing.kind === "drive" ? users(song, thing.id)[0] ?? null : null);
     const others = before - desk.book.song.things.length - 1;
     desk.say(
       `Removed ${thing.name}${others > 0 ? ` and ${others} that needed it` : ""}. Undo brings it back.`,

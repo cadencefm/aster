@@ -227,6 +227,20 @@ export function openest(song: Song, { sweep }: Filter): number {
 const LEVEL = 0.66, SWING = 0.22;
 export const swingOut = (value: number) => LEVEL + SWING * value;
 
+// A drive's ring goes from quiet to loud, and a wave on it grows until it goes flat.
+export const LEVEL_OUT = LEVEL;
+const REACH = 0.3, SOFTEST = 30;
+/** How far out a drive's ceiling is, by how loud it is. */
+export const ceilingOut = (level: number) =>
+  LEVEL + REACH * between(1 + Math.log10(Math.max(1e-6, level)) * 20 / SOFTEST, 0.08);
+export const ceilingAt = (out: number) => {
+  const height = between((out - LEVEL) / REACH);
+  return height <= 0.08 ? 0 : 10 ** ((height - 1) * SOFTEST / 20);
+};
+/** Where on the way round a drive starts to go flat. The harder it's pushed, the sooner. */
+export const flatTurn = (push: number) => 0.97 - 0.94 * push / 48;
+export const pushFor = (turn: number) => between((0.97 - turn) / 0.94) * 48;
+
 export function shapeAt(shape: WaveShape, turn: number): number {
   const t = turn - Math.floor(turn);
   switch (shape) {

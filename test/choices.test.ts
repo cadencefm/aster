@@ -6,6 +6,7 @@ import { fan, type Way } from "../web/sky/fan.ts";
 import { Layout } from "../web/sky/layout.ts";
 import { blank } from "../web/sky/look.ts";
 import type { Ring } from "../web/sky/ring.ts";
+import { addDrive, wherePlayed } from "../web/song/driving.ts";
 import { addBeat, addChord, addChords, addPhrase, addSection, bringIn, emptySong } from "../web/song/edit.ts";
 import { firstLight } from "../web/song/example.ts";
 import { read, write } from "../web/song/file.ts";
@@ -113,7 +114,10 @@ Deno.test("opening choices moves nothing else, and you can press each one while 
 
 Deno.test("every choice is a whole song you could keep, and points at a ring that's in it", async () => {
   const fivefold = read(await Deno.readTextFile(new URL("./fivefold.aster.json", import.meta.url)));
-  for (const song of [firstLight(), fivefold]) {
+  const tune = fivefold.things.find((each) => each.name === "Five-step Cell")!.id;
+  const driven = addDrive(fivefold, wherePlayed(fivefold, tune)).song;
+  const withDrive = ["Drive more", "Split it off"];
+  for (const [song, also] of [[firstLight(), []], [driven, withDrive]] as const) {
     const asked = new Set<string>();
     for (const [what, choices] of everyChoice(song)) {
       asked.add(what.split(": ")[1]!);
@@ -138,6 +142,9 @@ Deno.test("every choice is a whole song you could keep, and points at a ring tha
         "Another kind",
         "Move something",
         "Use it in",
+        "Drive it",
+        "Change its sound",
+        ...also,
       ]
     ) {
       assert.ok(asked.has(label), label);

@@ -7,6 +7,7 @@ import {
   get,
   type Id,
   isMaterial,
+  isPlayed,
   type Material,
   once,
   partOn,
@@ -22,13 +23,15 @@ import {
 } from "../song/model.ts";
 import { chordName, chordNumeral, chordTones, noteName } from "../song/pitch.ts";
 import { chordSteps, cycle, partStrikes, passages, spots, type Strike, strikes } from "../song/play.ts";
+import { alongOne } from "../song/driving.ts";
 import { levelAt } from "../song/shape.ts";
 import { swingOf, writtenAt } from "../song/swing.ts";
 import { DIAL_TURN, dialSize, handled, headOf, knobOf, rowOf, type Written } from "./chosen.ts";
-import type { Layout, Shown } from "./layout.ts";
+import { SOUNDS } from "./beads.ts";
+import type { Hung, Layout, Shown } from "./layout.ts";
 import { colour, type Look, type Moment } from "./look.ts";
 import type { Line } from "./orbits.ts";
-import { across, along, blend, round } from "./paths.ts";
+import { across, along, blend, round, split } from "./paths.ts";
 import { DISPLAY, INK, LIVE, Pen, PLAIN, sheer } from "./pen.ts";
 import { CORE } from "./seats.ts";
 import { cornerOf, type Lane, lineOf, whole } from "./shaped.ts";
@@ -84,10 +87,15 @@ const VERBS: Readonly<Record<Wire["verb"], string>> = {
   fades: "how hard",
   opens: "opens it",
   moves: "moves",
+  drives: "",
 };
 
 /** How heavy a part's line is where it only passes a section, and where it plays. */
 const PASSING = 0.7, PLAYING = 1.9;
+/** How heavy a line is up close, once it's carrying sound instead of notes. */
+const SOUNDING = 2.1;
+/** The colour of sounds, for the point where notes turn into one. */
+const SOUND = "#7fdcca";
 
 interface Mark {
   readonly chosen: boolean;
@@ -138,6 +146,7 @@ export class Painter {
     for (const line of layout.orbits?.of.lines ?? []) this.#partLine(frame, line, rest);
     this.#visitWires(frame, rest);
     this.#weave();
+    this.#beads(frame);
     const last = look.carried?.id ?? look.near;
     const light = (thing: Thing) => layout.ring(thing.id)?.light ?? 0;
     // What's faint goes behind what's gathered around the ring you're at.
@@ -160,13 +169,16 @@ export class Painter {
       this.#c.restore();
     }
     if (look.join) this.#joining(frame);
+    if (look.pulled) this.#pulled(frame, look.pulled);
   }
 
   // ---- Wires ------------------------------------------------------------
 
   /** A wire to something still out of sight stops at the ring that keeps it. */
   #wire(frame: Frame, wire: Wire, rest: number) {
-    const { layout } = frame, ends = [wire.from, wire.to] as const;
+    const { layout } = frame;
+    if (wire.verb === "drives") return this.#driveWire(frame, wire, rest);
+    const ends = [wire.from, wire.to] as const;
     const out = Math.min(...ends.map((id) => layout.ring(id)?.out ?? 0));
     if (out > 0) this.#strand(frame, wire, ends, rest, out);
     if (out === 1) return;
@@ -190,16 +202,114 @@ export class Painter {
       keeper && keeper === layout.keeper(ends[1]) ? layout.gathering(keeper) : 0,
     );
     const quiet = mix(sounding ? 0.85 : rest, 0.4, layout.gathered);
-    const light = Math.min(from.light, to.light) * (pointed ? 1 : mix(quiet, 1, mine)) * share;
-    const path = this.#path(frame, from, to, ends);
+    // At a drive, what goes through it is drawn going through it.
+    const through = wire.verb === "in" ? this.#throughAt(frame, wire) : 0;
+    const light = Math.min(from.light, to.light) * (pointed ? 1 : mix(quiet, 1, mine)) * share *
+      (1 - through);
+    if (light < 0.01) return;
+    const path = this.#path(frame, from, to, ends), hex = colour(song, source);
     // In the sky, a part's line is thin until it's playing.
     const thin = wire.verb === "in" ? mix(PASSING, 1, mine) : 1;
-    this.#thread(path, colour(song, source), light, pointed ? 1 : mine, thin);
+    if (wire.verb === "in" && isPlayed(source) && mine > 0) this.#carry(path, hex, light, mine);
+    else this.#thread(path, hex, light, pointed ? 1 : mine, thin);
     if (sounding && isMaterial(source)) this.#sparks(frame, path, source, head, light);
     const verb = VERBS[wire.verb];
     if (verb && mine > 0.6 && share > 0.5) {
       this.#pen.label(verb, along(path, 0.5), (mine - 0.6) / 0.4 * Math.min(from.light, to.light));
     }
+  }
+
+  /** Up close, a part's line starts out carrying notes and ends up carrying sound. */
+  #carry(path: readonly Point[], hex: string, light: number, near: number) {
+    const [notes, sound] = split(path, SOUNDS);
+    this.#thread(notes, hex, light, near, 1);
+    this.#thread(sound, hex, light, near, mix(1, SOUNDING, near));
+    this.#turns.push({ at: sound[0]!, light: light * near });
+  }
+  readonly #turns: { at: Point; light: number }[] = [];
+
+  /** How far you've come to a drive that's on this line. */
+  #throughAt({ layout }: Frame, { from, to }: Wire): number {
+    return Math.max(
+      0,
+      ...layout.beads.filter(({ bead }) => bead.from === from && bead.to === to)
+        .map(({ bead }) => layout.gathering(bead.drive)),
+    );
+  }
+
+  /**
+   * A shared drive is wired to each of its beads. When you're at a drive, what
+   * goes through it comes in on one side and goes on to the sections.
+   */
+  #driveWire(frame: Frame, wire: Wire, rest: number) {
+    const { song, look, layout, moment } = frame, { from: drive, to: section } = wire;
+    const from = layout.ring(drive), to = layout.ring(section), here = layout.gathering(drive);
+    const beads = layout.beads.filter(({ bead }) => bead.drive === drive && bead.to === section);
+    if (!from || !to) return;
+    const itself = alongOne(song).has(drive), hex = colour(song, find(song, drive)!);
+    const pointed = look.hover === drive || look.hover === section;
+    const near = Math.max(here, layout.gathering(section));
+    const light = Math.min(from.light, to.light) * (pointed ? 1 : mix(rest, 1, near));
+    if (!itself || here > 0) {
+      const sky = this.#path(frame, from, to, [drive, section]);
+      const paths = beads.length && here < 1
+        ? beads.map((bead) => blend(blend(sky, across(from, bead), ease(near)), across(from, to), ease(here)))
+        : [sky];
+      const lit = light * (itself ? here : 1) * (from.out ?? 1);
+      if (lit > 0.01) {
+        for (const path of paths) {
+          this.#thread(path, hex, lit, pointed ? 1 : near, mix(PASSING, SOUNDING, here));
+        }
+      }
+    }
+    if (here <= 0) return;
+    for (const { bead } of beads) {
+      const source = find(song, bead.from)!, ring = layout.ring(bead.from);
+      if (!ring || !isPlayed(source)) continue;
+      const path = across(ring, from), lit = Math.min(ring.light, from.light) * here;
+      this.#carry(path, colour(song, source), lit, here);
+      const head = moment.playing && moment.heads.has(section) ? moment.heads.get(source.id) : undefined;
+      if (head === undefined) continue;
+      this.#sparks(frame, path, source, head, lit);
+      this.#sparks(frame, across(from, to), source, head, lit);
+    }
+  }
+
+  /** The drives on every line, and the points where notes turn into sound. */
+  #beads({ song, look, layout, moment }: Frame) {
+    for (const { at, light } of this.#turns) {
+      this.#pen.disc(at, 5, sheer("#0b1020", light));
+      this.#pen.disc(at, 3, sheer(SOUND, light));
+    }
+    this.#turns.length = 0;
+    for (const hung of layout.beads) {
+      const { bead: { drive, from, to }, light, r, itself } = hung;
+      if (itself && r > 5) continue;
+      const lit = look.hover === drive || look.hover === from || look.hover === to;
+      const playing = moment.playing && moment.heads.has(from) && moment.heads.has(to);
+      const shine = light * (lit || playing ? 1 : 0.85) * (1 - layout.gathering(drive));
+      if (shine < 0.01) continue;
+      const hex = colour(song, find(song, drive)!);
+      if (lit || playing) this.#pen.glow(hung, r * 2.6, hex, 0.5 * shine);
+      this.#pen.disc(hung, r + 1.6, sheer("#0b1020", shine));
+      this.#pen.disc(hung, r * (r > 5 ? 0.45 : 1), sheer(hex, shine));
+      if (r > 5) this.#pen.circle(hung, r, sheer(hex, shine), 1.6);
+    }
+  }
+
+  /** The drive in your hand, still tied to where it was. */
+  #pulled({ song, layout }: Frame, { bead, at, verb }: NonNullable<Look["pulled"]>) {
+    const from = layout.beads.find((each) => same(each, bead)), hex = colour(song, find(song, bead.drive)!);
+    if (from) {
+      this.#c.setLineDash([3, 5]);
+      this.#pen.line(from, at, sheer(hex, 0.6), 1.2);
+      this.#c.setLineDash([]);
+    }
+    this.#pen.glow(at, 26, hex, 0.5);
+    this.#pen.disc(at, 11, "#0b1020");
+    this.#pen.disc(at, 5, hex);
+    this.#pen.circle(at, 11, hex, 1.8);
+    if (verb) this.#says(verb, { x: at.x, y: at.y - 34 });
   }
 
   /** The core's wires stay in the sky. They'd only cross what you're working on from its corner. */
@@ -314,7 +424,8 @@ export class Painter {
         if (!next) return;
         const from = layout.ring(here)!, to = layout.ring(next)!;
         const near = Math.max(...[id, here, next].map((each) => layout.holding(each)));
-        const light = Math.min(from.light, to.light) * (1 - ease(near)) * (lit || rest);
+        const light = Math.min(from.light, to.light) * (1 - ease(near)) *
+          (lit || mix(rest, 0.22, layout.gathered));
         if (light < 0.01) return;
         const path = round(from, to, middle, of.track(id, here) * scale, 20 * scale, of.turn(here, next));
         this.#thread(next === here ? path.slice(0, 2) : path, hex, light, lit, PLAYING);
@@ -343,7 +454,11 @@ export class Painter {
     c.save();
     c.globalAlpha = ring.light;
     const lit = look.hover === thing.id || look.join?.onto === thing.id;
-    this.#pen.plate(ring, hex, open, lit, head !== undefined, offered);
+    const live = head !== undefined || thing.kind === "drive" && moment.playing &&
+        frame.layout.beads.some(({ bead: { drive, from, to } }) =>
+          drive === thing.id && moment.heads.has(from) && moment.heads.has(to)
+        );
+    this.#pen.plate(ring, hex, open, lit, live, offered);
     switch (thing.kind) {
       case "phrase":
       case "follow":
@@ -1083,16 +1198,24 @@ export class Painter {
     const ring = layout.ring(look.join!.onto);
     if (!ring) return;
     this.#pen.circle(ring, ring.r + 7, "#ffffffcc", 1.6);
-    const at = { x: ring.x, y: ring.y - ring.r - 24 };
+    this.#says(look.join!.verb, { x: ring.x, y: ring.y - ring.r - 24 });
+  }
+
+  /** What letting go would do. */
+  #says(verb: string, at: Point) {
     const c = this.#c;
     c.font = `600 13px ${PLAIN}`;
-    const width = c.measureText(look.join!.verb).width + 26;
+    const width = c.measureText(verb).width + 26;
     c.beginPath();
     c.roundRect(at.x - width / 2, at.y - 14, width, 28, 14);
     c.fillStyle = "#f4ead2";
     c.fill();
-    this.#pen.text(look.join!.verb, at, "#1b1a22", 13, 600);
+    this.#pen.text(verb, at, "#1b1a22", 13, 600);
   }
+}
+
+function same({ bead: { drive, from, to } }: Hung, other: Hung["bead"]): boolean {
+  return drive === other.drive && from === other.from && to === other.to;
 }
 
 /** The night itself. Drawn once for each size of window. */

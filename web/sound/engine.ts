@@ -1,9 +1,10 @@
 // Plays a plan. The same code runs in the browser's audio thread and in tests,
 // and every gain between a note and the speakers is one the song set.
-import type { Song } from "../song/model.ts";
+import type { Drive, Song } from "../song/model.ts";
 import { type Patch, patchOf } from "../song/patch.ts";
 import { levelAt } from "../song/shape.ts";
 import type { Plan } from "../song/play.ts";
+import { Driven, SETTLES } from "./drive.ts";
 import { Echo, Room } from "./space.ts";
 import { Tables } from "./tables.ts";
 import { BLOCK, Voice } from "./voice.ts";
@@ -21,6 +22,8 @@ export interface Touch {
   readonly pitches: readonly number[];
   readonly force: number;
   readonly seconds: number;
+  /** What it goes through, as it would in a section. */
+  readonly through?: readonly Drive[];
 }
 
 export interface Command {
@@ -45,16 +48,52 @@ export function kits(song: Pick<Song, "things">): Kits {
   );
 }
 
-/** A channel's gains, gliding to where the song puts them. */
+/** One part's sound on its way in. Its notes come together, go through its drives and then take their place. */
 class Channel {
   readonly key: string;
+  readonly strip = new Float32Array(BLOCK);
+  /** What a note that made room for another was doing, fading while the new one starts. */
+  rest = 0;
+  /** Samples since a note last came in. */
+  quiet = Infinity;
+  /** Its gains, gliding to where the song puts them. */
   readonly now = new Float64Array(4);
   readonly goal = new Float64Array(4);
   readonly step = new Float64Array(4);
   fresh = true;
   peak = 0;
+  #drives: Driven[] = [];
   constructor(key: string) {
     this.key = key;
+  }
+  /** Drives that stay keep running. The others fade in or out, and so do all of them when their order changes. */
+  through(wanted: readonly Drive[], rate: number): void {
+    const fades = this.quiet < SETTLES;
+    const before = this.#drives.filter((each) => !each.gone && (fades || !each.leaving));
+    const staying = before.filter((each) => !each.leaving && wanted.some(({ id }) => id === each.id));
+    const order = wanted.filter(({ id }) => staying.some((each) => each.id === id));
+    const same = order.every(({ id }, i) => staying[i]!.id === id);
+    const next = wanted.map((drive) => {
+      const already = same ? staying.find((each) => each.id === drive.id) : undefined;
+      already?.set(drive);
+      return already ?? new Driven(drive, rate, fades);
+    });
+    before.forEach((each, i) => {
+      if (next.includes(each)) return;
+      each.leave();
+      if (fades) next.splice(i, 0, each);
+    });
+    this.#drives = next;
+  }
+  drive(count: number, glide: number): void {
+    for (let i = 0; i < this.#drives.length; i++) {
+      const each = this.#drives[i]!;
+      if (!each.gone) each.run(this.strip, count, glide);
+    }
+  }
+  settle(): void {
+    this.rest = 0;
+    for (let i = 0; i < this.#drives.length; i++) this.#drives[i]!.rest();
   }
   set(level: number, side: number, room: number, echo: number): void {
     const angle = (side + 1) * Math.PI / 4;
@@ -88,9 +127,6 @@ export class Engine {
   readonly #lifts = new Map<string, number>();
   #level = still.level;
   #quiet = Infinity;
-  /** What a stolen note was doing, fading while the new one starts. */
-  #restLeft = 0;
-  #restRight = 0;
   readonly #restFade: number;
 
   constructor(rate: number) {
@@ -131,7 +167,8 @@ export class Engine {
       this.#quiet = 0;
     }
     if (command.touch) {
-      const { sound, piece, pitches, force, seconds } = command.touch;
+      const { sound, piece, pitches, force, seconds, through = [] } = command.touch;
+      this.#channels[0]!.through(through, this.#rate);
       for (const voice of this.#voices) if (voice.active && voice.track === 0) voice.release();
       const patch = this.#kits[sound]?.[piece];
       if (patch) { for (const pitch of pitches) this.#start(patch, pitch, force, seconds * this.#rate, 0); }
@@ -160,6 +197,7 @@ export class Engine {
     for (const track of plan.tracks) {
       const channel = before.find((each) => each.key === track.key) ?? new Channel(track.key);
       channel.set(track.level, track.side, track.room, track.echo);
+      channel.through(track.through, this.#rate);
       this.#channels.push(channel);
     }
     for (const voice of this.#voices) {
@@ -189,9 +227,7 @@ export class Engine {
     let voice = this.#voices.find((each) => !each.active);
     if (!voice) {
       voice = this.#voices.reduce((quietest, each) => each.loudness < quietest.loudness ? each : quietest);
-      const gains = this.#channels[voice.track]!.now;
-      this.#restLeft += voice.last * gains[0]!;
-      this.#restRight += voice.last * gains[1]!;
+      this.#channels[voice.track]!.rest += voice.last;
     }
     voice.start(patch, pitch, force, gate);
     voice.track = track;
@@ -247,18 +283,30 @@ export class Engine {
     let sounding = false;
     this.#ride();
     const glide = 1 - Math.exp(-count / (this.#rate * 0.012));
-    for (const channel of this.#channels) {
-      for (let i = 0; i < 4; i++) channel.step[i] = (channel.goal[i]! - channel.now[i]!) * glide / count;
-    }
     for (const voice of this.#voices) {
       if (!voice.active) continue;
       sounding = true;
+      const { track, out } = voice, channel = this.#channels[track]!, { strip } = channel;
       voice.render(count, this.#lifts);
-      const { now, step } = this.#channels[voice.track]!;
+      channel.quiet = 0;
+      for (let n = 0; n < count; n++) strip[n]! += out[n]!;
+    }
+    for (const channel of this.#channels) {
+      const { now, goal, step, strip } = channel;
+      for (let i = 0; i < 4; i++) step[i] = (goal[i]! - now[i]!) * glide / count;
+      if (channel.quiet >= SETTLES) {
+        for (let i = 0; i < 4; i++) now[i]! += step[i]! * count;
+        continue;
+      }
+      for (let n = 0; n < count; n++) {
+        strip[n]! += channel.rest;
+        channel.rest *= this.#restFade;
+      }
+      channel.drive(count, glide);
       let l = now[0]!, r = now[1]!, room = now[2]!, echo = now[3]!;
       let peak = 0;
       for (let n = 0; n < count; n++) {
-        const value = voice.out[n]!;
+        const value = strip[n]!;
         l += step[0]!;
         r += step[1]!;
         room += step[2]!;
@@ -272,11 +320,11 @@ export class Engine {
         sendEchoRight[n]! += b * echo;
         peak = Math.max(peak, Math.abs(a), Math.abs(b));
       }
-      const channel = this.#channels[voice.track]!;
+      strip.fill(0, 0, count);
       channel.peak = Math.max(channel.peak, peak);
-    }
-    for (const channel of this.#channels) {
-      for (let i = 0; i < 4; i++) channel.now[i]! += channel.step[i]! * count;
+      for (let i = 0; i < 4; i++) now[i]! += step[i]! * count;
+      channel.quiet += count;
+      if (channel.quiet >= SETTLES) channel.settle();
     }
     this.#quiet = sounding ? 0 : this.#quiet + count;
     // Long after the last echo there is nothing left to compute.
@@ -290,12 +338,10 @@ export class Engine {
         sendRoomLeft[n]! + this.#echo.left * 0.25,
         sendRoomRight[n]! + this.#echo.right * 0.25,
       );
-      this.#restLeft *= this.#restFade;
-      this.#restRight *= this.#restFade;
       this.#level += change;
       const i = from + n;
-      left[i] = (left[i]! + this.#room.left + this.#echo.left + this.#restLeft) * this.#level;
-      right[i] = (right[i]! + this.#room.right + this.#echo.right + this.#restRight) * this.#level;
+      left[i] = (left[i]! + this.#room.left + this.#echo.left) * this.#level;
+      right[i] = (right[i]! + this.#room.right + this.#echo.right) * this.#level;
       this.left = Math.max(this.left, Math.abs(left[i]!));
       this.right = Math.max(this.right, Math.abs(right[i]!));
     }

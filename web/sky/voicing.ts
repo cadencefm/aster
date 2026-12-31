@@ -1,11 +1,14 @@
 // The rings of sounds and what they're made from. Round is one note's life, or
 // one turn of it for a wave, and out is always more: louder, brighter, higher.
+import { flatten } from "../sound/drive.ts";
 import {
+  type Drive,
   type Envelope,
   type Filter,
   find,
   get,
   type Kit,
+  limits,
   type Making,
   runsIn,
   type Song,
@@ -17,9 +20,12 @@ import { colour, type Look, type Moment } from "./look.ts";
 import { INK, LIVE, type Pen, sheer } from "./pen.ts";
 import {
   brightOut,
+  ceilingOut,
   edgeOut,
+  flatTurn,
   heightAt,
   HUB,
+  LEVEL_OUT,
   lifeOf,
   lifeTurn,
   loudOut,
@@ -48,8 +54,10 @@ interface Scene {
 /** Points round a ring for a smooth line. */
 const SLICES = 120;
 
-export function drawVoicing(scene: Scene, thing: Sound | Kit | Making): void {
+export function drawVoicing(scene: Scene, thing: Sound | Kit | Making | Drive): void {
   switch (thing.kind) {
+    case "drive":
+      return drive(scene, thing);
     case "sound":
       return sound(scene, thing);
     case "kit":
@@ -320,6 +328,37 @@ function filter(scene: Scene, thing: Filter) {
     }
   }
   pen.hub(ring, hex, open, thing.name, passes[thing.pass]);
+}
+
+/** How loud what goes in is, round a drive's ring. The start is quiet and the end is as loud as it gets. */
+const QUIET = limits.push[1];
+/** How many times the wave goes up and down on the way. */
+const WAVES = 18;
+
+/** A wave that gets louder as it goes round, until it reaches the ceiling and goes flat. */
+function drive({ pen, ring, hex, open }: Scene, { name, push, edge, level }: Drive) {
+  const { c } = pen, top = ceilingOut(level) - LEVEL_OUT;
+  const waves = open > 0.3 ? WAVES : 7, slices = waves * 24;
+  const pushed = (turn: number) =>
+    10 ** ((push - QUIET * (1 - turn)) / 20) * Math.sin(turn * waves * 2 * Math.PI);
+  c.beginPath();
+  trace(pen, ring, 0, 1, (turn) => LEVEL_OUT + top * flatten(pushed(turn), edge), slices);
+  trace(pen, ring, 1, 0, () => LEVEL_OUT, slices);
+  c.fillStyle = sheer(hex, mix(0.4, 0.24, open));
+  c.fill();
+  c.beginPath();
+  trace(pen, ring, 0, 1, (turn) => LEVEL_OUT + top * flatten(pushed(turn), edge), slices);
+  c.strokeStyle = sheer(hex, 0.95);
+  c.lineWidth = mix(1, 1.8, open);
+  c.stroke();
+  if (open > 0.4) {
+    const alpha = (open - 0.4) / 0.6;
+    for (const out of [LEVEL_OUT + top, LEVEL_OUT - top]) {
+      pen.circle(ring, ring.r * out, sheer(hex, 0.3 * alpha), 1);
+    }
+    pen.knob(ring, flatTurn(push), ceilingOut(level), "Goes flat", hex, alpha);
+  }
+  pen.hub(ring, hex, open, name, push < 0.25 ? "not pushed" : `pushed ${Math.round(push)} dB`);
 }
 
 /** Where a filter's own brightness is held, clear of the place it opens to. */

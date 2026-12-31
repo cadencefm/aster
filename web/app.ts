@@ -12,7 +12,8 @@ import { blank, kindName, type Look, type Offer } from "./sky/look.ts";
 import { between, type Point } from "./sky/ring.ts";
 import { CORE } from "./sky/seats.ts";
 import { sample, sounding, voiceOf } from "./sky/workshop.ts";
-import { alter, emptySong, type Made, rename } from "./song/edit.ts";
+import { drivenBy } from "./song/driving.ts";
+import { alter, emptySong, heardAs, type Made, rename } from "./song/edit.ts";
 import { firstLight } from "./song/example.ts";
 import { read, write } from "./song/file.ts";
 import {
@@ -35,7 +36,7 @@ import {
 import { isPart } from "./song/making.ts";
 import { scales, tonicName } from "./song/pitch.ts";
 import { lifts } from "./song/shape.ts";
-import { heads, heardIn, type Playing, spotAt, strikes } from "./song/play.ts";
+import { drives, firstThrough, heads, heardIn, type Playing, spotAt, strikes, usual } from "./song/play.ts";
 import { Player } from "./sound/player.ts";
 
 const by = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -175,12 +176,18 @@ class App implements Desk {
   hear(id: Id, pitches: readonly number[], force = 0.75, piece = 0): void {
     const sound = voiceOf(this.book.song, id);
     if (!sound) return;
+    // It goes through what it would in the song.
+    const { song } = this.book, thing = find(song, id);
+    const way = thing && isMaterial(thing)
+      ? usual(song, heardAs(song, id).id)
+      : firstThrough(song, id)?.through ?? [];
     this.player.touch({
       sound,
       piece,
       pitches,
       force,
       seconds: pitches.length > 1 ? 0.9 : 0.32,
+      through: drives(song, way),
     });
   }
 
@@ -523,7 +530,7 @@ class App implements Desk {
     const stale = this.#stale;
     this.#stale = false;
     // Trying a choice leaves everything where it is.
-    const arrived = layout.advance(look.offer?.from ?? song, look.carried, seconds);
+    const arrived = layout.advance(look.offer?.from ?? song, look.carried, seconds, look.visit);
     if (layout.near !== look.near) this.#arrive(layout.near);
     const { position } = player;
     const sounding = player.playing ? heads(song, player.what, position) : new Map<Id, number>();
@@ -715,6 +722,7 @@ class App implements Desk {
       const times = song.visits.filter((visit) => visit.section === section.id).length;
       return times === 1 ? section.name : `${section.name} ×${times}`;
     });
+    if (thing.kind === "drive") return this.#drives(song, thing.id);
     const list = new Intl.ListFormat("en"),
       sounds = isMaking(thing) ? soundsOf(song, thing.id) : isPart(song, thing) ? users(song, thing.id) : [];
     const shared = sounds.length > 1
@@ -724,6 +732,17 @@ class App implements Desk {
     // Past a few, how many says more than which.
     const reached = places.length > 5 ? `${places.length} sections` : list.format(places);
     return `${shared}Changes here reach ${reached}`;
+  }
+
+  /** What goes through a drive, and where. */
+  #drives(song: Song, id: Id): string {
+    const list = new Intl.ListFormat("en"), all = drivenBy(song, id), inside = users(song, id);
+    const few = (ids: readonly Id[], what: string) =>
+      ids.length > 4 ? `${ids.length} ${what}` : list.format(ids.map((each) => find(song, each)!.name));
+    if (!all.length) return "Nothing goes through it yet";
+    return `${few(all, "parts")} ${all.length === 1 ? "goes" : "go"} through it in ${
+      few(inside, "sections")
+    }`;
   }
 
   #ordinal(song: Song, visit: number): string {

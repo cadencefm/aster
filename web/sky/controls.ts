@@ -1,10 +1,12 @@
 // The sliders the ring you're at offers, for what a hand on the ring can't show.
 import { changePart, setOctave } from "../song/edit.ts";
 import { changeMaking, setLayer } from "../song/making.ts";
+import { changeDrive } from "../song/driving.ts";
 import { setMove } from "../song/shaping.ts";
 import { setSwing, swingOf } from "../song/swing.ts";
 import {
   type Chords,
+  type Drive,
   type Filter,
   find,
   isPlayed,
@@ -30,6 +32,10 @@ export interface Slider {
 }
 
 const percent = (value: number) => `${Math.round(value * 100)}`;
+/** To one place, and without it when it's whole. */
+const decimal = (value: number) => String(Math.round(value * 10) / 10 || 0).replace("-", "−");
+/** The bottom of a level in dB, where it's off. */
+const QUIETEST = -40;
 
 export function controls(song: Song, look: Look): Slider[] {
   if (look.near === CORE) return ofSong(song);
@@ -51,6 +57,8 @@ export function controls(song: Song, look: Look): Slider[] {
       return ofWave(thing);
     case "filter":
       return ofFilter(thing);
+    case "drive":
+      return ofDrive(thing);
     default:
       return [];
   }
@@ -186,6 +194,32 @@ function ofWave({ id, cents, shake, bend }: Wave): Slider[] {
     });
   }
   return sliders;
+}
+
+function ofDrive({ id, push, edge, level }: Drive): Slider[] {
+  return [
+    {
+      name: "Push",
+      range: [...limits.push, 0.5],
+      value: push,
+      show: (value) => `+${decimal(value)} dB`,
+      set: (song, push) => changeDrive(song, id, { push }),
+    },
+    {
+      name: "Edge",
+      range: [0, 1, 0.01],
+      value: edge,
+      show: (value) => value < 0.005 ? "soft" : value > 0.995 ? "hard" : percent(value),
+      set: (song, edge) => changeDrive(song, id, { edge }),
+    },
+    {
+      name: "Level",
+      range: [QUIETEST, 0, 0.5],
+      value: Math.max(QUIETEST, 20 * Math.log10(level)),
+      show: (value) => value <= QUIETEST ? "silent" : `${decimal(value)} dB`,
+      set: (song, value) => changeDrive(song, id, { level: value <= QUIETEST ? 0 : 10 ** (value / 20) }),
+    },
+  ];
 }
 
 function ofFilter({ id, peak, track, touch, sweep }: Filter): Slider[] {
