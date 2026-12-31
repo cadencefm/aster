@@ -1,4 +1,4 @@
-// The way a wire goes. In the sky it leaves its ring, travels round the song in
+// The way a wire goes. In the sky it leaves its ring, travels round the core in
 // its own lane and turns in where it's heard, so it never crosses the middle.
 // Near the ring you're at, wires take the short way across.
 import { apart, between, mix, type Point, type Ring, TAU } from "./ring.ts";

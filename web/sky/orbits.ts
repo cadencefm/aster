@@ -1,10 +1,10 @@
-// Where everything sits around the song. The song is in the middle, its
+// Where everything sits around the core. The core is in the middle, its
 // sections go round it in the order you hear them, and what each one is made
 // of goes round outside that. All of it comes from the music, so nothing
 // needs putting away.
 import { get, type Id, isMaterial, type Kind, sections, type Song, wires } from "../song/model.ts";
 import { mix, type Point, TAU } from "./ring.ts";
-import { firstHeard, SCORE } from "./seats.ts";
+import { CORE, firstHeard } from "./seats.ts";
 
 /** How big each ring is in the sky, before you come any closer. */
 export const sizes: Record<Kind, number> = {
@@ -108,7 +108,7 @@ export function orbits(song: Song): Orbits {
   const places = new Map<Id, Point>(
     [...angles].map(([id, angle]) => [id, at(angle, radii[depths.get(id)!]!)]),
   );
-  if (playing) places.set(SCORE, { x: 0, y: 0 });
+  if (playing) places.set(CORE, { x: 0, y: 0 });
 
   // Whatever comes in first travels closest in, so later ones don't cross it on their way.
   const order = parts.map((part) => part.id).toSorted((a, b) => angles.get(a)! - angles.get(b)!);
@@ -122,7 +122,7 @@ export function orbits(song: Song): Orbits {
     turn: (from, to) => (angles.get(to) ?? 0) - (angles.get(from) ?? 0),
     lines: playing ? order.map((id) => ({ of: id, runs: runs(id) })) : [],
     track(from, to) {
-      if (from === SCORE || to === SCORE) return (size + radii[1]! - sizes.section) / 2;
+      if (from === CORE || to === CORE) return (size + radii[1]! - sizes.section) / 2;
       const inner = Math.min(depths.get(from)!, depths.get(to)!);
       if (inner === 1 && lanes.has(from)) return rim + 22 + lanes.get(from)! * TRACK;
       const here = song.things.filter((thing) => depths.get(thing.id) === inner);

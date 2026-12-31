@@ -26,7 +26,7 @@ import type { Layout } from "./layout.ts";
 import { colour, type Look, type Moment } from "./look.ts";
 import type { Line } from "./orbits.ts";
 import { across, along, blend, round } from "./paths.ts";
-import { neighbours, SCORE } from "./seats.ts";
+import { CORE, neighbours } from "./seats.ts";
 import {
   apart,
   band,
@@ -112,7 +112,7 @@ export class Painter {
     this.#orbits(frame);
     for (const wire of lines) this.#wire(frame, wire, rest);
     for (const line of layout.orbits?.of.lines ?? []) this.#partLine(frame, line, rest);
-    for (const id of neighbours(song, SCORE)) this.#visitWire(frame, id, rest);
+    for (const id of neighbours(song, CORE)) this.#visitWire(frame, id, rest);
     this.#weave();
     const last = look.carried?.id ?? look.near;
     const light = (thing: Thing) => layout.ring(thing.id)?.light ?? 0;
@@ -123,11 +123,11 @@ export class Painter {
     this.#names(frame);
     const top = last && find(song, last);
     if (top) this.#thing(frame, top);
-    const score = layout.ring(SCORE);
-    if (score) {
+    const core = layout.ring(CORE);
+    if (core) {
       this.#c.save();
-      this.#c.globalAlpha = score.light;
-      this.#score(frame, score);
+      this.#c.globalAlpha = core.light;
+      this.#core(frame, core);
       this.#c.restore();
     }
     if (look.join) this.#joining(frame);
@@ -260,16 +260,16 @@ export class Painter {
     if (verb && mine > 0.6) this.#label(verb, along(path, 0.5), (mine - 0.6) / 0.4);
   }
 
-  /** The song's wires stay in the sky. They'd only cross what you're working on from its corner. */
+  /** The core's wires stay in the sky. They'd only cross what you're working on from its corner. */
   #visitWire(frame: Frame, id: Id, rest: number) {
     const { song, look, layout } = frame;
-    const from = layout.ring(id), to = layout.ring(SCORE), sky = layout.orbits;
+    const from = layout.ring(id), to = layout.ring(CORE), sky = layout.orbits;
     if (!from || !to || !sky || layout.docked === 1) return;
-    const near = Math.max(layout.holding(SCORE), layout.holding(id));
-    const mine = look.hover === SCORE || look.hover === id ? 1 : layout.gathering(SCORE);
+    const near = Math.max(layout.holding(CORE), layout.holding(id));
+    const mine = look.hover === CORE || look.hover === id ? 1 : layout.gathering(CORE);
     const light = Math.min(from.light, to.light) * mix(rest * 0.75, 1, mine) * (1 - layout.docked);
     const total = song.visits.reduce((sum, visit) => sum + get(song, visit.section, "section").bars, 0);
-    const out = sky.of.track(id, SCORE) * sky.scale, straight = across(from, to);
+    const out = sky.of.track(id, CORE) * sky.scale, straight = across(from, to);
     for (const { start, section } of spots(song)) {
       if (section.id !== id) continue;
       // Each time it's heard has its own place on the song's rim.
@@ -279,7 +279,7 @@ export class Painter {
     }
   }
 
-  /** The way a wire goes from here: round the song in the sky, and straight across beside the ring you're at. */
+  /** The way a wire goes from here: round the core in the sky, and straight across beside the ring you're at. */
   #path({ layout }: Frame, from: Ring, to: Ring, ends: readonly [Id, Id]): readonly Point[] {
     const sky = layout.orbits;
     const near = ease(Math.max(layout.holding(ends[0]), layout.holding(ends[1])));
@@ -416,8 +416,8 @@ export class Painter {
   #names({ song, look, layout }: Frame) {
     const c = this.#c, middle = layout.orbits!.middle, inward = song.visits.length > 0;
     const taken: { x: number; y: number; wide: number }[] = [];
-    const score = layout.ring(SCORE);
-    if (score) taken.push({ x: score.x, y: score.y + score.r + 17, wide: 32 });
+    const core = layout.ring(CORE);
+    if (core) taken.push({ x: core.x, y: core.y + core.r + 17, wide: 32 });
     // What you're pointing at always gets its name, and the others make way.
     const pointed = (each: { thing: Thing }) => Number(each.thing.id === look.hover);
     this.#named.sort((a, b) => pointed(b) - pointed(a));
@@ -440,10 +440,10 @@ export class Painter {
         const others = taken.map((each) =>
           Math.max(Math.abs(each.y - at.y) - 14, Math.abs(each.x - at.x) - (each.wide + at.wide) / 2 - 4)
         );
-        if (!score) return Math.min(...others);
-        const across = Math.max(0, Math.abs(score.x - at.x) - wide / 2);
-        const down = Math.max(0, Math.abs(score.y - at.y) - 7);
-        return Math.min(...others, Math.hypot(across, down) - score.r - 3);
+        if (!core) return Math.min(...others);
+        const across = Math.max(0, Math.abs(core.x - at.x) - wide / 2);
+        const down = Math.max(0, Math.abs(core.y - at.y) - 7);
+        return Math.min(...others, Math.hypot(across, down) - core.r - 3);
       };
       // Never so far in that it comes out on the other side of the song.
       const own = (at: Point) =>
@@ -1061,11 +1061,11 @@ export class Painter {
     }
   }
 
-  #score(frame: Frame, ring: Ring) {
+  #core(frame: Frame, ring: Ring) {
     const { song, look, moment } = frame;
     const open = detail(ring.r);
     const total = song.visits.reduce((sum, visit) => sum + get(song, visit.section, "section").bars, 0);
-    const lit = look.hover === SCORE || look.join?.onto === SCORE;
+    const lit = look.hover === CORE || look.join?.onto === CORE;
     this.#plate(ring, "#f3e7c9", open, lit, moment.playing && moment.what === "song");
     const all = spots(song);
     const here = moment.what === "song" ? all.findLast((spot) => spot.start <= moment.position) : undefined;
@@ -1074,7 +1074,7 @@ export class Painter {
       const gap = all.length > 1 ? Math.min(mix(0.012, 0.005, open), (to - from) / 6) : 0;
       const hex = colour(song, section);
       const live = moment.playing && here?.index === index;
-      const chosen = open > 0.5 && look.near === SCORE && look.item === index;
+      const chosen = open > 0.5 && look.near === CORE && look.item === index;
       this.#wedge(
         ring,
         from + gap,
@@ -1115,7 +1115,7 @@ export class Painter {
     this.#hub(ring, "#f3e7c9", open, song.name, `${total} ${total === 1 ? "bar" : "bars"}`);
     if (open < 0.4) {
       this.#text(
-        "Song",
+        "Core",
         { x: ring.x, y: ring.y + ring.r + 14 },
         sheer(INK, 0.86 * (1 - open * 2.5)),
         13,

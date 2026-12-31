@@ -5,7 +5,7 @@ import type { Id, Song } from "../song/model.ts";
 import { between as distance, part, type View } from "./camera.ts";
 import { apart, between, ease, mix, type Point, type Ring, TAU } from "./ring.ts";
 import { type Orbits, orbits, sizes } from "./orbits.ts";
-import { directions, SCORE, type Seat, seats } from "./seats.ts";
+import { CORE, directions, type Seat, seats } from "./seats.ts";
 
 export interface Stage {
   readonly width: number;
@@ -59,7 +59,7 @@ export class Layout {
   readonly #pulls = new Map<Id, Pull>();
   /** How far a thing still has to glide after you let go of it. */
   readonly #slips = new Map<Id, Point>();
-  /** The song's ring waits in the corner while you're somewhere else in it. */
+  /** The core waits in the corner while you're somewhere else in it. */
   #docked = 0;
   #shown = new Map<Id, Shown>();
   readonly #visiting = new Set<Id>();
@@ -107,7 +107,7 @@ export class Layout {
   get gathered(): number {
     return between([...this.#pulls.values()].reduce((sum, { strength }) => sum + strength, 0));
   }
-  /** How far the song's ring has gone to its corner, from 0 to 1. */
+  /** How far the core has gone to its corner, from 0 to 1. */
   get docked(): number {
     return this.#docked;
   }
@@ -121,11 +121,11 @@ export class Layout {
   }
   /** Whether a thing has left its own place to be beside the ring you're at. */
   away(id: Id): boolean {
-    if (id === SCORE) return this.#docked > 0.5;
+    if (id === CORE) return this.#docked > 0.5;
     return this.#visiting.has(id);
   }
 
-  /** The orbits around the song, in the window. */
+  /** The orbits around the core, in the window. */
   get orbits(): { readonly middle: Point; readonly scale: number; readonly of: Orbits } | null {
     const scale = this.#camera.zoom * this.#spread.sky;
     return this.#sky && { middle: this.#over({ x: 0, y: 0 }), scale, of: this.#sky.orbits };
@@ -298,7 +298,7 @@ export class Layout {
       if (!arrived) moved = Math.max(moved, distance(this.#camera, goal));
     }
 
-    const waits = this.#near === null ? this.#outside(SCORE) : this.#near !== SCORE;
+    const waits = this.#near === null ? this.#outside(CORE) : this.#near !== CORE;
     this.#docked = nearer(this.#docked, waits ? 1 : 0, 300);
 
     this.#gather(song, nearer);
@@ -325,7 +325,7 @@ export class Layout {
     const { places, size } = this.#sky.orbits;
     this.#places = new Map([...places].map(([id, at]) => [id, times(at, sky)]));
     const kinds = new Map<Id, number>(song.things.map((thing) => [thing.id, sizes[thing.kind]]));
-    kinds.set(SCORE, size);
+    kinds.set(CORE, size);
     for (const id of this.#homes.keys()) if (!this.#places.has(id)) this.#homes.delete(id);
     for (const [id, place] of this.#places) {
       const home = this.#homes.get(id);
@@ -358,7 +358,7 @@ export class Layout {
     let left = Math.min(...all.map(({ x, r }) => x - r)), right = Math.max(...all.map(({ x, r }) => x + r));
     let high = Math.min(...all.map(({ y, r }) => y - r)), low = Math.max(...all.map(({ y, r }) => y + r));
     // Once there's a song, it stays in the middle.
-    if (this.#places.has(SCORE)) {
+    if (this.#places.has(CORE)) {
       right = Math.max(right, -left);
       low = Math.max(low, -high);
       [left, high] = [-right, -low];
@@ -415,7 +415,7 @@ export class Layout {
       );
       const light = slip ? 1 : mix(1, FAINT, between(aside));
       const shown = slip ? { x: ring.x + slip.x, y: ring.y + slip.y, r: ring.r } : ring;
-      return [id, id === SCORE ? this.#corner(shown, light) : { ...shown, light }];
+      return [id, id === CORE ? this.#corner(shown, light) : { ...shown, light }];
     }));
   }
 

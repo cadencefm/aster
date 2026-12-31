@@ -44,7 +44,7 @@ import {
 } from "./chosen.ts";
 import { sample } from "./compass.ts";
 import { join } from "./join.ts";
-import { SCORE } from "./seats.ts";
+import { CORE } from "./seats.ts";
 import {
   apart,
   bandAt,
@@ -192,8 +192,8 @@ export class Hands {
     const { layout, look, book } = this.#desk;
     const near = look.near && layout.ring(look.near);
     if (near && apart(near, at) <= near.r * 1.07) return look.near;
-    const score = layout.ring(SCORE);
-    if (score && apart(score, at) <= score.r + 8) return SCORE;
+    const core = layout.ring(CORE);
+    if (core && apart(core, at) <= core.r + 8) return CORE;
     let best: Id | null = null, nearest = Infinity;
     for (const thing of book.song.things) {
       const ring = layout.ring(thing.id);
@@ -216,7 +216,7 @@ export class Hands {
     look.hover = found === look.near ? null : found;
     look.rim = null;
     let cursor = found ? "pointer" : "default";
-    if (found && layout.within(found) && found !== SCORE) {
+    if (found && layout.within(found) && found !== CORE) {
       const thing = find(book.song, found)!, ring = layout.ring(found)!;
       const spot = where(ring, at);
       cursor = "default";
@@ -380,14 +380,14 @@ export class Hands {
     return {
       move: (at) => {
         dragged ||= apart(from, at) > SLOP;
-        if (!dragged || id === SCORE) return;
+        if (!dragged || id === CORE) return;
         look.carried = { id, at: { x: at.x + grip.x, y: at.y + grip.y } };
         const onto = this.#under(at);
         plan = onto && !this.#faint(onto) ? join(book.song, id, onto) : null;
         look.join = plan && onto ? { onto, verb: plan.verb } : null;
       },
       end: () => {
-        if (!dragged || id === SCORE) this.#desk.go(id);
+        if (!dragged || id === CORE) this.#desk.go(id);
         else if (plan) {
           const { run } = plan;
           let to: Id = id;
@@ -404,7 +404,7 @@ export class Hands {
 
   #inside(ring: Ring, id: Id, at: Point, adding: boolean): Gesture | null {
     if (!this.#desk.layout.within(id)) return { move: () => {}, end: () => this.#desk.go(id) };
-    if (id === SCORE) return this.#score(ring, at);
+    if (id === CORE) return this.#core(ring, at);
     const { song } = this.#desk.book;
     const thing = find(song, id)!;
     if (thing.kind !== "follow" && thing.kind !== "sound" && this.#onHandle(ring, at)) {
@@ -757,7 +757,7 @@ export class Hands {
     };
   }
 
-  #score(ring: Ring, from: Point): Gesture | null {
+  #core(ring: Ring, from: Point): Gesture | null {
     const { book, look, player } = this.#desk;
     const kept = book.song, all = spots(kept);
     const total = all.reduce((sum, spot) => sum + spot.section.bars, 0);
@@ -836,7 +836,7 @@ export class Hands {
     if (look.near === null || !layout.within(look.near) || this.#under(at) !== look.near) return;
     const spot = where(layout.ring(look.near)!, at);
     if (spot.out < HUB) return;
-    if (look.near === SCORE) {
+    if (look.near === CORE) {
       if (look.item !== null) this.#desk.go(book.song.visits[look.item]!.section, { visit: look.item });
       return;
     }
@@ -849,7 +849,7 @@ export class Hands {
   #erase(at: Point) {
     const { look, layout, book } = this.#desk;
     if (this.#gesture) return this.cancel();
-    if (!look.near || look.near === SCORE || !layout.within(look.near) || this.#under(at) !== look.near) {
+    if (!look.near || look.near === CORE || !layout.within(look.near) || this.#under(at) !== look.near) {
       return;
     }
     const thing = find(book.song, look.near)!, ring = layout.ring(look.near)!;
@@ -862,7 +862,7 @@ export class Hands {
     if (this.#gesture) return;
     const { look, layout, book } = this.#desk;
     const at = this.#at(event), closer = event.ctrlKey || event.metaKey, wider = event.shiftKey;
-    const thing = look.near !== null && look.near !== SCORE && layout.within(look.near)
+    const thing = look.near !== null && look.near !== CORE && layout.within(look.near)
       ? find(book.song, look.near)
       : undefined;
     const note = !closer && !wider && this.#scroll !== "view" && isWritten(thing)

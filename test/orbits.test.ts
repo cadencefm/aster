@@ -15,7 +15,7 @@ import { read } from "../web/song/file.ts";
 import { get, sections, type Song } from "../web/song/model.ts";
 import { apartBy, orbits, sizes } from "../web/sky/orbits.ts";
 import type { Point } from "../web/sky/ring.ts";
-import { neighbours, SCORE } from "../web/sky/seats.ts";
+import { CORE, neighbours } from "../web/sky/seats.ts";
 
 const TAU = Math.PI * 2;
 const songs = [
@@ -42,7 +42,7 @@ const turn = ({ x, y }: Point) => (Math.atan2(x, -y) + TAU) % TAU;
 Deno.test("the song is in the middle and its sections go round it in the order you hear them", () => {
   for (const song of songs) {
     const { places } = orbits(song);
-    assert.deepEqual(places.get(SCORE), { x: 0, y: 0 });
+    assert.deepEqual(places.get(CORE), { x: 0, y: 0 });
     const heard = [...new Set(song.visits.map((visit) => visit.section))];
     const turns = heard.map((id) => turn(places.get(id)!));
     const first = turns.indexOf(Math.min(...turns));
@@ -58,7 +58,7 @@ Deno.test("no two rings touch, and what plays in a section is further out than i
     const all = [...places].map(([id, at]) => ({
       id,
       at,
-      r: id === SCORE ? size : sizes[song.things.find((thing) => thing.id === id)!.kind],
+      r: id === CORE ? size : sizes[song.things.find((thing) => thing.id === id)!.kind],
     }));
     all.forEach((a, i) => {
       for (const b of all.slice(i + 1)) {
@@ -75,7 +75,7 @@ Deno.test("no two rings touch, and what plays in a section is further out than i
 Deno.test("a part's line plays through exactly the sections that use it, in the order you hear them", () => {
   for (const song of songs) {
     const { lines, turn } = orbits(song);
-    const heard = neighbours(song, SCORE).map((id) => get(song, id, "section"));
+    const heard = neighbours(song, CORE).map((id) => get(song, id, "section"));
     for (const { of: id, runs } of lines) {
       const plays = heard.filter((section) => section.parts.some((part) => part.plays === id));
       assert.deepEqual(runs.flat(), plays.map((section) => section.id), id);

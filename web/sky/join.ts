@@ -1,7 +1,7 @@
 // What happens when you drop one thing on another.
 import { bringIn, follow, playThrough, visit } from "../song/edit.ts";
 import { find, type Id, isMaterial, type Song } from "../song/model.ts";
-import { SCORE } from "./seats.ts";
+import { CORE } from "./seats.ts";
 
 export interface Join {
   /** Shown over the target before you let go. */
@@ -12,11 +12,11 @@ export interface Join {
 export function join(song: Song, carried: Id, onto: Id): Join | null {
   const thing = find(song, carried);
   if (!thing) return null;
-  if (onto === SCORE) {
+  if (onto === CORE) {
     if (thing.kind !== "section") return null;
     return {
       verb: `Play ${thing.name} next`,
-      run: (song) => ({ song: visit(song, thing.id, song.visits.length), to: SCORE }),
+      run: (song) => ({ song: visit(song, thing.id, song.visits.length), to: CORE }),
     };
   }
   const target = find(song, onto);
