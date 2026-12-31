@@ -3,7 +3,7 @@ import { bringIn, follow, playFrom, playThrough, visit } from "../song/edit.ts";
 import { pushedBy, putThrough, wherePlayed } from "../song/effects.ts";
 import { isPart, moves, share } from "../song/making.ts";
 import { sendTo } from "../song/mixing.ts";
-import { movable, wireTo } from "../song/shaping.ts";
+import { dials, movable, wireTo } from "../song/shaping.ts";
 import {
   find,
   type Id,
@@ -17,6 +17,9 @@ import {
 } from "../song/model.ts";
 import type { Slot } from "./ring.ts";
 import { CORE } from "./seats.ts";
+
+/** What a shape does to what you drop it on. */
+const VERBS = { filter: "opens", wave: "bends", strip: "fades" } as const;
 
 export interface Join {
   /** Shown over the target before you let go. */
@@ -89,8 +92,8 @@ export function join(
     // On a whole sound, it's how bright it is that moves.
     const onto = moved.kind === "sound" ? find(song, moved.through.at(-1) ?? "") : moved;
     if (!movable(onto)) return null;
-    const verb = `${shape.name} ${onto.kind === "filter" ? "opens" : "bends"} ${moved.name}`;
-    return fits(song, verb, shape.id, (song) => wireTo(song, shape.id, onto.id));
+    const verb = `${shape.name} ${VERBS[onto.kind]} ${moved.name}`;
+    return fits(song, verb, shape.id, (song) => wireTo(song, shape.id, dials(onto)[0]!));
   }
   const [player, sound] = isMaterial(target) ? [target, thing] : [thing, target];
   if ((sound.kind === "sound" || sound.kind === "kit") && isMaterial(player)) {

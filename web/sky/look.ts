@@ -83,7 +83,7 @@ export interface Moment {
   /** What's on its way from one ring to the next. */
   readonly triggers: readonly Trigger[];
   /** How far shapes have moved each thing from where it rests. */
-  readonly lifts: ReadonlyMap<Id, number>;
+  readonly lifts: ReadonlyMap<string, number>;
   /** How loud each strip is. */
   readonly loud: ReadonlyMap<Id, Loud>;
   /** What each compressor is doing. */

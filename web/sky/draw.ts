@@ -1,5 +1,6 @@
 // Draws the sky. A ring is the same drawing at every size: coming closer only
 // makes room for the detail.
+import { faded } from "../song/fader.ts";
 import {
   type Chords,
   find,
@@ -28,7 +29,7 @@ import { chordSteps, cycle, partStrikes, passages, spots, type Strike, strikes }
 import { alongOne, onSound } from "../song/effects.ts";
 import { strips } from "../song/mixing.ts";
 import { HOP, LANDED, type Trigger } from "../song/triggers.ts";
-import { levelAt } from "../song/shape.ts";
+import { dialOf, levelAt } from "../song/shape.ts";
 import { swingOf, writtenAt } from "../song/swing.ts";
 import { DIAL_TURN, dialSize, handled, headOf, knobOf, rowOf, type Written } from "./chosen.ts";
 import type { Hung, Layout, Shown } from "./layout.ts";
@@ -260,9 +261,11 @@ export class Painter {
    */
   #sounding({ song, moment }: Frame, wire: Wire, path: readonly Point[], light: number, near: number) {
     const strip = get(song, wire.verb === "out" ? wire.to : wire.from, "strip"), hex = colour(song, strip);
-    const sent = strip.sends.find((send) => send.to === wire.to);
-    this.#thread(path, hex, light, near, sent ? mix(0.45, 1.3, height(sent.level)) : 1);
-    this.#pour(path, hex, light, loudest(moment, strip.id) * (sent?.level ?? 1));
+    const to = strip.sends.find((send) => send.to === wire.to);
+    const lift = moment.lifts.get(dialOf({ of: strip.id, dial: { sends: wire.to } })) ?? 0;
+    const sent = to && faded(to.level, lift);
+    this.#thread(path, hex, light, near, sent === undefined ? 1 : mix(0.45, 1.3, height(sent)));
+    this.#pour(path, hex, light, loudest(moment, strip.id) * (sent ?? 1));
   }
   #pour(path: readonly Point[], hex: string, light: number, loud: number) {
     const high = height(loud);
@@ -645,7 +648,7 @@ export class Painter {
         this.#section(frame, ring, thing, open, head);
         break;
       case "strip":
-        strip({ pen: this.#pen, song, ring, hex, open }, thing, moment.loud.get(thing.id));
+        strip({ pen: this.#pen, song, ring, hex, open }, thing, moment.loud.get(thing.id), moment.lifts);
         break;
       case "room":
         room({ pen: this.#pen, song, ring, hex, open }, thing);

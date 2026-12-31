@@ -44,7 +44,7 @@ function growing(): Song[] {
 function rich(song: Song): Song {
   const [first, second] = song.things.filter((thing) => wherePlayed(song, thing.id).length > 0);
   const drive = addEffect(song, [...wherePlayed(song, first!.id), ...wherePlayed(song, second!.id)]);
-  return addShape(drive.song, drive.song.things.find((thing) => thing.kind === "filter")!.id).song;
+  return addShape(drive.song, { of: drive.song.things.find((thing) => thing.kind === "filter")!.id }).song;
 }
 const turn = ({ x, y }: Point) => (Math.atan2(x, -y) + TAU) % TAU;
 

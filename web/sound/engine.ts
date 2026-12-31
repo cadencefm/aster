@@ -2,8 +2,9 @@
 // and every gain between a note and the speakers is one the song set.
 import type { Effect, Id, Song } from "../song/model.ts";
 import { type Patch, patchOf } from "../song/patch.ts";
-import { levelAt } from "../song/shape.ts";
-import type { Lane, Plan } from "../song/play.ts";
+import { dialOf, levelAt } from "../song/shape.ts";
+import { aside, faded } from "../song/fader.ts";
+import type { Lane, LaneSend, Plan } from "../song/play.ts";
 import { type Around, Chain, type Sides } from "./chain.ts";
 import { Tables } from "./tables.ts";
 import { BLOCK, Voice } from "./voice.ts";
@@ -65,6 +66,10 @@ class Gain {
     if (this.#fresh) this.now = goal;
     this.#fresh = false;
   }
+  /** Be there already. Only while nothing is going through. */
+  land(): void {
+    this.now = this.goal;
+  }
   aim(glide: number, count: number): void {
     this.step = (this.goal - this.now) * glide / count;
   }
@@ -116,6 +121,14 @@ class Press {
   }
 }
 
+/** Some of a strip on its way to another. */
+interface Sent {
+  readonly to: Bus;
+  readonly level: Gain;
+  /** What the song asks for, until it stops asking. */
+  wanted: LaneSend | undefined;
+}
+
 /** One strip at work. Everything that comes out on it adds up here. */
 class Bus {
   readonly id: string;
@@ -128,7 +141,10 @@ class Bus {
   /** How much of it is heard, besides what it sends. */
   readonly direct = new Gain();
   /** What it sends, by the strip it goes to. One that's gone turns down to nothing first. */
-  sends: { readonly to: Bus; readonly level: Gain }[] = [];
+  sends: Sent[] = [];
+  readonly #level: string;
+  readonly #side: string;
+  #lane: Lane | null = null;
   /** Samples since anything last came in. */
   quiet = Infinity;
   /** The loudest it's been on each side since anyone asked. */
@@ -137,6 +153,8 @@ class Bus {
   constructor(id: string, rate: number) {
     this.id = id;
     this.chain = new Chain(2, rate);
+    this.#level = dialOf({ of: id, dial: "level" });
+    this.#side = dialOf({ of: id, dial: "side" });
   }
 
   /** Whether all that came in has rung out. */
@@ -144,11 +162,31 @@ class Bus {
     return this.quiet >= SETTLES + this.chain.tail(around);
   }
 
-  set({ level, side, direct }: Lane): void {
+  set(lane: Lane): void {
+    this.#lane = lane;
+    this.direct.set(lane.direct ? 1 : 0);
+    this.#turn(lane.level, lane.side);
+  }
+  /** Go wherever shapes have moved it to, `lifts` from where it rests. */
+  ride(lifts: ReadonlyMap<string, number>, silent: boolean): void {
+    const lane = this.#lane;
+    if (!lane?.moved) return;
+    this.#turn(
+      faded(lane.level, lifts.get(this.#level) ?? 0),
+      aside(lane.side, lifts.get(this.#side) ?? 0),
+    );
+    for (const { level, wanted } of this.sends) {
+      if (wanted) level.set(faded(wanted.level, lifts.get(wanted.dial) ?? 0));
+      if (silent) level.land();
+    }
+    if (!silent) return;
+    this.toLeft.land();
+    this.toRight.land();
+  }
+  #turn(level: number, side: number): void {
     const angle = (side + 1) * Math.PI / 4;
     this.toLeft.set(level * Math.cos(angle) * Math.SQRT2);
     this.toRight.set(level * Math.sin(angle) * Math.SQRT2);
-    this.direct.set(direct ? 1 : 0);
   }
 
   /** Add a part that comes out here, at the level it's asked for. */
@@ -334,16 +372,19 @@ export class Engine {
       const bus = buses[i]!;
       bus.set(lane);
       bus.chain.through(lane.through, bus.settled(around));
-      const wanted = new Map(lane.sends.map(({ to, level }) => [buses[to]!, level]));
+      const wanted = new Map(lane.sends.map((send) => [buses[send.to]!, send]));
       const kept = bus.sends.filter(({ to, level }) => wanted.has(to) || level.now > SILENT);
-      for (const { to, level } of kept) level.set(wanted.get(to) ?? 0);
-      for (const [to, goal] of wanted) {
+      for (const send of kept) {
+        send.wanted = wanted.get(send.to);
+        send.level.set(send.wanted?.level ?? 0);
+      }
+      for (const [to, send] of wanted) {
         if (kept.some((send) => send.to === to)) continue;
         const level = new Gain();
         // A strip that's already sounding turns it up from nothing.
         if (!bus.settled(around)) level.set(0);
-        level.set(goal);
-        kept.push({ to, level });
+        level.set(send.level);
+        kept.push({ to, level, wanted: send });
       }
       bus.sends = kept;
     });
@@ -408,11 +449,12 @@ export class Engine {
   /** Let every shape that's playing move what it moves. */
   #ride(): void {
     this.#lifts.clear();
-    for (const { from, to, shape } of this.#plan.rides) {
+    for (const { from, to, shape, moves } of this.#plan.rides) {
       if (this.position < from || this.position >= to) continue;
       const height = levelAt(shape, (this.position - from) % shape.steps);
-      for (const { of, by } of shape.moves) this.#lifts.set(of, (this.#lifts.get(of) ?? 0) + by * height);
+      for (const { dial, by } of moves) this.#lifts.set(dial, (this.#lifts.get(dial) ?? 0) + by * height);
     }
+    for (const bus of this.#buses) bus.ride(this.#lifts, bus.settled(this.#around));
   }
 
   #mix(left: Float32Array, right: Float32Array, from: number, count: number): void {

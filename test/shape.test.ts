@@ -1,11 +1,30 @@
 import assert from "node:assert/strict";
-import { addPhrase, addSection, bringIn, changePart, emptySong, remove } from "../web/song/edit.ts";
+import { addBeat, addPhrase, addSection, bringIn, changePart, emptySong, remove } from "../web/song/edit.ts";
 import { copySound } from "../web/song/making.ts";
 import { read, write } from "../web/song/file.ts";
-import { find, get, type Shape, type Song } from "../web/song/model.ts";
+import { find, get, playedBy, type Shape, type Song, type Target } from "../web/song/model.ts";
 import { heads, plan } from "../web/song/play.ts";
-import { drawTo, levelAt, lifts, moveCorner, removeCorner, settle, turned } from "../web/song/shape.ts";
-import { addShape, couldBeMovedBy, couldMove, outlet, setMove, wireTo } from "../web/song/shaping.ts";
+import {
+  dialOf,
+  drawTo,
+  levelAt,
+  lifts,
+  moveCorner,
+  removeCorner,
+  settle,
+  turned,
+} from "../web/song/shape.ts";
+import { addShape, couldBeMovedBy, couldMove, dials, outlet, setMove, wireTo } from "../web/song/shaping.ts";
+import { addReturn, characters } from "../web/song/effects.ts";
+import {
+  changeStrip,
+  comeOutAlone,
+  removeStrip,
+  returns,
+  sendTo,
+  stopSending,
+  stripFor,
+} from "../web/song/mixing.ts";
 import { Engine, kits } from "../web/sound/engine.ts";
 
 const near = (a: number, b: number, off: number) =>
@@ -113,7 +132,7 @@ Deno.test("turning a shape over or back twice leaves it as it was, and slower ta
 
 Deno.test("a shape opens a filter over the music, and only while it plays", () => {
   const { song, filter, section } = held();
-  const made = addShape(song, filter), shaped = setMove(made.song, made.id, filter, 5);
+  const made = addShape(song, { of: filter }), shaped = setMove(made.song, made.id, { of: filter }, 5);
   assert(get(shaped, section, "section").parts.some((part) => part.stretches[0]!.plays === made.id));
   const plain = hear(song, 4), open = hear(shaped, 4);
   // At 120 beats a minute, four bars take eight seconds, so the shape is highest after four.
@@ -125,13 +144,13 @@ Deno.test("a shape opens a filter over the music, and only while it plays", () =
 });
 
 Deno.test("a shape that doesn't move anything changes nothing", () => {
-  const { song, filter } = held(), made = addShape(song, filter);
-  assert.deepEqual(hear(setMove(made.song, made.id, filter, 0), 2), hear(song, 2));
+  const { song, filter } = held(), made = addShape(song, { of: filter });
+  assert.deepEqual(hear(setMove(made.song, made.id, { of: filter }, 0), 2), hear(song, 2));
 });
 
 Deno.test("a shape can bend a wave's pitch without a click", () => {
-  const { song, wave } = held(), made = addShape(song, wave);
-  const bent = hear(setMove(made.song, made.id, wave, 12), 4), plain = hear(song, 4);
+  const { song, wave } = held(), made = addShape(song, { of: wave });
+  const bent = hear(setMove(made.song, made.id, { of: wave }, 12), 4), plain = hear(song, 4);
   const crossings = (all: Float32Array, from: number, to: number) => {
     let count = 0;
     for (let i = from * 48000 + 1; i < to * 48000; i++) if (all[i - 1]! < 0 && all[i]! >= 0) count++;
@@ -144,13 +163,13 @@ Deno.test("a shape can bend a wave's pitch without a click", () => {
 });
 
 Deno.test("what you see a shape move is what you hear it move", () => {
-  const { song, filter } = held(), made = addShape(song, filter);
+  const { song, filter } = held(), made = addShape(song, { of: filter });
   const at = (step: number) => lifts(made.song, heads(made.song, "song", step).all).get(filter);
   assert.deepEqual([0, 16, 32].map(at), [0, 1.5, 3]);
 });
 
 Deno.test("a shape and what it moves can each go without the other", () => {
-  const { song, filter, sound } = held(), made = addShape(song, filter);
+  const { song, filter, sound } = held(), made = addShape(song, { of: filter });
   const gone = remove(made.song, filter);
   assert.deepEqual(find(gone, filter), undefined);
   assert.deepEqual(get(gone, made.id, "shape").moves, []);
@@ -158,14 +177,14 @@ Deno.test("a shape and what it moves can each go without the other", () => {
 });
 
 Deno.test("a copy of a sound is moved by the same shape", () => {
-  const { song, filter, sound } = held(), made = addShape(song, filter);
+  const { song, filter, sound } = held(), made = addShape(song, { of: filter });
   const copy = copySound(made.song, sound), { through } = get(copy.song, copy.id, "sound");
   assert.deepEqual(get(copy.song, made.id, "shape").moves.map((each) => each.of), [filter, through.at(-1)!]);
 });
 
 Deno.test("a song with a shape opens as it was saved", () => {
-  const { song, filter, wave } = held(), made = addShape(song, filter);
-  const both = wireTo(made.song, made.id, wave);
+  const { song, filter, wave } = held(), made = addShape(song, { of: filter });
+  const both = wireTo(made.song, made.id, { of: wave });
   assert.deepEqual(read(write(both)), both);
 });
 
@@ -173,10 +192,103 @@ Deno.test("a shape offers the rest of its own sound first, then one piece of eac
   const { song, section, filter, wave, sound } = held();
   const other = addPhrase(song, "bass"), beside = get(other.song, other.id, "phrase").sound;
   const away = addPhrase(other.song, "bass");
-  const made = addShape(bringIn(away.song, section, other.id), filter);
+  const made = addShape(bringIn(away.song, section, other.id), { of: filter });
   const waves = get(song, sound, "sound").hears.map(({ of }) => of);
-  assert.deepEqual(couldMove(made.song, made.id), [...waves, outlet(made.song, beside)]);
-  assert.deepEqual(couldBeMovedBy(made.song, wave).map(({ id }) => id), [made.id]);
-  assert.deepEqual(couldBeMovedBy(made.song, filter), []);
+  const could = couldMove(made.song, made.id), pieces = could.filter(({ dial }) => !dial).map(({ of }) => of);
+  assert.deepEqual(pieces, [...waves, outlet(made.song, beside)]);
+  // Then how loud each of them comes out, and the room they both send to.
+  assert.deepEqual(could.slice(pieces.length), [
+    ...[sound, beside].map((each): Target => ({ of: stripFor(made.song, each)!.id, dial: "level" })),
+    { of: returns(made.song)[0]!.id, dial: "level" },
+  ]);
+  assert.deepEqual(couldBeMovedBy(made.song, { of: wave }).map(({ id }) => id), [made.id]);
+  assert.deepEqual(couldBeMovedBy(made.song, { of: filter }), []);
   assert.equal(outlet(made.song, sound), filter);
+});
+
+/** A low note that never stops, on a strip of its own that sends to a room. */
+function strung() {
+  const { song, section, sound } = held(), strip = stripFor(song, sound)!;
+  const dry = strip.sends.reduce((next, { to }) => stopSending(next, strip.id, to), song);
+  const { song: made, id: room } = addReturn(dry, characters.room[0]!);
+  const sent = sendTo(made, strip.id, room, 0.25);
+  return { song: changeStrip(sent, strip.id, { level: 0.5, side: 0 }), section, strip: strip.id, room };
+}
+const loudness = (all: Float32Array, from: number, to: number) => {
+  const part = all.subarray(from * 48000, to * 48000);
+  return Math.sqrt(part.reduce((sum, each) => sum + each * each, 0) / part.length);
+};
+
+Deno.test("a shape fades a strip smoothly, and two that move it add up", () => {
+  const { song, strip } = strung(), level: Target = { of: strip, dial: "level" };
+  const one = addShape(song, level), fading = setMove(one.song, one.id, level, -24);
+  const [plain, faded] = [song, fading].map((each) => hear(sendTo(each, strip, returns(each)[0]!.id, 0), 5));
+  // The shape is at the top two bars in, and halfway there after one.
+  near(20 * Math.log10(loudness(faded!, 0, 0.1) / loudness(plain!, 0, 0.1)), 0, 1);
+  near(20 * Math.log10(loudness(faded!, 1.95, 2.05) / loudness(plain!, 1.95, 2.05)), -12, 1);
+  near(20 * Math.log10(loudness(faded!, 3.95, 4.05) / loudness(plain!, 3.95, 4.05)), -24, 1);
+  const two = addShape(fading, level), both = setMove(two.song, two.id, level, 18);
+  near(lifts(both, heads(both, "song", 32).all).get(dialOf(level))!, -6, 0.001);
+  const step = (all: Float32Array) =>
+    all.reduce((most, each, i) => Math.max(most, Math.abs(each - (all[i - 1] ?? 0))), 0);
+  assert(step(faded!) <= step(plain!) * 1.01);
+});
+
+Deno.test("a shape can pan a strip, or bring in a send that's off", () => {
+  const { song, strip, room } = strung(), off = sendTo(song, strip, room, 0);
+  const send: Target = { of: strip, dial: { sends: room } }, side: Target = { of: strip, dial: "side" };
+  const sent = addShape(off, send), panned = addShape(off, side);
+  const both = (song: Song) => {
+    const engine = new Engine(48000),
+      left = new Float32Array(48000 * 5),
+      right = new Float32Array(left.length);
+    engine.send({ plan: plan(song, "song"), kits: kits(song), play: 0 });
+    engine.render(left, right);
+    return [left, right] as const;
+  };
+  const [dry] = both(off), [wet] = both(setMove(sent.song, sent.id, send, 40));
+  const added = wet.map((each, i) => each - dry[i]!);
+  // It comes up from the bottom of the fader, which is quiet but not silent.
+  assert(loudness(added, 3.5, 4.5) > 1e-3);
+  assert(loudness(added, 0, 0.2) < loudness(added, 3.5, 4.5) / 20);
+  const [left, right] = both(setMove(panned.song, panned.id, side, 1));
+  near(loudness(left, 0, 0.1) / loudness(right, 0, 0.1), 1, 0.1);
+  assert(loudness(right, 3.95, 4.05) > loudness(left, 3.95, 4.05) * 10);
+});
+
+Deno.test("a strip under a shape opens as it was saved, and what's gone isn't moved any more", () => {
+  const { song, strip, room } = strung();
+  const targets: Target[] = [{ of: strip, dial: "level" }, { of: strip, dial: "side" }, {
+    of: strip,
+    dial: { sends: room },
+  }];
+  const made = addShape(song), all = targets.reduce((next, each) => wireTo(next, made.id, each), made.song);
+  assert.deepEqual(read(write(all)), all);
+  const moves = (song: Song) => get(song, made.id, "shape").moves.map(dialOf);
+  assert.deepEqual(moves(all), targets.map(dialOf));
+  assert.deepEqual(moves(stopSending(all, strip, room)), targets.slice(0, 2).map(dialOf));
+  assert.deepEqual(moves(removeStrip(all, room)), targets.slice(0, 2).map(dialOf));
+  const faded = wireTo(all, made.id, { of: room, dial: "level" });
+  assert.deepEqual(moves(removeStrip(faded, room)), targets.slice(0, 2).map(dialOf));
+});
+
+Deno.test("a drum that gets a strip to itself is still faded, and stops being when it goes back", () => {
+  const { song, id } = addBeat(emptySong()), kit = get(song, id, "beat").sound;
+  const placed = addSection(song), whole = stripFor(song, kit)!, [kick] = get(song, kit, "kit").sounds;
+  const made = addShape(bringIn(placed.song, placed.id, id), { of: whole.id, dial: "level" });
+  const alone = comeOutAlone(made.song, kick!);
+  assert.deepEqual(get(alone.song, made.id, "shape").moves.map(({ of }) => of), [whole.id, alone.id]);
+  const back = removeStrip(alone.song, alone.id);
+  assert.deepEqual(get(back, made.id, "shape").moves.map(({ of }) => of), [whole.id]);
+  assert.deepEqual(read(write(back)), back);
+});
+
+Deno.test("a new fade goes in wherever you hear the strip, and turns what's loud down", () => {
+  const { song, section, strip } = strung(), made = addShape(song, { of: strip, dial: "level" });
+  assert(playedBy(get(made.song, section, "section").parts.at(-1)!).includes(made.id));
+  assert.deepEqual(get(made.song, made.id, "shape").moves, [{ of: strip, dial: "level", by: -24 }]);
+  assert.deepEqual(dials(get(song, strip, "strip")).length, 3);
+  assert(
+    !couldMove(made.song, made.id).some((each) => dialOf(each) === dialOf({ of: strip, dial: "level" })),
+  );
 });

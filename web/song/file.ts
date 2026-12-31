@@ -1,9 +1,11 @@
 // Songs on disk. Reading checks everything, so the rest of the program never
 // has to ask whether a song makes sense.
+import { dialOf } from "./shape.ts";
 import {
   type Change,
   type Chord,
   comesOut,
+  type Dial,
   find,
   get,
   type Hit,
@@ -12,6 +14,7 @@ import {
   type Layer,
   limits,
   type Making,
+  type Move,
   needs,
   type Note,
   type Part,
@@ -41,6 +44,9 @@ class Entry {
   }
   get missing(): boolean {
     return this.#value === undefined;
+  }
+  get isText(): boolean {
+    return typeof this.#value === "string";
   }
   at(key: string): Entry {
     if (typeof this.#value !== "object" || this.#value === null) this.fail("a group of settings");
@@ -95,6 +101,12 @@ function note(entry: Entry, steps: number): Note {
     length: entry.at("length").number([0.25, limits.steps[1]]),
     force: entry.at("force").number([0.05, 1]),
   };
+}
+
+function dialFrom(entry: Entry): Dial {
+  return entry.isText
+    ? entry.choice<"level" | "side">(["level", "side"])
+    : { sends: entry.at("sends").text(limits.name) };
 }
 
 function hit(entry: Entry, steps: number): Hit {
@@ -279,10 +291,14 @@ function thing(entry: Entry): Thing {
         ...named,
         steps,
         corners,
-        moves: entry.at("moves").list(limits.moves, (each) => ({
-          of: name(each.at("of")),
-          by: each.at("by").number(limits.bend),
-        })),
+        moves: entry.at("moves").list(limits.moves, (each): Move => {
+          const dial = each.at("dial");
+          return {
+            of: name(each.at("of")),
+            ...(dial.missing ? {} : { dial: dialFrom(dial) }),
+            by: each.at("by").number(limits.bend),
+          };
+        }),
       };
     }
     case "sound": {
@@ -454,8 +470,15 @@ function connect(song: Song): void {
         playable(each.parts, each.name);
         break;
       case "shape":
-        unique(each.moves.map(({ of }) => of), "things a shape moves");
-        for (const { of } of each.moves) want(of, ["filter", "wave"], each.name);
+        unique(each.moves.map(dialOf), "things a shape moves");
+        for (const { of, dial } of each.moves) {
+          want(of, dial === undefined ? ["filter", "wave"] : ["strip"], each.name);
+          if (typeof dial !== "object") continue;
+          want(dial.sends, ["strip"], each.name);
+          if (!get(song, of, "strip").sends.some(({ to }) => to === dial.sends)) {
+            throw new Error(`This file can't be opened: ${each.name} moves a send that isn't there.`);
+          }
+        }
         break;
       case "kit":
         unique([...each.sounds], "drums");

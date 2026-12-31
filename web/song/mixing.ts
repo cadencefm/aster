@@ -13,7 +13,7 @@ import {
   type Strip,
   users,
 } from "./model.ts";
-import { addStrip, type Made, prune, put } from "./things.ts";
+import { addStrip, type Made, moveCopies, prune, put } from "./things.ts";
 
 /** Every strip, with each one before any it sends to. */
 export const strips = once((song: Song): readonly Strip[] => {
@@ -119,7 +119,16 @@ export function sendTo(song: Song, id: Id, to: Id, level: number): Song {
 /** Stop sending to a strip. A return nothing sends to is gone. */
 export function stopSending(song: Song, id: Id, to: Id): Song {
   const strip = get(song, id, "strip");
-  return prune(put(song, { ...strip, sends: strip.sends.filter((send) => send.to !== to) }));
+  const things = song.things.map((thing) => {
+    if (thing.id === id) return { ...strip, sends: strip.sends.filter((send) => send.to !== to) };
+    // Nothing is left there for a shape to move.
+    if (thing.kind !== "shape") return thing;
+    const moves = thing.moves.filter(({ of, dial }) =>
+      of !== id || typeof dial !== "object" || dial.sends !== to
+    );
+    return moves.length === thing.moves.length ? thing : { ...thing, moves };
+  });
+  return prune({ ...song, things });
 }
 
 /** Everything that sends to a strip. */
@@ -155,5 +164,6 @@ export function comeOutAlone(song: Song, sound: Id): Made {
   if (from.hears.length === 1 && from.hears[0] === sound) return { song, id: from.id };
   const { level, side, through, sends } = from;
   const without = put(song, { ...from, hears: from.hears.filter((id) => id !== sound) });
-  return addStrip(without, { level, side, through, sends, hears: [sound] }, find(song, sound)!.name);
+  const made = addStrip(without, { level, side, through, sends, hears: [sound] }, find(song, sound)!.name);
+  return { song: moveCopies(made.song, new Map([[from.id, made.id]])), id: made.id };
 }

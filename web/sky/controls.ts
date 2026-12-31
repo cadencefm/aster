@@ -3,7 +3,8 @@ import { changePart, setOctave } from "../song/edit.ts";
 import { changeMaking, setLayer } from "../song/making.ts";
 import { changeEffect } from "../song/effects.ts";
 import { changeStrip, sendTo } from "../song/mixing.ts";
-import { setMove } from "../song/shaping.ts";
+import { reach, setMove } from "../song/shaping.ts";
+import { LOUDEST, QUIETEST } from "../song/fader.ts";
 import { setSwing, swingOf } from "../song/swing.ts";
 import {
   type Chords,
@@ -39,8 +40,6 @@ export interface Slider {
 const percent = (value: number) => `${Math.round(value * 100)}`;
 /** To one place, and without it when it's whole. */
 const decimal = (value: number) => String(Math.round(value * 10) / 10 || 0).replace("-", "−");
-/** The bottom of a level in dB, where it's off. */
-const QUIETEST = -40, LOUDEST = 12;
 
 export function controls(song: Song, look: Look): Slider[] {
   if (look.near === CORE) return ofSong(song);
@@ -222,15 +221,26 @@ function ofPart(song: Song, section: Section, index: number, visit?: number): Sl
 
 /** How far a shape takes each thing it moves. */
 function ofShape(song: Song, { id, moves }: Shape): Slider[] {
-  return moves.map(({ of, by }) => {
-    const { kind, name } = find(song, of)!, sign = (value: number) => value > 0 ? "+" : "";
+  return moves.map((move) => {
+    const { kind, name } = find(song, move.of)!, far = reach(song, move);
+    const sign = (value: number) => value > 0 ? "+" : value < 0 ? "−" : "";
+    const size = (value: number) => {
+      const by = Math.abs(value);
+      if (kind === "filter") return `${by.toFixed(1)} oct`;
+      if (kind === "wave") return `${by} semitones`;
+      return move.dial === "side" ? `${percent(by)}%` : `${by} dB`;
+    };
+    const { dial } = move;
     return {
-      name,
-      range: kind === "filter" ? [-6, 6, 0.1] : [-24, 24, 1],
-      value: by,
-      show: (value) =>
-        `${sign(value)}${kind === "filter" ? `${value.toFixed(1)} oct` : `${value} semitones`}`,
-      set: (song, value) => setMove(song, id, of, value),
+      name: dial === "side"
+        ? `${name} side`
+        : typeof dial === "object"
+        ? `To ${find(song, dial.sends)!.name}`
+        : name,
+      range: [-far, far, kind === "filter" ? 0.1 : dial === "side" ? 0.02 : 1] as const,
+      value: move.by,
+      show: (value) => sign(value) + size(value),
+      set: (song, value) => setMove(song, id, move, value),
     };
   });
 }
