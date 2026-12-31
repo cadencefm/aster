@@ -232,7 +232,8 @@ export class Layout {
   zoom(by: number, at: Point, onto: Id | null = null): void {
     const { zoom } = this.#camera, { centre, reach } = this;
     const size = this.#homes.get(this.#near ?? "")?.size ?? sizes.section;
-    const next = between(zoom * by, 0.15, Math.max(zoom, 8 * reach / size)), grew = next / zoom;
+    const next = between(zoom * by, Math.min(0.15, this.#around().zoom), Math.max(zoom, 8 * reach / size));
+    const grew = next / zoom;
     const ring = onto === null || grew <= 1 ? undefined : this.#home(onto);
     if (!ring) return this.#take(this.#keeping(this.#under(at), at, next));
     const there = ease(between((ring.r / reach - 0.9) / 0.4));
@@ -446,7 +447,7 @@ export class Layout {
     return {
       x: (left + right) / 2,
       y: (high + low) / 2,
-      zoom: between(zoom, 0.15, Math.min(1.1, this.reach * NOTICED * 0.96 / 72)),
+      zoom: Math.min(zoom, 1.1, this.reach * NOTICED * 0.96 / 72),
     };
   }
 

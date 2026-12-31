@@ -25,7 +25,7 @@ import { colour, type Look, type Moment } from "./look.ts";
 import type { Line } from "./orbits.ts";
 import { across, along, blend, round } from "./paths.ts";
 import { DISPLAY, INK, LIVE, Pen, PLAIN, sheer } from "./pen.ts";
-import { CORE, neighbours } from "./seats.ts";
+import { CORE } from "./seats.ts";
 import { drawSource, drawVoicing } from "./voicing.ts";
 import {
   apart,
@@ -114,7 +114,7 @@ export class Painter {
     this.#orbits(frame);
     for (const wire of lines) this.#wire(frame, wire, rest);
     for (const line of layout.orbits?.of.lines ?? []) this.#partLine(frame, line, rest);
-    for (const id of neighbours(song, CORE)) this.#visitWire(frame, id, rest);
+    this.#visitWires(frame, rest);
     this.#weave();
     const last = look.carried?.id ?? look.near;
     const light = (thing: Thing) => layout.ring(thing.id)?.light ?? 0;
@@ -181,20 +181,20 @@ export class Painter {
   }
 
   /** The core's wires stay in the sky. They'd only cross what you're working on from its corner. */
-  #visitWire(frame: Frame, id: Id, rest: number) {
-    const { song, look, layout } = frame;
-    const from = layout.ring(id), to = layout.ring(CORE), sky = layout.orbits;
-    if (!from || !to || !sky || layout.docked === 1) return;
-    const near = Math.max(layout.holding(CORE), layout.holding(id));
-    const mine = look.hover === CORE || look.hover === id ? 1 : layout.gathering(CORE);
-    const light = Math.min(from.light, to.light) * mix(rest * 0.75, 1, mine) * (1 - layout.docked);
-    const total = song.visits.reduce((sum, visit) => sum + get(song, visit.section, "section").bars, 0);
-    const out = sky.of.track(id, CORE) * sky.scale, straight = across(from, to);
+  #visitWires({ song, look, layout }: Frame, rest: number) {
+    const to = layout.ring(CORE), sky = layout.orbits, last = spots(song).at(-1);
+    if (!to || !sky || !last || layout.docked === 1) return;
+    const total = last.start / STEPS_PER_BAR + last.section.bars;
     for (const { start, section } of spots(song)) {
-      if (section.id !== id) continue;
+      const from = layout.ring(section.id);
+      if (!from) continue;
+      const near = Math.max(layout.holding(CORE), layout.holding(section.id));
+      const mine = look.hover === CORE || look.hover === section.id ? 1 : layout.gathering(CORE);
+      const light = Math.min(from.light, to.light) * mix(rest * 0.75, 1, mine) * (1 - layout.docked);
+      const out = sky.of.track(section.id, CORE) * sky.scale;
       // Each time it's heard has its own place on the song's rim.
       const rim = { ...on(to, (start / STEPS_PER_BAR + section.bars / 2) / total, 1), r: 0 };
-      const path = blend(round(from, rim, sky.middle, out, 20 * sky.scale), straight, ease(near));
+      const path = blend(round(from, rim, sky.middle, out, 20 * sky.scale), across(from, to), ease(near));
       this.#thread(path, colour(song, section), light, mine);
     }
   }
