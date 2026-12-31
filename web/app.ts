@@ -430,7 +430,7 @@ class App implements Desk {
     if (!song.things.some(isMaterial)) return this.say("Make something to play first.");
     const at = this.player.place;
     // From a section on one of its visits, play starts there.
-    this.player.play("song", near && visit !== null && at === 0 ? this.#visitStart(visit) : at);
+    this.player.play(near && visit !== null && at === 0 ? this.#visitStart(visit) : at);
   }
 
   /**
@@ -471,7 +471,7 @@ class App implements Desk {
     if (this.#hearing()) return player.back();
     const thing = find(song, near!);
     if (thing && isVoicing(thing)) return sample(this, thing.id);
-    if (here === "song") player.play(here, this.#from(song, here));
+    if (here === "song") player.play(this.#from(song, here));
     else player.alone(here, this.#from(song, here));
   }
 

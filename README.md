@@ -192,7 +192,7 @@ file** for anything you'd miss.
 | --------------------------------------------------- | ---------------------------------------- |
 | Play or pause                                       | Space                                    |
 | Hear only the ring you're at, or the part you chose | F                                        |
-| Hear the rest again, from where it was              | F again                                  |
+| Go back to what was playing, or stop if nothing was | F again                                  |
 | Go back, or see the whole sky                       | Q, Esc                                   |
 | Remove what you're at, or chose                     | X                                        |
 | Remove a note or hit                                | Right-click it, or drag it to the middle |

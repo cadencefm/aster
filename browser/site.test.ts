@@ -198,7 +198,7 @@ Deno.test("the small song opens and plays on a phone, by touch", async () => {
   }, { width: 390, height: 844 });
 });
 
-Deno.test("you can hear one section by itself, then the song again from where it was", async () => {
+Deno.test("you can hear one section or one part by itself, then the song again from where it was", async () => {
   await visit(async (page) => {
     const place = "document.querySelector('#place').textContent";
     const says = "document.querySelector('#alone span').textContent";
@@ -219,5 +219,15 @@ Deno.test("you can hear one section by itself, then the song again from where it
     await page.until(`${place}.startsWith("Dawn 2")`, "the song where it was", 1);
     assert.ok(await page.ask(playing));
     assert.equal(await page.ask(says), "Hear just this");
+
+    // A part you choose starts from its bar, and stops with the song still waiting where it was.
+    await settle();
+    await page.press(x + 100, y - 100);
+    await page.key("f");
+    await page.until(`${says} !== "Hear just this"`, "the part by itself");
+    await page.key(" ");
+    await page.until(`!${playing}`, "a stop");
+    await page.key(" ");
+    await page.until(`${playing} && ${says} === "Hear just this"`, "the song again");
   });
 });

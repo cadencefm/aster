@@ -84,9 +84,10 @@ export class Player {
     return this.loop ? at % this.#plan.steps : Math.min(at, this.#plan.steps);
   }
 
-  play(what: Playing, from: number): void {
+  /** Play the song. To hear anything else, use `alone`, which remembers the way back. */
+  play(from: number): void {
     this.#before = [];
-    this.#start(what, from);
+    this.#start("song", from);
   }
 
   /** Hear one thing by itself, and remember what was playing if this is part of it. */
@@ -142,12 +143,12 @@ export class Player {
     this.#onChange();
   }
 
+  /** Go somewhere in what you're hearing, or in the song when nothing is playing. */
   seek(step: number): void {
-    if (this.playing) this.#start(this.#what, step);
-    else {
-      this.#position = step;
-      this.#onChange();
-    }
+    if (this.playing) return this.#start(this.#what, step);
+    this.home();
+    this.#position = step;
+    this.#onChange();
   }
 
   #stopped(): void {

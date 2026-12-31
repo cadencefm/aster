@@ -1167,7 +1167,6 @@ export class Hands {
       end: () => {
         if (!dragged) {
           if (byItself(this.#desk.book.song, player.what).song || !player.playing) {
-            if (!player.playing) player.home();
             player.seek(all[start]!.start);
           }
         }

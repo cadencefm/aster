@@ -66,10 +66,10 @@ Deno.test("a shape you draw while the song is open sounds the same as it will wh
   const hear = async (...songs: Song[]) => {
     const player = open();
     player.load(songs[0]!);
-    player.play("song", 0);
+    player.play(0);
     await new Promise((done) => setTimeout(done));
     for (const song of songs.slice(1)) player.load(song);
-    player.play("song", 0);
+    player.play(0);
     return listen(3);
   };
   const [plain, fresh, drawn] = [await hear(before), await hear(after), await hear(before, after)];
@@ -81,7 +81,7 @@ Deno.test("a shape you draw while the song is open sounds the same as it will wh
 async function halfway() {
   const song = firstLight(), player = open(), section = song.visits[0]!.section;
   player.load(song);
-  player.play("song", 20);
+  player.play(20);
   await new Promise((done) => setTimeout(done));
   listen(1);
   const { parts } = get(song, section, "section"), [first, second] = parts.map((part) => playedBy(part)[0]!);
@@ -118,6 +118,20 @@ Deno.test("something inside a section you're hearing goes back to that section, 
   about(player, "song", at);
 });
 
+Deno.test("what a part plays goes back to that part, and something it doesn't play goes back past it", async () => {
+  const { player, section, part, first, second } = await halfway(), at = player.position;
+  player.alone({ section, part }, 0);
+  listen(1);
+  const inside = player.position;
+  player.alone(first, 0);
+  listen(2);
+  player.back();
+  about(player, { section, part }, inside);
+  player.alone(second, 0);
+  player.back();
+  about(player, "song", at);
+});
+
 Deno.test("going from one thing by itself to another still goes back to the song, and a strip moves it on", async () => {
   const { song, player, first, second } = await halfway(), at = player.position;
   const compare = (...all: Id[]) => {
@@ -150,6 +164,15 @@ Deno.test("stopping while you hear one thing by itself stops for good, with the 
   player.back();
   assert.equal(player.playing, false);
   about(player, "song", at);
+});
+
+Deno.test("going somewhere in the song while nothing plays leaves what you were hearing by itself", async () => {
+  const { player, first } = await halfway();
+  player.alone(first, 0);
+  player.pause();
+  player.seek(32);
+  about(player, "song", 32);
+  assert.equal(player.playing, false);
 });
 
 Deno.test("if what you're hearing is taken away, the song waits where it was", async () => {

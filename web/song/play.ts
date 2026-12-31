@@ -674,12 +674,23 @@ export function soonest(song: Song, playing: Playing, from: number): number {
 
 /** Whether something you hear by itself is also in what was playing, so that's where to go back to. */
 export function within(song: Song, inner: Playing, outer: Playing): boolean {
-  if (typeof inner === "object") return outer === "song" || outer === inner.section;
-  return outer === "song" || heardIn(song, inner).some(({ id }) => id === outer);
+  if (outer === "song") return true;
+  if (typeof inner === "object") return outer === inner.section;
+  if (typeof outer !== "object") return heardIn(song, inner).some(({ id }) => id === outer);
+  const carriers = carriersOf(song, inner);
+  return waysOf(song, get(song, outer.section, "section")).some((part) =>
+    part.id === outer.part && [...playedBy(part), ...part.through].some((id) => carriers.has(id))
+  );
 }
 
 /** Every section that ends up playing a thing, by whatever way it gets there. */
 export function heardIn(song: Song, id: Id): Section[] {
+  const carriers = carriersOf(song, id);
+  return sections(song).filter((section) => section.id !== id && carriers.has(section.id));
+}
+
+/** A thing and everything it's part of, however far away. */
+function carriersOf(song: Song, id: Id): ReadonlySet<Id> {
   const carriers = new Set([id]);
   // A set visits what's added to it on the way, so this reaches everything.
   for (const each of carriers) {
@@ -687,7 +698,7 @@ export function heardIn(song: Song, id: Id): Section[] {
     for (const user of users(song, each)) carriers.add(user);
     if (thing?.kind === "strip") { for (const sound of thing.hears) carriers.add(sound); }
   }
-  return sections(song).filter((section) => section.id !== id && carriers.has(section.id));
+  return carriers;
 }
 
 /** A note going through a sound: how long ago it began and how long it's held, in seconds. */
