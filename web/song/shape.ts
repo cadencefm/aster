@@ -1,6 +1,22 @@
 // Shapes you draw. A shape has no sound of its own. While a section plays it, it
-// moves what it's wired to: how open a filter is, or how high a wave.
-import { clamp, type Corner, find, get, type Id, limits, type Shape, type Song } from "./model.ts";
+// moves what it's wired to: how open a filter is, how high a wave, how hard something's driven, or a knob on a strip.
+import {
+  clamp,
+  type Compressor,
+  type Corner,
+  type Drive,
+  type Filter,
+  find,
+  get,
+  type Id,
+  limits,
+  type Shape,
+  type Song,
+  type Strip,
+  type Target,
+  type Thing,
+  type Wave,
+} from "./model.ts";
 import { put } from "./things.ts";
 
 /** How high a shape is at a step. After its last corner it goes back to its first. */
@@ -16,14 +32,37 @@ export function levelAt({ steps, corners }: Pick<Shape, "steps" | "corners">, st
   return end > start ? from.height + (to.height - from.height) * (step - start) / (end - start) : from.height;
 }
 
+/** The name of one thing a shape can move. What moves the same thing adds up under it. */
+export function dialOf({ of, dial }: Target): string {
+  return dial === undefined ? of : `${of} ${typeof dial === "string" ? dial : `to ${dial.sends}`}`;
+}
+
+type Movable = Filter | Wave | Drive | Compressor | Strip;
+/** Whether a shape can move a thing. */
+export function movable(thing: Thing | undefined): thing is Movable {
+  return thing !== undefined && ["filter", "wave", "drive", "compressor", "strip"].includes(thing.kind);
+}
+
+/** Everything about a thing that a shape can move, starting with what you'd reach for first. */
+export function dials(thing: Movable): Target[] {
+  const { id: of } = thing;
+  if (thing.kind === "drive") return [{ of }, { of, dial: "level" }];
+  if (thing.kind !== "strip") return [{ of }];
+  const sends = thing.sends.map(({ to }): Target => ({ of, dial: { sends: to } }));
+  return [{ of, dial: "level" }, ...sends, { of, dial: "side" }];
+}
+
 /** How far everything that shapes move is from where it rests, given where each shape has got to. */
-export function lifts(song: Song, heads: ReadonlyMap<Id, number>): Map<Id, number> {
-  const all = new Map<Id, number>();
+export function lifts(song: Song, heads: ReadonlyMap<Id, number>): Map<string, number> {
+  const all = new Map<string, number>();
   for (const [id, head] of heads) {
     const shape = find(song, id);
     if (shape?.kind !== "shape") continue;
     const height = levelAt(shape, head);
-    for (const { of, by } of shape.moves) all.set(of, (all.get(of) ?? 0) + by * height);
+    for (const move of shape.moves) {
+      const dial = dialOf(move);
+      all.set(dial, (all.get(dial) ?? 0) + move.by * height);
+    }
   }
   return all;
 }

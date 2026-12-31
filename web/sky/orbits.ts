@@ -2,11 +2,14 @@
 // it plays, then what the notes are, then what makes the sound. So the sections
 // go round the core in the order you hear them, what they play goes round
 // outside those, and everything that makes or changes sound goes round outside
-// the notes. What a sound or a kit keeps to itself goes round it the same way,
-// close in. All of it comes from the music, so nothing needs putting away.
+// the notes. Once there's a song, each instrument comes out on a strip outside
+// that, and all of them end up in the main, round the edge, where the returns sit.
+// What a sound or a kit keeps to itself goes round it the same way, close in. All
+// of it comes from the music, so nothing needs putting away.
 import {
   find,
   type Id,
+  isEffect,
   isMaterial,
   isPlayed,
   keepers,
@@ -16,6 +19,7 @@ import {
   outermost,
   sections,
   type Song,
+  type Thing,
   users,
 } from "../song/model.ts";
 import { mix, type Point, type Ring, TAU } from "./ring.ts";
@@ -36,6 +40,10 @@ export const sizes: Record<Kind, number> = {
   envelope: 17,
   filter: 17,
   drive: 30,
+  compressor: 30,
+  room: 24,
+  echo: 24,
+  strip: 30,
 };
 
 /** How big each kind is beside the ring you're at. */
@@ -68,6 +76,8 @@ export interface Orbits {
   readonly places: ReadonlyMap<Id, Place>;
   /** How far out each shell is, from the core at 0. */
   readonly shells: readonly number[];
+  /** How far out the main is, or 0 before there's a song to come out of it. */
+  readonly rim: number;
   /** How far out a wire travels between two things. */
   track(from: Id, to: Id): number;
   /** How far round to go from one thing to another without passing the start of the song. */
@@ -88,15 +98,22 @@ const UNUSED = TAU * 0.97;
 
 export function orbits(song: Song): Orbits {
   const playing = song.visits.length > 0;
-  const tucked = keepers(song), things = song.things.filter((thing) => !tucked.has(thing.id));
+  const tucked = keepers(song);
+  const things = song.things.filter((thing) =>
+    !tucked.has(thing.id) && (playing || !comesAfter(song, thing))
+  );
   const heard = firstHeard(song);
   const shells = shellsOf(song);
   const last = Math.max(0, ...shells.values());
   const angles = new Map<Id, number>(), radii: number[] = [];
   const inOrder = [...heard].toSorted((a, b) => a[1] - b[1]).map(([id]) => id);
-  const usedBy = (id: Id) => outermost(song, users(song, id));
+  const usedBy = (id: Id) => {
+    const thing = find(song, id)!;
+    const inner = thing.kind === "strip" && thing.hears.length ? thing.hears : users(song, id);
+    return outermost(song, inner).filter((each) => shells.has(each));
+  };
   const parts = things.filter((thing) =>
-    (isMaterial(thing) || thing.kind === "drive") && usedBy(thing.id).some((to) => shells.get(to) === 1)
+    (isMaterial(thing) || isEffect(thing)) && usedBy(thing.id).some((to) => shells.get(to) === 1)
   );
   const bus = 30 + TRACK * parts.length;
 
@@ -139,6 +156,9 @@ export function orbits(song: Song): Orbits {
     const shell = shells.get(id)!;
     if (shell === 1) return heard.get(id) ?? UNUSED;
     const inner = usedBy(id).filter((to) => shells.get(to)! < shell);
+    const kind = find(song, id)!.kind;
+    // A return has something from everyone, so it sits in the middle of them.
+    if (kind === "strip" && inner.length > 1) return middle(inner.map((to) => angles.get(to)!));
     if (inner.length) {
       const first = inner.reduce((a, b) => angles.get(b)! < angles.get(a)! ? b : a);
       // Something wired to a part sits just past it, clear of its name.
@@ -160,6 +180,11 @@ export function orbits(song: Song): Orbits {
         at: angles.get(thing.id)!,
         wide: (sizes[thing.kind] + PAST) / radii[shells.get(thing.id)!]!,
       }));
+  }
+
+  function middle(all: readonly number[]): number {
+    const sum = (of: (angle: number) => number) => all.reduce((sum, angle) => sum + of(angle), 0);
+    return (Math.atan2(sum(Math.sin), sum(Math.cos)) + TAU) % TAU;
   }
 
   function runs(id: Id): Id[][] {
@@ -199,9 +224,13 @@ export function orbits(song: Song): Orbits {
   const lanes = new Map(order.map((id, i) => [id, i]));
   const rim = (radii[1] ?? 0) + sizes.section;
 
+  const out = things.filter((thing) => thing.kind === "strip");
+  const back = out.some(({ hears }) => !hears.length);
+
   return {
     places,
     shells: radii,
+    rim: out.length ? (back ? radii.at(-1)! : edge + ROOM) : 0,
     turn: (from, to) => (angles.get(to) ?? 0) - (angles.get(from) ?? 0),
     lines: playing ? order.map((id) => ({ of: id, runs: runs(id) })) : [],
     track(from, to) {
@@ -222,7 +251,8 @@ export function orbits(song: Song): Orbits {
  * Which shell each thing in the open sky is on. Sections are on the first and
  * what they play on the second. A melody that's only heard by following chords is
  * one further out, with the chords. Everything that makes or changes sound shares
- * the shell outside all the notes, however it's wired.
+ * the shell outside all the notes, however it's wired. Then come the strips, and
+ * the returns outside those.
  */
 function shellsOf(song: Song): Map<Id, number> {
   const mine = keepers(song);
@@ -236,8 +266,18 @@ function shellsOf(song: Song): Map<Id, number> {
   };
   for (const thing of song.things) if (isPlayed(thing)) outward(thing.id);
   const sounds = 1 + Math.max(1, ...shells.values());
-  for (const { id } of song.things) if (!shells.has(id) && !mine.has(id)) shells.set(id, sounds);
+  for (const thing of song.things) {
+    if (shells.has(thing.id) || mine.has(thing.id)) continue;
+    const after = comesAfter(song, thing) ? (thing.kind === "strip" && !thing.hears.length ? 2 : 1) : 0;
+    shells.set(thing.id, sounds + after);
+  }
   return shells;
+}
+
+/** Whether something is part of how everything comes out, after the sounds. */
+function comesAfter(song: Song, thing: Thing): boolean {
+  if (thing.kind === "strip") return true;
+  return isEffect(thing) && users(song, thing.id).every((id) => find(song, id)!.kind === "strip");
 }
 
 /** A stretch of a shell that something takes up, either side of its middle. */

@@ -1,6 +1,6 @@
 // What the compass offers inside a sound: what it could be made from, what else
 // could use the same piece, and how to give something a copy of its own.
-import type { Choice, Desk, Option } from "../desk.ts";
+import type { Desk, Option } from "../desk.ts";
 import {
   addFilter,
   addInside,
@@ -24,6 +24,7 @@ import {
   type Kit,
   type Making,
   needs,
+  type Played,
   type Song,
   type Sound,
   soundOf,
@@ -35,10 +36,12 @@ import {
 import { ownSound } from "../song/edit.ts";
 import { patchOf } from "../song/patch.ts";
 import { pitch } from "../song/pitch.ts";
-import { firstThrough, heads } from "../song/play.ts";
-import { addShape, couldBeMovedBy, outlet, wireTo } from "../song/shaping.ts";
+import { comeOutAlone, heardOn, stripFor } from "../song/mixing.ts";
+import { byItself, firstThrough, heads } from "../song/play.ts";
+import { outlet } from "../song/shaping.ts";
+import { drawn, playing, shaped, toMove } from "./moving.ts";
 import { type Preset, presets } from "../song/sounds.ts";
-import { type Compass, MANY, rings } from "./choices.ts";
+import { type Compass, rings } from "./choices.ts";
 
 const shapes: Readonly<Record<WaveShape, string>> = {
   sine: "Sine",
@@ -58,7 +61,7 @@ export function workshop(desk: Desk, thing: Sound | Kit | Making): Compass {
     case "sound":
       return sound(desk, thing);
     case "kit":
-      return { ...back(desk, thing.id), ...split(desk, thing) };
+      return { ...back(desk, thing.id), ...split(desk, thing), ...alone(desk, thing) };
     case "wave":
       return wave(desk, thing);
     case "filter":
@@ -73,6 +76,23 @@ export function workshop(desk: Desk, thing: Sound | Kit | Making): Compass {
     case "noise":
       return { ...back(desk, thing.id), ...elsewhere(desk, thing), ...split(desk, thing) };
   }
+}
+
+/** Give one drum a strip of its own. The rest stay together. */
+function alone({ book: { song } }: Desk, kit: Kit): Compass {
+  const together = kit.sounds.filter((drum) => !stripFor(song, drum));
+  if (!song.visits.length || together.length < 2) return {};
+  return {
+    right: {
+      label: "One drum by itself",
+      asks: "Which drum should have its own strip?",
+      choices: () =>
+        rings(together.map((drum) => () => {
+          const made = comeOutAlone(song, drum);
+          return { label: find(song, drum)!.name, song: made.song, shows: made.id, goes: made.id };
+        })),
+    },
+  };
 }
 
 function sound(desk: Desk, thing: Sound): Compass {
@@ -93,7 +113,9 @@ function sound(desk: Desk, thing: Sound): Compass {
           () => added("Noise", addNoise(song, id)),
           () => added("A sound inside", addInside(song, id)),
           ...keysOf(passes).map((pass) => () => added(passes[pass], addFilter(song, id, pass))),
-          ...[outlet(song, id) ?? []].flat().map((piece) => () => drawn(toMove(song, piece), song, piece)),
+          ...[outlet(song, id) ?? []].flat().map((piece) => () =>
+            drawn(toMove(song, { of: piece }), song, { of: piece })
+          ),
         ]),
     },
     right: {
@@ -109,32 +131,6 @@ function sound(desk: Desk, thing: Sound): Compass {
         ),
     },
   };
-}
-
-const toMove = (song: Song, id: Id) => `A shape to ${find(song, id)?.kind === "filter" ? "open" : "bend"} it`;
-
-/** Put a piece under a shape: one you draw, or one that already plays when it does. */
-function shaped(desk: Desk, id: Id): Option {
-  const { song } = desk.book, label = toMove(song, id), ready = playing(song, id);
-  if (!ready.length) return { label, act: () => desk.make((song) => addShape(song, id)) };
-  return {
-    label,
-    asks: "Which shape should it follow?",
-    choices: () => rings([() => drawn("One you draw", song, id), ...ready]),
-  };
-}
-function playing(song: Song, id: Id): (() => Choice)[] {
-  return couldBeMovedBy(song, id).slice(0, MANY).map((each) => () => ({
-    label: each.name,
-    song: wireTo(song, each.id, id),
-    shows: each.id,
-  }));
-}
-
-/** A new shape that moves something. You go to it, because the next thing is to draw. */
-function drawn(label: string, song: Song, of: Id): Choice {
-  const made = addShape(song, of);
-  return { label, song: made.song, shows: made.id, goes: made.id };
 }
 
 function wave(desk: Desk, thing: Wave): Compass {
@@ -155,7 +151,7 @@ function wave(desk: Desk, thing: Wave): Compass {
   return {
     ...back(desk, id),
     ...elsewhere(desk, thing),
-    left: thing.shake ? shaped(desk, id) : shaken,
+    left: thing.shake ? shaped(desk, { of: id }) : shaken,
     ...split(desk, thing),
     up: {
       label: "Another wave",
@@ -177,7 +173,7 @@ function filter(desk: Desk, thing: Filter): Compass {
   return {
     ...back(desk, id),
     ...elsewhere(desk, thing),
-    left: thing.sweep ? shaped(desk, id) : {
+    left: thing.sweep ? shaped(desk, { of: id }) : {
       label: "Something to open it",
       asks: "Should it open with each note, or over the music?",
       choices: () =>
@@ -186,8 +182,8 @@ function filter(desk: Desk, thing: Filter): Compass {
             const made = addMover(song, id);
             return { label: "An envelope, each note", song: made.song, shows: made.id, goes: made.id };
           },
-          () => drawn("A shape you draw", song, id),
-          ...playing(song, id),
+          () => drawn("A shape you draw", song, { of: id }),
+          ...playing(song, { of: id }),
         ]),
     },
     ...split(desk, thing),
@@ -285,10 +281,13 @@ function players(song: Song, id: Id): Id[] {
 
 /** Play the home note through a sound, in the range of what uses it. A piece plays the first sound it's in. */
 export function sample(desk: Desk, id: Id): void {
-  const { song } = desk.book, driven = firstThrough(song, id)?.of;
-  const sound = driven || find(song, id)?.kind === "kit" ? id : soundsOf(song, id)[0];
+  const { song } = desk.book, { strip } = byItself(song, id);
+  // Where sound comes out, you hear whatever comes out there first.
+  if (strip) return sample(desk, soundOf(song, find(song, heardOn(song, strip.id)[0]!) as Played));
+  const first = firstThrough(song, id)?.of;
+  const sound = first || find(song, id)?.kind === "kit" ? id : soundsOf(song, id)[0];
   if (!sound) return;
-  const tuned = driven?.kind === "follow" ? get(song, driven.phrase, "phrase") : driven;
+  const tuned = first?.kind === "follow" ? get(song, first.phrase, "phrase") : first;
   const player = tuned ?? find(song, players(song, sound)[0] ?? "");
   const home = player?.kind === "phrase" || player?.kind === "chords" ? pitch(song, 0, player.octave) : 60;
   desk.hear(sound, [home], 0.75);
@@ -314,9 +313,10 @@ export function voiceOf(song: Song, id: Id): Id | undefined {
     case "sound":
     case "kit":
       return id;
-    case "drive": {
-      const driven = firstThrough(song, id);
-      return driven && soundOf(song, driven.of);
+    case "drive":
+    case "compressor": {
+      const first = firstThrough(song, id);
+      return first && soundOf(song, first.of);
     }
     default:
       return undefined;

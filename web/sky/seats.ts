@@ -1,6 +1,19 @@
 // What gathers around the ring you're at, and where each of those things sits.
-import { find, get, type Id, kept, needs, outermost, shapesOn, type Song, users } from "../song/model.ts";
-import { alongOne, drivenBy } from "../song/driving.ts";
+import {
+  find,
+  get,
+  type Id,
+  isEffect,
+  kept,
+  needs,
+  outermost,
+  pushedOf,
+  shapesOn,
+  type Song,
+  users,
+} from "../song/model.ts";
+import { alongOne, goingThrough } from "../song/effects.ts";
+import { strips } from "../song/mixing.ts";
 import { type Point, TAU } from "./ring.ts";
 
 /** The ring in the middle, where the whole song comes together. It holds the visits, so it isn't one of the things. */
@@ -14,11 +27,53 @@ export function neighbours(song: Song, id: Id): Id[] {
   const moving = thing?.kind === "shape"
     ? outermost(song, thing.moves.map(({ of }) => of))
     : [id, ...inside].flatMap((each) => shapesOn(song, each)).map((each) => each.id);
-  // What goes through a drive sits on one side of it and where it goes on the other. A drive on one line stays on it.
-  const driven = thing?.kind === "drive" ? drivenBy(song, id) : [];
+  // What goes through an effect sits on one side of it and where it goes on the other. An effect on one line stays on it.
+  const through = thing && isEffect(thing) ? [...goingThrough(song, id), ...soundsThrough(song, id)] : [];
   const beads = alongOne(song);
-  return [...new Set([...users(song, id), ...needs(song, id), ...inside, ...moving, ...driven])]
+  return [
+    ...new Set([
+      ...users(song, id),
+      ...needs(song, id),
+      ...inside,
+      ...moving,
+      ...through,
+      ...outOf(song, id),
+      ...pushed(song, id),
+    ]),
+  ]
     .filter((each) => !beads.has(each));
+}
+
+/** What comes out on the strips an effect is on. */
+function soundsThrough(song: Song, effect: Id): Id[] {
+  return strips(song).filter(({ through }) => through.includes(effect)).flatMap(({ hears }) => hears);
+}
+
+/**
+ * What makes room for a sound, and what a compressor or a strip makes room for. A
+ * compressor on one line has no place but that line, so both ends of the line come.
+ */
+function pushed(song: Song, id: Id): Id[] {
+  const thing = find(song, id), on = thing?.kind === "strip" ? thing.through : [id];
+  const by = on.flatMap((each) => {
+    const effect = find(song, each);
+    return effect?.kind === "compressor" && effect.by !== undefined ? [effect.by] : [];
+  });
+  const makingRoom = pushedOf(song, id).flatMap((each) => {
+    const bead = alongOne(song).get(each.id);
+    return bead ? [bead.from, bead.to] : [each.id];
+  });
+  return [...by, ...makingRoom];
+}
+
+/** The strip a sound comes out on, or the sounds a strip hears. There's nowhere to come out until there's a song. */
+function outOf(song: Song, id: Id): Id[] {
+  if (!song.visits.length) return [];
+  const thing = find(song, id);
+  if (thing?.kind === "strip") return [...thing.hears];
+  if (thing?.kind !== "sound" && thing?.kind !== "kit") return [];
+  const all = thing.kind === "kit" ? [id, ...thing.sounds] : [id];
+  return strips(song).filter(({ hears }) => hears.some((each) => all.includes(each))).map(({ id }) => id);
 }
 
 /** Where a neighbour sits around the ring you're at, and the most room it can take. */
@@ -79,11 +134,16 @@ export function firstHeard(song: Song): Map<Id, number> {
 export function directions(song: Song, id: Id, places: ReadonlyMap<Id, Point>): { id: Id; angle: number }[] {
   const from = places.get(id)!;
   const heard = id === CORE ? firstHeard(song) : null;
-  const inside = new Set(kept(song, id));
+  const inside = new Set(kept(song, id)), at = find(song, id);
   return neighbours(song, id).map((each) => {
     const thing = find(song, each);
     // A shape sits by the piece it moves, so its line doesn't have to cross the ring.
     const moved = thing?.kind === "shape" ? thing.moves.find(({ of }) => inside.has(of))?.of : undefined;
-    return { id: each, angle: heard?.get(each) ?? towards(from, places.get(moved ?? each)!) };
+    // What pushes a strip's compressor sits by what that holds down, for the same reason.
+    const holding = at?.kind === "strip" &&
+        pushedOf(song, each).some((compressor) => at.through.includes(compressor.id))
+      ? at.hears[0]
+      : undefined;
+    return { id: each, angle: heard?.get(each) ?? towards(from, places.get(moved ?? holding ?? each)!) };
   });
 }

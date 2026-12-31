@@ -1,0 +1,170 @@
+import assert from "node:assert/strict";
+import { read, write } from "../web/song/file.ts";
+import {
+  addEffect,
+  changeEffect,
+  duck,
+  otherKinds,
+  pushedBy,
+  pushers,
+  takeOff,
+} from "../web/song/effects.ts";
+import { changeStrip, stripFor } from "../web/song/mixing.ts";
+import { find, get, keepers, type Song, users, wires } from "../web/song/model.ts";
+import { plan } from "../web/song/play.ts";
+import { heldAt, heldOut } from "../web/sky/ring.ts";
+import { Engine, kits } from "../web/sound/engine.ts";
+import { heldBack, ratioFor } from "../web/sound/compressor.ts";
+import { orbits } from "../web/sky/orbits.ts";
+
+const RATE = 48000;
+const fivefold = read(await Deno.readTextFile(new URL("./fivefold.aster.json", import.meta.url)));
+const named = (song: Song, name: string, kind?: string) =>
+  song.things.find((each) => each.name === name && (!kind || each.kind === kind))!.id;
+const kit = fivefold.things.find((each) => each.kind === "kit")!.id;
+const kick = get(fivefold, kit, "kit").sounds[0]!;
+const bass = named(fivefold, "Harmonic Weight", "strip");
+const ducked = addEffect(fivefold, [{ strip: bass }], duck(kick));
+
+function play(song: Song, what: string, from: number, seconds: number, each?: (engine: Engine) => void) {
+  const engine = new Engine(RATE), made = plan(song, what);
+  engine.send({ kits: kits(song), plan: made, loop: false, play: from });
+  const count = Math.round(seconds * RATE / 128) * 128;
+  const left = new Float32Array(count), right = new Float32Array(count);
+  for (let at = 0; at < count; at += 128) {
+    engine.render(left.subarray(at, at + 128), right.subarray(at, at + 128));
+    each?.(engine);
+  }
+  return { left, right, engine, made };
+}
+const loudness = (samples: Float32Array) =>
+  Math.sqrt(samples.reduce((sum, value) => sum + value * value, 0) / samples.length);
+
+Deno.test("things are held down more the further past the start they go, and not at all below it", () => {
+  const how = { over: -20, ratio: 4 };
+  assert.equal(heldBack(-40, how), 0);
+  assert.equal(heldBack(-23, how), 0);
+  assert.ok(Math.abs(heldBack(-12, how) - 6) < 1e-9);
+  assert.ok(Math.abs(heldBack(0, how) - 15) < 1e-9);
+  let before = 0;
+  for (let loud = -30; loud <= 0; loud += 0.1) {
+    const now = heldBack(loud, how);
+    assert.ok(now >= before && now - before < 0.1, `${loud} dB`);
+    before = now;
+  }
+  // The ring's handle says how far down the loudest things are held.
+  assert.ok(Math.abs(ratioFor(15, -20) - 4) < 1e-9);
+  assert.ok(Math.abs(heldAt(heldOut(15)) - 15) < 1e-9);
+});
+
+/** A kick that a bass note comes in just after, in steps. The bass mostly keeps clear of it by itself. */
+const { hit, note } = (() => {
+  const { cues, tracks } = plan(ducked.song, bass);
+  const [heard, silent] = [false, true].map((quiet) =>
+    cues.filter(({ track }) => (tracks[track]!.out === null) === quiet)
+  );
+  for (const { at: note } of heard!) {
+    const hit = silent!.findLast(({ at }) => at <= note && note - at <= 2);
+    if (hit) return { hit: hit.at, note };
+  }
+  throw new Error("The bass never plays near the kick.");
+})();
+const seconds = (steps: number) => steps * 60 / (fivefold.tempo * 4);
+
+Deno.test("the bass makes room when the kick plays, and is untouched when it doesn't", () => {
+  const first = Math.round(seconds(note - hit) * RATE), long = Math.round(0.05 * RATE);
+  const during = ({ left }: { left: Float32Array }) => loudness(left.subarray(first, first + long));
+  const plain = play(fivefold, bass, hit, 1), held = play(ducked.song, bass, hit, 1);
+  const down = 20 * Math.log10(during(plain) / during(held));
+  assert.ok(down > 3 && down < 20, `${down} dB`);
+  const idle = changeEffect(ducked.song, ducked.id, "compressor", { over: 0, ratio: 1 });
+  const same = play(idle, bass, hit, 1);
+  same.left.forEach((value, i) => assert.ok(Math.abs(value - plain.left[i]!) < 1e-4));
+});
+
+Deno.test("by itself, the bass still makes room for a kick you can't hear", () => {
+  const { made } = play(ducked.song, bass, 0, 0.01);
+  const silent = made.tracks.filter(({ out }) => out === null);
+  assert.ok(silent.length);
+  assert.ok(silent.every(({ sound }) => sound === kit));
+  assert.ok(
+    made.cues.filter(({ track }) => made.tracks[track]!.out === null).every(({ piece }) => piece === 0),
+  );
+  // Without anything pushing, only the bass is there at all.
+  assert.ok(plan(fivefold, bass).tracks.every(({ out }) => out !== null));
+});
+
+Deno.test("a kick turned all the way down still pushes", () => {
+  const strip = stripFor(ducked.song, kick)!;
+  const ghost = changeStrip(ducked.song, strip.id, { level: 0 });
+  const { lanes } = plan(ghost, "song");
+  let held = 0;
+  const { made } = play(ghost, "song", hit, 0.2, (engine) => {
+    const meters = new Float32Array(engine.metered);
+    engine.meters(meters);
+    held = Math.max(held, meters[2 * lanes.length + 1]!);
+  });
+  assert.equal(made.compressors[0], ducked.id);
+  assert.ok(held > 3, `${held} dB`);
+});
+
+Deno.test("a compressor comes, goes and changes what it goes by without a click", () => {
+  const versions = [ducked.song, pushedBy(ducked.song, ducked.id, null), ducked.song, fivefold];
+  let block = 0, at = 0;
+  const steepest = (samples: Float32Array) =>
+    samples.reduce((most, value, i) => i ? Math.max(most, Math.abs(value - samples[i - 1]!)) : 0, 0);
+  const steady = play(fivefold, bass, hit, 2);
+  const changed = play(fivefold, bass, hit, 2, (engine) => {
+    if (++block % 150) return;
+    engine.send({ plan: plan(versions[at++ % versions.length]!, bass) });
+  });
+  assert.ok(at >= 4 && steepest(steady.left) > 0.001);
+  assert.ok(steepest(changed.left) < steepest(steady.left) * 1.5);
+});
+
+Deno.test("both sides are held down together", () => {
+  const { song, id } = addEffect(changeStrip(fivefold, bass, { side: 0 }), [{ strip: bass }], duck(kick));
+  assert.ok(id);
+  const { left, right } = play(song, bass, hit, 2);
+  assert.ok(loudness(left) > 0.001);
+  left.forEach((value, i) => assert.ok(Math.abs(value - right[i]!) < 1e-6));
+});
+
+Deno.test("what pushes a compressor is out in the open, with a line to it", () => {
+  assert.equal(keepers(fivefold).get(kick), kit);
+  assert.equal(keepers(ducked.song).get(kick), undefined);
+  assert.ok(orbits(ducked.song).places.has(kick));
+  assert.ok(
+    wires(ducked.song).some(({ from, to, verb }) => from === kick && to === ducked.id && verb === "pushes"),
+  );
+  // It isn't something the kick is part of.
+  assert.deepEqual(users(ducked.song, kick), users(fivefold, kick));
+  assert.deepEqual(read(write(ducked.song)), ducked.song);
+});
+
+Deno.test("without what pushed it, a compressor goes by what goes through it", () => {
+  const compressor = get(ducked.song, ducked.id, "compressor");
+  assert.equal(compressor.by, kick);
+  const alone = get(pushedBy(ducked.song, ducked.id, null), ducked.id, "compressor");
+  assert.ok(!("by" in alone));
+  const lead = named(fivefold, "Refracted Air", "sound");
+  const pushed = pushedBy(ducked.song, ducked.id, lead);
+  assert.equal(get(pushed, ducked.id, "compressor").by, lead);
+  assert.equal(plan(pushedBy(ducked.song, ducked.id, kit), "song").ears[0]!.hears.length, 4);
+  const off = takeOff(ducked.song, ducked.id, [{ strip: bass }]);
+  assert.equal(find(off, ducked.id), undefined);
+  assert.ok(find(off, kick));
+});
+
+Deno.test("every drum and sound that isn't going through it could push it, drums first", () => {
+  const all = pushers(fivefold, [{ strip: bass }]);
+  assert.equal(all[0], kick);
+  assert.ok(!all.includes(get(fivefold, bass, "strip").hears[0]!));
+  assert.equal(new Set(all).size, all.length);
+  // What makes room keeps making room, whichever kind you change it to.
+  for (const { song } of otherKinds(ducked.song, ducked.id)) {
+    const { by, gain } = get(song, ducked.id, "compressor");
+    assert.equal(by, kick);
+    assert.equal(gain, 0);
+  }
+});

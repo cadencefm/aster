@@ -11,6 +11,7 @@ import {
   get,
   type Hit,
   type Id,
+  isEffect,
   isMaterial,
   limits,
   type Material,
@@ -28,6 +29,7 @@ import {
   type Visit,
 } from "./model.ts";
 import { addSound, copySound, isPart, takeApart } from "./making.ts";
+import { removeStrip } from "./mixing.ts";
 import { glass, halo, kit, round } from "./sounds.ts";
 import { usual } from "./play.ts";
 import { stretched } from "./shape.ts";
@@ -43,8 +45,6 @@ export function emptySong(name = "New song"): Song {
     scale: "major",
     swing: 0,
     level: 0.7,
-    room: 2.4,
-    echo: 3,
     things: [],
     visits: [],
   };
@@ -138,17 +138,9 @@ export function another(song: Song, id: Id): Made {
   return copyIn(song, [thing]);
 }
 
-function mixFor(song: Song, material: Material): Omit<Part, "id" | "stretches"> {
-  // It arrives through whatever it goes through where it's played already.
-  const quiet = { side: 0, octave: 0, silent: false, through: usual(song, material.id) };
-  if (material.kind === "beat") return { level: 0.8, room: 0.06, echo: 0, ...quiet };
-  if (material.kind === "chords") return { level: 0.6, room: 0.4, echo: 0, ...quiet };
-  // A shape is only heard in what it moves.
-  if (material.kind === "shape") return { level: 0.7, room: 0, echo: 0, ...quiet };
-  const phrase = material.kind === "follow" ? get(song, material.phrase, "phrase") : material;
-  return phrase.octave < 0
-    ? { level: 0.75, room: 0.03, echo: 0, ...quiet }
-    : { level: 0.65, room: 0.3, echo: 0.24, ...quiet };
+/** Something you bring in arrives as its strip has it, through whatever it goes through where it's played already. */
+function arrives(song: Song, { id }: Material): Omit<Part, "id" | "stretches"> {
+  return { level: 1, octave: 0, silent: false, through: usual(song, id) };
 }
 
 export function addSection(song: Song): Made {
@@ -180,7 +172,7 @@ export function bringIn(song: Song, section: Id, plays: Id): Song {
   const id = fresh(into.parts.map((part) => part.id), "part");
   return put(song, {
     ...into,
-    parts: [...into.parts, { id, stretches: [{ from: 0, plays: material.id }], ...mixFor(song, material) }],
+    parts: [...into.parts, { id, stretches: [{ from: 0, plays: material.id }], ...arrives(song, material) }],
   });
 }
 
@@ -300,11 +292,19 @@ export function removePart(song: Song, section: Id, part: Id): Song {
   return { ...next, visits: next.visits.map((each) => each.section === section ? forget(each, part) : each) };
 }
 
-/** Every part goes on without it. */
-function withoutDrive(song: Song, id: Id): Song {
+/** Everything goes on without it. */
+function withoutEffect(song: Song, id: Id): Song {
   const off = <T extends { readonly through?: readonly Id[] }>(way: T): T =>
     way.through?.includes(id) ? { ...way, through: way.through.filter((each) => each !== id) } : way;
-  const all = sections(song).reduce((next, each) => put(next, { ...each, parts: each.parts.map(off) }), song);
+  const all = song.things.reduce(
+    (next, each) =>
+      each.kind === "section"
+        ? put(next, { ...each, parts: each.parts.map(off) })
+        : each.kind === "strip"
+        ? put(next, off(each))
+        : next,
+    song,
+  );
   // What a visit does differently can be the same again without it.
   return prune(song.visits.reduce((next, { section, changes }, index) =>
     Object.entries(changes).reduce(
@@ -317,7 +317,8 @@ export function remove(song: Song, id: Id): Song {
   const thing = find(song, id);
   if (!thing) return song;
   if (isPart(song, thing)) return takeApart(song, id);
-  if (thing.kind === "drive") return withoutDrive(song, id);
+  if (isEffect(thing)) return withoutEffect(song, id);
+  if (thing.kind === "strip") return removeStrip(song, id);
   if (thing.kind === "sound" || thing.kind === "kit") {
     throw new Error("Something still plays through this.");
   }

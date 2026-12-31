@@ -172,7 +172,8 @@ they're made of the same metal, which a list of settings would never tell you.
 - **The recipe.** Both sounds are built with the same filter, and every note runs its own copy of it. Change
   it once and both change, but the sounds never touch each other. That's what sharing is in Aster today.
 - **The sound itself.** Both sounds go into one filter that's running all the time, as they would into a room
-  or an echo. Now they do affect each other: a loud kick can push everything else down.
+  or an echo. Now they do affect each other: a loud kick can push everything else down. That's what an effect
+  on a strip does.
 
 The recipe is material, so it sits among the sounds that use it. A shared room is somewhere the sound goes
 afterwards, so it belongs one shell further out. That may be enough to tell them apart.
@@ -239,16 +240,18 @@ shells, the change from one to the other has a place: every line up to a sound c
 out from it would carry sound. Those lines could be thick and glow with how loud they are right now, so you'd
 see where the sound goes quiet.
 
-A drive's bead is on the notes' side, on the line from a section to what it plays. That's where the choice is
-made: _play this, through that_. The driving itself happens out among the sounds, where the drive's own ring
-is. So a bead there is a request. When you're at the drive, you see the line come in as notes and turn into
-sound, with a dot where it does.
+That's how it works now. Lines out from a sound carry sound, and glow with how loud it is.
+
+A drive's bead on a part is on the notes' side, on the line from a section to what it plays. That's where the
+choice is made: _play this, through that_. The driving itself happens out among the sounds, where the drive's
+own ring is. So a bead there is a request. When you're at the drive, you see the line come in as notes and
+turn into sound, with a dot where it does.
 
 ### Effects, shared rooms and feedback
 
 - An effect on one part has one input, so it's a **bead on its line**. Drive works that way.
-- A room or echo that many parts share could sit in a shell outside the sounds, since that's what the sound
-  passes on its way out. How heavy a line is there would be how much it sends.
+- A room or echo that many instruments share sits outside them, on a strip of its own, since that's what the
+  sound passes on its way out.
 - Every line runs outwards. **Feedback could be the one line that runs the other way**, so you'd never mistake
   it for anything else. It always needs a delay in it, and the delay would be something you can see on the
   line. A melody that answers itself is the same shape, so one gesture could do both: send a line back to
@@ -258,31 +261,40 @@ sound, with a dot where it does.
 
 ### A mixer in the same sky
 
-Mixing is what happens to sound after it's made, so it has a natural place: the outermost shell, with what you
-hear as the edge of the sky. The words a mixer uses for its wiring could all be lines and stops:
+Mixing is what happens to sound after it's made, so it has the outermost shell, with what you hear as the edge
+of the sky. The words a mixer uses for its wiring are all lines and stops:
 
-| In a mixer | Here                                                                     |
-| ---------- | ------------------------------------------------------------------------ |
-| Insert     | A bead on one line                                                       |
-| Send       | A line from a part to a shared ring, heavier the more it sends           |
-| Return     | That ring's own line out to the edge                                     |
-| Group      | A ring that several lines go into and one comes out of                   |
-| Side-chain | A line from the kick to a bead on the bass, so you see what ducks what   |
-| Fader      | How heavy the line is, which you could pull on, with the number close by |
+| In a mixer | Here                                                                   |
+| ---------- | ---------------------------------------------------------------------- |
+| Insert     | A bead on one line                                                     |
+| Channel    | A strip. However many parts play an instrument, they meet on one       |
+| Send       | A line from a strip to a shared one, brighter the more it sends        |
+| Return     | That ring's own line out to the edge                                   |
+| Group      | Not there yet. A strip that several strips go into, on their way out   |
+| Side-chain | A line from the kick to a bead on the bass, so you see what ducks what |
+| Fader      | How far out a strip's handle is, with the number in the middle         |
+| Automation | A shape a section plays, wired to the handle it moves                  |
 
-A side-chain is the interesting one, because the line doesn't carry sound to the edge. It carries how loud
-something is to something else, which is what an envelope or a shape does already. So a bead that something
-else moves might be all it takes.
+There's one kind of thing behind all of it. An instrument's strip hears a sound, and a return's strip hears
+what others send it. Both have a level, a side and effects on the way out.
 
-Sharing a drive shares its recipe: each part runs its own copy. A compressor on a group has to share the
-sound, or the parts won't push each other down. That's when the difference between those two will need to
-show.
+- **Fewer lines the further out you go.** Many parts meet at an instrument, instruments meet at the edge. Our
+  first drawing gave every part a line of its own to the edge, and a long song had over a hundred.
+- **A part keeps a level of its own,** before it meets the others. It's for balancing two melodies on one
+  instrument. The mix belongs to the strip.
+- **A side-chain doesn't carry sound to the edge.** It carries how loud something is to something else, so its
+  line runs along the shell and not out of it, in the compressor's colour.
+- **An effect can go in two places, and they sound different.** On a part it works on that part alone, and
+  only in the sections that ask for it. On a strip it works on everything the instrument plays at once, so one
+  note can push another down.
+- **Two hands on one knob add together.** When two shapes move the same thing, both count. Nothing has to win,
+  and taking one away leaves the other as it was.
 
 ## What could go wrong
 
-- **One sound can be played by many parts, each at its own level.** A level belongs to a part in a section,
-  but the lines out of a sound start after every part has met there. The mixing shell will have to say whose
-  sound is whose, or give each part a line of its own from there on.
+- **A busy mix is mostly shapes.** In a long song that was mixed by hand, more shapes than sounds sit in the
+  sounds' shell, and nearly all of them belong to one section. What only one section uses might belong inside
+  that section, the way a wave belongs inside its sound.
 - **Beads could crowd a line** the way names crowd a small sky. A part can have up to four, which fits. More
   would need to gather up when there's no room and spread out as you come closer.
 - **How hard something goes in isn't on the bead.** Two parts can share a drive and be pushed very
@@ -308,10 +320,9 @@ Each is small and answers one question.
 | Give one visit its own last bar                          | You never wonder whether you've changed the others                   |
 | Let a tune take a beat's rhythm                          | You can write in the result and guess right about what will change   |
 | Drop a filter that opens to a pattern on a line          | One bead can hold a small ring of its own and still read as one      |
-| Duck the bass with the kick                              | You can see what's ducking what before you hear it                   |
+| Keep a shape inside the only section that plays it       | The whole sky gets calmer, and you still know where to look for it   |
 
-Shapes and the first bead are in: a drive you can see, hear and take off in one move. How they feel can only
-be judged by hand.
+Shapes, drives, strips and ducking are in. How they feel can only be judged by hand.
 
 ## What a fifteen-minute song showed
 
@@ -331,13 +342,18 @@ It isn't in this repository, because we can't license the music.
   low and high came about twice as close to the original, and its notes stand out as sharply as they should.
   The same drive on the 808 took it further away, because in the original a compressor follows it and gives
   the drums back their edge.
+- **The whole mix fits on four strips and an echo.** The original has one distortion and one compressor, and
+  switches instruments in and out of them. Here that's one drive and one compressor in the sky, with a line
+  from each part that goes through.
+- **A section's mix is one flat shape.** Most of the mixing was knobs that sit somewhere else for a section
+  and stay there. One shape sets them all, and only the knobs that really move need their own.
+- **Its compressor brings the level back up.** We only found that by comparing with a recording of the
+  original. With 14 dB of gain after it, our loudness from bar to bar is typically within 2 dB.
 
 What it still couldn't say, roughly in the order you'd miss it:
 
-1. A filter that opens to a pattern, and a compressor. Both sit on a part, so they're beads.
-2. Level, side and echo that move during a section, not only from one visit to the next.
-3. The same melody three semitones lower, without writing it again. That's a bead too.
-4. An echo that has a place and movement of its own.
+1. A filter that opens to a pattern. It sits on a part, so it's a bead.
+2. The same melody three semitones lower, without writing it again. That's a bead too.
 
 ## Tried and put aside
 

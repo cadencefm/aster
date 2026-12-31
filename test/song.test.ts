@@ -24,7 +24,8 @@ import {
 } from "../web/song/edit.ts";
 import { firstLight } from "../web/song/example.ts";
 import { read, write } from "../web/song/file.ts";
-import { get, playedBy, type Song, soundOf } from "../web/song/model.ts";
+import { find, get, playedBy, type Song, soundOf } from "../web/song/model.ts";
+import { stripOf } from "../web/song/mixing.ts";
 import { chordName, chordNumeral, chordTones, noteName, pitch } from "../web/song/pitch.ts";
 import { cycle, heads, heardIn, plan, strikes } from "../web/song/play.ts";
 
@@ -136,22 +137,23 @@ Deno.test("one visit can have its own mix, and what it leaves alone still comes 
   const { song, section } = small(), part = get(song, section, "section").parts[0]!;
   assert.equal(plan(song, "song").tracks.length, 1);
   const quiet = changePart(song, section, part.id, { level: 0.1 }, 1);
-  const wide = changePart(quiet, section, part.id, { side: -1 });
-  const { tracks, cues } = plan(wide, "song");
-  assert.deepEqual(tracks.map(({ level, side }) => [level, side]), [[part.level, -1], [0.1, -1]]);
+  const loud = changePart(quiet, section, part.id, { level: 2 });
+  const { tracks, cues } = plan(loud, "song");
+  assert.deepEqual(tracks.map(({ level }) => level), [2, 0.1]);
   assert.ok(cues.every((cue) => cue.track === (cue.at < 64 ? 0 : 1)));
-  assert.deepEqual(read(write(wide)), wide);
-  assert.deepEqual(plan(wide, section).tracks.length, 1);
+  assert.deepEqual(read(write(loud)), loud);
+  assert.deepEqual(plan(loud, section).tracks.length, 1);
   assert.deepEqual(changePart(quiet, section, part.id, { level: part.level }, 1), song);
 });
 
 Deno.test("anything you make can be heard", () => {
   for (const add of [addPhrase, addChords, addBeat]) {
     const made = add(emptySong());
-    const thing = made.song.things.at(-1)!;
+    const thing = find(made.song, made.id)!;
     assert.ok(thing.kind === "phrase" || thing.kind === "chords" || thing.kind === "beat");
     assert.equal(soundOf(made.song, thing), thing.sound);
     assert.ok(kits(made.song)[thing.sound]!.every((patch) => patch.stages.length));
+    assert.ok(stripOf(made.song, thing.sound, 0)!.level > 0);
   }
 });
 

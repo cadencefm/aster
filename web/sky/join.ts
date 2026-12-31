@@ -1,11 +1,32 @@
 // What happens when you drop one thing on another.
 import { bringIn, follow, playFrom, playThrough, visit } from "../song/edit.ts";
-import { putThrough, wherePlayed } from "../song/driving.ts";
-import { moves, share } from "../song/making.ts";
-import { movable, wireTo } from "../song/shaping.ts";
-import { find, type Id, isMaking, isMaterial, isPlayed, type Song, type Thing } from "../song/model.ts";
+import { pushedBy, putThrough, wherePlayed } from "../song/effects.ts";
+import { isPart, moves, share } from "../song/making.ts";
+import { sendTo } from "../song/mixing.ts";
+import { dials, movable } from "../song/shape.ts";
+import { wireTo } from "../song/shaping.ts";
+import {
+  find,
+  type Id,
+  isEffect,
+  isMaking,
+  isMaterial,
+  isPlayed,
+  shapesParts,
+  type Song,
+  type Thing,
+} from "../song/model.ts";
 import type { Slot } from "./ring.ts";
 import { CORE } from "./seats.ts";
+
+/** What a shape does to what you drop it on. */
+const VERBS = {
+  filter: "opens",
+  wave: "bends",
+  drive: "pushes",
+  compressor: "loosens",
+  strip: "fades",
+} as const;
 
 export interface Join {
   /** Shown over the target before you let go. */
@@ -31,8 +52,18 @@ export function join(
   }
   const target = find(song, onto);
   if (!target) return null;
-  if (thing.kind === "drive" || target.kind === "drive") {
+  const shapes = thing.kind === "shape" || target.kind === "shape";
+  if (!shapes && (isEffect(thing) || isEffect(target))) {
     return through(song, thing, target, slot, visited);
+  }
+  if (thing.kind === "strip" && target.kind === "strip" && !target.hears.length) {
+    if (thing.sends.some(({ to }) => to === target.id)) return null;
+    return fits(
+      song,
+      `Send ${thing.name} to ${target.name}`,
+      onto,
+      (song) => sendTo(song, carried, onto, 0.25),
+    );
   }
   if (target.kind === "section" && isMaterial(thing)) {
     const part = slot && target.parts[slot.part];
@@ -69,8 +100,8 @@ export function join(
     // On a whole sound, it's how bright it is that moves.
     const onto = moved.kind === "sound" ? find(song, moved.through.at(-1) ?? "") : moved;
     if (!movable(onto)) return null;
-    const verb = `${shape.name} ${onto.kind === "filter" ? "opens" : "bends"} ${moved.name}`;
-    return fits(song, verb, shape.id, (song) => wireTo(song, shape.id, onto.id));
+    const verb = `${shape.name} ${VERBS[onto.kind]} ${moved.name}`;
+    return fits(song, verb, shape.id, (song) => wireTo(song, shape.id, dials(onto)[0]!));
   }
   const [player, sound] = isMaterial(target) ? [target, thing] : [thing, target];
   if ((sound.kind === "sound" || sound.kind === "kit") && isMaterial(player)) {
@@ -95,17 +126,31 @@ export function join(
   return null;
 }
 
-/** Drop a drive on a melody to put it everywhere that melody plays, or on a part to put it only there. */
+/** Drop an effect on a melody to put it everywhere that melody plays, or on a part to put it only there. */
 function through(song: Song, thing: Thing, target: Thing, slot: Slot | null, visited: number | null) {
-  const [drive, other] = thing.kind === "drive" ? [thing, target] : [target, thing];
+  const [effect, other] = isEffect(thing) ? [thing, target] : [target, thing];
   const part = other.kind === "section" && slot ? other.parts[slot.part] : undefined;
   if (part) {
     const at = { section: other.id, part: part.id, ...(visited === null ? {} : { visit: visited }) };
-    return fits(song, `Put it through ${drive.name}`, other.id, (song) => putThrough(song, drive.id, [at]));
+    return fits(song, `Put it through ${effect.name}`, other.id, (song) => putThrough(song, effect.id, [at]));
+  }
+  if (
+    effect.kind === "compressor" && (other.kind === "kit" || other.kind === "sound" && !isPart(song, other))
+  ) {
+    return fits(
+      song,
+      `${other.name} pushes ${effect.name}`,
+      effect.id,
+      (song) => pushedBy(song, effect.id, other.id),
+    );
+  }
+  if (other.kind === "strip" && shapesParts(effect)) {
+    const verb = `Put all of ${other.name} through ${effect.name}`;
+    return fits(song, verb, target.id, (song) => putThrough(song, effect.id, [{ strip: other.id }]));
   }
   if (!isPlayed(other)) return null;
-  const verb = `Put ${other.name} through ${drive.name}`;
-  return fits(song, verb, target.id, (song) => putThrough(song, drive.id, wherePlayed(song, other.id)));
+  const verb = `Put ${other.name} through ${effect.name}`;
+  return fits(song, verb, target.id, (song) => putThrough(song, effect.id, wherePlayed(song, other.id)));
 }
 
 /** Offer a change only when there's room for it and it would change something. */
