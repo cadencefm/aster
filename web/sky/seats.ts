@@ -53,7 +53,7 @@ export function seats(near: readonly { id: Id; angle: number }[], out: number): 
 }
 
 /** How far apart two angles are, the short way round. */
-function off(a: number, b: number): number {
+export function off(a: number, b: number): number {
   return Math.abs(((a - b + TAU * 1.5) % TAU) - TAU / 2);
 }
 

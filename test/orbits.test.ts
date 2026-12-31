@@ -12,8 +12,10 @@ import {
   follow,
 } from "../web/song/edit.ts";
 import { read } from "../web/song/file.ts";
-import { get, playedBy, sections, type Song } from "../web/song/model.ts";
-import { apartBy, orbits } from "../web/sky/orbits.ts";
+import { addDrive, wherePlayed } from "../web/song/driving.ts";
+import { addShape } from "../web/song/shaping.ts";
+import { get, isPlayed, playedBy, sections, type Song, users } from "../web/song/model.ts";
+import { apartBy, clearOf, orbits } from "../web/sky/orbits.ts";
 import type { Point } from "../web/sky/ring.ts";
 import { CORE, neighbours } from "../web/sky/seats.ts";
 
@@ -36,6 +38,12 @@ function growing(): Song[] {
   for (let i = 0; i < 12; i++) made = keep(another(made.song, i % 2 ? tune.id : beat.id));
   for (let i = 0; i < 8; i++) made = keep(andThen(made.song, first.id));
   return steps;
+}
+/** The same song with a drive that two things share, and a shape. */
+function rich(song: Song): Song {
+  const [first, second] = song.things.filter((thing) => wherePlayed(song, thing.id).length > 0);
+  const drive = addDrive(song, [...wherePlayed(song, first!.id), ...wherePlayed(song, second!.id)]);
+  return addShape(drive.song, drive.song.things.find((thing) => thing.kind === "filter")!.id).song;
 }
 const turn = ({ x, y }: Point) => (Math.atan2(x, -y) + TAU) % TAU;
 
@@ -91,6 +99,41 @@ Deno.test("a part's line plays through exactly the sections that use it, in the 
       });
     }
   }
+});
+
+Deno.test("each shell says one thing: when it plays, then the notes, then the sound", () => {
+  for (const song of [...songs, ...songs.map(rich), ...growing()]) {
+    const { places } = orbits(song);
+    const far = (kinds: (thing: Song["things"][number]) => boolean) =>
+      song.things.filter(kinds).filter(({ id }) => places.get(id)!.within === undefined)
+        .map(({ id }) => Math.hypot(places.get(id)!.x, places.get(id)!.y));
+    const playing = far((thing) => thing.kind === "section"), notes = far(isPlayed);
+    const sound = far((thing) => thing.kind !== "section" && !isPlayed(thing));
+    if (playing.length) assert.ok(Math.max(...playing) < Math.min(...notes, ...sound), song.name);
+    if (sound.length) assert.ok(Math.max(...notes, 0) < Math.min(...sound), song.name);
+    assert.ok(Math.max(...sound, 0) - Math.min(...sound, Infinity) < 1e-6, "every sound is as far out");
+  }
+});
+
+Deno.test("a sound sits by the first part that uses it", () => {
+  for (const song of songs) {
+    const { places } = orbits(song);
+    for (const { id, kind } of song.things) {
+      if (kind !== "sound" && kind !== "kit" || places.get(id)!.within !== undefined) continue;
+      const first = Math.min(...users(song, id).map((user) => turn(places.get(user)!)));
+      const aside = Math.abs(turn(places.get(id)!) - first);
+      assert.ok(Math.min(aside, TAU - aside) < TAU / 8, `${id} is ${aside} away`);
+    }
+  }
+});
+
+Deno.test("things find the nearest place that's clear, or say there isn't one", () => {
+  const past = [{ at: 1, wide: 0.2 }];
+  assert.deepEqual(clearOf([{ angle: 2, past }], 0.3), [2]);
+  assert.deepEqual(clearOf([{ angle: 1.05, past }], 0.3), [1.2]);
+  // The first takes the near side, so the nearest place left is just past the other side.
+  assert.deepEqual(clearOf([{ angle: 0.9, past }, { angle: 0.9, past }], 0.3), [0.8, 1.2]);
+  assert.equal(clearOf([{ angle: 0, past: [{ at: 0, wide: 4 }] }], 0.3), null);
 });
 
 Deno.test("a song's first ring is in the middle until something bigger takes its place", () => {
