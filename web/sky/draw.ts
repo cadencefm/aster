@@ -23,7 +23,7 @@ import { chordSteps, cycle, partStrikes, spots, type Strike, strikes } from "../
 import { handles } from "../song/sounds.ts";
 import type { Layout } from "./layout.ts";
 import { colour, type Look, type Moment } from "./look.ts";
-import { comets } from "./orbits.ts";
+import type { Line } from "./orbits.ts";
 import { across, along, blend, round } from "./paths.ts";
 import { neighbours, SCORE } from "./seats.ts";
 import {
@@ -63,6 +63,9 @@ function sheer(hex: string, alpha: number): string {
 /** Numbers around the rim wait until the name under it has moved to the middle. */
 const numbers = (open: number) => between((open - 0.6) / 0.4) * 0.66;
 
+/** How heavy a part's line is where it only passes a section, and where it plays. */
+const PASSING = 0.7, PLAYING = 1.9;
+
 interface Frame {
   readonly song: Song;
   readonly look: Look;
@@ -98,6 +101,7 @@ export class Painter {
     const rest = Math.max(0.52, Math.min(0.66, 20 / lines.length)) * (look.hover && !look.near ? 0.8 : 1);
     this.#orbits(frame);
     for (const wire of lines) this.#wire(frame, wire, rest);
+    for (const line of layout.orbits?.of.lines ?? []) this.#partLine(frame, line, rest);
     for (const id of neighbours(song, SCORE)) this.#visitWire(frame, id, rest);
     this.#weave();
     const last = look.carried?.id ?? look.near;
@@ -237,10 +241,10 @@ export class Painter {
     const mine = Math.max(layout.gathering(wire.from), layout.gathering(wire.to));
     const quiet = mix(sounding ? 0.85 : rest, 0.4, layout.gathered);
     const light = Math.min(from.light, to.light) * (pointed ? 1 : mix(quiet, 1, mine));
-    // A comet already says which sections it plays in.
-    if (comets && wire.verb === "in" && !mine) return;
     const path = this.#path(frame, from, to, [wire.from, wire.to]);
-    this.#thread(path, colour(song, source), light, pointed ? 1 : mine);
+    // In the sky, a part's line is thin until it's playing.
+    const thin = wire.verb === "in" ? mix(PASSING, 1, mine) : 1;
+    this.#thread(path, colour(song, source), light, pointed ? 1 : mine, thin);
     if (sounding && isMaterial(source)) this.#sparks(frame, path, source, head, light);
     const verb = { tune: "the tune", chords: "the chords", plays: "heard as", in: "" }[wire.verb];
     if (verb && mine > 0.6) this.#label(verb, along(path, 0.5), (mine - 0.6) / 0.4);
@@ -273,30 +277,32 @@ export class Painter {
     // From the very middle, every way out is straight.
     if (!sky || near === 1 || [from, to].some((ring) => apart(ring, sky.middle) < ring.r)) return straight;
     const out = sky.of.track(...ends) * sky.scale;
-    return blend(round(from, to, sky.middle, out, 20 * sky.scale), straight, near);
+    const path = round(from, to, sky.middle, out, 20 * sky.scale, sky.of.turn(...ends));
+    return blend(path, straight, near);
   }
 
   /** `near` is 1 for a wire to what you're at or pointing to. Wires alike are one stroke, so sharing a lane doesn't double them. */
-  #thread(path: readonly Point[], hex: string, light: number, near: number) {
-    const key = `${hex} ${light.toFixed(2)} ${near.toFixed(2)}`;
+  #thread(path: readonly Point[], hex: string, light: number, near: number, weight = 1) {
+    const key = `${hex} ${light.toFixed(2)} ${near.toFixed(2)} ${weight.toFixed(2)}`;
     const alike = this.#threads.get(key);
     if (alike) alike.paths.push(path);
-    else this.#threads.set(key, { hex, light, near, paths: [path] });
+    else this.#threads.set(key, { hex, light, near, weight, paths: [path] });
   }
   readonly #threads = new Map<
     string,
-    { hex: string; light: number; near: number; paths: (readonly Point[])[] }
+    { hex: string; light: number; near: number; weight: number; paths: (readonly Point[])[] }
   >();
 
   #weave() {
     const c = this.#c;
-    for (const { hex, light, near, paths } of [...this.#threads.values()].sort((a, b) => a.near - b.near)) {
+    const threads = [...this.#threads.values()].sort((a, b) => a.near - b.near || a.weight - b.weight);
+    for (const { hex, light, near, weight, paths } of threads) {
       c.beginPath();
       for (const path of paths) {
         path.forEach((p, i) => i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y));
       }
-      c.strokeStyle = sheer(hex, light * mix(0.42, 0.72, near));
-      c.lineWidth = mix(1.1, 1.5, near);
+      c.strokeStyle = sheer(hex, light * mix(0.42, 0.72, near) * Math.min(1, weight));
+      c.lineWidth = mix(1.1, 1.5, near) * weight;
       c.stroke();
       for (const path of paths) {
         this.#disc(path[0]!, mix(1.8, 2.6, near), sheer(hex, light));
@@ -319,30 +325,32 @@ export class Painter {
     }
   }
 
-  /** Faint circles where things go round. Pointing at a part shows its comet, which goes round every section it plays in. */
-  #orbits({ song, look, layout }: Frame) {
+  /** Faint circles where things go round. */
+  #orbits({ layout }: Frame) {
     const sky = layout.orbits;
     if (!sky) return;
-    const { middle, scale, of } = sky, quiet = 1 - layout.gathered;
-    for (const out of of.orbits) if (out) this.#circle(middle, out * scale, sheer("#cdd6f4", 0.07 * quiet));
-    const c = this.#c;
-    for (const { of: id, points } of of.loops) {
-      const lit = look.hover === id;
-      if (!lit && !comets) continue;
-      const hex = colour(song, find(song, id)!);
-      c.beginPath();
-      points.forEach((p, i) => {
-        const x = middle.x + p.x * scale, y = middle.y + p.y * scale;
-        if (i) c.lineTo(x, y);
-        else c.moveTo(x, y);
+    const light = 0.07 * (1 - layout.gathered);
+    for (const out of sky.of.orbits) {
+      if (out) this.#circle(sky.middle, out * sky.scale, sheer("#cdd6f4", light));
+    }
+  }
+
+  /** A part's line is heavy wherever it plays, so you can see it stop and come back. */
+  #partLine({ song, look, layout }: Frame, { of: id, runs }: Line, rest: number) {
+    const { middle, scale, of } = layout.orbits!, lit = look.hover === id ? 1 : 0;
+    const hex = colour(song, find(song, id)!);
+    for (const run of runs) {
+      run.forEach((here, i) => {
+        // A stretch of one section is only the way in to its stop.
+        const next = run[i + 1] ?? (run.length === 1 ? here : null);
+        if (!next) return;
+        const from = layout.ring(here)!, to = layout.ring(next)!;
+        const near = Math.max(...[id, here, next].map((each) => layout.holding(each)));
+        const light = Math.min(from.light, to.light) * (1 - ease(near)) * (lit || rest);
+        if (light < 0.01) return;
+        const path = round(from, to, middle, of.track(id, here) * scale, 20 * scale, of.turn(here, next));
+        this.#thread(next === here ? path.slice(0, 2) : path, hex, light, lit, PLAYING);
       });
-      if (lit) {
-        c.fillStyle = sheer(hex, quiet * 0.1);
-        c.fill();
-      }
-      c.strokeStyle = sheer(hex, quiet * (lit ? (comets ? 0.85 : 0.5) : look.hover ? 0.2 : 0.36));
-      c.lineWidth = lit && comets ? 1.7 : 1.1;
-      c.stroke();
     }
   }
 

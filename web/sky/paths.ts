@@ -5,10 +5,18 @@ import { apart, between, mix, type Point, type Ring, TAU } from "./ring.ts";
 
 const POINTS = 40;
 
-/** Around the middle, `out` pixels from it. */
-export function round(from: Ring, to: Ring, middle: Point, out: number, corner: number): Point[] {
+/** Around the middle, `out` pixels from it, by whichever way is nearest to `about` how far round. */
+export function round(
+  from: Ring,
+  to: Ring,
+  middle: Point,
+  out: number,
+  corner: number,
+  about = 0,
+): Point[] {
   const a = polar(middle, from), b = polar(middle, to);
-  const turn = ((b.angle - a.angle + TAU * 1.5) % TAU) - TAU / 2;
+  const more = b.angle - a.angle - about;
+  const turn = about + more - TAU * Math.round(more / TAU);
   const start = a.out + Math.sign(out - a.out) * from.r, end = b.out + Math.sign(out - b.out) * to.r;
   const bend = Math.min(Math.abs(turn) / 2, corner / Math.max(1, out)) * Math.sign(turn);
   const at = (angle: number, far: number) => ({
