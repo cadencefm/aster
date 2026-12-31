@@ -27,7 +27,7 @@ function playing(song: Song, loop = true): Engine {
 }
 
 /** Somewhere for things to come out, just as they are. */
-const out = { id: "out", level: 1, side: 0, through: [], sends: [] };
+const out = { id: "out", level: 1, side: 0, through: [], direct: true, sends: [] };
 
 function touching(patch: Patch, pitch: number, seconds: number): Engine {
   const engine = new Engine(rate);

@@ -33,14 +33,16 @@ import {
   STEPS_PER_BAR,
   STEPS_PER_BEAT,
   stretchAt,
+  type Strip,
   type Thing,
   type Wave,
 } from "../song/model.ts";
-import { type Bead, changeEffect, slide, takeOff } from "../song/effects.ts";
+import { type Bead, changeEffect, onSound, slide, takeOff } from "../song/effects.ts";
 import { changeMaking } from "../song/making.ts";
+import { changeStrip, sendTo } from "../song/mixing.ts";
 import { drawTo, moveCorner, removeCorner, settle } from "../song/shape.ts";
 import { chordTones, pitch } from "../song/pitch.ts";
-import { chordAt, chordSteps, cycle, spots, type Strike, strikes } from "../song/play.ts";
+import { byItself, chordAt, chordSteps, cycle, spots, type Strike, strikes } from "../song/play.ts";
 import {
   choose,
   DIAL_TURN,
@@ -92,6 +94,18 @@ import {
   where,
 } from "./ring.ts";
 import { cornerOf } from "./shaped.ts";
+import {
+  againAt,
+  againOut,
+  ECHO_TURN,
+  faderAt,
+  faderOut,
+  roomFor,
+  roomTurn,
+  sendTurn,
+  sideFor,
+  sideTurn,
+} from "./strips.ts";
 import { brightTurn } from "./voicing.ts";
 import { sample } from "./workshop.ts";
 
@@ -521,12 +535,14 @@ export class Hands {
   }
 
   /** Taking an effect off one line. Anything else that goes through it still does. */
-  #pullOff({ effect, from, to, all }: Bead): { verb: string; run: (song: Song) => Song; says: string } {
+  #pullOff(bead: Bead): { verb: string; run: (song: Song) => Song; says: string } {
+    const { effect, from, to, all } = bead;
     const [name, what, where] = [effect, from, to].map((id) => find(this.#desk.book.song, id)!.name);
+    const off = onSound(bead) ? where : `${what} in ${where}`;
     return {
-      verb: `Take it off ${what} in ${where}`,
+      verb: `Take it off ${off}`,
       run: (song) => takeOff(song, effect, all),
-      says: `Took ${name} off ${what} in ${where}. Undo brings it back.`,
+      says: `Took ${name} off ${off}. Undo brings it back.`,
     };
   }
 
@@ -542,9 +558,9 @@ export class Hands {
         : null;
       const joined = target && join(kept, effect, target.id, slot, look.visit);
       if (joined) return { verb: joined.verb, run: (song) => joined.run(song).song };
-      const plays = layout.ring(bead.from)!, section = layout.ring(bead.to)!;
+      const source = layout.ring(bead.from)!, user = layout.ring(bead.to)!;
       const straight = Math.max(layout.holding(bead.from), layout.holding(bead.to)) === 1;
-      const line = straight ? offLine(section, plays, at) : { along: 0, off: apart(hung, at) };
+      const line = straight ? offLine(bead, source, user, at) : { along: 0, off: apart(hung, at) };
       if (line.off > OFF) return this.#pullOff(bead);
       const to = straight ? placeAt(line.along, bead.of) : bead.place;
       if (to === bead.place) return null;
@@ -628,9 +644,28 @@ export class Hands {
           move: () => {},
           end: () => sample(this.#desk, thing.sounds[pieceAt(thing.sounds.length, out)]!),
         };
-      case "room":
-      case "echo":
       case "strip":
+        return this.#knobs(ring, thing.id, at, this.#strip(thing));
+      case "room": {
+        const turn = roomTurn(thing.seconds);
+        return this.#knobs(ring, thing.id, at, [{
+          turn,
+          out: faderOut(0),
+          set: (by) => changeEffect(song, thing.id, "room", { seconds: roomFor(turn + by) }),
+        }]);
+      }
+      case "echo": {
+        const turn = thing.steps / ECHO_TURN;
+        return this.#knobs(ring, thing.id, at, [{
+          turn,
+          out: againOut(thing.again),
+          set: (by, out) =>
+            changeEffect(song, thing.id, "echo", {
+              steps: between(Math.round((turn + by) * ECHO_TURN), 1, ECHO_TURN - 1),
+              again: againAt(out),
+            }),
+        }]);
+      }
       case "wave":
       case "noise":
         return { move: () => {}, end: () => sample(this.#desk, thing.id) };
@@ -1061,7 +1096,7 @@ export class Hands {
       },
       end: () => {
         if (!dragged) {
-          if (player.what === "song" || !player.playing) {
+          if (byItself(this.#desk.book.song, player.what).song || !player.playing) {
             player.aim("song");
             player.seek(all[start]!.start);
           }
@@ -1086,6 +1121,26 @@ export class Hands {
         if (!player.playing) sample(this.#desk, id);
       },
     };
+  }
+
+  /** Its level and its side are one knob, and each send is another. */
+  #strip({ id, level, side, sends }: Strip): Knob[] {
+    const { song } = this.#desk.book;
+    return [
+      {
+        turn: sideTurn(side),
+        out: faderOut(level),
+        set: (by, out) => {
+          const to = sideFor(sideTurn(side) + by);
+          return changeStrip(song, id, { level: faderAt(out), side: Math.abs(to) < 0.04 ? 0 : to });
+        },
+      },
+      ...sends.map(({ to, level }, i): Knob => ({
+        turn: sendTurn(i, sends.length),
+        out: faderOut(level),
+        set: (_, out) => sendTo(song, id, to, faderAt(out)),
+      })),
+    ];
   }
 
   /** How long a note takes to rise, fall and let go. */

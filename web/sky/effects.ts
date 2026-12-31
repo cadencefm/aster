@@ -2,22 +2,23 @@
 import type { Choice, Desk, Option } from "../desk.ts";
 import {
   addEffect,
-  changeEffect,
   characters,
   goingThrough,
   ownEffect,
   putThrough,
+  type Route,
   wherePlayed,
 } from "../song/effects.ts";
-import type { At } from "../song/edit.ts";
-import { type Drive, find, type Id, isPlayed, type Song, users } from "../song/model.ts";
+import { strips } from "../song/mixing.ts";
+import { type Effect, find, type Id, isPlayed, type Song, users } from "../song/model.ts";
 import { type Compass, MANY, rings } from "./choices.ts";
+import { another } from "./mixer.ts";
 
-/** Every way to drive some parts: a new drive of each character, or one that's already in the song. */
-export function waysThrough(song: Song, all: readonly At[]): (() => Choice)[] {
+/** Every way to drive something: a new drive of each character, or one that's already in the song. */
+export function waysThrough(song: Song, all: readonly Route[]): (() => Choice)[] {
   const already = song.things.filter((each) => each.kind === "drive").slice(0, MANY);
   return [
-    ...characters.map((like) => () => {
+    ...characters.drive.map((like) => () => {
       const made = addEffect(song, all, like);
       return { label: like.name, song: made.song, shows: made.id };
     }),
@@ -39,54 +40,23 @@ export function driveIt({ book: { song } }: Desk, id: Id): Option | undefined {
   };
 }
 
-export function driving(desk: Desk, thing: Drive): Compass {
+export function effect(desk: Desk, thing: Effect): Compass {
   const { song } = desk.book, { id } = thing, using = users(song, id);
-  const already = new Set(goingThrough(song, id));
-  const inSection = (id: Id) => users(song, id).some((user) => find(song, user)!.kind === "section");
-  const others = song.things.filter((each) => isPlayed(each) && !already.has(each.id) && inSection(each.id));
   const to = using.find((each) => each === desk.came) ?? using[0];
   return {
-    up: {
-      label: "Another kind",
-      asks: "How hard should it be pushed?",
-      choices: () =>
-        rings(
-          characters.map((each) => ({
-            each,
-            song: changeEffect(song, id, "drive", { push: each.push, edge: each.edge, level: each.level }),
-          }))
-            .filter(({ each }) =>
-              each.push !== thing.push || each.edge !== thing.edge || each.level !== thing.level
-            )
-            .map(({ each, song }) => () => ({ label: each.name, song, shows: id })),
-        ),
-    },
-    ...(others.length
-      ? {
-        right: {
-          label: "Drive more",
-          asks: "What else should go through it?",
-          choices: () =>
-            rings(
-              others.slice(0, MANY).map((each) => () => ({
-                label: each.name,
-                song: putThrough(song, id, wherePlayed(song, each.id)),
-                shows: each.id,
-              })),
-            ),
-        },
-      }
-      : {}),
+    up: another(song, thing),
+    // A room or an echo is somewhere to send things, so that's where you'd send more.
+    ...(thing.kind === "drive" ? { right: more(song, id) } : {}),
     ...(using.length > 1
       ? {
         left: {
           label: "Split it off",
-          asks: "Which section should have its own copy?",
+          asks: "Which one should have its own copy?",
           choices: () =>
             rings(
-              using.slice(0, MANY).map((section) => () => {
-                const made = ownEffect(song, id, section);
-                return { label: find(song, section)!.name, song: made.song, shows: made.id, goes: made.id };
+              using.slice(0, MANY).map((user) => () => {
+                const made = ownEffect(song, id, user);
+                return { label: find(song, user)!.name, song: made.song, shows: made.id, goes: made.id };
               }),
             ),
         },
@@ -100,5 +70,30 @@ export function driving(desk: Desk, thing: Drive): Compass {
         },
       }
       : {}),
+  };
+}
+
+/** What else could go through it: more strips if it's on one, or else more of what sections play. */
+function more(song: Song, id: Id): Option {
+  const onStrips = strips(song).some(({ through }) => through.includes(id));
+  const already = new Set(goingThrough(song, id));
+  const inSection = (id: Id) => users(song, id).some((user) => find(song, user)!.kind === "section");
+  const others: [Id, readonly Route[]][] = onStrips
+    ? strips(song).filter(({ through }) => !through.includes(id)).map((
+      each,
+    ) => [each.id, [{ strip: each.id }]])
+    : song.things.filter((each) => isPlayed(each) && !already.has(each.id) && inSection(each.id))
+      .map((each) => [each.id, wherePlayed(song, each.id)]);
+  return {
+    label: "Drive more",
+    asks: "What else should go through it?",
+    choices: () =>
+      rings(
+        others.slice(0, MANY).map(([each, all]) => () => ({
+          label: find(song, each)!.name,
+          song: putThrough(song, id, all),
+          shows: each,
+        })),
+      ),
   };
 }

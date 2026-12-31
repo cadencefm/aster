@@ -471,6 +471,8 @@ export class Layout {
     const { width, height, top, bottom } = this.#stage;
     const all = [...this.#places].map(([id, place]) => ({ ...place, home: this.#homes.get(id)! }))
       .filter(({ home }) => home.within === undefined).map(({ x, y, home }) => ({ x, y, r: home.size }));
+    const rim = (this.#sky?.orbits.rim ?? 0) * this.#spread.sky;
+    if (rim) all.push({ x: 0, y: 0, r: rim });
     let left = Math.min(...all.map(({ x, r }) => x - r)), right = Math.max(...all.map(({ x, r }) => x + r));
     let high = Math.min(...all.map(({ y, r }) => y - r)), low = Math.max(...all.map(({ y, r }) => y + r));
     // Once there's a song, it stays in the middle.
@@ -565,7 +567,7 @@ export class Layout {
       const from = this.#shown.get(bead.from), to = this.#shown.get(bead.to);
       if (!from || !to || !sky) return [];
       const near = ease(Math.max(this.holding(bead.from), this.holding(bead.to)));
-      const straight = onLine(bead, to, from), { middle, scale, of } = sky;
+      const straight = onLine(bead, from, to), { middle, scale, of } = sky;
       // With nothing in the middle, lines go straight across the sky as well.
       const lane = near === 1 || apart(to, middle) < to.r || apart(from, middle) < from.r
         ? straight

@@ -12,6 +12,7 @@ import {
   users,
 } from "../song/model.ts";
 import { alongOne, goingThrough } from "../song/effects.ts";
+import { strips } from "../song/mixing.ts";
 import { type Point, TAU } from "./ring.ts";
 
 /** The ring in the middle, where the whole song comes together. It holds the visits, so it isn't one of the things. */
@@ -28,8 +29,27 @@ export function neighbours(song: Song, id: Id): Id[] {
   // What goes through an effect sits on one side of it and where it goes on the other. An effect on one line stays on it.
   const through = thing && isEffect(thing) ? goingThrough(song, id) : [];
   const beads = alongOne(song);
-  return [...new Set([...users(song, id), ...needs(song, id), ...inside, ...moving, ...through])]
+  return [
+    ...new Set([
+      ...users(song, id),
+      ...needs(song, id),
+      ...inside,
+      ...moving,
+      ...through,
+      ...outOf(song, id),
+    ]),
+  ]
     .filter((each) => !beads.has(each));
+}
+
+/** The strip a sound comes out on, or the sounds a strip hears. There's nowhere to come out until there's a song. */
+function outOf(song: Song, id: Id): Id[] {
+  if (!song.visits.length) return [];
+  const thing = find(song, id);
+  if (thing?.kind === "strip") return [...thing.hears];
+  if (thing?.kind !== "sound" && thing?.kind !== "kit") return [];
+  const all = thing.kind === "kit" ? [id, ...thing.sounds] : [id];
+  return strips(song).filter(({ hears }) => hears.some((each) => all.includes(each))).map(({ id }) => id);
 }
 
 /** Where a neighbour sits around the ring you're at, and the most room it can take. */

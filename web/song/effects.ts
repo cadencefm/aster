@@ -1,8 +1,9 @@
-// Putting parts through effects, sharing them and taking them off again.
+// Putting parts and strips through effects, sharing them and taking them off again.
+// An effect on a part is that part's own. An effect on a strip has everything that
+// comes out there going through it together.
 import { type At, changePart } from "./edit.ts";
 import {
   clamp,
-  type Drive,
   type Effect,
   find,
   get,
@@ -16,18 +17,47 @@ import {
   sections,
   type Song,
 } from "./model.ts";
-import { add, copyIn, type Made, prune, put } from "./things.ts";
+import { add, addStrip, copyIn, type Made, prune, put } from "./things.ts";
 
+type Kind = Effect["kind"];
+type Like<K extends Kind> = Omit<Extract<Effect, { kind: K }>, "id">;
 /** An effect that isn't in a song yet. */
-export type Fresh = Omit<Drive, "id">;
+export type Fresh = { [K in Kind]: Like<K> }[Kind];
 
-/** Places to start from. Each is about as loud as what goes in, unless that's very quiet: drive brings quiet things up. */
-export const characters: readonly Omit<Drive, "id">[] = [
-  { kind: "drive", name: "Warm", push: 14, edge: 0, level: 0.25 },
-  { kind: "drive", name: "Crunch", push: 22, edge: 0.35, level: 0.15 },
-  { kind: "drive", name: "Fuzz", push: 34, edge: 0.7, level: 0.11 },
-  { kind: "drive", name: "Flat", push: 46, edge: 1, level: 0.1 },
-];
+/** Places to start from. */
+export const characters: { readonly [K in Kind]: readonly Like<K>[] } = {
+  // Each is about as loud as what goes in, unless that's very quiet: drive brings quiet things up.
+  drive: [
+    { kind: "drive", name: "Warm", push: 14, edge: 0, level: 0.25 },
+    { kind: "drive", name: "Crunch", push: 22, edge: 0.35, level: 0.15 },
+    { kind: "drive", name: "Fuzz", push: 34, edge: 0.7, level: 0.11 },
+    { kind: "drive", name: "Flat", push: 46, edge: 1, level: 0.1 },
+  ],
+  room: [
+    { kind: "room", name: "Small room", seconds: 0.5 },
+    { kind: "room", name: "Studio", seconds: 1.1 },
+    { kind: "room", name: "Hall", seconds: 2.8 },
+    { kind: "room", name: "Cathedral", seconds: 6.5 },
+  ],
+  echo: [
+    { kind: "echo", name: "Slap", steps: 1, again: 0.1 },
+    { kind: "echo", name: "Eighths", steps: 2, again: 0.4 },
+    { kind: "echo", name: "Across the beat", steps: 3, again: 0.42 },
+    { kind: "echo", name: "Quarters", steps: 4, again: 0.5 },
+  ],
+};
+
+/** The same effect as every other one of its kind you could start from. */
+export function otherKinds(song: Song, id: Id): { readonly name: string; readonly song: Song }[] {
+  const now = find(song, id) as Effect;
+  return characters[now.kind].flatMap(({ name, ...like }) => {
+    const next = { ...now, ...like } as Effect;
+    return JSON.stringify(next) === JSON.stringify(now) ? [] : [{ name, song: put(song, next) }];
+  });
+}
+
+/** Somewhere that goes through effects: a part, as it's written or on one visit, or a strip. */
+export type Route = At | { readonly strip: Id };
 
 function partAt(song: Song, { section, part, visit }: At): Part {
   const written = get(song, section, "section").parts.find((each) => each.id === part)!;
@@ -56,49 +86,56 @@ export function wherePlayed(song: Song, id: Id): At[] {
   return placesWhere(song, (part) => playedBy(part).some((each) => heard.has(each)));
 }
 
-/** Everywhere something goes through an effect. */
-export function whereThrough(song: Song, id: Id): At[] {
-  return placesWhere(song, ({ through }) => through.includes(id));
-}
-
-/** Everything that goes through an effect somewhere. */
+/** Everything a part plays that goes through an effect somewhere. */
 export function goingThrough(song: Song, id: Id): Id[] {
-  return [...new Set(whereThrough(song, id).flatMap((at) => playedBy(partAt(song, at))))];
+  const all = placesWhere(song, ({ through }) => through.includes(id));
+  return [...new Set(all.flatMap((at) => playedBy(partAt(song, at))))];
 }
 
-function setThrough(song: Song, at: At, through: readonly Id[]): Song {
-  return changePart(song, at.section, at.part, { through }, at.visit);
+function throughOf(song: Song, route: Route): readonly Id[] {
+  return ("strip" in route ? get(song, route.strip, "strip") : partAt(song, route)).through;
+}
+function setThrough(song: Song, route: Route, through: readonly Id[]): Song {
+  return "strip" in route
+    ? put(song, { ...get(song, route.strip, "strip"), through })
+    : changePart(song, route.section, route.part, { through }, route.visit);
 }
 
-/** Put parts through an effect, after whatever they go through already. */
-export function putThrough(song: Song, effect: Id, all: readonly At[]): Song {
-  return all.reduce((next, at) => {
-    const { through } = partAt(next, at);
+/** Put parts or strips through an effect, after whatever they go through already. */
+export function putThrough(song: Song, effect: Id, all: readonly Route[]): Song {
+  return all.reduce((next, route) => {
+    const through = throughOf(next, route);
     if (through.includes(effect)) return next;
-    if (through.length >= limits.through) throw new Error("That part can't go through any more.");
-    return setThrough(next, at, [...through, effect]);
+    if (through.length >= limits.through) throw new Error("That can't go through any more.");
+    return setThrough(next, route, [...through, effect]);
   }, song);
 }
 
-/** A new effect, with these parts going through it. */
-export function addEffect(song: Song, all: readonly At[], like: Fresh = characters[0]!): Made {
+/** A new effect, with these going through it. */
+export function addEffect(song: Song, all: readonly Route[], like: Fresh = characters.drive[0]!): Made {
   const made = add<Effect>(song, like.kind, like.name, (id, name) => ({ ...like, id, name }));
   return { song: putThrough(made.song, made.id, all), id: made.id };
 }
 
-/** Take an effect off parts. It's gone once nothing goes through it. */
-export function takeOff(song: Song, effect: Id, all: readonly At[]): Song {
-  return prune(all.reduce((next, at) => {
-    const { through } = partAt(next, at);
-    return setThrough(next, at, through.filter((each) => each !== effect));
-  }, song));
+/** Somewhere new to send to, with an effect on it. */
+export function addReturn(song: Song, like: Fresh): Made {
+  const { song: next, id } = addStrip(song, {}, like.name);
+  return { song: addEffect(next, [{ strip: id }], like).song, id };
+}
+
+/** Take an effect off. It's gone once nothing goes through it. */
+export function takeOff(song: Song, effect: Id, all: readonly Route[]): Song {
+  return prune(all.reduce(
+    (next, route) => setThrough(next, route, throughOf(next, route).filter((each) => each !== effect)),
+    song,
+  ));
 }
 
 /** Slide an effect along its line, to come before or after another. */
-export function slide(song: Song, effect: Id, all: readonly At[], to: number): Song {
-  return all.reduce((next, at) => {
-    const others = partAt(next, at).through.filter((each) => each !== effect);
-    return setThrough(next, at, others.toSpliced(clamp(to, 0, others.length), 0, effect));
+export function slide(song: Song, effect: Id, all: readonly Route[], to: number): Song {
+  return all.reduce((next, route) => {
+    const others = throughOf(next, route).filter((each) => each !== effect);
+    return setThrough(next, route, others.toSpliced(clamp(to, 0, others.length), 0, effect));
   }, song);
 }
 
@@ -130,13 +167,13 @@ function within(effect: Effect): Effect {
   }
 }
 
-/** Give one section its own copy of an effect it shares. */
-export function ownEffect(song: Song, id: Id, section: Id): Made {
+/** Give one section or strip its own copy of an effect it shares. */
+export function ownEffect(song: Song, id: Id, user: Id): Made {
   const made = copyIn(song, [find(song, id)!]);
   const link = (each: Id) => each === id ? made.id : each;
-  const next = put(made.song, relinked(get(made.song, section, "section"), link));
+  const next = put(made.song, relinked(find(made.song, user)!, link));
   const visits = next.visits.map((visit) => {
-    if (visit.section !== section) return visit;
+    if (visit.section !== user) return visit;
     const changes = Object.entries(visit.changes).map(([part, change]) =>
       [part, change.through ? { ...change, through: change.through.map(link) } : change] as const
     );
@@ -145,13 +182,13 @@ export function ownEffect(song: Song, id: Id, section: Id): Made {
   return { song: { ...next, visits }, id: made.id };
 }
 
-/** An effect on the line from something to a section that plays it. */
+/** An effect on the line from something to a section that plays it, or from a sound to its strip. */
 export interface Bead {
   readonly effect: Id;
   readonly from: Id;
   readonly to: Id;
-  /** The parts it's on along this line, and the visits where they go their own way. */
-  readonly all: readonly At[];
+  /** The strip it's on, or the parts it's on along this line and the visits where they go their own way. */
+  readonly all: readonly Route[];
   /** Its place among the effects on this line, in the order the sound goes through them. */
   readonly place: number;
   readonly of: number;
@@ -159,20 +196,31 @@ export interface Bead {
 
 /** Every effect on every line, whichever visit it's on. */
 export const beads = once((song: Song): readonly Bead[] => {
-  const lines = new Map<string, { from: Id; to: Id; on: Map<Id, At[]> }>();
+  const lines = new Map<string, { from: Id; to: Id; on: Map<Id, Route[]> }>();
   for (const at of placesWhere(song, ({ through }) => through.length > 0)) {
     const part = partAt(song, at), to = at.section;
     for (const from of playedBy(part)) {
       const key = `${from} ${to}`;
-      const line = lines.get(key) ?? { from, to, on: new Map<Id, At[]>() };
+      const line = lines.get(key) ?? { from, to, on: new Map<Id, Route[]>() };
       lines.set(key, line);
       for (const effect of part.through) line.on.set(effect, [...line.on.get(effect) ?? [], at]);
     }
   }
-  return [...lines.values()].flatMap(({ from, to, on }) =>
+  const onParts = [...lines.values()].flatMap(({ from, to, on }) =>
     [...on].map(([effect, all], place) => ({ effect, from, to, all, place, of: on.size }))
   );
+  const onStrips = song.things.filter((each) => each.kind === "strip").flatMap(({ id: to, hears, through }) =>
+    hears.flatMap((from) =>
+      through.map((effect, place) => ({ effect, from, to, all: [{ strip: to }], place, of: through.length }))
+    )
+  );
+  return [...onParts, ...onStrips];
 });
+
+/** Whether a bead has sound going through it, on its way out. The others are asked for by a section. */
+export function onSound({ all }: Bead): boolean {
+  return "strip" in all[0]!;
+}
 
 /** The effects that are only on one line. They're there on the line itself, and need no other place. */
 export const alongOne = once((song: Song): ReadonlyMap<Id, Bead> => {
@@ -187,7 +235,8 @@ export function beadsOn(song: Song, visit: number | null): readonly Bead[] {
   if (section === undefined || visit === null) return beads(song);
   return beads(song).flatMap((bead) => {
     if (bead.to !== section) return [bead];
-    const all = [...new Set(bead.all.map(({ part }) => part))].map((part) => ({ section, part, visit }))
+    const parts = new Set(bead.all.flatMap((route) => "strip" in route ? [] : [route.part]));
+    const all = [...parts].map((part) => ({ section, part, visit }))
       .filter((at) => partAt(song, at).through.includes(bead.effect));
     return all.length ? [{ ...bead, all }] : [];
   });

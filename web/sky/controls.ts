@@ -121,7 +121,7 @@ function ofStrip(song: Song, { id, level, side, sends }: Strip): Slider[] {
       range: [-1, 1, 0.02],
       value: side,
       show: (value) =>
-        Math.abs(value) < 0.02 ? "middle" : `${percent(Math.abs(value))} ${value < 0 ? "left" : "right"}`,
+        Math.abs(value) < 0.02 ? "middle" : `${percent(Math.abs(value))}% ${value < 0 ? "left" : "right"}`,
       set: (song, side) => changeStrip(song, id, { side }),
     },
     ...sends.map(({ to, level }) =>

@@ -25,7 +25,8 @@ import {
 } from "../song/model.ts";
 import { chordName, chordNumeral, chordTones, noteName } from "../song/pitch.ts";
 import { chordSteps, cycle, partStrikes, passages, spots, type Strike, strikes } from "../song/play.ts";
-import { alongOne } from "../song/effects.ts";
+import { alongOne, onSound } from "../song/effects.ts";
+import { strips } from "../song/mixing.ts";
 import { HOP, LANDED, type Trigger } from "../song/triggers.ts";
 import { levelAt } from "../song/shape.ts";
 import { swingOf, writtenAt } from "../song/swing.ts";
@@ -37,6 +38,7 @@ import { across, along, blend, nearest, round, split } from "./paths.ts";
 import { DISPLAY, INK, LIVE, Pen, PLAIN, sheer } from "./pen.ts";
 import { CORE } from "./seats.ts";
 import { cornerOf, type Lane, lineOf, whole } from "./shaped.ts";
+import { echo, main, room, strip } from "./strips.ts";
 import { drawSource, drawVoicing } from "./voicing.ts";
 import {
   apart,
@@ -105,6 +107,13 @@ const TURNS = 0.24;
 /** How many places behind a light its tail is drawn, and how far apart they are. */
 const TAIL = 5, BEHIND = 0.035;
 
+/** How much of a line's glow a loudness is worth. Below -46 dB it's dark. */
+const height = (loud: number) => loud > 0 ? between((20 * Math.log10(loud) + 46) / 46) : 0;
+const loudest = ({ loud }: Moment, strip: Id) => {
+  const now = loud.get(strip);
+  return now ? Math.max(now.left, now.right) : 0;
+};
+
 interface Mark {
   readonly chosen: boolean;
   /** It shows its handles. */
@@ -150,6 +159,7 @@ export class Painter {
     // A crowded sky softens its wires a little, so the ones you point at or hear stand out.
     const rest = Math.max(0.52, Math.min(0.66, 20 / lines.length)) * (look.hover && !look.near ? 0.8 : 1);
     this.#shells(frame);
+    this.#main(frame, rest);
     this.#sort(frame.moment.triggers);
     for (const wire of lines) this.#wire(frame, wire, rest);
     for (const line of layout.orbits?.of.lines ?? []) this.#partLine(frame, line, rest);
@@ -213,11 +223,15 @@ export class Painter {
     );
     const quiet = mix(sounding ? 0.85 : rest, 0.4, layout.gathered);
     // At an effect, what goes through it is drawn going through it.
-    const through = wire.verb === "in" ? this.#throughAt(frame, wire) : 0;
+    const through = wire.verb === "in" || wire.verb === "out" ? this.#throughAt(frame, wire) : 0;
     const light = Math.min(from.light, to.light) * (pointed ? 1 : mix(quiet, 1, mine)) * share *
       (1 - through);
     if (light < 0.01) return;
-    const path = this.#path(frame, from, to, ends), hex = colour(song, source);
+    const path = this.#path(frame, from, to, ends);
+    if (wire.verb === "out" || wire.verb === "sends") {
+      return this.#sounding(frame, wire, path, light, pointed ? 1 : mine);
+    }
+    const hex = colour(song, source);
     // In the sky, a part's line is thin until it's playing.
     const thin = wire.verb === "in" ? mix(PASSING, 1, mine) : 1;
     this.#thread(path, hex, light, pointed ? 1 : mine, thin);
@@ -235,6 +249,52 @@ export class Painter {
     if (verb && mine > 0.6 && share > 0.5) {
       this.#pen.label(verb, along(path, 0.5), (mine - 0.6) / 0.4 * Math.min(from.light, to.light));
     }
+  }
+
+  /**
+   * Past the sounds, a line carries sound and not notes. So it's as thick and as
+   * bright as what's going down it right now. A send is as heavy as it's turned
+   * up, and there's still a thread of it when it's all the way down.
+   */
+  #sounding({ song, moment }: Frame, wire: Wire, path: readonly Point[], light: number, near: number) {
+    const strip = get(song, wire.verb === "out" ? wire.to : wire.from, "strip"), hex = colour(song, strip);
+    const sent = strip.sends.find((send) => send.to === wire.to);
+    this.#thread(path, hex, light, near, sent ? mix(0.45, 1.3, height(sent.level)) : 1);
+    this.#pour(path, hex, light, loudest(moment, strip.id) * (sent?.level ?? 1));
+  }
+  #pour(path: readonly Point[], hex: string, light: number, loud: number) {
+    const high = height(loud);
+    if (high > 0) this.#pours.push({ path, hex, light: light * high, wide: 1.5 + 4.5 * high });
+  }
+  readonly #pours: { path: readonly Point[]; hex: string; light: number; wide: number }[] = [];
+
+  /** Every strip's way out to the main, and the main itself. */
+  #main(frame: Frame, rest: number) {
+    const { song, look, layout, moment } = frame, sky = layout.orbits;
+    if (!sky?.of.rim) return;
+    const { middle, scale, of } = sky, out = of.rim * scale, light = 1 - layout.gathered * 0.85;
+    let most = 0;
+    for (const strip of strips(song)) {
+      const ring = layout.ring(strip.id), loud = loudest(moment, strip.id);
+      most = Math.max(most, loud);
+      // A return is already on the main, and a strip that has left its place isn't on its way there.
+      if (!ring || !strip.hears.length || layout.drawn(strip.id) > 0.5) continue;
+      const far = Math.max(1, apart(middle, ring));
+      const at = (out: number) => ({
+        x: middle.x + (ring.x - middle.x) * out / far,
+        y: middle.y + (ring.y - middle.y) * out / far,
+      });
+      const lit = look.hover === strip.id ? 1 : 0,
+        hex = colour(song, strip),
+        path = [at(far + ring.r), at(out)];
+      this.#thread(path, hex, light * ring.light * (lit || rest), lit);
+      this.#pour(path, hex, light * ring.light, loud);
+    }
+    const last = spots(song).at(-1), steps = last ? last.start + last.section.bars * STEPS_PER_BAR : 0;
+    const now = moment.playing && moment.whole && steps
+      ? { turn: moment.position / steps % 1, loud: most * song.level }
+      : null;
+    main(this.#pen, middle, out, moment.heard, now, light);
   }
 
   /** Up close to an effect, the line into it starts out carrying notes and ends up carrying sound. */
@@ -289,6 +349,13 @@ export class Painter {
     if (here <= 0) return;
     for (const { bead } of beads) {
       const source = find(song, bead.from)!, ring = layout.ring(bead.from);
+      if (ring && onSound(bead)) {
+        const strip = find(song, section)!, lit = Math.min(ring.light, from.light) * here;
+        this.#thread(across(ring, from), colour(song, strip), lit, here);
+        for (const path of [across(ring, from), across(from, to)]) {
+          this.#pour(path, colour(song, strip), lit, loudest(moment, section));
+        }
+      }
       if (!ring || !isPlayed(source)) continue;
       const path = across(ring, from), lit = Math.min(ring.light, from.light) * here;
       this.#carry(path, colour(song, source), lit, here);
@@ -412,6 +479,19 @@ export class Painter {
       }
     }
     this.#threads.clear();
+    c.save();
+    c.globalCompositeOperation = "lighter";
+    for (const { path, hex, light, wide } of this.#pours) {
+      for (const [width, share] of [[wide * 2.6, 0.16], [wide, 0.5]] as const) {
+        c.beginPath();
+        path.forEach((p, i) => i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y));
+        c.strokeStyle = sheer(hex, light * share);
+        c.lineWidth = width;
+        c.stroke();
+      }
+    }
+    c.restore();
+    this.#pours.length = 0;
   }
 
   /** Triggers by the wire they're on: from one thing to another, or out of the core to a visit. */
@@ -469,7 +549,7 @@ export class Painter {
     if (!sky) return;
     const light = 0.07 * (1 - layout.gathered);
     for (const out of sky.of.shells) {
-      if (out) this.#pen.circle(sky.middle, out * sky.scale, sheer("#cdd6f4", light));
+      if (out && out !== sky.of.rim) this.#pen.circle(sky.middle, out * sky.scale, sheer("#cdd6f4", light));
     }
   }
 
@@ -539,6 +619,15 @@ export class Painter {
         break;
       case "section":
         this.#section(frame, ring, thing, open, head);
+        break;
+      case "strip":
+        strip({ pen: this.#pen, song, ring, hex, open }, thing, moment.loud.get(thing.id));
+        break;
+      case "room":
+        room({ pen: this.#pen, song, ring, hex, open }, thing);
+        break;
+      case "echo":
+        echo({ pen: this.#pen, song, ring, hex, open }, thing);
         break;
       default:
         drawVoicing({ pen: this.#pen, song, look, moment, ring, hex, open }, thing);
@@ -1111,7 +1200,7 @@ export class Painter {
       }
     }
     const visit = look.near === thing.id && look.visit !== null ? song.visits[look.visit] : undefined;
-    const now = moment.playing && moment.what === "song"
+    const now = moment.playing && moment.whole
       ? song.visits[spots(song).findLast((spot) => spot.start <= moment.position)?.index ?? 0]
       : undefined;
     thing.parts.forEach((written, index) => {
@@ -1213,9 +1302,9 @@ export class Painter {
     const open = detail(ring.r);
     const total = song.visits.reduce((sum, visit) => sum + get(song, visit.section, "section").bars, 0);
     const lit = look.hover === CORE || look.join?.onto === CORE;
-    this.#pen.plate(ring, "#f3e7c9", open, lit, moment.playing && moment.what === "song");
+    this.#pen.plate(ring, "#f3e7c9", open, lit, moment.playing && moment.whole);
     const all = spots(song);
-    const here = moment.what === "song" ? all.findLast((spot) => spot.start <= moment.position) : undefined;
+    const here = moment.whole ? all.findLast((spot) => spot.start <= moment.position) : undefined;
     for (const { index, start, section } of all) {
       const from = start / STEPS_PER_BAR / total, to = from + section.bars / total;
       const gap = all.length > 1 ? Math.min(mix(0.012, 0.005, open), (to - from) / 6) : 0;
@@ -1258,7 +1347,7 @@ export class Painter {
         );
       }
     }
-    if (total && moment.what === "song") {
+    if (total && moment.whole) {
       const turn = moment.position / (total * STEPS_PER_BAR) % 1;
       if (moment.playing || moment.position > 0) this.#pen.hand(ring, turn, open);
     }

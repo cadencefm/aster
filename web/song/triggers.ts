@@ -136,10 +136,10 @@ export function triggers(song: Song, playing: Playing, { position, steps, loop }
       }
       return left;
     };
-    const { section, materials } = byItself(song, playing);
+    const { song: whole, section, materials } = byItself(song, playing);
     if (section) inside(section, 0);
     for (const { material, through } of materials) play(material, 0, steps, through, null);
-    if (section || materials.length || playing !== "song") continue;
+    if (section || materials.length || !whole) continue;
     for (const { index, start, section } of spots(song)) {
       if (start > soon || start + section.bars * STEPS_PER_BAR < before) continue;
       const left = inside(section, start, song.visits[index]);

@@ -1,7 +1,7 @@
 // What you're looking at and holding. None of this is part of the song.
-import { get, type Id, once, type Song, type Thing } from "../song/model.ts";
+import { find, get, type Id, once, type Song, type Thing } from "../song/model.ts";
 import type { Bead } from "../song/effects.ts";
-import type { Playing } from "../song/play.ts";
+import { heardOn, strips } from "../song/mixing.ts";
 import type { Trigger } from "../song/triggers.ts";
 import type { Choice } from "../desk.ts";
 import { type Chosen, nothing } from "./chosen.ts";
@@ -74,7 +74,8 @@ export const nowhere: ReadonlyMap<Id, number> = new Map();
 
 export interface Moment {
   readonly playing: boolean;
-  readonly what: Playing;
+  /** The song is going round, or everything in the sky until there is one. */
+  readonly whole: boolean;
   readonly position: number;
   readonly heads: ReadonlyMap<Id, number>;
   /** The same, without chords that are only being followed. Nobody hears those. */
@@ -84,7 +85,14 @@ export interface Moment {
   /** How far shapes have moved each thing from where it rests. */
   readonly lifts: ReadonlyMap<Id, number>;
   /** How loud each strip is. */
-  readonly peaks: ReadonlyMap<string, number>;
+  readonly loud: ReadonlyMap<Id, Loud>;
+  /** How loud all of it was, round the song, the last time it came by. */
+  readonly heard: Float32Array;
+}
+
+export interface Loud {
+  readonly left: number;
+  readonly right: number;
 }
 
 const hues = {
@@ -95,7 +103,7 @@ const hues = {
   section: ["#a9c9ff", "#9fd9e8", "#c3bdff", "#b8d6c8"],
   sound: ["#7fdcca"],
   kit: ["#7fdcca"],
-  strip: ["#a5ddd3", "#a8c8ea", "#c6c1ef", "#dccfae", "#bcdcb4", "#e3bccb"],
+  strip: ["#7fdcca"],
 } as const;
 
 /** What sounds are made from and go through is coloured by what it does, so you can tell it apart without reading it. */
@@ -119,9 +127,17 @@ const turns = once((song: Song) => {
   }));
 });
 
+/** What each strip hears first. */
+const first = once((song: Song) => new Map(strips(song).map(({ id }) => [id, heardOn(song, id)[0]])));
+
 /** Each thing keeps a colour of its own, and what it feeds borrows it. */
 export function colour(song: Song, thing: Thing): string {
   if (thing.kind === "follow") return colour(song, get(song, thing.phrase, "phrase"));
+  if (thing.kind === "strip") {
+    // An instrument is the colour of the first thing you hear it play, and a return is the colour of what it does.
+    const from = thing.hears.length ? first(song).get(thing.id) : thing.through[0];
+    if (from) return colour(song, find(song, from)!);
+  }
   switch (thing.kind) {
     case "wave":
       return makings.wave[thing.shape];

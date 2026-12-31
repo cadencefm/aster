@@ -207,7 +207,7 @@ function drones(onStrip: boolean): void {
     tempo: 120,
     level: 1,
     rides: [],
-    lanes: [{ id: "out", level: 1, side: 0, through: onStrip ? all : [], sends: [] }],
+    lanes: [{ id: "out", level: 1, side: 0, through: onStrip ? all : [], direct: true, sends: [] }],
     tracks: [{ key: "a", sound: "s", out: 0, level: 1, through: onStrip ? [] : all }],
     cues: [{ at: 0, length: 250, pitch: 40, force: 0.7, piece: 0, track: 0 }],
   });
