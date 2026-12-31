@@ -58,7 +58,7 @@ import { chordName, chordNumeral, chordTones, pitch } from "../song/pitch.ts";
 import { type Turn, turned } from "../song/shape.ts";
 import { couldMove, wireTo } from "../song/shaping.ts";
 import { type Chosen, isWritten, nothing, source, type Written } from "./chosen.ts";
-import { type Compass, MANY, rings } from "./choices.ts";
+import { asking, type Compass, MANY, nearest, rings } from "./choices.ts";
 import { effect, putIt, waysThrough } from "./effects.ts";
 import { mixer } from "./mixer.ts";
 import { CORE } from "./seats.ts";
@@ -140,10 +140,10 @@ function intoSection(desk: Desk, thing: Material): Option {
   }
   return {
     label: "Into a section",
-    asks: "Which section should play it?",
+    asks: asking("Which section should play it?", open.length, MANY - 1),
     choices: () =>
       rings([
-        ...open.map((each) => () => ({
+        ...nearest(song, thing.id, open, MANY - 1).map((each) => () => ({
           label: each.name,
           song: bringIn(song, each.id, thing.id),
           shows: each.id,
@@ -355,8 +355,9 @@ function fromHere(desk: Desk, thing: Section, part: Part, bar: number): Option {
   const already = new Set(playedBy(part).flatMap(through));
   const all = [...new Set(song.things.filter(isMaterial).map((each) => heardAs(song, each.id)))]
     .filter((each) => each.id !== now);
-  // Past what you can tell apart, only what plays through the same sound.
-  const some = all.length > MANY ? all.filter((each) => through(each.id).some((id) => already.has(id))) : all;
+  // Past what you can tell apart, only what plays through the same sound. Its own copy and nothing need room too.
+  const room = MANY - 2;
+  const some = all.length > room ? all.filter((each) => through(each.id).some((id) => already.has(id))) : all;
   const from = (plays: Id | null) => playFrom(song, at, bar, plays);
   /** Its own copy, which you go to because the point is to change it. */
   const own = (id: Id) => () => {
@@ -371,11 +372,19 @@ function fromHere(desk: Desk, thing: Section, part: Part, bar: number): Option {
   };
   return {
     label: bar ? `From bar ${bar + 1}` : "Something else",
-    asks: bar ? `What should it play from bar ${bar + 1}?` : "What should it play?",
+    asks: asking(
+      bar ? `What should it play from bar ${bar + 1}?` : "What should it play?",
+      all.length,
+      room,
+    ),
     choices: () =>
       rings([
         ...(now ? [own(now)] : []),
-        ...some.map((each) => () => ({ label: each.name, song: from(each.id), shows: each.id })),
+        ...nearest(song, thing.id, some, room).map((each) => () => ({
+          label: each.name,
+          song: from(each.id),
+          shows: each.id,
+        })),
         ...(now ? [() => ({ label: "Nothing", song: from(null), shows: thing.id })] : []),
       ]),
   };
@@ -460,18 +469,20 @@ function section(desk: Desk, thing: Section): Compass {
     const made = addPart(song, thing.id, role);
     return { label, song: made.song, shows: made.id, goes: made.id };
   };
+  // The new ones always have room.
+  const room = MANY - 5;
   points.left = {
     label: "Add a part",
-    asks: "What should it play?",
+    asks: asking("What should it play?", outside.length, room),
     choices: () =>
       rings([
-        ...outside.map((each, i) => () => ({
+        ...nearest(song, thing.id, outside, room).map((each, i) => () => ({
           label: each.name,
           song: bring([each.id]),
           shows: each.id,
           likely: i === 0,
         })),
-        ...(outside.length > 1
+        ...(outside.length > 1 && outside.length <= room
           ? [() => ({ label: "All of them", song: bring(outside.map((each) => each.id)), shows: thing.id })]
           : []),
         fresh(over ? `A melody over ${over}` : "A new melody", "tune"),

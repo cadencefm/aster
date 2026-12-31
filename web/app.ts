@@ -244,8 +244,7 @@ class App implements Desk {
     // What's playing already lets you hear it. Otherwise play it by itself.
     if (sounding(this, choice.shows)) return;
     if (isVoicing(find(choice.song, choice.shows)!)) return sample(this, choice.shows);
-    // There's nothing to hear in a ring you haven't written in.
-    if (player.playing || this.#written(choice.song, choice.shows) === 0) return;
+    if (player.playing || this.#empty(choice.song, choice.shows)) return;
     if (choice.item !== undefined) return strum(this, choice.shows, choice.item);
     this.#aside = { what: player.what, at: player.position };
     // What's new is on the strip you're at, so that's what to listen to.
@@ -327,6 +326,12 @@ class App implements Desk {
     if (!isWritten(thing)) return undefined;
     const written = source(song, thing);
     return written.kind === "beat" ? written.hits.length : written.notes.length;
+  }
+
+  /** Is there nothing to hear in a ring, because nothing has been put there yet? */
+  #empty(song: Song, id: Id): boolean {
+    const thing = find(song, id);
+    return thing?.kind === "section" ? !thing.parts.length : this.#written(song, id) === 0;
   }
 
   #changed(song: Song): void {
