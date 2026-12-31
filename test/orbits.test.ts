@@ -46,17 +46,21 @@ Deno.test("no two rings touch, and what plays in a section is further out than i
   }
 });
 
-Deno.test("a part's comets go round every section that plays it and no others", () => {
+Deno.test("a part's line plays through exactly the sections that use it, in the order you hear them", () => {
   for (const song of songs) {
-    const { places, loops } = orbits(song);
-    for (const id of new Set(loops.map((loop) => loop.of))) {
-      const own = loops.filter((loop) => loop.of === id);
-      for (const section of neighbours(song, SCORE).map((each) => get(song, each, "section"))) {
-        const inside = own.some((loop) => around(loop.points, places.get(section.id)!));
-        assert.equal(inside, section.parts.some((part) => part.plays === id), `${id} and ${section.name}`);
-      }
-      // The song is at the focus of every one of them.
-      assert.ok(own.every((loop) => around(loop.points, { x: 0, y: 0 })));
+    const { lines, turn } = orbits(song);
+    const heard = neighbours(song, SCORE).map((id) => get(song, id, "section"));
+    for (const { of: id, runs } of lines) {
+      const plays = heard.filter((section) => section.parts.some((part) => part.plays === id));
+      assert.deepEqual(runs.flat(), plays.map((section) => section.id), id);
+      runs.flat().slice(1).forEach((each, i) =>
+        assert.ok(turn(runs.flat()[i]!, each) > 0, "always clockwise")
+      );
+      // Two stretches always have something between them that doesn't play it.
+      runs.slice(1).forEach((run, i) => {
+        const at = (section: string) => heard.findIndex((each) => each.id === section);
+        assert.ok(at(run[0]!) - at(runs[i]!.at(-1)!) > 1);
+      });
     }
   }
 });
@@ -76,13 +80,3 @@ Deno.test("crowded neighbours move just far enough apart and keep their order", 
   full.slice(1).forEach((angle, i) => assert.ok(angle - full[i]! >= TAU / 5 - 1e-9));
   assert.ok(full[0]! + TAU - full.at(-1)! >= TAU / 5 - 1e-9);
 });
-
-/** Whether a closed path goes round a place. */
-function around(path: readonly Place[], at: Place): boolean {
-  let inside = false;
-  path.forEach((a, i) => {
-    const b = path[(i + 1) % path.length]!;
-    if (a.y > at.y !== b.y > at.y && at.x < (b.x - a.x) * (at.y - a.y) / (b.y - a.y) + a.x) inside = !inside;
-  });
-  return inside;
-}

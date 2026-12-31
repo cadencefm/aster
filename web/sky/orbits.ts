@@ -25,13 +25,11 @@ export const sizes: Record<Kind, number> = {
   section: 56,
 };
 
-/** Try `?comets` to see every part's comet at once, in place of the lanes. */
-export const comets = new URLSearchParams(globalThis.location?.search ?? "").has("comets");
-
-/** A loop with the song at its focus. Every section inside it plays the part. */
-export interface Loop {
+/** The way a part runs through the song, clockwise from where it comes in. */
+export interface Line {
   readonly of: Id;
-  readonly points: readonly Place[];
+  /** Each unbroken stretch of sections that play it. It only passes the ones between. */
+  readonly runs: readonly (readonly Id[])[];
 }
 
 export interface Orbits {
@@ -41,7 +39,9 @@ export interface Orbits {
   readonly orbits: readonly number[];
   /** How far out a wire travels between two things. */
   track(from: Id, to: Id): number;
-  readonly loops: readonly Loop[];
+  /** How far round to go from one thing to another without passing the start of the song. */
+  turn(from: Id, to: Id): number;
+  readonly lines: readonly Line[];
 }
 
 /** Room for names and wires between one orbit and the next, and between neighbours. */
@@ -60,10 +60,10 @@ export function orbits(song: Song): Orbits {
     lines.flatMap((wire) =>
       wire.verb === "plays" ? (wire.to === id ? [wire.from] : []) : wire.from === id ? [wire.to] : []
     );
-  const parts = song.things.filter((thing) => isMaterial(thing) && depths.get(thing.id) === 2);
-  const bus = comets
-    ? 90
-    : 30 + TRACK * parts.filter((part) => playedBy(part.id).some((to) => depths.get(to) === 1)).length;
+  const parts = song.things.filter((thing) =>
+    isMaterial(thing) && playedBy(thing.id).some((to) => depths.get(to) === 1)
+  );
+  const bus = 30 + TRACK * parts.length;
 
   let edge = 0;
   const size = 72;
@@ -94,18 +94,13 @@ export function orbits(song: Song): Orbits {
     if (depth === 1) return heard.get(id) ?? TAU * 0.97;
     const inner = playedBy(id).filter((to) => depths.get(to)! < depth).map((to) => angles.get(to)!);
     if (!inner.length) return TAU * 0.97;
-    if (depth === 2 && !comets) return Math.min(...inner);
-    if (depth === 2) {
-      const run = runs(id).reduce((a, b) => b.length > a.length ? b : a, []);
-      const own = run.map((each) => angles.get(each)!);
-      if (own.length) return (own[0]! + own.at(-1)!) / 2;
-    }
+    // A part sits where it comes in.
+    if (depth === 2) return Math.min(...inner);
     const middle = inner.reduce((sum, each) => sum + each, 0) / inner.length;
     // Further out, things sit just past what uses them, clear of its name.
-    return middle + (depth > 2 ? (sizes.phrase + BESIDE / 2) / Math.max(1, radii[depth - 1]!) : 0);
+    return middle + (sizes.phrase + BESIDE / 2) / Math.max(1, radii[depth - 1]!);
   }
 
-  /** The unbroken stretches of the song that play a part. */
   function runs(id: Id): Id[][] {
     const found: Id[][] = [];
     let before = false;
@@ -129,34 +124,12 @@ export function orbits(song: Song): Orbits {
   const lanes = new Map(order.map((id, i) => [id, i]));
   const rim = (radii[1] ?? 0) + sizes.section;
 
-  const loops: Loop[] = [];
-  if (playing) {
-    order.forEach((id, lane) => {
-      const own = angles.get(id)!, out = radii[2]!;
-      for (const run of runs(id)) {
-        const first = inOrder.indexOf(run[0]!), last = inOrder.indexOf(run.at(-1)!);
-        const between = (i: number) => {
-          const before = angles.get(inOrder[(i + inOrder.length) % inOrder.length]!)! - (i < 0 ? TAU : 0);
-          const after = angles.get(inOrder[(i + 1) % inOrder.length]!)! + (i + 1 >= inOrder.length ? TAU : 0);
-          return (before + after) / 2;
-        };
-        const slip = (lane - order.length / 2) * 0.006;
-        const from = between(first - 1) + slip, to = between(last) - slip;
-        const inside = comets && own > from + 0.05 && own < to - 0.05;
-        const tip = inside ? own : (from + to) / 2;
-        loops.push({
-          of: id,
-          points: loop(from, to, radii[1]!, tip, inside || !comets ? out : rim + 24 + lane * 5, at),
-        });
-      }
-    });
-  }
-
   return {
     places,
     size,
     orbits: radii,
-    loops,
+    turn: (from, to) => (angles.get(to) ?? 0) - (angles.get(from) ?? 0),
+    lines: playing ? order.map((id) => ({ of: id, runs: runs(id) })) : [],
     track(from, to) {
       if (from === SCORE || to === SCORE) return (size + radii[1]! - sizes.section) / 2;
       const inner = Math.min(depths.get(from)!, depths.get(to)!);
@@ -211,28 +184,4 @@ export function apartBy(wanted: readonly number[], gap: number): number[] {
   const low = flat[0] ?? 0, high = flat.at(-1) ?? 0;
   const start = high - low > slack ? (low + high - slack) / 2 : low;
   return flat.map((each, i) => Math.min(start + Math.max(slack, 0), Math.max(start, each)) + i * gap);
-}
-
-/**
- * The one ellipse with the song at its focus that crosses the sections' orbit
- * between these two places and passes through the part. It's outside that orbit
- * only between them, so the sections it goes round are the ones that play it.
- */
-function loop(
-  from: number,
-  to: number,
-  orbit: number,
-  tip: number,
-  out: number,
-  at: (angle: number, out: number) => Place,
-): Place[] {
-  const middle = (from + to) / 2, half = (to - from) / 2;
-  // 1/r = 1/orbit - k (cos(angle - middle) - cos(half)) is zero at both crossings.
-  const lean = Math.cos(tip - middle) - Math.cos(half);
-  const most = 0.985 / orbit / (1 - Math.cos(half));
-  const k = Math.min(most, (1 / orbit - 1 / out) / Math.max(1e-6, lean));
-  return Array.from({ length: 121 }, (_, i) => {
-    const angle = middle + i / 120 * TAU;
-    return at(angle, 1 / (1 / orbit - k * (Math.cos(angle - middle) - Math.cos(half))));
-  });
 }
