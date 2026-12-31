@@ -3,6 +3,7 @@
 // edge, and drifts home to its orbit again as you leave.
 import type { Id, Song } from "../song/model.ts";
 import { between as distance, part, type View } from "./camera.ts";
+import { fan, reachOf, type Way } from "./fan.ts";
 import { apart, between, ease, mix, type Point, type Ring, TAU } from "./ring.ts";
 import { type Orbits, orbits, sizes } from "./orbits.ts";
 import { CORE, directions, type Seat, seats } from "./seats.ts";
@@ -39,6 +40,8 @@ interface Pull {
 type Rest = { readonly on: Id | null };
 
 const FAINT = 0.16;
+/** How much of what's gathered round a ring still shows while you're choosing. */
+const HUSHED = 0.12;
 /** How big a ring is when it first matters, when it starts to gather things, and when you've arrived. */
 const NOTICED = 0.3, COMING = 0.42, ARRIVED = 0.8;
 
@@ -61,6 +64,9 @@ export class Layout {
   readonly #slips = new Map<Id, Point>();
   /** The core waits in the corner while you're somewhere else in it. */
   #docked = 0;
+  /** Choices open beside the ring you're at, how far each has come out, and how much room everything else makes. */
+  #fan: { readonly way: Way; readonly out: number[] } | null = null;
+  #room = 0;
   #shown = new Map<Id, Shown>();
   readonly #visiting = new Set<Id>();
   #sky: { readonly song: Song; readonly orbits: Orbits } | null = null;
@@ -150,6 +156,36 @@ export class Layout {
   #under(at: Point): Point {
     const { x, y } = this.centre, camera = this.#camera;
     return { x: camera.x + (at.x - x) / camera.zoom, y: camera.y + (at.y - y) / camera.zoom };
+  }
+
+  // ---- Choosing ---------------------------------------------------------
+
+  /** Open this many choices on one side of the ring you're at. */
+  open(way: Way, count: number): void {
+    this.#fan = { way, out: Array(count).fill(0) };
+  }
+  fold(): void {
+    this.#fan = null;
+  }
+
+  /** Where each choice is on its way out from the ring. */
+  get choices(): readonly Shown[] {
+    const ring = this.#near === null ? undefined : this.#shown.get(this.#near);
+    if (!this.#fan || !ring) return [];
+    const { way, out } = this.#fan;
+    return fan(way, out.length, ring, this.#stage).map((seat, i) => {
+      const t = out[i]!, far = Math.max(1, apart(ring, seat)), rim = ring.r / far;
+      const from = { x: mix(ring.x, seat.x, rim), y: mix(ring.y, seat.y, rim), r: seat.r * 0.3 };
+      return { ...blend(from, seat, t), light: t };
+    });
+  }
+  /** The choice here, by where it will be once it's all the way out. */
+  choiceAt(at: Point): number | null {
+    const ring = this.#near === null ? undefined : this.#shown.get(this.#near);
+    if (!this.#fan || !ring) return null;
+    const seats = fan(this.#fan.way, this.#fan.out.length, ring, this.#stage);
+    const nearest = seats.reduce((a, seat, i) => apart(seat, at) < apart(seats[a]!, at) ? i : a, 0);
+    return apart(seats[nearest]!, at) <= reachOf(seats[nearest]!) ? nearest : null;
   }
 
   // ---- Looking around ---------------------------------------------------
@@ -303,6 +339,12 @@ export class Layout {
 
     this.#gather(song, nearer);
 
+    this.#room = nearer(this.#room, this.#fan ? 1 : 0, 300);
+    this.#fan?.out.forEach((out, i, all) => {
+      // They open from the middle outwards.
+      if (this.#room > Math.abs(i - (all.length - 1) / 2) * 0.05) all[i] = nearer(out, 1, 300);
+    });
+
     for (const [id, slip] of this.#slips) {
       const left = times(slip, 1 - quick);
       if (Math.hypot(left.x, left.y) < 0.05) this.#slips.delete(id);
@@ -413,7 +455,8 @@ export class Layout {
         (sum, [near, { strength, seats }]) => near === id || seats.has(id) ? sum : sum + strength,
         0,
       );
-      const light = slip ? 1 : mix(1, FAINT, between(aside));
+      const hushed = id === this.#near ? 1 : mix(1, HUSHED, this.#room);
+      const light = slip ? 1 : mix(1, FAINT, between(aside)) * hushed;
       const shown = slip ? { x: ring.x + slip.x, y: ring.y + slip.y, r: ring.r } : ring;
       return [id, id === CORE ? this.#corner(shown, light) : { ...shown, light }];
     }));

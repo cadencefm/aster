@@ -1,8 +1,21 @@
 // What you're looking at and holding. None of this is part of the song.
 import type { Id, Song, Thing } from "../song/model.ts";
 import type { Playing } from "../song/play.ts";
+import type { Choice } from "../desk.ts";
 import { type Chosen, nothing } from "./chosen.ts";
+import type { Way } from "./fan.ts";
 import type { Point, Span } from "./ring.ts";
+
+/** Choices open beside the ring you're at. */
+export interface Offer {
+  readonly way: Way;
+  readonly asks: string;
+  readonly choices: readonly Choice[];
+  /** The song they were made from. */
+  readonly from: Song;
+  /** The one you're trying. */
+  readonly aim: number | null;
+}
 
 export interface Look {
   /** The ring you're at, or null for the whole sky. The layout decides it from the view. */
@@ -29,6 +42,7 @@ export interface Look {
   rim: number | null;
   /** The pitches a ring made room for when the gesture began, so it stays still. */
   span: { id: Id; span: Span } | null;
+  offer: Offer | null;
 }
 
 export function blank(): Look {
@@ -46,6 +60,7 @@ export function blank(): Look {
     sweep: null,
     rim: null,
     span: null,
+    offer: null,
   };
 }
 
