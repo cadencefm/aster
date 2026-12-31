@@ -16,14 +16,15 @@ export interface Report {
   readonly time: number;
   readonly left: number;
   readonly right: number;
-  readonly peaks: Float32Array;
+  /** What the engine's meters said, in the plan's order. */
+  readonly meters: Float32Array;
 }
 
 export type Message = { readonly take: number; readonly command: Command } | "read";
 
 class Aster extends AudioWorkletProcessor {
   readonly #engine = new Engine(sampleRate);
-  readonly #peaks = new Float32Array(128);
+  #meters = new Float32Array(0);
   #take = 0;
   #waiting = false;
   #frames = 0;
@@ -37,6 +38,7 @@ class Aster extends AudioWorkletProcessor {
       }
       this.#take = data.take;
       this.#engine.send(data.command);
+      if (this.#meters.length !== this.#engine.metered) this.#meters = new Float32Array(this.#engine.metered);
     };
   }
 
@@ -47,7 +49,7 @@ class Aster extends AudioWorkletProcessor {
     if (this.#frames >= sampleRate / 60 && !this.#waiting) {
       this.#frames = 0;
       this.#waiting = true;
-      this.#engine.peaks(this.#peaks);
+      this.#engine.meters(this.#meters);
       const report: Report = {
         take: this.#take,
         position: this.#engine.position,
@@ -55,7 +57,7 @@ class Aster extends AudioWorkletProcessor {
         time: currentTime + left.length / sampleRate,
         left: this.#engine.left,
         right: this.#engine.right,
-        peaks: this.#peaks,
+        meters: this.#meters,
       };
       this.port.postMessage(report);
       this.#engine.left = this.#engine.right = 0;

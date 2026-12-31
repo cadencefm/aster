@@ -2,7 +2,10 @@
 // new harmonics, and some would fold back down as notes nobody played. So it runs
 // four times as fast as the sound around it, and works from the area under its
 // curve instead of single points on it.
-import { clamp, type Drive } from "../song/model.ts";
+import { clamp, type Drive, limits } from "../song/model.ts";
+import { faded } from "../song/fader.ts";
+import { dialOf } from "../song/shape.ts";
+import type { Around } from "./chain.ts";
 import { BLOCK } from "./voice.ts";
 
 /** As sharp as a corner gets. Straight off would have no curve to work from. */
@@ -87,106 +90,106 @@ const near = halfBand(8, 0.07), far = halfBand(4, 0.28);
 
 const gain = (db: number) => 10 ** (db / 20);
 
-/** How long a drive takes to come in or go, in seconds. */
-const FADES = 0.03;
-
-/** One drive running on one part. */
-export class Driven {
-  readonly id: string;
-  /** How far it has faded in. It starts and ends gently, so its filters have begun to follow the part before you hear them. */
-  #faded: number;
-  #wanted = 1;
-  /** How much further it fades in one sample. */
-  readonly #fade: number;
-  #push = 0;
-  #edge = 0;
-  #level = 0;
-  #goal: Drive;
+/** One side of a drive. Each side has filters of its own, and remembers where it was. */
+class Side {
   /** The last value under the curve, and the area up to it. */
   #last = 0;
   #under = 0;
   readonly #up = [new Halver(near), new Halver(far)] as const;
   readonly #down = [new Halver(near), new Halver(far)] as const;
 
-  /** A part that's already sounding needs it to fade in. */
-  constructor(drive: Drive, rate: number, fades: boolean) {
-    this.id = drive.id;
-    this.#goal = drive;
-    this.#faded = fades ? 0 : 1;
-    this.#fade = 1 / (rate * FADES);
-    this.#push = gain(drive.push);
-    this.#edge = drive.edge;
-    this.#level = drive.level;
-  }
-
-  set(drive: Drive): void {
-    this.#goal = drive;
-    this.#wanted = 1;
-  }
-  /** Fade out. It's done once it's `gone`. */
-  leave(): void {
-    this.#wanted = 0;
-  }
-  get leaving(): boolean {
-    return this.#wanted === 0;
-  }
-  get gone(): boolean {
-    return this.leaving && this.#faded === 0;
-  }
-
-  /** Nothing has gone through for a while, so start from silence. */
-  rest(): void {
+  clear(): void {
     this.#last = 0;
-    this.#faded = this.#wanted;
     this.#up[0].clear();
     this.#up[1].clear();
     this.#down[0].clear();
     this.#down[1].clear();
   }
 
-  /** Drive a strip of samples in place. `glide` is how far settings move towards their goal in that time. */
-  run(strip: Float32Array, count: number, glide: number): void {
-    const { push, edge, level } = this.#goal;
-    let pushed = this.#push, loud = this.#level;
-    const harder = (gain(push) - pushed) * glide / count, louder = (level - loud) * glide / count;
-    const away = edge - this.#edge, sharper = Math.abs(away) < 1e-6 ? 0 : away * glide / count;
-    if (!sharper) this.#edge = edge;
-    this.#under = area(this.#last, this.#edge);
+  /** Settings go from one value to another over the strip. */
+  run(strip: Float32Array, count: number, push: Slide, edge: Slide, level: Slide): void {
     const [up, upper] = this.#up, [down, downer] = this.#down;
+    const harder = (push.to - push.from) / count, louder = (level.to - level.from) / count;
+    const sharper = (edge.to - edge.from) / count;
+    let pushed = push.from, loud = level.from, now = edge.from;
+    this.#under = area(this.#last, now);
     for (let n = 0; n < count; n++) {
-      const dry = strip[n]!;
       if (sharper) {
-        this.#edge += sharper;
-        this.#under = area(this.#last, this.#edge);
+        now += sharper;
+        this.#under = area(this.#last, now);
       }
-      const early = up.double(dry * pushed), late = up.second;
-      const one = this.#flat(upper.double(early)), two = this.#flat(upper.second);
+      const early = up.double(strip[n]! * pushed), late = up.second;
+      const one = this.#flat(upper.double(early), now), two = this.#flat(upper.second, now);
       const first = downer.halve(one, two);
-      const three = this.#flat(upper.double(late)), four = this.#flat(upper.second);
-      const wet = down.halve(first, downer.halve(three, four)) * loud;
-      if (this.#faded !== this.#wanted) {
-        this.#faded = clamp(this.#faded + (this.#wanted ? this.#fade : -this.#fade), 0, 1);
-      }
-      const share = this.#faded * this.#faded * (3 - 2 * this.#faded);
-      strip[n] = dry + (wet - dry) * share;
+      const three = this.#flat(upper.double(late), now), four = this.#flat(upper.second, now);
+      strip[n] = down.halve(first, downer.halve(three, four)) * loud;
       pushed += harder;
       loud += louder;
     }
-    this.#push = pushed;
-    this.#level = loud;
   }
 
   /** How high the curve is on average between the last value and this one. */
-  #flat(value: number): number {
-    const now = area(value, this.#edge), step = value - this.#last;
-    const out = Math.abs(step) < 1e-5
-      ? flatten((value + this.#last) / 2, this.#edge)
-      : (now - this.#under) / step;
+  #flat(value: number, edge: number): number {
+    const now = area(value, edge), step = value - this.#last;
+    const out = Math.abs(step) < 1e-5 ? flatten((value + this.#last) / 2, edge) : (now - this.#under) / step;
     this.#last = value;
     this.#under = now;
     return out;
   }
 }
 
-/** How long a drive takes to fall quiet after its part has, in samples. */
-export const SETTLES = 4 * BLOCK;
+/** A setting on its way from one value to another. */
+interface Slide {
+  from: number;
+  to: number;
+}
+function begin(value: number): Slide {
+  return { from: value, to: value };
+}
+function slide(setting: Slide, goal: number, glide: number): void {
+  setting.from = setting.to;
+  const away = goal - setting.from;
+  setting.to = Math.abs(away) < 1e-6 ? goal : setting.from + away * glide;
+}
+
+/** One drive running on one part or one strip. */
+export class Driven {
+  #goal: Drive;
+  /** What shapes that move its level move. */
+  readonly #dial: string;
+  readonly #sides: Side[];
+  readonly #push: Slide;
+  readonly #edge: Slide;
+  readonly #level: Slide;
+
+  constructor(drive: Drive, sides: number) {
+    this.#goal = drive;
+    this.#dial = dialOf({ of: drive.id, dial: "level" });
+    this.#sides = Array.from({ length: sides }, () => new Side());
+    this.#push = begin(gain(drive.push));
+    this.#edge = begin(drive.edge);
+    this.#level = begin(drive.level);
+  }
+
+  set(drive: Drive): void {
+    this.#goal = drive;
+  }
+  rest(): void {
+    for (const side of this.#sides) side.clear();
+  }
+  /** Long enough for its filters to fall quiet. */
+  tail(): number {
+    return 4 * BLOCK;
+  }
+
+  /** `glide` is how far settings move towards their goal in this time. */
+  run(sides: readonly Float32Array[], count: number, glide: number, { lifts }: Pick<Around, "lifts">): void {
+    const { id, push, level } = this.#goal;
+    slide(this.#push, gain(clamp(push + (lifts.get(id) ?? 0), ...limits.push)), glide);
+    slide(this.#edge, this.#goal.edge, glide);
+    slide(this.#level, faded(level, lifts.get(this.#dial) ?? 0), glide);
+    for (let i = 0; i < sides.length; i++) {
+      this.#sides[i]!.run(sides[i]!, count, this.#push, this.#edge, this.#level);
+    }
+  }
+}

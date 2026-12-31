@@ -1,7 +1,7 @@
 // What you're looking at and holding. None of this is part of the song.
-import { get, type Id, once, type Song, type Thing } from "../song/model.ts";
-import type { Bead } from "../song/driving.ts";
-import type { Playing } from "../song/play.ts";
+import { find, get, type Id, once, type Song, type Thing } from "../song/model.ts";
+import type { Bead } from "../song/effects.ts";
+import { heardOn, strips } from "../song/mixing.ts";
 import type { Trigger } from "../song/triggers.ts";
 import type { Choice } from "../desk.ts";
 import { type Chosen, nothing } from "./chosen.ts";
@@ -34,7 +34,7 @@ export interface Look {
   carried: { id: Id; at: Point } | null;
   /** What letting go of the carried thing here would do. */
   join: { onto: Id; verb: string; slot?: Slot } | null;
-  /** A drive you're pulling along its line or off it, and what letting go here would do. */
+  /** An effect you're pulling along its line or off it, and what letting go here would do. */
   pulled: { bead: Bead; at: Point; verb: string | null } | null;
   /** Notes or hits chosen inside that ring. */
   chosen: Chosen;
@@ -74,7 +74,8 @@ export const nowhere: ReadonlyMap<Id, number> = new Map();
 
 export interface Moment {
   readonly playing: boolean;
-  readonly what: Playing;
+  /** The song is going round, or everything in the sky until there is one. */
+  readonly whole: boolean;
   readonly position: number;
   readonly heads: ReadonlyMap<Id, number>;
   /** The same, without chords that are only being followed. Nobody hears those. */
@@ -82,9 +83,23 @@ export interface Moment {
   /** What's on its way from one ring to the next. */
   readonly triggers: readonly Trigger[];
   /** How far shapes have moved each thing from where it rests. */
-  readonly lifts: ReadonlyMap<Id, number>;
-  /** How loud each channel is, by section and part. */
-  readonly peaks: ReadonlyMap<string, number>;
+  readonly lifts: ReadonlyMap<string, number>;
+  /** How loud each strip is. */
+  readonly loud: ReadonlyMap<Id, Loud>;
+  /** What each compressor is doing. */
+  readonly presses: ReadonlyMap<Id, Pressed>;
+  /** How loud all of it was, round the song, the last time it came by. */
+  readonly heard: Float32Array;
+}
+
+/** How loud what a compressor goes by is, and how far down it's holding things, in dB. */
+export interface Pressed {
+  readonly loud: number;
+  readonly held: number;
+}
+export interface Loud {
+  readonly left: number;
+  readonly right: number;
 }
 
 const hues = {
@@ -95,6 +110,7 @@ const hues = {
   section: ["#a9c9ff", "#9fd9e8", "#c3bdff", "#b8d6c8"],
   sound: ["#7fdcca"],
   kit: ["#7fdcca"],
+  strip: ["#7fdcca"],
 } as const;
 
 /** What sounds are made from and go through is coloured by what it does, so you can tell it apart without reading it. */
@@ -104,6 +120,9 @@ const makings = {
   envelope: "#f3a8d0",
   noise: "#b4c0dc",
   drive: "#ff7a4d",
+  compressor: "#e46bff",
+  room: "#8fa0ff",
+  echo: "#6fd0ff",
 } as const;
 
 /** How many things of its own kind each thing comes after. */
@@ -116,9 +135,17 @@ const turns = once((song: Song) => {
   }));
 });
 
+/** What each strip hears first. */
+const first = once((song: Song) => new Map(strips(song).map(({ id }) => [id, heardOn(song, id)[0]])));
+
 /** Each thing keeps a colour of its own, and what it feeds borrows it. */
 export function colour(song: Song, thing: Thing): string {
   if (thing.kind === "follow") return colour(song, get(song, thing.phrase, "phrase"));
+  if (thing.kind === "strip") {
+    // An instrument is the colour of the first thing you hear it play, and a return is the colour of what it does.
+    const from = thing.hears.length ? first(song).get(thing.id) : thing.through[0];
+    if (from) return colour(song, find(song, from)!);
+  }
   switch (thing.kind) {
     case "wave":
       return makings.wave[thing.shape];
@@ -127,6 +154,9 @@ export function colour(song: Song, thing: Thing): string {
     case "envelope":
     case "noise":
     case "drive":
+    case "compressor":
+    case "room":
+    case "echo":
       return makings[thing.kind];
   }
   const set = hues[thing.kind];
@@ -147,6 +177,10 @@ export function kindName(thing: Thing): string {
     envelope: "Envelope",
     filter: "Filter",
     drive: "Drive",
+    compressor: "Compressor",
+    room: "Room",
+    echo: "Echo",
+    strip: thing.kind === "strip" && !thing.hears.length ? "Return" : "Strip",
     section: "Section",
   }[
     thing.kind

@@ -348,30 +348,100 @@ footer > * {
   color: var(--soft);
   font-size: 12.5px;
 }
-#sliders {
-  display: flex;
-  align-items: end;
-  gap: 16px;
-  min-width: 0;
-}
-#sliders label {
+/* Moons in the bottom corners, each in the colour of what it changes. */
+.dial {
+  position: fixed;
+  bottom: var(--y);
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  flex: 0 1 124px;
-  min-width: 40px;
-  gap: 3px;
-  font-size: 12.5px;
+  justify-items: center;
+  width: 104px;
+  margin: 0 -52px -32px;
   color: var(--soft);
+  font-size: 12px;
+  line-height: 1.15;
+  text-align: center;
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
 }
-#sliders output {
-  float: right;
-  margin-left: 10px;
+.dial.left {
+  left: var(--x);
+}
+.dial.right {
+  right: var(--x);
+}
+.dial.held {
+  cursor: grabbing;
+}
+.dial svg {
+  width: 64px;
+  height: 64px;
+  stroke: var(--hue);
+}
+.dial .disc {
+  fill: var(--glass);
+  stroke-width: 1;
+  stroke-opacity: 0.5;
+}
+.dial .track {
+  stroke: var(--line);
+  stroke-width: 3;
+}
+.dial .amount {
+  stroke-width: 3;
+}
+.dial .dot {
+  fill: var(--hue);
+  stroke: #0f1528;
+  stroke-width: 2;
+}
+.dial:hover .disc,
+.dial.held .disc {
+  stroke-opacity: 1;
+  fill: #1a2140;
+}
+.dial output {
+  position: absolute;
+  top: 0;
+  display: grid;
+  place-content: center;
+  width: 44px;
+  height: 64px;
   color: var(--ink);
 }
-#sliders input {
-  width: 100%;
-  min-width: 0;
-  accent-color: var(--warm);
+.dial b {
+  font-size: 14px;
+  font-weight: 600;
+}
+.dial b:empty {
+  display: none;
+}
+.dial small {
+  font-size: 10.5px;
+}
+.dial b + small {
+  color: var(--soft);
+}
+.dial span {
+  position: absolute;
+  top: 67px;
+  text-shadow: 0 0 6px #080c1a, 0 0 6px #080c1a;
+}
+.dial input {
+  position: absolute;
+  top: 0;
+  width: 64px;
+  height: 64px;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+.dial:has(input:focus-visible) svg {
+  border-radius: 50%;
+  outline: 2px solid var(--warm);
+}
+#dials:empty {
+  display: none;
 }
 .does {
   display: flex;
@@ -425,11 +495,25 @@ footer > * {
   .settings input {
     font-size: 14px;
   }
-  #sliders label {
-    flex-basis: 66px;
-  }
   #holding {
     gap: 12px;
+  }
+}
+/* No corners to spare, so they line up above the bar. */
+@media (max-width: 780px) {
+  #dials {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    pointer-events: none;
+  }
+  .dial:is(.left, .right) {
+    position: relative;
+    inset: auto;
+    width: 84px;
+    height: 96px;
+    margin: 0;
+    pointer-events: auto;
   }
 }
 @media (max-width: 640px) {

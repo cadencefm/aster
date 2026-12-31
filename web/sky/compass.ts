@@ -33,6 +33,7 @@ import {
   find,
   get,
   type Id,
+  isEffect,
   isMaking,
   isMaterial,
   isPlayed,
@@ -53,8 +54,10 @@ import { type Turn, turned } from "../song/shape.ts";
 import { couldMove, wireTo } from "../song/shaping.ts";
 import { type Chosen, isWritten, nothing, source, type Written } from "./chosen.ts";
 import { type Compass, MANY, rings } from "./choices.ts";
-import { driveIt, driving, waysThrough } from "./drives.ts";
+import { effect, putIt, waysThrough } from "./effects.ts";
+import { mixer } from "./mixer.ts";
 import { CORE } from "./seats.ts";
+import { moving } from "./moving.ts";
 import { workshop } from "./workshop.ts";
 
 export function compass(desk: Desk): Compass {
@@ -72,7 +75,12 @@ export function compass(desk: Desk): Compass {
     case "section":
       return section(desk, thing);
     case "drive":
-      return driving(desk, thing);
+    case "compressor":
+    case "room":
+    case "echo":
+      return effect(desk, thing);
+    case "strip":
+      return mixer(desk, thing);
     case undefined:
       return {};
     default:
@@ -290,7 +298,7 @@ function material(desk: Desk, thing: Material): Compass {
       song: turned(song, thing.id, how),
       shows: thing.id,
     });
-    const still = couldMove(song, thing.id).slice(0, MANY).map((each) => find(song, each)!);
+    const still = couldMove(song, thing.id).slice(0, MANY);
     points.up = {
       label: "Turn it",
       asks: "Which way should it go?",
@@ -308,14 +316,14 @@ function material(desk: Desk, thing: Material): Compass {
         asks: "What should it move?",
         choices: () =>
           rings(still.map((each) => () => ({
-            label: `${each.kind === "filter" ? "Open" : "Bend"} ${each.name}`,
-            song: wireTo(song, thing.id, each.id),
-            shows: each.id,
+            label: moving(song, each),
+            song: wireTo(song, thing.id, each),
+            shows: each.of,
           }))),
       };
     }
   }
-  const driven = thing.kind === "shape" ? undefined : driveIt(desk, thing.id);
+  const driven = thing.kind === "shape" ? undefined : putIt(desk, thing.id);
   if (driven) points.right = driven;
   points.left = {
     label: "Another like it",
@@ -484,7 +492,7 @@ export function takeAway(desk: Desk): void {
     desk.keep((song) => remove(song, thing.id));
     if (desk.book.song === song) return;
     // Without a wave or a filter you're still working on the sound it was in.
-    desk.go(isMaking(thing) || thing.kind === "drive" ? users(song, thing.id)[0] ?? null : null);
+    desk.go(isMaking(thing) || isEffect(thing) ? users(song, thing.id)[0] ?? null : null);
     const others = before - desk.book.song.things.length - 1;
     desk.say(
       `Removed ${thing.name}${others > 0 ? ` and ${others} that needed it` : ""}. Undo brings it back.`,

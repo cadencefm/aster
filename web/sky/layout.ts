@@ -2,7 +2,7 @@
 // only moves the camera. As a ring grows, what it's wired to drifts in to its
 // edge, and drifts home to its orbit again as you leave.
 import { type Id, isMaterial, type Song } from "../song/model.ts";
-import { alongOne, type Bead, beadsOn } from "../song/driving.ts";
+import { alongOne, type Bead, beadsOn } from "../song/effects.ts";
 import { onLane, onLine } from "./beads.ts";
 import { between as distance, part, type View } from "./camera.ts";
 import { fan, reachOf, type Way } from "./fan.ts";
@@ -29,7 +29,7 @@ export interface Shown extends Ring {
 export interface Hung extends Ring {
   readonly bead: Bead;
   readonly light: number;
-  /** Whether the drive has no other ring than this one. */
+  /** Whether the effect has no other ring than this one. */
   readonly itself: boolean;
 }
 
@@ -143,7 +143,7 @@ export class Layout {
   ring(id: Id): Shown | undefined {
     return this.#shown.get(id);
   }
-  /** Every drive on a line, where you see it. */
+  /** Every effect on a line, where you see it. */
   get beads(): readonly Hung[] {
     return this.#hung;
   }
@@ -471,6 +471,8 @@ export class Layout {
     const { width, height, top, bottom } = this.#stage;
     const all = [...this.#places].map(([id, place]) => ({ ...place, home: this.#homes.get(id)! }))
       .filter(({ home }) => home.within === undefined).map(({ x, y, home }) => ({ x, y, r: home.size }));
+    const rim = (this.#sky?.orbits.rim ?? 0) * this.#spread.sky;
+    if (rim) all.push({ x: 0, y: 0, r: rim });
     let left = Math.min(...all.map(({ x, r }) => x - r)), right = Math.max(...all.map(({ x, r }) => x + r));
     let high = Math.min(...all.map(({ y, r }) => y - r)), low = Math.max(...all.map(({ y, r }) => y + r));
     // Once there's a song, it stays in the middle.
@@ -558,27 +560,27 @@ export class Layout {
     this.#string();
   }
 
-  /** Put each bead on its line. A drive that's only on one line is the bead, until you go to it. */
+  /** Put each bead on its line. An effect that's only on one line is the bead, until you go to it. */
   #string(): void {
     const sky = this.orbits, only = this.#sky ? alongOne(this.#sky.song) : new Map<Id, Bead>();
     this.#hung = this.#strung.flatMap((bead): Hung[] => {
       const from = this.#shown.get(bead.from), to = this.#shown.get(bead.to);
       if (!from || !to || !sky) return [];
       const near = ease(Math.max(this.holding(bead.from), this.holding(bead.to)));
-      const straight = onLine(bead, to, from), { middle, scale, of } = sky;
+      const straight = onLine(bead, from, to), { middle, scale, of } = sky;
       // With nothing in the middle, lines go straight across the sky as well.
       const lane = near === 1 || apart(to, middle) < to.r || apart(from, middle) < from.r
         ? straight
         : onLane(bead, to, middle, of.track(bead.from, bead.to) * scale, scale);
       const ring = blend(lane, straight, near), light = Math.min(from.light, to.light);
-      return [{ ...ring, bead, light, itself: only.has(bead.drive) }];
+      return [{ ...ring, bead, light, itself: only.has(bead.effect) }];
     });
-    for (const { bead: { drive }, x, y, r, light, itself } of this.#hung) {
-      const own = this.#shown.get(drive), hold = ease(this.holding(drive));
-      if (!own || !itself || this.#slips.has(drive)) continue;
-      if (hold < 1) this.#visiting.add(drive);
+    for (const { bead: { effect }, x, y, r, light, itself } of this.#hung) {
+      const own = this.#shown.get(effect), hold = ease(this.holding(effect));
+      if (!own || !itself || this.#slips.has(effect)) continue;
+      if (hold < 1) this.#visiting.add(effect);
       const ring = blend({ x, y, r }, own, hold);
-      this.#shown.set(drive, { ...own, ...ring, light: mix(light, own.light, hold), out: 1 });
+      this.#shown.set(effect, { ...own, ...ring, light: mix(light, own.light, hold), out: 1 });
     }
   }
 

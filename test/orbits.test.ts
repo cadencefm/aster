@@ -12,7 +12,7 @@ import {
   follow,
 } from "../web/song/edit.ts";
 import { read } from "../web/song/file.ts";
-import { addDrive, wherePlayed } from "../web/song/driving.ts";
+import { addEffect, wherePlayed } from "../web/song/effects.ts";
 import { addShape } from "../web/song/shaping.ts";
 import { get, isPlayed, playedBy, sections, type Song, users } from "../web/song/model.ts";
 import { offLine, onLine, placeAt } from "../web/sky/beads.ts";
@@ -43,8 +43,8 @@ function growing(): Song[] {
 /** The same song with a drive that two things share, and a shape. */
 function rich(song: Song): Song {
   const [first, second] = song.things.filter((thing) => wherePlayed(song, thing.id).length > 0);
-  const drive = addDrive(song, [...wherePlayed(song, first!.id), ...wherePlayed(song, second!.id)]);
-  return addShape(drive.song, drive.song.things.find((thing) => thing.kind === "filter")!.id).song;
+  const drive = addEffect(song, [...wherePlayed(song, first!.id), ...wherePlayed(song, second!.id)]);
+  return addShape(drive.song, { of: drive.song.things.find((thing) => thing.kind === "filter")!.id }).song;
 }
 const turn = ({ x, y }: Point) => (Math.atan2(x, -y) + TAU) % TAU;
 
@@ -102,17 +102,35 @@ Deno.test("a part's line plays through exactly the sections that use it, in the 
   }
 });
 
-Deno.test("each shell says one thing: when it plays, then the notes, then the sound", () => {
+Deno.test("each shell says one thing: when it plays, the notes, the sound, where it comes out, and what comes back", () => {
   for (const song of [...songs, ...songs.map(rich), ...growing()]) {
-    const { places } = orbits(song);
+    const { places, rim } = orbits(song);
     const far = (kinds: (thing: Song["things"][number]) => boolean) =>
-      song.things.filter(kinds).filter(({ id }) => places.get(id)!.within === undefined)
+      song.things.filter(kinds).filter(({ id }) => places.has(id) && places.get(id)!.within === undefined)
         .map(({ id }) => Math.hypot(places.get(id)!.x, places.get(id)!.y));
-    const playing = far((thing) => thing.kind === "section"), notes = far(isPlayed);
-    const sound = far((thing) => thing.kind !== "section" && !isPlayed(thing));
-    if (playing.length) assert.ok(Math.max(...playing) < Math.min(...notes, ...sound), song.name);
-    if (sound.length) assert.ok(Math.max(...notes, 0) < Math.min(...sound), song.name);
-    assert.ok(Math.max(...sound, 0) - Math.min(...sound, Infinity) < 1e-6, "every sound is as far out");
+    const strip = (comesBack: boolean) => (thing: Song["things"][number]) =>
+      thing.kind === "strip" && !thing.hears.length === comesBack;
+    const shells = [
+      far((thing) => thing.kind === "section"),
+      far(isPlayed),
+      far((thing) => thing.kind !== "section" && thing.kind !== "strip" && !isPlayed(thing)),
+      far(strip(false)),
+      far(strip(true)),
+    ];
+    for (const [i, shell] of shells.entries()) {
+      for (const outer of shells.slice(i + 1)) {
+        if (shell.length && outer.length) assert.ok(Math.max(...shell) < Math.min(...outer), song.name);
+      }
+    }
+    for (const shell of shells.slice(2)) {
+      assert.ok(Math.max(...shell, 0) - Math.min(...shell, Infinity) < 1e-6, "each of them is as far out");
+    }
+    // The main is round the edge, with the returns on it.
+    if (rim) {
+      assert.ok(rim > Math.max(...shells[3]!) && shells[4]!.every((out) => Math.abs(out - rim) < 1e-6));
+    }
+    assert.equal(rim > 0, song.visits.length > 0);
+    assert.equal(shells[3]!.length > 0, song.visits.length > 0, "nothing comes out until there's a song");
   }
 });
 
@@ -152,15 +170,25 @@ Deno.test("crowded neighbours move just far enough apart and keep their order", 
   assert.ok(full[0]! + TAU - full.at(-1)! >= TAU / 5 - 1e-9);
 });
 
-Deno.test("a sound meets the bead nearest its section first, and a bead you take hold of is where you see it", () => {
-  const section = { x: 100, y: 300, r: 80 }, plays = { x: 420, y: 120, r: 40 };
-  const [all, of] = [[], 3], ends = { drive: "drive", from: "beat", to: "section", all, of };
-  const beads = [0, 1, 2].map((place) => onLine({ ...ends, place }, section, plays));
-  const far = beads.map(({ x, y }) => Math.hypot(x - section.x, y - section.y));
-  assert.ok(section.r < far[0]! && far[0]! < far[1]! && far[1]! < far[2]!);
-  for (const [place, bead] of beads.entries()) {
-    const { along, off } = offLine(section, plays, bead);
-    assert.ok(off < 1e-6);
-    assert.equal(placeAt(along, of), place);
+Deno.test("a sound meets the bead nearest where it starts first, and a bead you take hold of is where you see it", () => {
+  const section = { x: 100, y: 300, r: 80 }, plays = { x: 420, y: 120, r: 40 }, of = 3;
+  // Notes start at the section that asks for them, and sound starts at the instrument.
+  const asked = {
+    effect: "drive",
+    from: "beat",
+    to: "section",
+    all: [{ section: "section", part: "a" }],
+    of,
+  };
+  const sounding = { effect: "drive", from: "kit", to: "strip", all: [{ strip: "strip" }], of };
+  for (const [ends, start] of [[asked, section], [sounding, plays]] as const) {
+    const beads = [0, 1, 2].map((place) => onLine({ ...ends, place }, plays, section));
+    const far = beads.map(({ x, y }) => Math.hypot(x - start.x, y - start.y));
+    assert.ok(start.r < far[0]! && far[0]! < far[1]! && far[1]! < far[2]!);
+    for (const [place, bead] of beads.entries()) {
+      const { along, off } = offLine({ ...ends, place }, plays, section, bead);
+      assert.ok(off < 1e-6);
+      assert.equal(placeAt(along, of), place);
+    }
   }
 });

@@ -1,0 +1,144 @@
+// What the keys offer for putting things through effects.
+import type { Choice, Desk, Option } from "../desk.ts";
+import {
+  addEffect,
+  characters,
+  duck,
+  type Fresh,
+  goingThrough,
+  ownEffect,
+  pushedBy,
+  pushers,
+  putThrough,
+  type Route,
+  throughWhere,
+  wherePlayed,
+} from "../song/effects.ts";
+import { strips } from "../song/mixing.ts";
+import {
+  type Compressor,
+  type Effect,
+  find,
+  type Id,
+  isPlayed,
+  shapesParts,
+  type Song,
+  users,
+} from "../song/model.ts";
+import { type Compass, MANY, rings } from "./choices.ts";
+import { another } from "./mixer.ts";
+
+/** How many sounds to offer to make room for. */
+const PUSHERS = 4;
+
+/**
+ * Everything something could go through: a new drive or compressor of each character,
+ * one that makes room for another sound, or any that's already in the song.
+ */
+export function waysThrough(song: Song, all: readonly Route[]): (() => Choice)[] {
+  const already = song.things.filter(shapesParts);
+  const fresh = (label: string, like: Fresh) => () => {
+    const made = addEffect(song, all, like);
+    return { label, song: made.song, shows: made.id };
+  };
+  return [
+    ...[...characters.drive, ...characters.compressor].map((like) => fresh(like.name, like)),
+    ...pushers(song, all).slice(0, PUSHERS).map((id) =>
+      fresh(`Duck under ${find(song, id)!.name}`, duck(id))
+    ),
+    ...already.flatMap((each) => {
+      const next = () => putThrough(song, each.id, all);
+      return next() === song ? [] : [() => ({ label: `${each.name}, shared`, song: next(), shows: each.id })];
+    }),
+  ].slice(0, MANY);
+}
+
+/** Put something through an effect everywhere it plays. */
+export function putIt({ book: { song } }: Desk, id: Id): Option | undefined {
+  const all = wherePlayed(song, id);
+  if (!all.length) return undefined;
+  return {
+    label: "Put it through",
+    asks: "What should it go through?",
+    choices: () => rings(waysThrough(song, all)),
+  };
+}
+
+export function effect(desk: Desk, thing: Effect): Compass {
+  const { song } = desk.book, { id } = thing, using = users(song, id);
+  const to = using.find((each) => each === desk.came) ?? using[0];
+  return {
+    up: another(song, thing),
+    // A room or an echo is somewhere to send things, so that's where you'd send more.
+    ...(thing.kind === "drive" ? { right: more(song, id) } : {}),
+    ...(thing.kind === "compressor" ? { right: pushing(song, thing) } : {}),
+    ...(using.length > 1
+      ? {
+        left: {
+          label: "Split it off",
+          asks: "Which one should have its own copy?",
+          choices: () =>
+            rings(
+              using.slice(0, MANY).map((user) => () => {
+                const made = ownEffect(song, id, user);
+                return { label: find(song, user)!.name, song: made.song, shows: made.id, goes: made.id };
+              }),
+            ),
+        },
+      }
+      : {}),
+    ...(to
+      ? {
+        down: {
+          label: `${to === desk.came ? "Back to" : "To"} ${find(song, to)!.name}`,
+          act: () => desk.go(to),
+        },
+      }
+      : {}),
+  };
+}
+
+/** What a compressor goes by. */
+function pushing(song: Song, { id, by }: Compressor): Option {
+  const all = throughWhere(song, id);
+  return {
+    label: "What pushes it",
+    asks: "What should it make room for?",
+    choices: () =>
+      rings([
+        ...(by === undefined
+          ? []
+          : [() => ({ label: "What goes through it", song: pushedBy(song, id, null), shows: id })]),
+        ...pushers(song, all).filter((each) => each !== by).slice(0, MANY - 1).map((each) => () => ({
+          label: find(song, each)!.name,
+          song: pushedBy(song, id, each),
+          shows: id,
+        })),
+      ]),
+  };
+}
+
+/** What else could go through it: more strips if it's on one, or else more of what sections play. */
+function more(song: Song, id: Id): Option {
+  const onStrips = strips(song).some(({ through }) => through.includes(id));
+  const already = new Set(goingThrough(song, id));
+  const inSection = (id: Id) => users(song, id).some((user) => find(song, user)!.kind === "section");
+  const others: [Id, readonly Route[]][] = onStrips
+    ? strips(song).filter(({ through }) => !through.includes(id)).map((
+      each,
+    ) => [each.id, [{ strip: each.id }]])
+    : song.things.filter((each) => isPlayed(each) && !already.has(each.id) && inSection(each.id))
+      .map((each) => [each.id, wherePlayed(song, each.id)]);
+  return {
+    label: "Drive more",
+    asks: "What else should go through it?",
+    choices: () =>
+      rings(
+        others.slice(0, MANY).map(([each, all]) => () => ({
+          label: find(song, each)!.name,
+          song: putThrough(song, id, all),
+          shows: each,
+        })),
+      ),
+  };
+}

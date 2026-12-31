@@ -3,16 +3,18 @@ import { Book } from "./book.ts";
 import type { Desk } from "./desk.ts";
 import { compass, strum, takeAway } from "./sky/compass.ts";
 import { choose, isWritten, nothing, source } from "./sky/chosen.ts";
-import { controls, type Slider } from "./sky/controls.ts";
+import { controls } from "./sky/controls.ts";
+import { Dials } from "./sky/dials.ts";
 import { night, Painter } from "./sky/draw.ts";
 import { opposite, type Way } from "./sky/fan.ts";
 import { Hands } from "./sky/hands.ts";
 import { Layout } from "./sky/layout.ts";
-import { blank, kindName, type Look, nowhere, type Offer } from "./sky/look.ts";
+import { Loudness } from "./sky/loudness.ts";
+import { blank, colour, kindName, type Look, nowhere, type Offer } from "./sky/look.ts";
 import { between, type Point } from "./sky/ring.ts";
 import { CORE } from "./sky/seats.ts";
 import { sample, sounding, voiceOf } from "./sky/workshop.ts";
-import { drivenBy } from "./song/driving.ts";
+import { goingThrough } from "./song/effects.ts";
 import { alter, emptySong, heardAs, type Made, rename } from "./song/edit.ts";
 import { firstLight } from "./song/example.ts";
 import { read, write } from "./song/file.ts";
@@ -20,6 +22,7 @@ import {
   find,
   get,
   type Id,
+  isEffect,
   isMaking,
   isMaterial,
   isVoicing,
@@ -31,13 +34,26 @@ import {
   STEPS_PER_BAR,
   STEPS_PER_BEAT,
   stretchAt,
+  type Strip,
   users,
 } from "./song/model.ts";
 import { isPart } from "./song/making.ts";
+import { canRemove, heardOn, sendersTo, stripAround, stripOf } from "./song/mixing.ts";
 import { scales, tonicName } from "./song/pitch.ts";
 import { lifts } from "./song/shape.ts";
 import { triggers } from "./song/triggers.ts";
-import { drives, firstThrough, heads, heardIn, type Playing, spotAt, strikes, usual } from "./song/play.ts";
+import {
+  byItself,
+  effects,
+  firstThrough,
+  heads,
+  heardIn,
+  type Playing,
+  soonest,
+  spotAt,
+  strikes,
+  usual,
+} from "./song/play.ts";
 import { Player } from "./sound/player.ts";
 
 const by = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -55,6 +71,12 @@ class App implements Desk {
   readonly player = new Player(() => this.refresh(), (message) => this.say(message));
   readonly book = new Book((song) => this.#changed(song), (message) => this.say(message));
   readonly #hands = new Hands(by<HTMLCanvasElement>("sky"), this);
+  readonly #dials = new Dials(by("dials"), {
+    free: () => !this.#hands.busy,
+    turn: (control, value) => this.book.attempt(control.set(this.book.kept, value)),
+    keep: () => this.book.keep(),
+    drop: () => this.book.drop(),
+  });
   readonly #painter = new Painter(by<HTMLCanvasElement>("sky"));
   /** The rings you came through, so you can go back the way you came. */
   #trail: { id: Id; visit: number | null }[] = [];
@@ -65,8 +87,8 @@ class App implements Desk {
   #before = performance.now();
   #awake = false;
   #stale = true;
-  #sliders: Slider[] = [];
   #levels = [0, 0];
+  readonly #loudness = new Loudness();
   /** How many notes or hits the ring you're at had. If that changes, what you chose may have moved. */
   #count = 0;
   #hush: ReturnType<typeof setTimeout> | undefined;
@@ -188,7 +210,8 @@ class App implements Desk {
       pitches,
       force,
       seconds: pitches.length > 1 ? 0.9 : 0.32,
-      through: drives(song, way),
+      through: effects(song, way),
+      out: (stripOf(song, sound, piece) ?? stripAround(song, sound))?.id ?? "",
     });
   }
 
@@ -224,7 +247,9 @@ class App implements Desk {
     if (player.playing) return;
     if (choice.item !== undefined) return strum(this, choice.shows, choice.item);
     this.#aside = { what: player.what, at: player.position };
-    player.play(choice.shows, 0);
+    // What's new is on the strip you're at, so that's what to listen to.
+    const what = find(choice.song, look.near ?? "")?.kind === "strip" ? look.near! : choice.shows;
+    player.play(what, this.#from(choice.song, what));
   }
 
   decide(): void {
@@ -340,9 +365,15 @@ class App implements Desk {
     if (this.player.playing) return this.player.pause();
     const { song } = this.book, { near, visit } = this.look;
     if (!song.things.some(isMaterial)) return this.say("Make something to play first.");
-    const at = this.player.what === "song" ? this.player.position : 0;
+    const at = byItself(song, this.player.what).song ? this.player.position : 0;
     // From a section on one of its visits, play starts there.
     this.player.play("song", near && visit !== null && at === 0 ? this.#visitStart(visit) : at);
+  }
+
+  /** Where to start playing something. One strip, or all of them again, carries on from where the song is. */
+  #from(song: Song, what: Playing): number {
+    const [now, next] = [this.player.what, what].map((each) => byItself(song, each).song);
+    return next ? soonest(song, what, now ? this.player.position : 0) : 0;
   }
 
   #visitStart(visit: number): number {
@@ -359,7 +390,7 @@ class App implements Desk {
     const thing = find(this.book.song, near), what = near === CORE ? "song" : near;
     if (this.player.playing && this.player.what === what) return this.player.pause();
     if (thing && isVoicing(thing)) return sample(this, thing.id);
-    this.player.play(what, 0);
+    this.player.play(what, this.#from(this.book.song, what));
   }
 
   // ---- The page -----------------------------------------------------------
@@ -420,14 +451,6 @@ class App implements Desk {
         this.say(error instanceof Error ? error.message : String(error));
       }
     };
-    const sliders = by("sliders");
-    const slide = (event: Event) => {
-      const input = event.target as HTMLInputElement;
-      const slider = this.#sliders[Number(input.dataset["index"])];
-      if (slider) this.book.attempt(slider.set(this.book.kept, Number(input.value)));
-    };
-    sliders.addEventListener("input", slide);
-    sliders.addEventListener("change", () => this.book.keep());
   }
 
   /** Replace the song. Undo brings the last one back, so nothing needs confirming. */
@@ -437,6 +460,7 @@ class App implements Desk {
     this.player.seek(0);
     this.keep(() => song);
     this.layout.reset();
+    this.#loudness.forget();
     this.go(null);
   }
 
@@ -471,6 +495,7 @@ class App implements Desk {
         if (event.code !== "KeyZ" && event.code !== "KeyA") return;
         event.preventDefault();
         this.#hands.cancel();
+        this.#dials.cancel();
         if (this.look.offer) return this.close();
         if (event.code === "KeyA") return this.#chooseAll();
         this.#travel(event.shiftKey ? "redo" : "undo");
@@ -480,10 +505,12 @@ class App implements Desk {
       const way = ways[event.code];
       if (event.key === "Escape") {
         if (this.#hands.busy) this.#hands.cancel();
+        else if (this.#dials.busy) this.#dials.cancel();
         else if (this.look.offer) this.close();
         else this.#out();
       } else if (event.repeat || this.#hands.busy) return;
       else if (event.code === "Space") this.#toggle();
+      else if (this.#dials.busy) return;
       else if (way) {
         const before = this.look.offer;
         this.#point(way);
@@ -534,6 +561,10 @@ class App implements Desk {
     const arrived = layout.advance(look.offer?.from ?? song, look.carried, seconds, look.visit);
     if (layout.near !== look.near) this.#arrive(layout.near);
     const { position } = player;
+    this.#loudness.hear(player.loud, player.pressed, seconds);
+    if (player.playing && player.what === "song" && player.steps) {
+      this.#loudness.mark(position / player.steps % 1, player.steps, Math.max(player.left, player.right));
+    }
     const sounding = player.playing ? heads(song, player.what, position) : { all: nowhere, struck: nowhere };
     this.#painter.draw({
       song,
@@ -541,7 +572,7 @@ class App implements Desk {
       layout,
       moment: {
         playing: player.playing,
-        what: player.what,
+        whole: byItself(song, player.what).song,
         position,
         heads: sounding.all,
         struck: sounding.struck,
@@ -549,7 +580,9 @@ class App implements Desk {
           ? triggers(song, player.what, { position, steps: player.steps, loop: player.loop })
           : [],
         lifts: lifts(song, sounding.all),
-        peaks: player.peaks,
+        loud: this.#loudness.strips,
+        presses: this.#loudness.presses,
+        heard: this.#loudness.heard,
       },
     });
     if (stale) this.#words(song);
@@ -601,7 +634,7 @@ class App implements Desk {
     const { player } = this;
     document.body.classList.toggle("playing", player.playing);
     let text: string, local = position;
-    if (player.what === "song") {
+    if (byItself(song, player.what).song) {
       const spot = spotAt(song, position);
       local -= spot?.start ?? 0;
       text = spot ? `${spot.section.name} ` : song.things.length ? "Everything " : "";
@@ -616,8 +649,8 @@ class App implements Desk {
   #meter(seconds: number): boolean {
     const meter = by("meter"), fall = Math.exp(-seconds * 7);
     const now = [this.player.left, this.player.right];
+    let moving = this.#loudness.moving;
     this.player.left = this.player.right = 0;
-    let moving = false;
     meter.querySelectorAll("i").forEach((bar, i) => {
       const level = this.#levels[i] = Math.max(now[i]!, this.#levels[i]! * fall);
       const loud = level > 0.001 ? Math.max(0, 1 + 20 * Math.log10(level) / 54) : 0;
@@ -659,7 +692,10 @@ class App implements Desk {
       ? "Scroll to look around, pinch to come closer, Shift and scroll to spread things out. E puts it all back."
       : "Press a ring to go to it, or pinch towards it. Drag one onto another to join them. Press the sky to add something.";
     this.#chips(song);
-    this.#slides(song);
+    this.#dials.show(controls(song, look), (of) => {
+      const changes = of ? find(song, of) : thing;
+      return changes ? colour(song, changes) : "var(--warm)";
+    });
     if (!look.near) return;
     button("fit").hidden = !this.layout.moved;
     const kind = thing ? kindName(thing) : "Core";
@@ -675,7 +711,8 @@ class App implements Desk {
       ? "Hear a note"
       : "Hear just this";
     const inside = look.item !== null && (thing?.kind === "section" || thing?.kind === "chords" || !thing);
-    button("take").hidden = thing?.kind === "kit" || thing?.kind === "sound" && !isPart(song, thing) ||
+    button("take").hidden = thing?.kind === "kit" || thing?.kind === "strip" && !canRemove(song, thing) ||
+      thing?.kind === "sound" && !isPart(song, thing) ||
       (!thing && look.item === null);
     button("alone").disabled = button("take").disabled = look.offer !== null;
     button("take").querySelector("span")!.textContent = inside
@@ -727,7 +764,8 @@ class App implements Desk {
       const times = song.visits.filter((visit) => visit.section === section.id).length;
       return times === 1 ? section.name : `${section.name} ×${times}`;
     });
-    if (thing.kind === "drive") return this.#drives(song, thing.id);
+    if (thing.kind === "strip") return this.#mixed(song, thing);
+    if (isEffect(thing)) return this.#passing(song, thing.id);
     const list = new Intl.ListFormat("en"),
       sounds = isMaking(thing) ? soundsOf(song, thing.id) : isPart(song, thing) ? users(song, thing.id) : [];
     const shared = sounds.length > 1
@@ -739,15 +777,29 @@ class App implements Desk {
     return `${shared}Changes here reach ${reached}`;
   }
 
-  /** What goes through a drive, and where. */
-  #drives(song: Song, id: Id): string {
-    const list = new Intl.ListFormat("en"), all = drivenBy(song, id), inside = users(song, id);
-    const few = (ids: readonly Id[], what: string) =>
-      ids.length > 4 ? `${ids.length} ${what}` : list.format(ids.map((each) => find(song, each)!.name));
-    if (!all.length) return "Nothing goes through it yet";
-    return `${few(all, "parts")} ${all.length === 1 ? "goes" : "go"} through it in ${
-      few(inside, "sections")
+  /** A few names, or how many there are. */
+  #few(song: Song, ids: readonly Id[], what: string, most = 4): string {
+    if (ids.length > most) return `${ids.length} ${what}`;
+    return new Intl.ListFormat("en").format(ids.map((each) => find(song, each)!.name));
+  }
+
+  /** What goes through an effect, and where. */
+  #passing(song: Song, id: Id): string {
+    const all = goingThrough(song, id), using = users(song, id);
+    if (!using.length) return "Nothing goes through it yet";
+    if (!all.length) return `On ${this.#few(song, using, "strips", 2)}`;
+    return `${this.#few(song, all, "parts")} ${all.length === 1 ? "goes" : "go"} through it in ${
+      this.#few(song, using, "sections")
     }`;
+  }
+
+  /** What comes out on a strip. */
+  #mixed(song: Song, { id, hears }: Strip): string {
+    if (hears.length) {
+      const all = heardOn(song, id);
+      return `${this.#few(song, all, "parts", 2)} ${all.length === 1 ? "comes" : "come"} out here`;
+    }
+    return `Sent some of ${this.#few(song, sendersTo(song, id).map((each) => each.id), "strips", 2)}`;
   }
 
   #ordinal(song: Song, visit: number): string {
@@ -812,31 +864,6 @@ class App implements Desk {
       each.onclick = chip.act;
       return each;
     }));
-  }
-
-  #slides(song: Song): void {
-    this.#sliders = controls(song, this.look);
-    const row = by("sliders");
-    const key = this.#sliders.map((slider) => slider.name).join();
-    if (row.dataset["key"] !== key) {
-      row.dataset["key"] = key;
-      row.replaceChildren(...this.#sliders.map((slider, index) => {
-        const label = document.createElement("label"), top = document.createElement("span");
-        const value = document.createElement("output"), input = document.createElement("input");
-        const [low, high, step] = slider.range;
-        input.type = "range";
-        Object.assign(input, { min: String(low), max: String(high), step: String(step) });
-        input.dataset["index"] = String(index);
-        top.append(slider.name, value);
-        label.append(top, input);
-        return label;
-      }));
-    }
-    row.querySelectorAll("label").forEach((label, i) => {
-      const slider = this.#sliders[i]!, input = label.querySelector("input")!;
-      if (Number(input.value) !== slider.value) input.value = String(slider.value);
-      label.querySelector("output")!.textContent = slider.show(slider.value);
-    });
   }
 }
 

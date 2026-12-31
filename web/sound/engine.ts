@@ -1,17 +1,19 @@
 // Plays a plan. The same code runs in the browser's audio thread and in tests,
 // and every gain between a note and the speakers is one the song set.
-import type { Drive, Song } from "../song/model.ts";
+import type { Effect, Id, Song } from "../song/model.ts";
 import { type Patch, patchOf } from "../song/patch.ts";
-import { levelAt } from "../song/shape.ts";
-import type { Plan } from "../song/play.ts";
-import { Driven, SETTLES } from "./drive.ts";
-import { Echo, Room } from "./space.ts";
+import { dialOf, levelAt } from "../song/shape.ts";
+import { aside, faded } from "../song/fader.ts";
+import type { Lane, LaneSend, Plan } from "../song/play.ts";
+import { type Around, Chain, type Sides } from "./chain.ts";
 import { Tables } from "./tables.ts";
 import { BLOCK, Voice } from "./voice.ts";
 
 const VOICES = 64;
-/** A note played by hand goes through its own channel, after the plan's. */
+/** A note played by hand goes through its own channel, before the plan's. */
 const HAND = "hand";
+/** How long after the last of a sound there's nothing left of it, in samples. */
+const SETTLES = 4 * BLOCK;
 
 /** What each sound and kit runs. A sound has one patch, and a kit one for each drum. */
 export type Kits = Readonly<Record<string, readonly Patch[]>>;
@@ -22,8 +24,9 @@ export interface Touch {
   readonly pitches: readonly number[];
   readonly force: number;
   readonly seconds: number;
-  /** What it goes through, as it would in a section. */
-  readonly through?: readonly Drive[];
+  /** The strip it comes out on, and what it goes through on the way, as it would in a section. */
+  readonly out: string;
+  readonly through: readonly Effect[];
 }
 
 export interface Command {
@@ -48,65 +51,168 @@ export function kits(song: Pick<Song, "things">): Kits {
   );
 }
 
-/** One part's sound on its way in. Its notes come together, go through its drives and then take their place. */
+/** A gain nobody could hear anything through. */
+const SILENT = 1e-6;
+
+/** A gain on its way to where the song puts it, so it never jumps. */
+class Gain {
+  now = 0;
+  goal = 0;
+  /** How much further it goes each sample. */
+  step = 0;
+  #fresh = true;
+  set(goal: number): void {
+    this.goal = goal;
+    if (this.#fresh) this.now = goal;
+    this.#fresh = false;
+  }
+  /** Be there already. Only while nothing is going through. */
+  land(): void {
+    this.now = this.goal;
+  }
+  aim(glide: number, count: number): void {
+    this.step = (this.goal - this.now) * glide / count;
+  }
+}
+
+/** One part on its way in. Its notes come together, go through its effects and into a strip. */
 class Channel {
   readonly key: string;
   readonly strip = new Float32Array(BLOCK);
+  readonly sides = [this.strip];
+  readonly chain: Chain;
+  readonly level = new Gain();
+  out: Bus | null = null;
   /** What a note that made room for another was doing, fading while the new one starts. */
   rest = 0;
   /** Samples since a note last came in. */
   quiet = Infinity;
-  /** Its gains, gliding to where the song puts them. */
-  readonly now = new Float64Array(4);
-  readonly goal = new Float64Array(4);
-  readonly step = new Float64Array(4);
-  fresh = true;
-  peak = 0;
-  #drives: Driven[] = [];
-  constructor(key: string) {
+  constructor(key: string, rate: number) {
     this.key = key;
+    this.chain = new Chain(1, rate);
   }
-  /** Drives that stay keep running. The others fade in or out, and so do all of them when their order changes. */
-  through(wanted: readonly Drive[], rate: number): void {
-    const fades = this.quiet < SETTLES;
-    const before = this.#drives.filter((each) => !each.gone && (fades || !each.leaving));
-    const staying = before.filter((each) => !each.leaving && wanted.some(({ id }) => id === each.id));
-    const order = wanted.filter(({ id }) => staying.some((each) => each.id === id));
-    const same = order.every(({ id }, i) => staying[i]!.id === id);
-    const next = wanted.map((drive) => {
-      const already = same ? staying.find((each) => each.id === drive.id) : undefined;
-      already?.set(drive);
-      return already ?? new Driven(drive, rate, fades);
-    });
-    before.forEach((each, i) => {
-      if (next.includes(each)) return;
-      each.leave();
-      if (fades) next.splice(i, 0, each);
-    });
-    this.#drives = next;
-  }
-  drive(count: number, glide: number): void {
-    for (let i = 0; i < this.#drives.length; i++) {
-      const each = this.#drives[i]!;
-      if (!each.gone) each.run(this.strip, count, glide);
-    }
-  }
-  settle(): void {
-    this.rest = 0;
-    for (let i = 0; i < this.#drives.length; i++) this.#drives[i]!.rest();
-  }
-  set(level: number, side: number, room: number, echo: number): void {
-    const angle = (side + 1) * Math.PI / 4;
-    this.goal[0] = level * Math.cos(angle) * Math.SQRT2;
-    this.goal[1] = level * Math.sin(angle) * Math.SQRT2;
-    this.goal[2] = room;
-    this.goal[3] = echo;
-    if (this.fresh) this.now.set(this.goal);
-    this.fresh = false;
+  get settled(): boolean {
+    return this.quiet >= SETTLES;
   }
 }
 
-const still: Plan = { steps: 16, tempo: 120, level: 0.8, room: 2, echo: 3, tracks: [], cues: [], rides: [] };
+/** A sound that pushes a compressor, as it's played and before anything else is done to it. */
+class Ear {
+  readonly by: Id;
+  hears: readonly Id[];
+  readonly strip = new Float32Array(BLOCK);
+  readonly sides: Sides = [this.strip];
+  heard = false;
+  constructor({ by, hears }: Plan["ears"][number]) {
+    this.by = by;
+    this.hears = hears;
+  }
+}
+
+/** What a compressor has been doing since anybody looked. */
+class Press {
+  readonly id: Id;
+  /** How loud what it goes by got. */
+  loud = 0;
+  /** How far down it held things, in dB. */
+  held = 0;
+  constructor(id: Id) {
+    this.id = id;
+  }
+}
+
+/** Some of a strip on its way to another. */
+interface Sent {
+  readonly to: Bus;
+  readonly level: Gain;
+  /** What the song asks for, until it stops asking. */
+  wanted: LaneSend | undefined;
+}
+
+/** One strip at work. Everything that comes out on it adds up here. */
+class Bus {
+  readonly id: string;
+  readonly left = new Float32Array(BLOCK);
+  readonly right = new Float32Array(BLOCK);
+  readonly sides = [this.left, this.right];
+  readonly chain: Chain;
+  readonly toLeft = new Gain();
+  readonly toRight = new Gain();
+  /** How much of it is heard, besides what it sends. */
+  readonly direct = new Gain();
+  /** What it sends, by the strip it goes to. One that's gone turns down to nothing first. */
+  sends: Sent[] = [];
+  readonly #level: string;
+  readonly #side: string;
+  #lane: Lane | null = null;
+  /** Samples since anything last came in. */
+  quiet = Infinity;
+  /** The loudest it's been on each side since anyone asked. */
+  peakLeft = 0;
+  peakRight = 0;
+  constructor(id: string, rate: number) {
+    this.id = id;
+    this.chain = new Chain(2, rate);
+    this.#level = dialOf({ of: id, dial: "level" });
+    this.#side = dialOf({ of: id, dial: "side" });
+  }
+
+  /** Whether all that came in has rung out. */
+  settled(around: Around): boolean {
+    return this.quiet >= SETTLES + this.chain.tail(around);
+  }
+
+  set(lane: Lane): void {
+    this.#lane = lane;
+    this.direct.set(lane.direct ? 1 : 0);
+    this.#turn(lane.level, lane.side);
+  }
+  /** Go wherever shapes have moved it to, `lifts` from where it rests. */
+  ride(lifts: ReadonlyMap<string, number>, silent: boolean): void {
+    const lane = this.#lane;
+    if (!lane?.moved) return;
+    this.#turn(
+      faded(lane.level, lifts.get(this.#level) ?? 0),
+      aside(lane.side, lifts.get(this.#side) ?? 0),
+    );
+    for (const { level, wanted } of this.sends) {
+      if (wanted) level.set(faded(wanted.level, lifts.get(wanted.dial) ?? 0));
+      if (silent) level.land();
+    }
+    if (!silent) return;
+    this.toLeft.land();
+    this.toRight.land();
+  }
+  #turn(level: number, side: number): void {
+    const angle = (side + 1) * Math.PI / 4;
+    this.toLeft.set(level * Math.cos(angle) * Math.SQRT2);
+    this.toRight.set(level * Math.sin(angle) * Math.SQRT2);
+  }
+
+  /** Add a part that comes out here, at the level it's asked for. */
+  add(strip: Float32Array, level: Gain, count: number): void {
+    const { left, right } = this;
+    for (let n = 0; n < count; n++) {
+      level.now += level.step;
+      const value = strip[n]! * level.now;
+      left[n]! += value;
+      right[n]! += value;
+    }
+    this.quiet = 0;
+  }
+}
+
+const still: Plan = {
+  steps: 16,
+  tempo: 120,
+  level: 0.8,
+  lanes: [],
+  tracks: [],
+  cues: [],
+  rides: [],
+  compressors: [],
+  ears: [],
+};
 
 export class Engine {
   /** Where the music is, in steps. */
@@ -116,38 +222,70 @@ export class Engine {
   right = 0;
   readonly #rate: number;
   readonly #voices: Voice[];
-  readonly #room: Room;
-  readonly #echo: Echo;
   #plan = still;
   #kits: Kits = {};
-  #channels: Channel[] = [new Channel(HAND)];
+  #channels: Channel[];
+  /** Each comes before any it sends to. Those the plan no longer has come first, until they've rung out. */
+  #buses: Bus[] = [];
   #loop = true;
   #cursor = 0;
   /** How far each thing a shape moves is from where it rests. */
   readonly #lifts = new Map<string, number>();
-  #level = still.level;
-  #quiet = Infinity;
+  readonly #level = new Gain();
+  #ears: Ear[] = [];
+  #presses: Press[] = [];
+  readonly #around: Around & { step: number };
   readonly #restFade: number;
 
   constructor(rate: number) {
     this.#rate = rate;
     const tables = new Tables(rate);
     this.#voices = Array.from({ length: VOICES }, (_, i) => new Voice(rate, tables, 7919 * (i + 1)));
-    this.#room = new Room(rate);
-    this.#echo = new Echo(rate);
+    this.#around = {
+      rate,
+      step: rate * 60 / (still.tempo * 4),
+      lifts: this.#lifts,
+      hear: (sound) => {
+        const ear = this.#ears.find((each) => each.by === sound);
+        return ear?.heard ? ear.sides : null;
+      },
+      press: (compressor, loud, held) => {
+        const press = this.#presses.find((each) => each.id === compressor);
+        if (!press) return;
+        press.loud = Math.max(press.loud, loud);
+        press.held = Math.max(press.held, held);
+      },
+    };
     this.#restFade = Math.exp(-1 / (rate * 0.002));
-    this.#channels[0]!.set(0.7, 0, 0.25, 0.1);
+    this.#channels = [new Channel(HAND, rate)];
+    this.#channels[0]!.level.set(1);
   }
 
   get voices(): number {
     return this.#voices.reduce((sum, voice) => sum + (voice.active ? 1 : 0), 0);
   }
 
-  /** How loud each channel has been since the last call, in the plan's order. */
-  peaks(into: Float32Array): void {
-    for (let i = 1; i < this.#channels.length && i <= into.length; i++) {
-      into[i - 1] = this.#channels[i]!.peak;
-      this.#channels[i]!.peak = 0;
+  /** How many numbers `meters` fills in. */
+  get metered(): number {
+    return (this.#plan.lanes.length + this.#presses.length) * 2;
+  }
+  /**
+   * How loud each strip has been since the last call, left then right, in the plan's order.
+   * Then how loud what each compressor goes by was, and how far down it held things, in dB.
+   */
+  meters(into: Float32Array): void {
+    const gone = this.#buses.length - this.#plan.lanes.length;
+    for (let i = 0; i < this.#plan.lanes.length; i++) {
+      const bus = this.#buses[gone + i]!;
+      into[2 * i] = bus.peakLeft;
+      into[2 * i + 1] = bus.peakRight;
+      bus.peakLeft = bus.peakRight = 0;
+    }
+    for (let i = 0; i < this.#presses.length; i++) {
+      const press = this.#presses[i]!, at = 2 * (this.#plan.lanes.length + i);
+      into[at] = press.loud;
+      into[at + 1] = press.held;
+      press.loud = press.held = 0;
     }
   }
 
@@ -164,15 +302,15 @@ export class Engine {
       this.position = this.#plan.steps > 0 ? command.play % this.#plan.steps : 0;
       this.#cursor = this.#find(this.position);
       this.playing = true;
-      this.#quiet = 0;
     }
     if (command.touch) {
-      const { sound, piece, pitches, force, seconds, through = [] } = command.touch;
-      this.#channels[0]!.through(through, this.#rate);
+      const { sound, piece, pitches, force, seconds, out, through } = command.touch,
+        hand = this.#channels[0]!;
+      hand.chain.through(through, hand.settled);
+      hand.out = this.#buses.findLast((each) => each.id === out) ?? null;
       for (const voice of this.#voices) if (voice.active && voice.track === 0) voice.release();
       const patch = this.#kits[sound]?.[piece];
       if (patch) { for (const pitch of pitches) this.#start(patch, pitch, force, seconds * this.#rate, 0); }
-      this.#quiet = 0;
     }
   }
 
@@ -192,12 +330,23 @@ export class Engine {
   }
 
   #change(plan: Plan): void {
-    const before = this.#channels;
-    this.#channels = [before[0]!];
+    this.#around.step = this.#rate * 60 / (plan.tempo * 4);
+    this.#presses = plan.compressors.map((id) =>
+      this.#presses.find((each) => each.id === id) ?? new Press(id)
+    );
+    this.#ears = plan.ears.map((wanted) => {
+      const ear = this.#ears.find((each) => each.by === wanted.by) ?? new Ear(wanted);
+      ear.hears = wanted.hears;
+      return ear;
+    });
+    const buses = this.#route(plan.lanes), before = this.#channels, hand = before[0]!;
+    this.#channels = [hand];
+    if (hand.out) hand.out = buses.find((each) => each.id === hand.out!.id) ?? hand.out;
     for (const track of plan.tracks) {
-      const channel = before.find((each) => each.key === track.key) ?? new Channel(track.key);
-      channel.set(track.level, track.side, track.room, track.echo);
-      channel.through(track.through, this.#rate);
+      const channel = before.find((each) => each.key === track.key) ?? new Channel(track.key, this.#rate);
+      channel.level.set(track.level);
+      channel.chain.through(track.through, channel.settled);
+      channel.out = track.out === null ? null : buses[track.out]!;
       this.#channels.push(channel);
     }
     for (const voice of this.#voices) {
@@ -212,6 +361,37 @@ export class Engine {
     this.#plan = plan;
     if (plan.steps > 0) this.position %= plan.steps;
     this.#cursor = this.#find(this.position);
+  }
+
+  /** Set up every strip and where it sends. One that's gone goes on until it has rung out. */
+  #route(lanes: readonly Lane[]): Bus[] {
+    const before = this.#buses, around = this.#around;
+    const buses = lanes.map((lane) =>
+      before.find((each) => each.id === lane.id) ?? new Bus(lane.id, this.#rate)
+    );
+    lanes.forEach((lane, i) => {
+      const bus = buses[i]!;
+      bus.set(lane);
+      bus.chain.through(lane.through, bus.settled(around));
+      const wanted = new Map(lane.sends.map((send) => [buses[send.to]!, send]));
+      const kept = bus.sends.filter(({ to, level }) => wanted.has(to) || level.now > SILENT);
+      for (const send of kept) {
+        send.wanted = wanted.get(send.to);
+        send.level.set(send.wanted?.level ?? 0);
+      }
+      for (const [to, send] of wanted) {
+        if (kept.some((send) => send.to === to)) continue;
+        const level = new Gain();
+        // A strip that's already sounding turns it up from nothing.
+        if (!bus.settled(around)) level.set(0);
+        level.set(send.level);
+        kept.push({ to, level, wanted: send });
+      }
+      bus.sends = kept;
+    });
+    const gone = before.filter((each) => !buses.includes(each) && !each.settled(around));
+    this.#buses = [...gone, ...buses];
+    return buses;
   }
 
   #find(step: number): number {
@@ -270,89 +450,123 @@ export class Engine {
   /** Let every shape that's playing move what it moves. */
   #ride(): void {
     this.#lifts.clear();
-    for (const { from, to, shape } of this.#plan.rides) {
+    for (const { from, to, shape, moves } of this.#plan.rides) {
       if (this.position < from || this.position >= to) continue;
       const height = levelAt(shape, (this.position - from) % shape.steps);
-      for (const { of, by } of shape.moves) this.#lifts.set(of, (this.#lifts.get(of) ?? 0) + by * height);
+      for (const { dial, by } of moves) this.#lifts.set(dial, (this.#lifts.get(dial) ?? 0) + by * height);
     }
+    for (const bus of this.#buses) bus.ride(this.#lifts, bus.settled(this.#around));
   }
 
   #mix(left: Float32Array, right: Float32Array, from: number, count: number): void {
     left.fill(0, from, from + count);
     right.fill(0, from, from + count);
-    let sounding = false;
     this.#ride();
-    const glide = 1 - Math.exp(-count / (this.#rate * 0.012));
+    const around = this.#around, glide = 1 - Math.exp(-count / (this.#rate * 0.012));
+    for (const ear of this.#ears) {
+      if (ear.heard) ear.strip.fill(0);
+      ear.heard = false;
+    }
     for (const voice of this.#voices) {
       if (!voice.active) continue;
-      sounding = true;
-      const { track, out } = voice, channel = this.#channels[track]!, { strip } = channel;
+      const { track, out } = voice,
+        sound = voice.patch!.of,
+        channel = this.#channels[track]!,
+        { strip } = channel;
       voice.render(count, this.#lifts);
       channel.quiet = 0;
       for (let n = 0; n < count; n++) strip[n]! += out[n]!;
+      for (const ear of this.#ears) {
+        if (!ear.hears.includes(sound)) continue;
+        ear.heard = true;
+        for (let n = 0; n < count; n++) ear.strip[n]! += out[n]!;
+      }
     }
     for (const channel of this.#channels) {
-      const { now, goal, step, strip } = channel;
-      for (let i = 0; i < 4; i++) step[i] = (goal[i]! - now[i]!) * glide / count;
-      if (channel.quiet >= SETTLES) {
-        for (let i = 0; i < 4; i++) now[i]! += step[i]! * count;
+      const { level, strip } = channel;
+      level.aim(glide, count);
+      if (channel.settled) {
+        level.now += level.step * count;
+        channel.chain.wait(count, around);
         continue;
       }
       for (let n = 0; n < count; n++) {
         strip[n]! += channel.rest;
         channel.rest *= this.#restFade;
       }
-      channel.drive(count, glide);
-      let l = now[0]!, r = now[1]!, room = now[2]!, echo = now[3]!;
-      let peak = 0;
-      for (let n = 0; n < count; n++) {
-        const value = strip[n]!;
-        l += step[0]!;
-        r += step[1]!;
-        room += step[2]!;
-        echo += step[3]!;
-        const a = value * l, b = value * r;
-        left[from + n]! += a;
-        right[from + n]! += b;
-        sendRoomLeft[n]! += a * room;
-        sendRoomRight[n]! += b * room;
-        sendEchoLeft[n]! += a * echo;
-        sendEchoRight[n]! += b * echo;
-        peak = Math.max(peak, Math.abs(a), Math.abs(b));
-      }
+      channel.chain.run(channel.sides, count, glide, around);
+      channel.out?.add(strip, level, count);
       strip.fill(0, 0, count);
-      channel.peak = Math.max(channel.peak, peak);
-      for (let i = 0; i < 4; i++) now[i]! += step[i]! * count;
       channel.quiet += count;
-      if (channel.quiet >= SETTLES) channel.settle();
+      if (channel.settled) {
+        channel.rest = 0;
+        channel.chain.rest();
+      }
     }
-    this.#quiet = sounding ? 0 : this.#quiet + count;
-    // Long after the last echo there is nothing left to compute.
-    if (this.#quiet > this.#rate * 24) return;
-    this.#room.set(this.#plan.room);
-    const distance = this.#plan.echo * 60 / (this.#plan.tempo * 4) * this.#rate;
-    const change = (this.#plan.level - this.#level) * glide / count;
-    for (let n = 0; n < count; n++) {
-      this.#echo.pass(sendEchoLeft[n]!, sendEchoRight[n]!, distance);
-      this.#room.pass(
-        sendRoomLeft[n]! + this.#echo.left * 0.25,
-        sendRoomRight[n]! + this.#echo.right * 0.25,
-      );
-      this.#level += change;
-      const i = from + n;
-      left[i] = (left[i]! + this.#room.left + this.#echo.left) * this.#level;
-      right[i] = (right[i]! + this.#room.right + this.#echo.right) * this.#level;
+    for (const bus of this.#buses) this.#pass(bus, left, right, from, count, glide, around);
+    this.#level.set(this.#plan.level);
+    this.#level.aim(glide, count);
+    for (let i = from; i < from + count; i++) {
+      this.#level.now += this.#level.step;
+      left[i]! *= this.#level.now;
+      right[i]! *= this.#level.now;
       this.left = Math.max(this.left, Math.abs(left[i]!));
       this.right = Math.max(this.right, Math.abs(right[i]!));
     }
-    sendRoomLeft.fill(0, 0, count);
-    sendRoomRight.fill(0, 0, count);
-    sendEchoLeft.fill(0, 0, count);
-    sendEchoRight.fill(0, 0, count);
+  }
+
+  /** Take what a strip has heard through its effects and its level, and on to wherever it goes. */
+  #pass(
+    bus: Bus,
+    left: Float32Array,
+    right: Float32Array,
+    from: number,
+    count: number,
+    glide: number,
+    around: Around,
+  ): void {
+    const { toLeft, toRight, direct, sends } = bus, a = bus.left, b = bus.right;
+    toLeft.aim(glide, count);
+    toRight.aim(glide, count);
+    direct.aim(glide, count);
+    for (const { level } of sends) level.aim(glide, count);
+    if (bus.settled(around)) {
+      bus.chain.wait(count, around);
+      toLeft.now += toLeft.step * count;
+      toRight.now += toRight.step * count;
+      direct.now += direct.step * count;
+      for (const { level } of sends) level.now += level.step * count;
+      return;
+    }
+    bus.chain.run(bus.sides, count, glide, around);
+    let { peakLeft, peakRight } = bus;
+    for (let n = 0; n < count; n++) {
+      toLeft.now += toLeft.step;
+      toRight.now += toRight.step;
+      direct.now += direct.step;
+      const l = a[n]! *= toLeft.now, r = b[n]! *= toRight.now;
+      left[from + n]! += l * direct.now;
+      right[from + n]! += r * direct.now;
+      peakLeft = Math.max(peakLeft, Math.abs(l));
+      peakRight = Math.max(peakRight, Math.abs(r));
+    }
+    bus.peakLeft = peakLeft;
+    bus.peakRight = peakRight;
+    for (const { to, level } of sends) {
+      if (level.goal === 0 && level.now <= SILENT) {
+        level.now = 0;
+        continue;
+      }
+      for (let n = 0; n < count; n++) {
+        level.now += level.step;
+        to.left[n]! += a[n]! * level.now;
+        to.right[n]! += b[n]! * level.now;
+      }
+      to.quiet = 0;
+    }
+    a.fill(0, 0, count);
+    b.fill(0, 0, count);
+    bus.quiet += count;
+    if (bus.settled(around)) bus.chain.rest();
   }
 }
-
-const sendRoomLeft = new Float32Array(BLOCK);
-const sendRoomRight = new Float32Array(BLOCK);
-const sendEchoLeft = new Float32Array(BLOCK);
-const sendEchoRight = new Float32Array(BLOCK);

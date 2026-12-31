@@ -1,7 +1,10 @@
 // Wiring shapes to what they move.
 import { bringIn } from "./edit.ts";
+import { LOUDEST, QUIETEST } from "./fader.ts";
+import { strips } from "./mixing.ts";
+import { dialOf, dials, movable } from "./shape.ts";
 import {
-  type Filter,
+  clamp,
   find,
   get,
   type Id,
@@ -13,27 +16,52 @@ import {
   type Shape,
   type Song,
   soundsOf,
-  type Thing,
-  type Wave,
+  type Target,
 } from "./model.ts";
 import { heardIn } from "./play.ts";
 import { add, type Made, put } from "./things.ts";
 
-/** What a shape can move, and how far it moves it to begin with. */
-const starts = { filter: 3, wave: 12 } as const;
-
-/** Whether a shape can move a thing. */
-export function movable(thing: Thing | undefined): thing is Filter | Wave {
-  return thing?.kind === "filter" || thing?.kind === "wave";
+/** How far a shape moves something to begin with. What's quiet comes up, and what's loud goes down. */
+function start(song: Song, { of, dial }: Target): number {
+  const thing = find(song, of);
+  if (!movable(thing)) return 0;
+  if (thing.kind === "filter") return 3;
+  if (thing.kind === "drive" && !dial) return thing.push > 24 ? -18 : 18;
+  if (thing.kind === "compressor") return thing.over < -24 ? 18 : -18;
+  if (thing.kind === "wave") return 12;
+  const { level } = thing;
+  if (dial === "side") return "side" in thing && thing.side > 0 ? -1 : 1;
+  if (typeof dial !== "object") return level < 0.1 ? 24 : -24;
+  return get(song, of, "strip").sends.find(({ to }) => to === dial.sends)!.level > 0.5 ? -24 : 18;
 }
 
+/** How far a shape can move something either way. */
+export function reach(song: Song, { of, dial }: Target): number {
+  if (dial === "side") return 2;
+  if (dial) return LOUDEST - QUIETEST;
+  switch (find(song, of)!.kind) {
+    case "filter":
+      return 6;
+    case "wave":
+      return 24;
+    case "drive":
+      return limits.push[1];
+    case "compressor":
+      return -limits.over[0];
+    default:
+      return LOUDEST - QUIETEST;
+  }
+}
+
+const moves = (shape: Shape, target: Target) => shape.moves.some((each) => dialOf(each) === dialOf(target));
+
 /**
- * What a shape could move next: the rest of the sounds it already moves, then one
- * piece of each other sound playing alongside it. Any piece can also reach for a
- * shape itself, so this stays short.
+ * What a shape could move next: the rest of the sounds and strips it already moves,
+ * then one piece of each other sound playing alongside it, then how loud each of
+ * those comes out. Any piece can also reach for a shape itself, so this stays short.
  */
-export function couldMove(song: Song, id: Id): Id[] {
-  const already = new Set(get(song, id, "shape").moves.map(({ of }) => of));
+export function couldMove(song: Song, id: Id): Target[] {
+  const shape = get(song, id, "shape"), already = new Set(shape.moves.map(({ of }) => of));
   const own = new Set([...already].flatMap((each) => soundsOf(song, each)));
   const rest = [...own].flatMap((sound) => [...needs(song, sound), ...kept(song, sound)]);
   const near = heardIn(song, id), inside = keepers(song);
@@ -42,7 +70,23 @@ export function couldMove(song: Song, id: Id): Id[] {
     if (near.length && !heardIn(song, each.id).some((section) => near.includes(section))) return [];
     return outlet(song, each.id) ?? [];
   });
-  return [...new Set([...rest, ...beside])].filter((each) => movable(find(song, each)) && !already.has(each));
+  const out = strips(song).filter((strip) =>
+    !near.length || heardIn(song, strip.id).some((section) => near.includes(section))
+  );
+  const mine = out.filter(({ id }) => already.has(id));
+  const all = [
+    ...mine.flatMap(dials),
+    ...out.flatMap(({ through }) => through).map((of): Target => ({ of })),
+    ...[...new Set([...rest, ...beside])].map((of): Target => ({ of })),
+    ...(song.visits.length ? out : []).map(({ id: of }): Target => ({ of, dial: "level" })),
+  ];
+  const seen = new Set<string>();
+  return all.filter((target) => {
+    const name = dialOf(target);
+    if (seen.has(name) || !movable(find(song, target.of)) || moves(shape, target)) return false;
+    seen.add(name);
+    return true;
+  });
 }
 
 /** The piece of a sound a shape changes most: its last filter, or a wave if it has none. */
@@ -51,35 +95,37 @@ export function outlet(song: Song, id: Id): Id | undefined {
   return through.at(-1) ?? hears.find(({ of }) => find(song, of)?.kind === "wave")?.of;
 }
 
-/** Shapes that could move a piece as well, because they play when it does. */
-export function couldBeMovedBy(song: Song, of: Id): Shape[] {
-  const near = heardIn(song, of);
+/** Shapes that could move something as well, because they play when it does. */
+export function couldBeMovedBy(song: Song, target: Target): Shape[] {
+  const near = heardIn(song, target.of);
   return song.things.filter((each): each is Shape =>
-    each.kind === "shape" && !each.moves.some((move) => move.of === of) &&
+    each.kind === "shape" && !moves(each, target) &&
     heardIn(song, each.id).some((section) => near.includes(section))
   );
 }
 
 /** Wire a shape to something. If no section plays it yet, it goes in wherever you hear what it moves. */
-export function wireTo(song: Song, id: Id, of: Id): Song {
-  const shape = get(song, id, "shape"), thing = find(song, of)!;
+export function wireTo(song: Song, id: Id, target: Target): Song {
+  const shape = get(song, id, "shape"), { of } = target, thing = find(song, of)!;
   if (!movable(thing)) throw new Error(`A shape can't move ${thing.name}.`);
-  if (shape.moves.some((each) => each.of === of)) return song;
+  if (moves(shape, target)) return song;
   if (shape.moves.length >= limits.moves) throw new Error(`${shape.name} can't move any more.`);
-  const next = put(song, { ...shape, moves: [...shape.moves, { of, by: starts[thing.kind] }] });
+  const next = put(song, { ...shape, moves: [...shape.moves, { ...target, by: start(song, target) }] });
   if (heardIn(song, id).length) return next;
   return heardIn(song, of).reduce((next, section) => bringIn(next, section.id, id), next);
 }
 
 /** How far a shape moves something. */
-export function setMove(song: Song, id: Id, of: Id, by: number): Song {
-  const shape = get(song, id, "shape"), change = (each: Move) => each.of === of ? { of, by } : each;
+export function setMove(song: Song, id: Id, target: Target, by: number): Song {
+  const shape = get(song, id, "shape"), far = reach(song, target);
+  const change = (each: Move) =>
+    dialOf(each) === dialOf(target) ? { ...each, by: clamp(by, -far, far) } : each;
   return put(song, { ...shape, moves: shape.moves.map(change) });
 }
 
 /** A new shape that rises and falls over four bars. */
-export function addShape(song: Song, of?: Id): Made {
-  const name = of === undefined ? "Shape" : `${find(song, of)!.name} shape`;
+export function addShape(song: Song, target?: Target): Made {
+  const name = target === undefined ? "Shape" : `${find(song, target.of)!.name} shape`;
   const made = add<Shape>(song, "shape", name, (id, name) => ({
     kind: "shape",
     id,
@@ -88,5 +134,5 @@ export function addShape(song: Song, of?: Id): Made {
     corners: [{ at: 0, height: 0 }, { at: 32, height: 1 }],
     moves: [],
   }));
-  return of === undefined ? made : { song: wireTo(made.song, made.id, of), id: made.id };
+  return target === undefined ? made : { song: wireTo(made.song, made.id, target), id: made.id };
 }
