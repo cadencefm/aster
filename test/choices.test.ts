@@ -9,7 +9,7 @@ import type { Ring } from "../web/sky/ring.ts";
 import { addBeat, addChord, addChords, addPhrase, addSection, bringIn, emptySong } from "../web/song/edit.ts";
 import { firstLight } from "../web/song/example.ts";
 import { read, write } from "../web/song/file.ts";
-import { find, get, type Id, isMaterial, limits, type Song } from "../web/song/model.ts";
+import { find, get, type Id, isMaterial, limits, playedBy, type Song } from "../web/song/model.ts";
 
 const ways: readonly Way[] = ["up", "right", "down", "left"];
 const apart = (a: Ring, b: Ring) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -176,7 +176,7 @@ Deno.test("bringing in all of them leaves nothing outside the section", () => {
   const { id } = song.things[0]!;
   for (const add of [addPhrase, addBeat, addChords]) song = add(song).song;
   const all = choicesOn(at(song, id), "left").at(-1)!;
-  const inside = get(all.song, id, "section").parts.map((part) => part.plays);
+  const inside = get(all.song, id, "section").parts.flatMap(playedBy);
   assert.deepEqual(new Set(inside), new Set(song.things.filter(isMaterial).map((each) => each.id)));
   assert.equal(at(all.song, id).left, undefined);
 });

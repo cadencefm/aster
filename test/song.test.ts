@@ -22,7 +22,7 @@ import {
 } from "../web/song/edit.ts";
 import { firstLight } from "../web/song/example.ts";
 import { read, write } from "../web/song/file.ts";
-import { get, type Song, soundOf } from "../web/song/model.ts";
+import { get, playedBy, type Song, soundOf } from "../web/song/model.ts";
 import { chordName, chordNumeral, chordTones, noteName, pitch } from "../web/song/pitch.ts";
 import { cycle, heads, heardIn, plan, strikes } from "../web/song/play.ts";
 
@@ -90,7 +90,7 @@ Deno.test("following chords moves the tune, and changing a chord reaches every p
   assert.equal(cycle(made.song, heard), 32);
   assert.deepEqual(strikes(made.song, heard).map((each) => each.degree), [0, 2, 4, 1, 3, 5, 7, 4]);
   assert.equal(
-    get(made.song, section, "section").parts[0]!.plays,
+    playedBy(get(made.song, section, "section").parts[0]!)[0],
     made.id,
     "the section plays what it hears",
   );
@@ -144,7 +144,7 @@ Deno.test("removing chords leaves the tune playing on its own", () => {
   const { song, tune, chords, section } = small();
   const made = follow(song, tune, chords);
   const alone = remove(made.song, chords);
-  assert.equal(get(alone, section, "section").parts[0]!.plays, tune);
+  assert.equal(playedBy(get(alone, section, "section").parts[0]!)[0], tune);
   assert.ok(!alone.things.some((each) => each.kind === "follow" || each.id === chords));
   assert.equal(plan(alone, "song").cues.length, plan(song, "song").cues.length);
 });

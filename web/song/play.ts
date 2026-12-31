@@ -127,13 +127,11 @@ function chordStrikes(song: Song, chords: Chords): Strike[] {
 }
 
 const byTime = (a: { at: number }, b: { at: number }) => a.at - b.at;
-const known = new WeakMap<Song, Map<Id, readonly Strike[]>>();
+const known = once((_: Song) => new Map<Id, readonly Strike[]>());
 
 /** One turn of a material, in time order. */
 export function strikes(song: Song, material: Material): readonly Strike[] {
-  let cache = known.get(song);
-  if (!cache) known.set(song, cache = new Map());
-  let made = cache.get(material.id);
+  let made = known(song).get(material.id);
   if (!made) {
     const list = material.kind === "phrase"
       ? phraseStrikes(song, material)
@@ -150,24 +148,48 @@ export function strikes(song: Song, material: Material): readonly Strike[] {
         piece: hit.piece,
         note,
       }));
-    cache.set(material.id, made = list.sort(byTime));
+    known(song).set(material.id, made = list.sort(byTime));
   }
   return made;
 }
 
-/** A part's strikes across its whole section. Its material starts over with the section. */
-export function partStrikes(song: Song, section: Section, part: Part): Strike[] {
-  const material = find(song, part.plays) as Material;
-  const turn = cycle(song, material);
-  const end = section.bars * STEPS_PER_BAR;
-  const once = strikes(song, material);
+/** A stretch you can hear in its section, from one step to another. */
+export interface Passage {
+  /** Which of the part's stretches it is. */
+  readonly index: number;
+  readonly from: number;
+  readonly to: number;
+  readonly plays: Material | null;
+}
+
+export function passages(song: Song, section: Section, part: Part): Passage[] {
+  return part.stretches.flatMap(({ from, plays }, index) => {
+    const to = Math.min(section.bars, part.stretches[index + 1]?.from ?? section.bars);
+    if (from >= to) return [];
+    const material = plays === null ? null : find(song, plays) as Material;
+    return { index, from: from * STEPS_PER_BAR, to: to * STEPS_PER_BAR, plays: material };
+  });
+}
+
+const rows = once((_: Song) => new Map<Part["stretches"], Map<string, readonly Strike[]>>());
+
+/** A part's strikes across its whole section. What it plays starts over with each stretch. */
+export function partStrikes(song: Song, section: Section, part: Part): readonly Strike[] {
+  let known = rows(song).get(part.stretches);
+  if (!known) rows(song).set(part.stretches, known = new Map());
+  const key = `${section.bars} ${part.octave}`, already = known.get(key);
+  if (already) return already;
   const all: Strike[] = [];
-  for (let start = 0; start < end; start += turn) {
-    for (const strike of once) {
-      if (start + strike.at >= end) break;
-      all.push({ ...strike, at: start + strike.at, pitch: strike.pitch + 12 * part.octave });
+  for (const { from, to, plays } of passages(song, section, part)) {
+    if (!plays) continue;
+    for (let start = from; start < to; start += cycle(song, plays)) {
+      for (const strike of strikes(song, plays)) {
+        if (start + strike.at >= to) break;
+        all.push({ ...strike, at: start + strike.at, pitch: strike.pitch + 12 * part.octave });
+      }
     }
   }
+  known.set(key, all);
   return all;
 }
 
@@ -227,19 +249,25 @@ export const alone = { level: 0.7, side: 0, room: 0.25, echo: 0.1 } as const;
 export function plan(song: Song, playing: Playing): Plan {
   const tracks: Track[] = [];
   const cues: Cue[] = [];
+  const channels = new Map<string, number>();
   const lay = (section: Section, start: number, visit?: Song["visits"][number]) => {
     for (const written of section.parts) {
-      const part = partOn(written, visit);
-      const key = `${section.id}/${part.id}`;
-      let track = tracks.findIndex((each) => each.key === key);
-      if (track < 0) {
-        const { level, side, room, echo } = part;
-        const sound = soundOf(song, find(song, part.plays) as Material);
-        track = tracks.push({ key, sound, level, side, room, echo }) - 1;
-      }
+      const part = partOn(written, visit), { level, side, room, echo } = part;
+      const heard = passages(song, section, part);
+      // Each sound in a part needs a channel, because a channel plays through one sound.
+      const through = heard.map(({ plays }) => {
+        if (!plays) return -1;
+        const sound = soundOf(song, plays), key = `${section.id}/${part.id}/${sound}`;
+        if (!channels.has(key)) {
+          channels.set(key, tracks.push({ key, sound, level, side, room, echo }) - 1);
+        }
+        return channels.get(key)!;
+      });
       if (part.silent) continue;
+      let now = 0;
       for (const { at, length, pitch, force, piece } of partStrikes(song, section, part)) {
-        cues.push({ at: start + at, length, pitch, force, piece, track });
+        while (at >= heard[now]!.to) now++;
+        cues.push({ at: start + at, length, pitch, force, piece, track: through[now]! });
       }
     }
   };
@@ -307,7 +335,9 @@ export function heads(song: Song, playing: Playing, step: number): Map<Id, numbe
   const inside = (section: Section, local: number, visit?: Song["visits"][number]) => {
     enter(section, local);
     for (const part of section.parts) {
-      if (!partOn(part, visit).silent) enter(find(song, part.plays)!, local);
+      if (partOn(part, visit).silent) continue;
+      const now = passages(song, section, part).find(({ from, to }) => local >= from && local < to);
+      if (now?.plays) enter(now.plays, local - now.from);
     }
   };
   if (playing === "song" && !arranged(song)) { for (const each of sky(song)) enter(each, step); }

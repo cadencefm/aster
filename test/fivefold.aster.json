@@ -1115,7 +1115,12 @@
    "parts": [
     {
      "id": "part10",
-     "plays": "cell",
+     "stretches": [
+      {
+       "from": 0,
+       "plays": "cell"
+      }
+     ],
      "level": 0.62,
      "side": 0,
      "room": 0.3,
@@ -1133,7 +1138,12 @@
    "parts": [
     {
      "id": "part10",
-     "plays": "cell",
+     "stretches": [
+      {
+       "from": 0,
+       "plays": "cell"
+      }
+     ],
      "level": 0.62,
      "side": 0,
      "room": 0.3,
@@ -1143,7 +1153,12 @@
     },
     {
      "id": "part20",
-     "plays": "four",
+     "stretches": [
+      {
+       "from": 0,
+       "plays": "four"
+      }
+     ],
      "level": 0.8,
      "side": 0,
      "room": 0,
@@ -1161,7 +1176,12 @@
    "parts": [
     {
      "id": "part10",
-     "plays": "cell",
+     "stretches": [
+      {
+       "from": 0,
+       "plays": "cell"
+      }
+     ],
      "level": 0.62,
      "side": 0,
      "room": 0.3,
@@ -1171,7 +1191,12 @@
     },
     {
      "id": "part20",
-     "plays": "four",
+     "stretches": [
+      {
+       "from": 0,
+       "plays": "four"
+      }
+     ],
      "level": 0.8,
      "side": 0,
      "room": 0,
@@ -1181,7 +1206,12 @@
     },
     {
      "id": "part40",
-     "plays": "off",
+     "stretches": [
+      {
+       "from": 0,
+       "plays": "off"
+      }
+     ],
      "level": 0.7,
      "side": 0,
      "room": 0,
@@ -1199,7 +1229,12 @@
    "parts": [
     {
      "id": "part10",
-     "plays": "cell",
+     "stretches": [
+      {
+       "from": 0,
+       "plays": "cell"
+      }
+     ],
      "level": 0.62,
      "side": 0,
      "room": 0.3,
@@ -1209,7 +1244,12 @@
     },
     {
      "id": "part20",
-     "plays": "four",
+     "stretches": [
+      {
+       "from": 0,
+       "plays": "four"
+      }
+     ],
      "level": 0.8,
      "side": 0,
      "room": 0,
@@ -1219,7 +1259,12 @@
     },
     {
      "id": "part30",
-     "plays": "cellAbove",
+     "stretches": [
+      {
+       "from": 0,
+       "plays": "cellAbove"
+      }
+     ],
      "level": 0.55,
      "side": 0.15,
      "room": 0.45,
@@ -1229,7 +1274,12 @@
     },
     {
      "id": "part40",
-     "plays": "off",
+     "stretches": [
+      {
+       "from": 0,
+       "plays": "off"
+      }
+     ],
      "level": 0.7,
      "side": 0,
      "room": 0,
@@ -1239,7 +1289,12 @@
     },
     {
      "id": "part50",
-     "plays": "spark",
+     "stretches": [
+      {
+       "from": 0,
+       "plays": "spark"
+      }
+     ],
      "level": 0.5,
      "side": 0.12,
      "room": 0.05,
@@ -1249,7 +1304,12 @@
     },
     {
      "id": "part60",
-     "plays": "breath",
+     "stretches": [
+      {
+       "from": 0,
+       "plays": "breath"
+      }
+     ],
      "level": 0.5,
      "side": -0.12,
      "room": 0.08,
@@ -1259,7 +1319,12 @@
     },
     {
      "id": "part70",
-     "plays": "clap",
+     "stretches": [
+      {
+       "from": 0,
+       "plays": "clap"
+      }
+     ],
      "level": 0.55,
      "side": 0,
      "room": 0.15,
@@ -1277,7 +1342,12 @@
    "parts": [
     {
      "id": "part10",
-     "plays": "cellC",
+     "stretches": [
+      {
+       "from": 0,
+       "plays": "cellC"
+      }
+     ],
      "level": 0.62,
      "side": 0,
      "room": 0.3,
@@ -1287,7 +1357,12 @@
     },
     {
      "id": "part30",
-     "plays": "aboveC",
+     "stretches": [
+      {
+       "from": 0,
+       "plays": "aboveC"
+      }
+     ],
      "level": 0.55,
      "side": 0.15,
      "room": 0.45,
@@ -1305,7 +1380,12 @@
    "parts": [
     {
      "id": "part10",
-     "plays": "cellC",
+     "stretches": [
+      {
+       "from": 0,
+       "plays": "cellC"
+      }
+     ],
      "level": 0.62,
      "side": 0,
      "room": 0.3,
@@ -1315,7 +1395,12 @@
     },
     {
      "id": "part30",
-     "plays": "aboveC",
+     "stretches": [
+      {
+       "from": 0,
+       "plays": "aboveC"
+      }
+     ],
      "level": 0.55,
      "side": 0.15,
      "room": 0.45,
@@ -1325,7 +1410,12 @@
     },
     {
      "id": "part70",
-     "plays": "build8",
+     "stretches": [
+      {
+       "from": 0,
+       "plays": "build8"
+      }
+     ],
      "level": 0.55,
      "side": 0,
      "room": 0.15,
@@ -1335,7 +1425,12 @@
     },
     {
      "id": "part80",
-     "plays": "rise",
+     "stretches": [
+      {
+       "from": 0,
+       "plays": "rise"
+      }
+     ],
      "level": 0.4,
      "side": 0,
      "room": 0.5,
@@ -1353,7 +1448,12 @@
    "parts": [
     {
      "id": "part10",
-     "plays": "cellC",
+     "stretches": [
+      {
+       "from": 0,
+       "plays": "cellC"
+      }
+     ],
      "level": 0.62,
      "side": 0,
      "room": 0.3,
@@ -1363,7 +1463,12 @@
     },
     {
      "id": "part30",
-     "plays": "aboveC",
+     "stretches": [
+      {
+       "from": 0,
+       "plays": "aboveC"
+      }
+     ],
      "level": 0.55,
      "side": 0.15,
      "room": 0.45,
@@ -1373,7 +1478,12 @@
     },
     {
      "id": "part70",
-     "plays": "build16",
+     "stretches": [
+      {
+       "from": 0,
+       "plays": "build16"
+      }
+     ],
      "level": 0.55,
      "side": 0,
      "room": 0.15,
@@ -1383,7 +1493,12 @@
     },
     {
      "id": "part80",
-     "plays": "rise",
+     "stretches": [
+      {
+       "from": 0,
+       "plays": "rise"
+      }
+     ],
      "level": 0.4,
      "side": 0,
      "room": 0.5,
@@ -1401,7 +1516,12 @@
    "parts": [
     {
      "id": "part10",
-     "plays": "cellC",
+     "stretches": [
+      {
+       "from": 0,
+       "plays": "cellC"
+      }
+     ],
      "level": 0.62,
      "side": 0,
      "room": 0.3,
@@ -1411,7 +1531,12 @@
     },
     {
      "id": "part20",
-     "plays": "four",
+     "stretches": [
+      {
+       "from": 0,
+       "plays": "four"
+      }
+     ],
      "level": 0.8,
      "side": 0,
      "room": 0,
@@ -1421,7 +1546,12 @@
     },
     {
      "id": "part30",
-     "plays": "aboveC",
+     "stretches": [
+      {
+       "from": 0,
+       "plays": "aboveC"
+      }
+     ],
      "level": 0.55,
      "side": 0.15,
      "room": 0.45,
@@ -1431,7 +1561,12 @@
     },
     {
      "id": "part40",
-     "plays": "rollC",
+     "stretches": [
+      {
+       "from": 0,
+       "plays": "rollC"
+      }
+     ],
      "level": 0.7,
      "side": 0,
      "room": 0,
@@ -1441,7 +1576,12 @@
     },
     {
      "id": "part50",
-     "plays": "spark",
+     "stretches": [
+      {
+       "from": 0,
+       "plays": "spark"
+      }
+     ],
      "level": 0.5,
      "side": 0.12,
      "room": 0.05,
@@ -1451,7 +1591,12 @@
     },
     {
      "id": "part60",
-     "plays": "breath",
+     "stretches": [
+      {
+       "from": 0,
+       "plays": "breath"
+      }
+     ],
      "level": 0.5,
      "side": -0.12,
      "room": 0.08,
@@ -1461,7 +1606,12 @@
     },
     {
      "id": "part70",
-     "plays": "clap",
+     "stretches": [
+      {
+       "from": 0,
+       "plays": "clap"
+      }
+     ],
      "level": 0.55,
      "side": 0,
      "room": 0.15,
@@ -1479,7 +1629,12 @@
    "parts": [
     {
      "id": "part10",
-     "plays": "cellC",
+     "stretches": [
+      {
+       "from": 0,
+       "plays": "cellC"
+      }
+     ],
      "level": 0.62,
      "side": 0,
      "room": 0.3,
@@ -1489,7 +1644,12 @@
     },
     {
      "id": "part20",
-     "plays": "four",
+     "stretches": [
+      {
+       "from": 0,
+       "plays": "four"
+      }
+     ],
      "level": 0.8,
      "side": 0,
      "room": 0,
@@ -1499,7 +1659,12 @@
     },
     {
      "id": "part30",
-     "plays": "aboveC",
+     "stretches": [
+      {
+       "from": 0,
+       "plays": "aboveC"
+      }
+     ],
      "level": 0.55,
      "side": 0.15,
      "room": 0.45,
@@ -1509,7 +1674,12 @@
     },
     {
      "id": "part40",
-     "plays": "rollC",
+     "stretches": [
+      {
+       "from": 0,
+       "plays": "rollC"
+      }
+     ],
      "level": 0.7,
      "side": 0,
      "room": 0,
@@ -1519,7 +1689,12 @@
     },
     {
      "id": "part50",
-     "plays": "spark",
+     "stretches": [
+      {
+       "from": 0,
+       "plays": "spark"
+      }
+     ],
      "level": 0.5,
      "side": 0.12,
      "room": 0.05,
@@ -1529,7 +1704,12 @@
     },
     {
      "id": "part60",
-     "plays": "breath",
+     "stretches": [
+      {
+       "from": 0,
+       "plays": "breath"
+      }
+     ],
      "level": 0.5,
      "side": -0.12,
      "room": 0.08,
@@ -1539,7 +1719,12 @@
     },
     {
      "id": "part70",
-     "plays": "clap",
+     "stretches": [
+      {
+       "from": 0,
+       "plays": "clap"
+      }
+     ],
      "level": 0.55,
      "side": 0,
      "room": 0.15,
@@ -1557,7 +1742,12 @@
    "parts": [
     {
      "id": "part10",
-     "plays": "cellC",
+     "stretches": [
+      {
+       "from": 0,
+       "plays": "cellC"
+      }
+     ],
      "level": 0.62,
      "side": 0,
      "room": 0.3,
@@ -1567,7 +1757,12 @@
     },
     {
      "id": "part20",
-     "plays": "four",
+     "stretches": [
+      {
+       "from": 0,
+       "plays": "four"
+      }
+     ],
      "level": 0.8,
      "side": 0,
      "room": 0,
@@ -1577,7 +1772,12 @@
     },
     {
      "id": "part30",
-     "plays": "aboveC",
+     "stretches": [
+      {
+       "from": 0,
+       "plays": "aboveC"
+      }
+     ],
      "level": 0.55,
      "side": 0.15,
      "room": 0.45,
@@ -1587,7 +1787,12 @@
     },
     {
      "id": "part40",
-     "plays": "rollC",
+     "stretches": [
+      {
+       "from": 0,
+       "plays": "rollC"
+      }
+     ],
      "level": 0.7,
      "side": 0,
      "room": 0,
@@ -1597,7 +1802,12 @@
     },
     {
      "id": "part50",
-     "plays": "spark",
+     "stretches": [
+      {
+       "from": 0,
+       "plays": "spark"
+      }
+     ],
      "level": 0.5,
      "side": 0.12,
      "room": 0.05,
@@ -1607,7 +1817,12 @@
     },
     {
      "id": "part60",
-     "plays": "breath",
+     "stretches": [
+      {
+       "from": 0,
+       "plays": "breath"
+      }
+     ],
      "level": 0.5,
      "side": -0.12,
      "room": 0.08,
@@ -1617,7 +1832,12 @@
     },
     {
      "id": "part70",
-     "plays": "clap",
+     "stretches": [
+      {
+       "from": 0,
+       "plays": "clap"
+      }
+     ],
      "level": 0.55,
      "side": 0,
      "room": 0.15,
@@ -1627,7 +1847,12 @@
     },
     {
      "id": "part80",
-     "plays": "rise",
+     "stretches": [
+      {
+       "from": 0,
+       "plays": "rise"
+      }
+     ],
      "level": 0.4,
      "side": 0,
      "room": 0.5,
@@ -1645,7 +1870,12 @@
    "parts": [
     {
      "id": "part10",
-     "plays": "cellC",
+     "stretches": [
+      {
+       "from": 0,
+       "plays": "cellC"
+      }
+     ],
      "level": 0.62,
      "side": 0,
      "room": 0.3,
@@ -1655,7 +1885,12 @@
     },
     {
      "id": "part20",
-     "plays": "four",
+     "stretches": [
+      {
+       "from": 0,
+       "plays": "four"
+      }
+     ],
      "level": 0.8,
      "side": 0,
      "room": 0,
@@ -1665,7 +1900,12 @@
     },
     {
      "id": "part30",
-     "plays": "aboveC",
+     "stretches": [
+      {
+       "from": 0,
+       "plays": "aboveC"
+      }
+     ],
      "level": 0.55,
      "side": 0.15,
      "room": 0.45,
@@ -1675,7 +1915,12 @@
     },
     {
      "id": "part40",
-     "plays": "rollC",
+     "stretches": [
+      {
+       "from": 0,
+       "plays": "rollC"
+      }
+     ],
      "level": 0.7,
      "side": 0,
      "room": 0,
@@ -1685,7 +1930,12 @@
     },
     {
      "id": "part50",
-     "plays": "spark",
+     "stretches": [
+      {
+       "from": 0,
+       "plays": "spark"
+      }
+     ],
      "level": 0.5,
      "side": 0.12,
      "room": 0.05,
@@ -1695,7 +1945,12 @@
     },
     {
      "id": "part60",
-     "plays": "breath",
+     "stretches": [
+      {
+       "from": 0,
+       "plays": "breath"
+      }
+     ],
      "level": 0.5,
      "side": -0.12,
      "room": 0.08,
@@ -1705,7 +1960,12 @@
     },
     {
      "id": "part70",
-     "plays": "clap",
+     "stretches": [
+      {
+       "from": 0,
+       "plays": "clap"
+      }
+     ],
      "level": 0.55,
      "side": 0,
      "room": 0.15,
@@ -1715,7 +1975,12 @@
     },
     {
      "id": "part80",
-     "plays": "rise",
+     "stretches": [
+      {
+       "from": 0,
+       "plays": "rise"
+      }
+     ],
      "level": 0.4,
      "side": 0,
      "room": 0.5,
@@ -1733,7 +1998,12 @@
    "parts": [
     {
      "id": "part10",
-     "plays": "cellC",
+     "stretches": [
+      {
+       "from": 0,
+       "plays": "cellC"
+      }
+     ],
      "level": 0.62,
      "side": 0,
      "room": 0.3,
@@ -1743,7 +2013,12 @@
     },
     {
      "id": "part20",
-     "plays": "four",
+     "stretches": [
+      {
+       "from": 0,
+       "plays": "four"
+      }
+     ],
      "level": 0.8,
      "side": 0,
      "room": 0,
@@ -1753,7 +2028,12 @@
     },
     {
      "id": "part30",
-     "plays": "aboveC",
+     "stretches": [
+      {
+       "from": 0,
+       "plays": "aboveC"
+      }
+     ],
      "level": 0.55,
      "side": 0.15,
      "room": 0.45,
@@ -1763,7 +2043,12 @@
     },
     {
      "id": "part40",
-     "plays": "rollC",
+     "stretches": [
+      {
+       "from": 0,
+       "plays": "rollC"
+      }
+     ],
      "level": 0.7,
      "side": 0,
      "room": 0,
@@ -1773,7 +2058,12 @@
     },
     {
      "id": "part50",
-     "plays": "spark",
+     "stretches": [
+      {
+       "from": 0,
+       "plays": "spark"
+      }
+     ],
      "level": 0.5,
      "side": 0.12,
      "room": 0.05,
@@ -1783,7 +2073,12 @@
     },
     {
      "id": "part60",
-     "plays": "breath",
+     "stretches": [
+      {
+       "from": 0,
+       "plays": "breath"
+      }
+     ],
      "level": 0.5,
      "side": -0.12,
      "room": 0.08,
@@ -1793,7 +2088,12 @@
     },
     {
      "id": "part70",
-     "plays": "clap",
+     "stretches": [
+      {
+       "from": 0,
+       "plays": "clap"
+      }
+     ],
      "level": 0.55,
      "side": 0,
      "room": 0.15,
@@ -1811,7 +2111,12 @@
    "parts": [
     {
      "id": "part10",
-     "plays": "cellC",
+     "stretches": [
+      {
+       "from": 0,
+       "plays": "cellC"
+      }
+     ],
      "level": 0.62,
      "side": 0,
      "room": 0.3,
@@ -1821,7 +2126,12 @@
     },
     {
      "id": "part20",
-     "plays": "four",
+     "stretches": [
+      {
+       "from": 0,
+       "plays": "four"
+      }
+     ],
      "level": 0.8,
      "side": 0,
      "room": 0,
@@ -1831,7 +2141,12 @@
     },
     {
      "id": "part40",
-     "plays": "offC",
+     "stretches": [
+      {
+       "from": 0,
+       "plays": "offC"
+      }
+     ],
      "level": 0.7,
      "side": 0,
      "room": 0,
@@ -1841,7 +2156,12 @@
     },
     {
      "id": "part50",
-     "plays": "spark",
+     "stretches": [
+      {
+       "from": 0,
+       "plays": "spark"
+      }
+     ],
      "level": 0.5,
      "side": 0.12,
      "room": 0.05,
@@ -1851,7 +2171,12 @@
     },
     {
      "id": "part60",
-     "plays": "breath",
+     "stretches": [
+      {
+       "from": 0,
+       "plays": "breath"
+      }
+     ],
      "level": 0.5,
      "side": -0.12,
      "room": 0.08,
@@ -1861,7 +2186,12 @@
     },
     {
      "id": "part70",
-     "plays": "clap",
+     "stretches": [
+      {
+       "from": 0,
+       "plays": "clap"
+      }
+     ],
      "level": 0.55,
      "side": 0,
      "room": 0.15,
@@ -1879,7 +2209,12 @@
    "parts": [
     {
      "id": "part10",
-     "plays": "cellC",
+     "stretches": [
+      {
+       "from": 0,
+       "plays": "cellC"
+      }
+     ],
      "level": 0.62,
      "side": 0,
      "room": 0.3,

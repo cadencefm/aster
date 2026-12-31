@@ -131,9 +131,19 @@ export interface Kit extends Named {
   readonly sounds: readonly Id[];
 }
 
+/** What a part plays from the start of one bar until its next stretch. Nothing is a rest. */
+export interface Stretch {
+  readonly from: number;
+  readonly plays: Id | null;
+}
+
 export interface Part {
   readonly id: Id;
-  readonly plays: Id;
+  /**
+   * In order, with the first from the very start. A section can be shorter than its
+   * parts, so making it longer again brings back what was there.
+   */
+  readonly stretches: readonly Stretch[];
   readonly level: number;
   readonly side: number;
   readonly room: number;
@@ -152,6 +162,7 @@ export interface Section extends Named {
 export interface Change {
   readonly silent?: boolean;
   readonly octave?: number;
+  readonly stretches?: readonly Stretch[];
 }
 
 export interface Visit {
@@ -257,6 +268,16 @@ export function sections(song: Song): Section[] {
   return song.things.filter((thing) => thing.kind === "section");
 }
 
+/** Everything a part plays, each once, in the order it comes in. */
+export function playedBy({ stretches = [] }: Pick<Change, "stretches">): Id[] {
+  return [...new Set(stretches.flatMap(({ plays }) => plays ?? []))];
+}
+
+/** The stretch of a part you hear in a bar. */
+export function stretchAt({ stretches }: Pick<Part, "stretches">, bar: number): number {
+  return stretches.findLastIndex((each) => each.from <= bar);
+}
+
 /** The sound a material is heard through, or the kit for a beat. A follow borrows its phrase's. */
 export function soundOf(song: Song, material: Material): Id {
   return material.kind === "follow" ? get(song, material.phrase, "phrase").sound : material.sound;
@@ -270,8 +291,9 @@ export interface Wire {
 }
 type Moves = "bends" | "shakes" | "fades" | "opens";
 
-export const wires = once((song: Song): readonly Wire[] =>
-  song.things.flatMap((thing): Wire[] => {
+export const wires = once((song: Song): readonly Wire[] => {
+  const sometimes = Map.groupBy(song.visits, (visit) => visit.section);
+  return song.things.flatMap((thing): Wire[] => {
     const to = thing.id;
     switch (thing.kind) {
       case "phrase":
@@ -281,7 +303,12 @@ export const wires = once((song: Song): readonly Wire[] =>
       case "follow":
         return [{ from: thing.phrase, to, verb: "tune" }, { from: thing.chords, to, verb: "chords" }];
       case "section":
-        return [...new Set(thing.parts.map((part) => part.plays))].map((from) => ({ from, to, verb: "in" }));
+        return [
+          ...new Set([
+            ...thing.parts,
+            ...(sometimes.get(to) ?? []).flatMap((visit) => Object.values(visit.changes)),
+          ].flatMap(playedBy)),
+        ].map((from) => ({ from, to, verb: "in" }));
       case "kit":
         return thing.sounds.map((from) => ({ from, to, verb: "drum" }));
       case "sound":
@@ -304,8 +331,8 @@ export const wires = once((song: Song): readonly Wire[] =>
       case "envelope":
         return [];
     }
-  })
-);
+  });
+});
 
 /** The same thing pointing somewhere else. */
 export function relinked<T extends Thing>(thing: T, link: (id: Id) => Id): T;
@@ -318,7 +345,13 @@ export function relinked(thing: Thing, link: (id: Id) => Id): Thing {
     case "follow":
       return { ...thing, phrase: link(thing.phrase), chords: link(thing.chords) };
     case "section":
-      return { ...thing, parts: thing.parts.map((part) => ({ ...part, plays: link(part.plays) })) };
+      return {
+        ...thing,
+        parts: thing.parts.map((part) => ({
+          ...part,
+          stretches: part.stretches.map((each) => ({ ...each, plays: each.plays && link(each.plays) })),
+        })),
+      };
     case "kit":
       return { ...thing, sounds: thing.sounds.map(link) };
     case "sound":
@@ -412,7 +445,13 @@ export function kept(song: Song, id: Id): Id[] {
   return [...seen].filter((each) => mine.get(each) === id);
 }
 
+/** A section as it plays on one visit, or everywhere when no visit is given. */
+export function sectionOn(section: Section, visit?: Visit): Section {
+  return visit ? { ...section, parts: section.parts.map((part) => partOn(part, visit)) } : section;
+}
+
 /** How a part plays on one visit, or everywhere when no visit is given. */
 export function partOn(part: Part, visit?: Visit): Part {
-  return visit ? { ...part, ...visit.changes[part.id] } : part;
+  const change = visit?.changes[part.id];
+  return change ? { ...part, ...change } : part;
 }

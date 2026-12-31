@@ -1,6 +1,6 @@
 // Turning music into places on a ring and back. Drawing and touch share these,
 // so what you see is what you can hold.
-import type { Filter, Song, Thing, Wave, WaveShape } from "../song/model.ts";
+import type { Filter, Section, Song, Thing, Wave, WaveShape } from "../song/model.ts";
 import { get } from "../song/model.ts";
 import { strikes } from "../song/play.ts";
 
@@ -100,6 +100,26 @@ export function bandAt(count: number, out: number): number | undefined {
     if (out >= inner - 0.01 && out <= outer + 0.02) return i;
   }
   return undefined;
+}
+
+/** A bar of one part in a section. */
+export interface Slot {
+  readonly part: number;
+  readonly bar: number;
+}
+
+export function slotAt(ring: Ring, { bars, parts }: Section, at: Point): Slot | null {
+  const { turn, out } = where(ring, at), part = bandAt(parts.length, out);
+  return part === undefined ? null : { part, bar: Math.min(bars - 1, Math.floor(turn * bars)) };
+}
+
+/** The stretch whose beginning is under a point in a part. The first begins at the top and stays there. */
+export function edgeAt(ring: Ring, { bars, parts }: Section, part: number, at: Point): number | null {
+  const { out } = where(ring, at);
+  const near = parts[part]!.stretches.findIndex(({ from }, i) =>
+    i > 0 && from < bars && apart(on(ring, from / bars, out), at) < 7
+  );
+  return near < 0 ? null : near;
 }
 
 /** Turning the handle on the rim this far adds one step, or one bar in a section. */

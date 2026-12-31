@@ -1,10 +1,10 @@
 // What you're looking at and holding. None of this is part of the song.
-import type { Id, Song, Thing } from "../song/model.ts";
+import { get, type Id, once, type Song, type Thing } from "../song/model.ts";
 import type { Playing } from "../song/play.ts";
 import type { Choice } from "../desk.ts";
 import { type Chosen, nothing } from "./chosen.ts";
 import type { Way } from "./fan.ts";
-import type { Point, Span } from "./ring.ts";
+import type { Point, Slot, Span } from "./ring.ts";
 
 /** Choices open beside the ring you're at. */
 export interface Offer {
@@ -22,6 +22,8 @@ export interface Look {
   near: Id | null;
   /** A chord, a part or a visit chosen inside that ring. */
   item: number | null;
+  /** The bar you pressed in the chosen part. */
+  bar: number;
   /** The visit you came to a section from. Null means every time it plays. */
   visit: number | null;
   /** An empty spot you pressed, waiting for you to choose what goes there. */
@@ -29,7 +31,7 @@ export interface Look {
   hover: Id | null;
   carried: { id: Id; at: Point } | null;
   /** What letting go of the carried thing here would do. */
-  join: { onto: Id; verb: string } | null;
+  join: { onto: Id; verb: string; slot?: Slot } | null;
   /** Notes or hits chosen inside that ring. */
   chosen: Chosen;
   /** The notes or hits under your hand, and what letting go or turning would do to them. */
@@ -47,6 +49,7 @@ export function blank(): Look {
   return {
     near: null,
     item: null,
+    bar: 0,
     visit: null,
     spot: null,
     hover: null,
@@ -87,9 +90,19 @@ const makings = {
   noise: "#b4c0dc",
 } as const;
 
+/** How many things of its own kind each thing comes after. */
+const turns = once((song: Song) => {
+  const counts = new Map<string, number>();
+  return new Map(song.things.map(({ id, kind }) => {
+    const before = counts.get(kind) ?? 0;
+    counts.set(kind, before + 1);
+    return [id, before];
+  }));
+});
+
 /** Each thing keeps a colour of its own, and what it feeds borrows it. */
 export function colour(song: Song, thing: Thing): string {
-  if (thing.kind === "follow") return colour(song, song.things.find((each) => each.id === thing.phrase)!);
+  if (thing.kind === "follow") return colour(song, get(song, thing.phrase, "phrase"));
   switch (thing.kind) {
     case "wave":
       return makings.wave[thing.shape];
@@ -99,9 +112,8 @@ export function colour(song: Song, thing: Thing): string {
     case "noise":
       return makings[thing.kind];
   }
-  const alike = song.things.filter((each) => each.kind === thing.kind);
   const set = hues[thing.kind];
-  return set[alike.indexOf(thing) % set.length] ?? set[0];
+  return set[(turns(song).get(thing.id) ?? 0) % set.length]!;
 }
 
 export function kindName(thing: Thing): string {

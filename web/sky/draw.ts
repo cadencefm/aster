@@ -8,17 +8,19 @@ import {
   type Id,
   isMaterial,
   type Material,
+  once,
   partOn,
   type Section,
   type Song,
   STEPS_PER_BAR,
   STEPS_PER_BEAT,
+  stretchAt,
   type Thing,
   type Wire,
   wires,
 } from "../song/model.ts";
 import { chordName, chordNumeral, chordTones, noteName } from "../song/pitch.ts";
-import { chordSteps, cycle, partStrikes, spots, type Strike, strikes } from "../song/play.ts";
+import { chordSteps, cycle, partStrikes, passages, spots, type Strike, strikes } from "../song/play.ts";
 import { DIAL_TURN, dialSize, handled, headOf, knobOf, rowOf, type Written } from "./chosen.ts";
 import type { Layout, Shown } from "./layout.ts";
 import { colour, type Look, type Moment } from "./look.ts";
@@ -47,6 +49,19 @@ import {
 
 /** Numbers around the rim wait until the name under it has moved to the middle. */
 const numbers = (open: number) => between((open - 0.6) / 0.4) * 0.66;
+
+/** A rest is the colour of the sky around it. */
+const RESTING = "#cdd6f4";
+
+/** The lowest and highest of some notes, with room between them. */
+const reach = once((notes: readonly Strike[]) => {
+  let low = Infinity, high = -Infinity;
+  for (const { pitch, piece } of notes) {
+    low = Math.min(low, pitch + piece * 3);
+    high = Math.max(high, pitch + piece * 3);
+  }
+  return { low, high: Math.max(low + 4, high) };
+});
 
 /** What each kind of wire says while you're at one end of it. */
 const VERBS: Readonly<Record<Wire["verb"], string>> = {
@@ -842,43 +857,69 @@ export class Painter {
       ? song.visits[spots(song).findLast((spot) => spot.start <= moment.position)?.index ?? 0]
       : undefined;
     thing.parts.forEach((written, index) => {
-      const part = partOn(written, visit ?? (head !== undefined ? now : undefined));
-      const material = find(song, part.plays) as Material;
-      const shade = colour(song, material);
-      const { inner, outer } = band(thing.parts.length, index);
+      // The ring you're at shows what you'd change, and the others show what you hear.
+      const part = partOn(written, look.near === thing.id ? visit : head !== undefined ? now : undefined);
+      const { inner, outer } = band(thing.parts.length, index), middle = (inner + outer) / 2;
       const chosen = open > 0.5 && look.near === thing.id && look.item === index;
+      const here = chosen ? stretchAt(part, look.bar) : -1;
       const dim = part.silent ? 0.2 : 1;
       const changed = visit?.changes[part.id] !== undefined;
-      if (open > 0.3) {
-        this.#pen.wedge(
-          ring,
-          0,
-          0.99999,
-          inner,
-          outer,
-          sheer(shade, open * (chosen ? 0.2 : look.hover === part.plays ? 0.14 : 0.055)),
-        );
-        if (chosen) this.#pen.circle(ring, outer * ring.r, sheer(shade, 0.8), 1.2);
-        if (changed) this.#pen.circle(ring, inner * ring.r, "#ffd27f", 1.6);
+      const notes = partStrikes(song, thing, part), { low, high } = reach(notes);
+      // Too small to tell one note from the next, a stretch is one mark.
+      const small = TAU * ring.r * middle / steps < 0.4;
+      let next = 0;
+      for (const { index: stretch, from, to, plays } of passages(song, thing, part)) {
+        const shade = plays ? colour(song, plays) : RESTING;
+        const start = from / steps, end = Math.min(0.99999, to / steps);
+        if (open > 0.3) {
+          const lit = here === stretch
+            ? 0.24
+            : chosen
+            ? 0.1
+            : plays && look.hover === plays.id
+            ? 0.14
+            : 0.055;
+          this.#pen.wedge(
+            ring,
+            start,
+            end,
+            inner,
+            outer,
+            sheer(shade, open * (plays || chosen ? lit : 0.02)),
+          );
+          if (chosen) {
+            this.#pen.arc(ring, start, end, outer, sheer(shade, here === stretch ? 0.9 : 0.4), 1.2);
+          }
+          if (start) {
+            this.#pen.line(on(ring, start, inner), on(ring, start, outer), sheer(INK, open * 0.5), 1.4);
+          }
+        }
+        if (!plays) continue;
+        if (small) {
+          const height = (outer - inner) * ring.r * 0.5;
+          this.#pen.arc(ring, start, end, middle, sheer(shade, dim * 0.6), Math.max(1, height));
+          continue;
+        }
+        const quiet: { from: number; to: number; out: number }[] = [], loud: typeof quiet = [];
+        for (; next < notes.length && notes[next]!.at < to; next++) {
+          const { at, length, pitch, piece } = notes[next]!;
+          const live = head !== undefined && !part.silent && head >= at && head < at + length;
+          (live ? loud : quiet).push({
+            from: at / steps,
+            to: Math.min(1, (at + Math.max(0.55, length * 0.9)) / steps),
+            out: mix(inner + 0.012, outer - 0.012, (pitch + piece * 3 - low) / (high - low)),
+          });
+        }
+        this.#pen.arcs(ring, quiet, sheer(shade, dim * 0.86), mix(1.2, 3, open));
+        this.#pen.arcs(ring, loud, sheer(LIVE, dim), mix(1.2, 3, open));
       }
-      const notes = partStrikes(song, thing, part);
-      const pitches = notes.map((strike) => strike.pitch + strike.piece * 3);
-      const low = Math.min(...pitches), high = Math.max(low + 4, ...pitches);
-      for (const strike of notes) {
-        const height = (strike.pitch + strike.piece * 3 - low) / (high - low);
-        const out = mix(inner + 0.012, outer - 0.012, height);
-        const live = head !== undefined && !part.silent && head >= strike.at &&
-          head < strike.at + strike.length;
-        const from = strike.at / steps;
-        const to = Math.min(1, (strike.at + Math.max(0.55, strike.length * 0.9)) / steps);
-        this.#pen.arc(
-          ring,
-          from,
-          to,
-          out,
-          sheer(live ? LIVE : shade, dim * (live ? 1 : 0.86)),
-          mix(1.2, 3, open),
-        );
+      if (open > 0.3 && changed) this.#pen.circle(ring, inner * ring.r, "#ffd27f", 1.6);
+      if (chosen && look.bar) this.#mark(ring, look.bar / thing.bars, inner, outer);
+      if (look.join?.onto === thing.id && look.join.slot?.part === index) {
+        const { bar } = look.join.slot, after = part.stretches.find((each) => each.from > bar)?.from;
+        const end = Math.min(0.99999, (after ?? thing.bars) / thing.bars);
+        this.#pen.wedge(ring, bar / thing.bars, end, inner, outer, "#f4ead266");
+        this.#mark(ring, bar / thing.bars, inner, outer);
       }
       if (open > 0.6 && part.silent) {
         this.#pen.text("silent here", on(ring, 0.5, (inner + outer) / 2), sheer("#dfe4f6", 0.7), 11, 600);
@@ -893,6 +934,12 @@ export class Painter {
       thing.name,
       thing.parts.length ? `${thing.bars} ${thing.bars === 1 ? "bar" : "bars"}` : "bring something in",
     );
+  }
+
+  /** A bar in a part, where something could begin. */
+  #mark(ring: Ring, turn: number, inner: number, outer: number) {
+    this.#pen.line(on(ring, turn, inner), on(ring, turn, outer), "#f4ead2", 2.2);
+    this.#pen.disc(on(ring, turn, outer), 3.4, "#f4ead2");
   }
 
   #core(frame: Frame, ring: Ring) {
@@ -921,16 +968,19 @@ export class Painter {
         const visit = song.visits[index]!;
         section.parts.forEach((written, i) => {
           const part = partOn(written, visit);
-          const shade = colour(song, find(song, part.plays)!);
           const out = mix(0.91, 0.5, (i + 0.5) / section.parts.length);
-          this.#pen.arc(
-            ring,
-            from + gap * 2.4,
-            to - gap * 2.4,
-            out,
-            sheer(shade, open * (part.silent ? 0.16 : 0.85)),
-            part.silent ? 1 : 3.4,
-          );
+          const steps = section.bars * STEPS_PER_BAR, first = from + gap * 2.4, last = to - gap * 2.4;
+          for (const passage of passages(song, section, part)) {
+            if (!passage.plays) continue;
+            this.#pen.arc(
+              ring,
+              mix(first, last, passage.from / steps),
+              mix(first, last, passage.to / steps),
+              out,
+              sheer(colour(song, passage.plays), open * (part.silent ? 0.16 : 0.85)),
+              part.silent ? 1 : 3.4,
+            );
+          }
           if (visit.changes[part.id]) this.#pen.disc(on(ring, from + gap * 3, out), 4, "#ffd27f");
         });
         this.#pen.around(

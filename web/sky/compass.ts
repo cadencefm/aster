@@ -15,7 +15,9 @@ import {
   changeChord,
   changePart,
   follow,
+  heardAs,
   moveVisit,
+  playFrom,
   remove,
   removeChord,
   removePart,
@@ -34,10 +36,15 @@ import {
   isMaking,
   isMaterial,
   type Material,
+  needs,
+  type Part,
   partOn,
+  playedBy,
   type Section,
   sections,
   type Song,
+  soundOf,
+  stretchAt,
   users,
 } from "../song/model.ts";
 import { chordName, chordNumeral, chordTones, pitch } from "../song/pitch.ts";
@@ -90,7 +97,8 @@ function begin(desk: Desk): Compass {
 /** Is a material already in a section, by itself or through what follows it? */
 function holds(song: Song, section: Section, id: Id): boolean {
   const heard = song.things.find((each) => each.kind === "follow" && each.phrase === id)?.id ?? id;
-  return section.parts.some((part) => part.plays === heard || part.plays === id);
+  const inside = needs(song, section.id);
+  return inside.includes(heard) || inside.includes(id);
 }
 
 function intoSection(desk: Desk, thing: Material): Option {
@@ -282,23 +290,58 @@ export function strum(desk: Desk, chords: Id, item: number): void {
   desk.hear(chords, chordTones(thing.chords[item]!).map((tone) => pitch(song, tone, thing.octave)), 0.7);
 }
 
+/** How many rings you can still tell apart around another. */
+const MANY = 24;
+
+/** What a part could play from a bar onwards. */
+function fromHere(desk: Desk, thing: Section, part: Part, bar: number): Option {
+  const { song } = desk.book, at = { section: thing.id, part: part.id, visit: desk.look.visit ?? undefined };
+  const { plays: now } = part.stretches[stretchAt(part, bar)]!;
+  const through = new Set(playedBy(part).map((id) => soundOf(song, find(song, id) as Material)));
+  const all = [...new Set(song.things.filter(isMaterial).map((each) => heardAs(song, each.id)))]
+    .filter((each) => each.id !== now);
+  // Past what you can tell apart, only what plays through the same sound.
+  const some = all.length > MANY ? all.filter((each) => through.has(soundOf(song, each))) : all;
+  const from = (plays: Id | null) => playFrom(song, at, bar, plays);
+  return {
+    label: bar ? `From bar ${bar + 1}` : "Something else",
+    asks: bar ? `What should it play from bar ${bar + 1}?` : "What should it play?",
+    choices: () =>
+      rings([
+        ...some.map((each) => () => ({ label: each.name, song: from(each.id), shows: each.id })),
+        ...(now ? [() => ({ label: "Nothing", song: from(null), shows: thing.id })] : []),
+      ]),
+  };
+}
+
 function section(desk: Desk, thing: Section): Compass {
-  const { song } = desk.book, { item, visit: at } = desk.look;
+  const { song } = desk.book, { item, bar, visit: at } = desk.look;
   const part = item === null ? undefined : thing.parts[item];
   if (part) {
     const now = partOn(part, at === null ? undefined : song.visits[at]);
     const change = (what: Parameters<typeof changePart>[3]) => () =>
       desk.keep((song) => changePart(song, thing.id, part.id, what, at ?? undefined));
-    const pitched = find(song, part.plays)!.kind !== "beat";
+    const { plays } = now.stretches[stretchAt(now, bar)]!;
+    const pitched = playedBy(now).some((id) => find(song, id)!.kind !== "beat");
+    const octaves = [["An octave up", now.octave + 1], ["An octave down", now.octave - 1]] as const;
     return {
+      up: fromHere(desk, thing, now, bar),
+      left: { label: now.silent ? "Let it play" : "Silence it", act: change({ silent: !now.silent }) },
+      ...(plays ? { right: { label: `Open ${find(song, plays)!.name}`, act: () => desk.go(plays) } } : {}),
       ...(pitched
         ? {
-          up: { label: "Octave up", act: change({ octave: Math.min(3, now.octave + 1) }) },
-          down: { label: "Octave down", act: change({ octave: Math.max(-3, now.octave - 1) }) },
+          down: {
+            label: "Higher or lower",
+            asks: "How high should it play?",
+            choices: () =>
+              octaves.filter(([, octave]) => Math.abs(octave) <= 3).map(([label, octave]) => ({
+                label,
+                song: changePart(song, thing.id, part.id, { octave }, at ?? undefined),
+                shows: thing.id,
+              })),
+          },
         }
         : {}),
-      left: { label: now.silent ? "Let it play" : "Silence it", act: change({ silent: !now.silent }) },
-      right: { label: `Open ${find(song, part.plays)!.name}`, act: () => desk.go(part.plays) },
     };
   }
   const outside = song.things.filter(isMaterial).filter((each) =>

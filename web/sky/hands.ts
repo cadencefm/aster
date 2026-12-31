@@ -6,7 +6,9 @@ import {
   changeChord,
   changeNote,
   moveChange,
+  moveStretch,
   moveVisit,
+  removeStretch,
   resize,
   setHit,
   shift,
@@ -25,8 +27,10 @@ import {
   limits,
   type Phrase,
   type Section,
+  sectionOn,
   type Song,
   STEPS_PER_BAR,
+  stretchAt,
   type Thing,
   type Wave,
 } from "../song/model.ts";
@@ -50,12 +54,12 @@ import { join } from "./join.ts";
 import { CORE } from "./seats.ts";
 import {
   apart,
-  bandAt,
   BAR_TURN,
   between,
   brightAt,
   brightOut,
   degreeAt,
+  edgeAt,
   HUB,
   lifeOf,
   loudAt,
@@ -66,6 +70,8 @@ import {
   type Point,
   type Ring,
   secondsFor,
+  type Slot,
+  slotAt,
   type Span,
   spanOf,
   STEP_TURN,
@@ -123,6 +129,10 @@ function winding(ring: Ring, from: Point): (at: Point) => number {
     return total += step;
   };
 }
+
+/** What a part plays in a bar. */
+const playsAt = ({ parts }: Section, { part, bar }: Slot): Id | null =>
+  parts[part]!.stretches[stretchAt(parts[part]!, bar)]!.plays;
 
 export class Hands {
   readonly #desk: Desk;
@@ -296,9 +306,9 @@ export class Hands {
         else cursor = "crosshair";
       } else if (spot.out > HUB && spot.out < 1) {
         if (thing.kind === "section") {
-          const part = bandAt(thing.parts.length, spot.out);
-          look.hover = part === undefined ? null : thing.parts[part]!.plays;
-          if (part !== undefined) cursor = "pointer";
+          const heard = this.#heard(thing), slot = slotAt(ring, heard, at);
+          look.hover = slot && playsAt(heard, slot);
+          if (slot) cursor = edgeAt(ring, heard, slot.part, at) === null ? "pointer" : "ew-resize";
         } else if (thing.kind === "chords") cursor = "ns-resize";
         else cursor = "pointer";
       }
@@ -372,7 +382,7 @@ export class Hands {
     this.#desk.refresh();
   }
 
-  /** Come closer. Something beside the ring you're at isn't in its own place, so go there instead. */
+  /** Come closer. Something beside the ring you're at isn't in its own slot, so go there instead. */
   #closer(by: number, at: Point): boolean {
     const { layout } = this.#desk;
     // The ring you started on comes to the middle, so it slides out from under a hand that stays still.
@@ -452,8 +462,10 @@ export class Hands {
         if (!dragged || id === CORE) return;
         look.carried = { id, at: { x: at.x + grip.x, y: at.y + grip.y } };
         const onto = this.#under(at);
-        plan = onto && !this.#faint(onto) ? join(book.song, id, onto) : null;
-        look.join = plan && onto ? { onto, verb: plan.verb } : null;
+        const section = onto && layout.within(onto) ? find(book.song, onto) : undefined;
+        const slot = section?.kind === "section" ? slotAt(layout.ring(onto!)!, section, at) : null;
+        plan = onto && !this.#faint(onto) ? join(book.song, id, onto, slot, look.visit) : null;
+        look.join = plan && onto ? { onto, verb: plan.verb, ...(slot ? { slot } : {}) } : null;
       },
       end: () => {
         if (!dragged || id === CORE) this.#desk.go(id);
@@ -500,7 +512,7 @@ export class Hands {
       case "chords":
         return this.#chords(ring, thing, at);
       case "section":
-        return this.#section(thing, out);
+        return this.#section(ring, thing, at);
       case "sound": {
         const filter = thing.through.at(-1);
         return this.#knobs(ring, thing.id, at, [
@@ -831,15 +843,43 @@ export class Hands {
     };
   }
 
-  #section(thing: Section, out: number): Gesture {
-    const { look } = this.#desk;
+  /** A section as it plays the time you're looking at. */
+  #heard(section: Section): Section {
+    const { look, book } = this.#desk;
+    return sectionOn(section, look.visit === null ? undefined : book.song.visits[look.visit]);
+  }
+
+  /** Press a bar in a part to choose it, or drag where a stretch begins. */
+  #section(ring: Ring, written: Section, from: Point): Gesture {
+    const { book, look } = this.#desk, kept = book.song, thing = this.#heard(written);
+    const slot = slotAt(ring, thing, from), edge = slot && edgeAt(ring, thing, slot.part, from);
+    if (!slot || edge === null) {
+      return {
+        move: () => {},
+        end: () => {
+          const again = slot?.part === look.item && slot?.bar === look.bar;
+          look.item = slot && !again ? slot.part : null;
+          look.bar = slot?.bar ?? 0;
+          this.#desk.refresh();
+        },
+      };
+    }
+    const { id, stretches } = thing.parts[slot.part]!, start = stretches[edge]!.from;
+    const turned = winding(ring, from),
+      part = { section: thing.id, part: id, visit: look.visit ?? undefined };
+    const hold = (bar: number) => {
+      look.item = slot.part;
+      look.bar = Math.min(bar, thing.bars - 1);
+    };
+    hold(start);
     return {
-      move: () => {},
-      end: () => {
-        const part = bandAt(thing.parts.length, out);
-        look.item = part === undefined || part === look.item ? null : part;
-        this.#desk.refresh();
+      move: (at) => {
+        const bar = between(start + Math.round(turned(at) * thing.bars), 0, thing.bars);
+        book.attempt(moveStretch(kept, part, edge, bar));
+        hold(bar);
       },
+      end: () => book.keep(),
+      cancel: () => hold(start),
     };
   }
 
@@ -964,8 +1004,9 @@ export class Hands {
     }
     const thing = find(book.song, look.near)!;
     if (thing.kind !== "section") return;
-    const part = bandAt(thing.parts.length, spot.out);
-    if (part !== undefined) this.#desk.go(thing.parts[part]!.plays);
+    const heard = this.#heard(thing), slot = slotAt(layout.ring(look.near)!, heard, at);
+    const plays = slot && playsAt(heard, slot);
+    if (plays) this.#desk.go(plays);
   }
 
   #erase(at: Point) {
@@ -976,6 +1017,16 @@ export class Hands {
       return;
     }
     const thing = find(book.song, look.near)!, ring = layout.ring(look.near)!;
+    if (thing.kind === "section") {
+      const heard = this.#heard(thing),
+        slot = slotAt(ring, heard, at),
+        part = slot && heard.parts[slot.part]!;
+      if (part) {
+        const from = { section: thing.id, part: part.id, visit: look.visit ?? undefined };
+        this.#desk.keep((song) => removeStretch(song, from, stretchAt(part, slot.bar)));
+      }
+      return;
+    }
     const note = isWritten(thing) ? this.#noteAt(ring, thing, at) : null;
     if (note) this.#desk.keep((song) => takeOut(song, source(song, thing as Written).id, [note.strike.note]));
   }

@@ -4,12 +4,12 @@
 // it the same way, close in. All of it comes from the music, so nothing needs
 // putting away.
 import {
-  get,
   type Id,
   isMaterial,
   keepers,
   kept,
   type Kind,
+  needs,
   sections,
   type Song,
   users,
@@ -128,7 +128,7 @@ export function orbits(song: Song): Orbits {
     const found: Id[][] = [];
     let before = false;
     for (const each of inOrder) {
-      const plays = get(song, each, "section").parts.some((part) => part.plays === id);
+      const plays = needs(song, each).includes(id);
       if (plays && before) found.at(-1)!.push(each);
       else if (plays) found.push([each]);
       before = plays;

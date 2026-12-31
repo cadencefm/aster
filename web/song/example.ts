@@ -18,7 +18,7 @@ import {
   setHow,
   visit,
 } from "./edit.ts";
-import { type Chord, get, type Id, type Note, type Song } from "./model.ts";
+import { type Chord, get, type Id, type Note, playedBy, type Song } from "./model.ts";
 import { addNote } from "./edit.ts";
 
 type Line = readonly (readonly [at: number, degree: number, length: number, force?: number])[];
@@ -124,9 +124,9 @@ export function firstLight(): Song {
   song = bringIn(rename(made.song, rise, "Rise"), rise, ripple);
   const parts = get(song, rise, "section").parts;
   song = mixPart(song, rise, parts.at(-1)!.id, { side: 0.45, echo: 0.45, level: 0.5 });
-  song = removePart(song, rise, parts.find((part) => part.plays === sung)!.id);
+  song = removePart(song, rise, parts.find((part) => playedBy(part).includes(sung))!.id);
 
   song = visit(song, dawn, 2);
-  const drums = get(song, dawn, "section").parts.find((part) => part.plays === beat)!;
+  const drums = get(song, dawn, "section").parts.find((part) => playedBy(part).includes(beat))!;
   return changePart(song, dawn, drums.id, { silent: true }, 0);
 }

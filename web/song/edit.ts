@@ -17,11 +17,15 @@ import {
   type Material,
   type Note,
   type Part,
+  partOn,
   type Phrase,
+  playedBy,
   relinked,
   type Section,
+  sections,
   type Song,
   STEPS_PER_BEAT,
+  type Stretch,
   type Visit,
 } from "./model.ts";
 import { addSound, copySound, takeApart } from "./making.ts";
@@ -104,16 +108,22 @@ export function follow(song: Song, phrase: Id, chords: Id): Made {
   return { song: replay(made.song, phrase, made.id), id: made.id };
 }
 
-/** Swap what sections play, leaving each part's mix and its visits alone. */
-function replay(song: Song, from: Id, to: Id): Song {
-  return {
-    ...song,
-    things: song.things.map((thing) =>
-      thing.kind === "section" && thing.parts.some((part) => part.plays === from)
-        ? { ...thing, parts: thing.parts.map((part) => part.plays === from ? { ...part, plays: to } : part) }
-        : thing
-    ),
-  };
+/** Swap what sections play, or leave a rest there. Each part's mix, its timing and its visits stay as they are. */
+function replay(song: Song, from: Id, to: Id | null): Song {
+  const swap = (all: readonly Stretch[]) =>
+    all.map((each) => each.plays === from ? { ...each, plays: to } : each);
+  let next = song;
+  song.visits.forEach(({ section, changes }, index) => {
+    for (const [part, { stretches }] of Object.entries(changes)) {
+      if (stretches) next = putStretches(next, { section, part, visit: index }, swap(stretches));
+    }
+  });
+  for (const { id: section, parts } of sections(song)) {
+    for (const { id: part, stretches } of parts) {
+      next = putStretches(next, { section, part }, swap(stretches));
+    }
+  }
+  return next;
 }
 
 export function another(song: Song, id: Id): Made {
@@ -126,7 +136,7 @@ export function another(song: Song, id: Id): Made {
   return copyIn(song, [thing]);
 }
 
-function mixFor(song: Song, material: Material): Omit<Part, "id" | "plays"> {
+function mixFor(song: Song, material: Material): Omit<Part, "id" | "stretches"> {
   const quiet = { side: 0, octave: 0, silent: false };
   if (material.kind === "beat") return { level: 0.8, room: 0.06, echo: 0, ...quiet };
   if (material.kind === "chords") return { level: 0.6, room: 0.4, echo: 0, ...quiet };
@@ -147,21 +157,84 @@ export function addSection(song: Song): Made {
   return { song: visit(made.song, made.id, song.visits.length), id: made.id };
 }
 
-/** Put a material in a section. A phrase that follows chords goes in as it's heard. */
-export function bringIn(song: Song, section: Id, plays: Id): Song {
-  const into = get(song, section, "section");
-  const followed = song.things.find((each) => each.kind === "follow" && each.phrase === plays);
-  const material = followed ?? find(song, plays);
+/** What a section plays when you bring something in. A phrase that follows chords is played as it's heard. */
+export function heardAs(song: Song, id: Id): Material {
+  const followed = song.things.find((each) => each.kind === "follow" && each.phrase === id);
+  const material = followed ?? find(song, id);
   if (!material || !isMaterial(material)) {
     throw new Error("Only a melody, chords or a beat can go in a section.");
   }
-  if (into.parts.some((part) => part.plays === material.id)) return song;
+  return material;
+}
+
+/** Put a material in a section, from its start to its end. */
+export function bringIn(song: Song, section: Id, plays: Id): Song {
+  const into = get(song, section, "section"), material = heardAs(song, plays);
+  if (into.parts.flatMap(playedBy).includes(material.id)) return song;
   if (into.parts.length >= limits.parts) throw new Error(`A section holds up to ${limits.parts} parts.`);
   const id = fresh(into.parts.map((part) => part.id), "part");
   return put(song, {
     ...into,
-    parts: [...into.parts, { id, plays: material.id, ...mixFor(song, material) }],
+    parts: [...into.parts, { id, stretches: [{ from: 0, plays: material.id }], ...mixFor(song, material) }],
   });
+}
+
+/** A part of a section, everywhere the section plays or on one visit. */
+export interface At {
+  readonly section: Id;
+  readonly part: Id;
+  readonly visit?: number | undefined;
+}
+
+function heardAt(song: Song, { section, part, visit }: At): { bars: number; stretches: readonly Stretch[] } {
+  const { bars, parts } = get(song, section, "section"), written = parts.find((each) => each.id === part)!;
+  return { bars, stretches: partOn(written, visit === undefined ? undefined : song.visits[visit]).stretches };
+}
+
+/** Play something else from the start of a bar, or nothing. It lasts until the part's next stretch. */
+export function playFrom(song: Song, at: At, bar: number, plays: Id | null): Song {
+  const { bars, stretches } = heardAt(song, at);
+  if (bar < 0 || bar >= bars) return song;
+  const next: Stretch = { from: bar, plays: plays && heardAs(song, plays).id };
+  const others = stretches.filter((each) => each.from !== bar);
+  return putStretches(song, at, [...others, next].toSorted((a, b) => a.from - b.from));
+}
+
+/**
+ * Start a stretch in another bar. It covers whatever it's moved over, so moved to
+ * the end of its section it's gone.
+ */
+export function moveStretch(song: Song, at: At, index: number, bar: number): Song {
+  const { bars, stretches } = heardAt(song, at);
+  const from = clamp(Math.round(bar), 0, bars);
+  return putStretches(song, at, [
+    ...stretches.slice(0, index).filter((each) => each.from < from),
+    ...(from < bars ? [{ ...stretches[index]!, from }] : []),
+    ...stretches.slice(index + 1).filter((each) => each.from > from),
+  ]);
+}
+
+/** Take a stretch out. What came before it plays on, and without one the next comes in at the start. */
+export function removeStretch(song: Song, at: At, index: number): Song {
+  const [first, ...rest] = heardAt(song, at).stretches.toSpliced(index, 1);
+  return putStretches(song, at, first ? [{ ...first, from: 0 }, ...rest] : []);
+}
+
+const alike = (a: readonly Stretch[], b: readonly Stretch[]) =>
+  a.length === b.length && a.every(({ from, plays }, i) => from === b[i]!.from && plays === b[i]!.plays);
+
+/** A part that no longer plays anything leaves its section, or is silent on that visit. */
+function putStretches(song: Song, at: At, stretches: readonly Stretch[]): Song {
+  const { section, part, visit } = at;
+  if (alike(stretches, heardAt(song, at).stretches)) return song;
+  const empty = stretches.every(({ plays }) => plays === null);
+  if (visit !== undefined) {
+    return changePart(song, section, part, empty ? { silent: true } : { stretches }, visit);
+  }
+  if (empty) return removePart(song, section, part);
+  const into = get(song, section, "section");
+  const parts = into.parts.map((each) => each.id === part ? { ...each, stretches } : each);
+  return put(song, { ...into, parts });
 }
 
 export function visit(song: Song, section: Id, index: number): Song {
@@ -199,9 +272,12 @@ export function changePart(song: Song, section: Id, part: Id, change: Change, in
   }
   const at = song.visits[index]!;
   const wanted = { ...at.changes[part], ...change };
-  const differs = Object.fromEntries(
-    Object.entries(wanted).filter(([key, value]) => written[key as keyof Change] !== value),
-  ) as Change;
+  const { silent = written.silent, octave = written.octave, stretches = written.stretches } = wanted;
+  const differs: Change = {
+    ...(silent === written.silent ? {} : { silent }),
+    ...(octave === written.octave ? {} : { octave }),
+    ...(alike(stretches, written.stretches) ? {} : { stretches }),
+  };
   const { [part]: _, ...others } = at.changes;
   const changes = Object.keys(differs).length ? { ...others, [part]: differs } : others;
   return { ...song, visits: song.visits.with(index, { ...at, changes }) };
@@ -246,10 +322,7 @@ export function remove(song: Song, id: Id): Song {
       next = { ...next, things: next.things.filter((other) => other.id !== each.id) };
     } else if (each.phrase === id) next = remove(next, each.id);
   }
-  for (const each of next.things) {
-    if (each.kind !== "section") continue;
-    for (const part of each.parts) if (part.plays === id) next = removePart(next, each.id, part.id);
-  }
+  next = replay(next, id, null);
   return prune({
     ...next,
     things: next.things.filter((other) => other.id !== id),

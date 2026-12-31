@@ -1,7 +1,8 @@
 // What happens when you drop one thing on another.
-import { bringIn, follow, playThrough, visit } from "../song/edit.ts";
+import { bringIn, follow, playFrom, playThrough, visit } from "../song/edit.ts";
 import { moves, share } from "../song/making.ts";
 import { find, type Id, isMaking, isMaterial, type Song } from "../song/model.ts";
+import type { Slot } from "./ring.ts";
 import { CORE } from "./seats.ts";
 
 export interface Join {
@@ -10,7 +11,13 @@ export interface Join {
   readonly run: (song: Song) => { song: Song; to: Id };
 }
 
-export function join(song: Song, carried: Id, onto: Id): Join | null {
+export function join(
+  song: Song,
+  carried: Id,
+  onto: Id,
+  slot: Slot | null = null,
+  visited: number | null = null,
+): Join | null {
   const thing = find(song, carried);
   if (!thing) return null;
   if (onto === CORE) {
@@ -23,6 +30,17 @@ export function join(song: Song, carried: Id, onto: Id): Join | null {
   const target = find(song, onto);
   if (!target) return null;
   if (target.kind === "section" && isMaterial(thing)) {
+    const part = slot && target.parts[slot.part];
+    if (part) {
+      const verb = `Play ${thing.name} ${slot.bar ? `from bar ${slot.bar + 1}` : "here"}`;
+      return fits(
+        song,
+        verb,
+        onto,
+        (song) =>
+          playFrom(song, { section: onto, part: part.id, visit: visited ?? undefined }, slot.bar, carried),
+      );
+    }
     if (bringIn(song, onto, carried) === song) return null;
     return {
       verb: `Put ${thing.name} in`,
