@@ -12,6 +12,7 @@ import {
   type Part,
   partOn,
   type Phrase,
+  remixed,
   type Section,
   sections,
   type Song,
@@ -263,7 +264,8 @@ export function plan(song: Song, playing: Playing): Plan {
       // Each sound in a part needs a channel, because a channel plays through one sound.
       const through = heard.map(({ plays }) => {
         if (!plays) return -1;
-        const sound = soundOf(song, plays), key = `${section.id}/${part.id}/${sound}`;
+        const sound = soundOf(song, plays), own = visit && remixed(written, visit) ? `/${visit.id}` : "";
+        const key = `${section.id}/${part.id}/${sound}${own}`;
         if (!channels.has(key)) {
           channels.set(key, tracks.push({ key, sound, level, side, room, echo }) - 1);
         }

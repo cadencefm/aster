@@ -132,6 +132,19 @@ Deno.test("one visit can differ, and still hears later changes to its section", 
   assert.deepEqual(changePart(once, section, part, { silent: false }, 0).visits[0]!.changes, {});
 });
 
+Deno.test("one visit can have its own mix, and what it leaves alone still comes from the section", () => {
+  const { song, section } = small(), part = get(song, section, "section").parts[0]!;
+  assert.equal(plan(song, "song").tracks.length, 1);
+  const quiet = changePart(song, section, part.id, { level: 0.1 }, 1);
+  const wide = changePart(quiet, section, part.id, { side: -1 });
+  const { tracks, cues } = plan(wide, "song");
+  assert.deepEqual(tracks.map(({ level, side }) => [level, side]), [[part.level, -1], [0.1, -1]]);
+  assert.ok(cues.every((cue) => cue.track === (cue.at < 64 ? 0 : 1)));
+  assert.deepEqual(read(write(wide)), wide);
+  assert.deepEqual(plan(wide, section).tracks.length, 1);
+  assert.deepEqual(changePart(quiet, section, part.id, { level: part.level }, 1), song);
+});
+
 Deno.test("anything you make can be heard", () => {
   for (const add of [addPhrase, addChords, addBeat]) {
     const made = add(emptySong());

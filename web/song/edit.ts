@@ -271,28 +271,15 @@ export function changePart(song: Song, section: Id, part: Id, change: Change, in
   }
   const at = song.visits[index]!;
   const wanted = { ...at.changes[part], ...change };
-  const { silent = written.silent, octave = written.octave, stretches = written.stretches } = wanted;
+  const { stretches = written.stretches, ...rest } = wanted;
+  const keys = Object.keys(rest) as (keyof typeof rest)[];
   const differs: Change = {
-    ...(silent === written.silent ? {} : { silent }),
-    ...(octave === written.octave ? {} : { octave }),
+    ...Object.fromEntries(keys.filter((key) => rest[key] !== written[key]).map((key) => [key, rest[key]])),
     ...(alike(stretches, written.stretches) ? {} : { stretches }),
   };
   const { [part]: _, ...others } = at.changes;
   const changes = Object.keys(differs).length ? { ...others, [part]: differs } : others;
   return { ...song, visits: song.visits.with(index, { ...at, changes }) };
-}
-
-export function mixPart(
-  song: Song,
-  section: Id,
-  part: Id,
-  mix: Partial<Pick<Part, "level" | "side" | "room" | "echo">>,
-): Song {
-  const into = get(song, section, "section");
-  return put(song, {
-    ...into,
-    parts: into.parts.map((each) => each.id === part ? { ...each, ...mix } : each),
-  });
 }
 
 function forget(visit: Visit, part: Id): Visit {

@@ -284,7 +284,9 @@ function thing(entry: Entry): Thing {
 
 function change(entry: Entry): Change {
   const silent = entry.at("silent"), octave = entry.at("octave"), stretches = entry.at("stretches");
+  const mix = (["level", "side", "room", "echo"] as const).filter((key) => !entry.at(key).missing);
   return {
+    ...Object.fromEntries(mix.map((key) => [key, entry.at(key).number(key === "side" ? [-1, 1] : unit)])),
     ...(silent.missing ? {} : { silent: silent.flag() }),
     ...(octave.missing ? {} : { octave: octave.whole(limits.octave) }),
     ...(stretches.missing ? {} : { stretches: row(stretches) }),

@@ -695,13 +695,14 @@ class App implements Desk {
     if (thing.kind === "section") {
       const visit = look.visit === null ? undefined : song.visits[look.visit];
       const part = look.item === null ? undefined : sectionOn(thing, visit).parts[look.item];
-      const times = song.visits.filter((visit) => visit.section === thing.id).length;
+      const heard = song.visits.filter((visit) => visit.section === thing.id), times = heard.length;
+      const own = heard.filter(({ changes }) => part ? changes[part.id] : Object.keys(changes).length).length;
       const how = look.visit === null
         ? times === 0
           ? "Not in the song yet"
           : times === 1
           ? "Heard once"
-          : `Heard ${times} times, all alike from here`
+          : `Heard ${times} times, ${own ? `${own} of them its own way` : "always like this"}`
         : `Only ${this.#ordinal(song, look.visit)} time`;
       if (!part) return how;
       const plays = part.stretches[stretchAt(part, look.bar)]!.plays;

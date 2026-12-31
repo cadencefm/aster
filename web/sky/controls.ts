@@ -1,7 +1,7 @@
 // The sliders the ring you're at offers, for what a hand on the ring can't show.
-import { mixPart, setOctave } from "../song/edit.ts";
+import { changePart, setOctave } from "../song/edit.ts";
 import { changeMaking, setLayer } from "../song/making.ts";
-import { type Filter, find, type Section, type Song, type Sound, type Wave } from "../song/model.ts";
+import { type Filter, find, partOn, type Section, type Song, type Sound, type Wave } from "../song/model.ts";
 import { CORE } from "./seats.ts";
 import type { Look } from "./look.ts";
 
@@ -29,7 +29,7 @@ export function controls(song: Song, look: Look): Slider[] {
         set: (song, octave) => setOctave(song, thing.id, octave),
       }];
     case "section":
-      return look.item === null ? [] : ofPart(thing, look.item);
+      return look.item === null ? [] : ofPart(song, thing, look.item, look.visit ?? undefined);
     case "sound":
       return ofSound(song, thing);
     case "wave":
@@ -67,15 +67,17 @@ function ofSong({ level, room, echo }: Song): Slider[] {
   ];
 }
 
-function ofPart(section: Section, index: number): Slider[] {
-  const part = section.parts[index];
-  if (!part) return [];
+/** A part's mix, everywhere or on the visit you've chosen. */
+function ofPart(song: Song, section: Section, index: number, visit?: number): Slider[] {
+  const written = section.parts[index];
+  if (!written) return [];
+  const part = partOn(written, visit === undefined ? undefined : song.visits[visit]);
   const share = (name: string, key: "level" | "room" | "echo"): Slider => ({
     name,
     range: [0, 1, 0.01],
     value: part[key],
     show: percent,
-    set: (song, value) => mixPart(song, section.id, part.id, { [key]: value }),
+    set: (song, value) => changePart(song, section.id, part.id, { [key]: value }, visit),
   });
   return [
     share("Level", "level"),
@@ -85,7 +87,7 @@ function ofPart(section: Section, index: number): Slider[] {
       value: part.side,
       show: (value) =>
         Math.abs(value) < 0.02 ? "middle" : `${percent(Math.abs(value))} ${value < 0 ? "left" : "right"}`,
-      set: (song, side) => mixPart(song, section.id, part.id, { side }),
+      set: (song, side) => changePart(song, section.id, part.id, { side }, visit),
     },
     share("Room", "room"),
     share("Echo", "echo"),
