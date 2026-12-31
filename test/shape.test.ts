@@ -3,11 +3,13 @@ import {
   addBeat,
   addPhrase,
   addSection,
+  another,
   bringIn,
   changePart,
   emptySong,
   remove,
   resize,
+  visit,
 } from "../web/song/edit.ts";
 import { copySound } from "../web/song/making.ts";
 import { read, write } from "../web/song/file.ts";
@@ -375,5 +377,24 @@ Deno.test("a shape by itself is heard on everything that goes through what it mo
         );
       }
     }
+  }
+});
+
+Deno.test("a shape by itself is heard through the effect it moves, wherever else the same music plays", () => {
+  const { song, section } = held(), part = get(song, section, "section").parts[0]!.id;
+  const again = visit(song, section, song.visits.length - 1), other = another(song, section);
+  for (
+    const [whole, at] of [
+      // Only the second section that plays it goes through the drive, or only the second visit.
+      [other.song, { section: other.id, part }],
+      [again, { section, part, visit: 1 }],
+    ] as const
+  ) {
+    const { song: driven, id } = addEffect(whole, [at], characters.drive[0]!);
+    const shaped = addShape(driven, dials(get(driven, id, "drive"))[0]!);
+    assert.deepEqual(
+      plan(shaped.song, shaped.id).tracks.map(({ through }) => through.map((each) => each.id)),
+      [[id]],
+    );
   }
 });

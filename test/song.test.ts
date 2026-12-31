@@ -15,7 +15,9 @@ import {
   changePart,
   emptySong,
   follow,
+  playFrom,
   remove,
+  removePart,
   rename,
   resize,
   setHit,
@@ -337,7 +339,16 @@ Deno.test("a part by itself plays as it does in its section, with whatever moves
   const swept = bringIn(shape.song, section.id, shape.id),
     mover = get(swept, section.id, "section").parts.at(-1)!;
   assert.equal(plan(swept, { section: section.id, part: part!.id }).rides.length, 1);
+  // It does even if another part plays the shape after something else, and nothing else of that part is heard.
+  const without = removePart(swept, section.id, mover.id), third = section.parts[2]!.id;
+  const turns = playFrom(without, { section: section.id, part: third }, 2, shape.id);
+  const turned = plan(turns, { section: section.id, part: part!.id });
+  assert.equal(turned.rides.length, 1);
+  assert.deepEqual(turned.cues, one.cues);
+
   const shaped = plan(swept, { section: section.id, part: mover.id });
   assert.ok(shaped.cues.length > 0, "a shape is heard on what it moves");
   assert.ok(shaped.cues.length < all.cues.length, "and on nothing else");
+  const hushed = changePart(swept, section.id, part!.id, { silent: true });
+  assert.deepEqual(plan(hushed, { section: section.id, part: mover.id }).cues, shaped.cues);
 });

@@ -701,7 +701,9 @@ class App implements Desk {
         whole: byItself(song, player.what).song,
         position,
         parts: typeof player.what === "object"
-          ? new Set(byItself(song, player.what).section?.parts.map(({ id }) => id))
+          ? new Set(
+            byItself(song, player.what).section?.parts.filter(({ silent }) => !silent).map(({ id }) => id),
+          )
           : null,
         heads: sounding.all,
         struck: sounding.struck,
