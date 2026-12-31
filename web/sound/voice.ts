@@ -26,9 +26,12 @@ export function touchGain(force: number): number {
 }
 
 export class Voice {
-  /** Index of the channel this note goes to, or -1 once that channel has gone. */
+  /** Index of the channel this note goes to. */
   track = 0;
-  cue = 0;
+  /** The visit it's part of, so a change to the song can find it. A note played by hand has none. */
+  visit = "";
+  /** How many notes started before it. */
+  order = 0;
   patch: Patch | null = null;
   loudness = 0;
   /** The sample it got to. */

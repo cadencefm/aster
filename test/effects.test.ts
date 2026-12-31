@@ -218,8 +218,8 @@ function drones(onStrip: boolean): void {
       sends: [],
       moved: false,
     }],
-    tracks: [{ key: "a", sound: "s", out: 0, level: 1, through: onStrip ? [] : all }],
-    cues: [{ at: 0, length: 250, pitch: 40, force: 0.7, piece: 0, track: 0 }],
+    tracks: [{ key: "a", visits: ["a"], sound: "s", out: 0, level: 1, through: onStrip ? [] : all }],
+    cues: [{ at: 0, length: 250, pitch: 40, force: 0.7, piece: 0, track: 0, visit: 0 }],
   });
   const engine = new Engine(rate);
   engine.send({
