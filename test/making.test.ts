@@ -1,0 +1,158 @@
+import assert from "node:assert/strict";
+import { addBeat, addPhrase, emptySong, ownSound, playThrough, remove } from "../web/song/edit.ts";
+import { firstLight } from "../web/song/example.ts";
+import { read, write } from "../web/song/file.ts";
+import {
+  addFilter,
+  addMover,
+  addNoise,
+  addShaker,
+  addSound,
+  addWave,
+  changeMaking,
+  moves,
+  setSound,
+  share,
+  takeApart,
+  unshare,
+} from "../web/song/making.ts";
+import { find, get, type Id, keepers, kept, type Song, soundsOf, users } from "../web/song/model.ts";
+import { patchOf, STAGES } from "../web/song/patch.ts";
+import { glass, halo, round } from "../web/song/sounds.ts";
+
+/** Two melodies, each with a sound of its own. */
+function two(): { song: Song; bell: Id; pad: Id } {
+  let song = emptySong();
+  const [bell, pad] = [glass, halo].map((preset) => {
+    const tune = addPhrase(song), sound = addSound(tune.song, preset);
+    song = playThrough(sound.song, tune.id, sound.id);
+    return sound.id;
+  });
+  return { song, bell: bell!, pad: pad! };
+}
+const same = (song: Song) => assert.deepEqual(read(write(song)), song);
+const names = (song: Song, ids: readonly Id[]) => ids.map((id) => find(song, id)!.kind);
+
+Deno.test("a sound keeps what only it uses, and a kit keeps its drums", () => {
+  const { song, bell, pad } = two();
+  for (const id of [bell, pad]) {
+    const inside = kept(song, id);
+    assert.ok(inside.length >= 3);
+    for (const each of inside) assert.deepEqual(soundsOf(song, each), [id]);
+  }
+  assert.equal(keepers(song).has(bell), false);
+  const beat = addBeat(song), kit = get(beat.song, get(beat.song, beat.id, "beat").sound, "kit");
+  assert.deepEqual(kept(beat.song, kit.id), [...kit.sounds]);
+  for (const drum of kit.sounds) assert.ok(kept(beat.song, drum).length > 0);
+});
+
+Deno.test("something two sounds share belongs to neither, and a change to it reaches both", () => {
+  const { song, bell, pad } = two(), filter = get(song, pad, "sound").through.at(-1)!;
+  const shared = share(song, filter, bell);
+  same(shared);
+  assert.equal(keepers(shared).has(filter), false);
+  assert.deepEqual(new Set(soundsOf(shared, filter)), new Set([bell, pad]));
+  // What opens the filter goes with it.
+  assert.deepEqual(kept(shared, filter), [get(shared, filter, "filter").sweep!.by]);
+  const brighter = changeMaking(shared, filter, "filter", { cutoff: 4321 });
+  for (const id of [bell, pad]) {
+    assert.ok(patchOf(brighter, id).stages.some((each) => each.kind === "filter" && each.cutoff === 4321));
+  }
+});
+
+Deno.test("splitting something off sounds the same until you change it, and then only one of them moves", () => {
+  const { song, bell, pad } = two(), filter = get(song, pad, "sound").through.at(-1)!;
+  const shared = share(song, filter, bell), own = unshare(shared, filter, bell);
+  same(own.song);
+  for (const id of [bell, pad]) assert.deepEqual(patchOf(own.song, id), patchOf(shared, id));
+  const changed = changeMaking(own.song, own.id, "filter", { cutoff: 4321 });
+  assert.notDeepEqual(patchOf(changed, bell), patchOf(shared, bell));
+  assert.deepEqual(patchOf(changed, pad), patchOf(shared, pad));
+});
+
+Deno.test("an envelope does the same job in the next sound as it does in the first", () => {
+  const { song, bell, pad } = two(), sound = get(song, pad, "sound");
+  const louder = share(song, sound.loudness, bell);
+  assert.equal(get(louder, bell, "sound").loudness, sound.loudness);
+  const filter = get(song, pad, "sound").through.at(-1)!, opening = get(song, filter, "filter").sweep!.by;
+  const added = addFilter(song, bell, "low"), opened = share(added.song, opening, bell);
+  assert.equal(get(opened, added.id, "filter").sweep!.by, opening);
+  assert.equal(get(opened, bell, "sound").loudness, get(song, bell, "sound").loudness);
+});
+
+Deno.test("a sound can grow until its voice is full, and says so when it is", () => {
+  let { song, bell } = two();
+  for (const made of [addWave(song, bell, "saw"), addNoise(song, bell), addFilter(song, bell, "high")]) {
+    same(made.song);
+    assert.deepEqual(users(made.song, made.id), [bell]);
+  }
+  const wave = addWave(song, bell, "saw"), shaken = addShaker(wave.song, wave.id, 2);
+  assert.equal(get(shaken.song, wave.id, "wave").shake!.by, shaken.id);
+  const bent = addMover(wave.song, wave.id);
+  assert.equal(get(bent.song, wave.id, "wave").bend!.by, bent.id);
+  assert.throws(() => {
+    for (let i = 0; i <= STAGES; i++) song = addFilter(song, bell, "low").song;
+  }, /can't hold any more/);
+  assert.ok(patchOf(song, bell).stages.length <= STAGES);
+  same(song);
+});
+
+Deno.test("waves can shake each other in a line but never in a circle", () => {
+  const { song, bell } = two();
+  const first = addWave(song, bell, "sine"), second = addShaker(first.song, first.id, 2);
+  assert.throws(() => moves(second.song, first.id, second.id), /already part of/);
+  assert.throws(() => moves(second.song, first.id, first.id), /already part of/);
+});
+
+Deno.test("taking a piece out leaves everything that used it, and only what it needed goes with it", () => {
+  const { song, bell, pad } = two(), sound = get(song, pad, "sound"), filter = sound.through.at(-1)!;
+  const opening = get(song, filter, "filter").sweep!.by, without = takeApart(song, filter);
+  same(without);
+  assert.equal(find(without, filter), undefined);
+  assert.equal(find(without, opening), undefined);
+  assert.deepEqual(patchOf(without, bell), patchOf(song, bell));
+  assert.throws(() => takeApart(song, sound.loudness), /how loud it is/);
+  const layers = sound.hears.map(({ of }) => of);
+  assert.throws(() => layers.reduce(takeApart, song), /nothing left to hear/);
+  assert.throws(() => remove(song, pad), /still plays through this/);
+});
+
+Deno.test("another sound takes the place of the old one and leaves shared pieces for the rest", () => {
+  const { song, bell, pad } = two(), filter = get(song, pad, "sound").through.at(-1)!;
+  const shared = share(song, filter, bell), changed = setSound(shared, bell, round);
+  same(changed);
+  assert.deepEqual(soundsOf(changed, filter), [pad]);
+  assert.deepEqual(users(changed, bell), users(song, bell));
+  assert.deepEqual(
+    names(changed, kept(changed, bell)).toSorted(),
+    round.things.slice(1).map((each) => each.kind).toSorted(),
+  );
+});
+
+Deno.test("a melody can have its own copy of a sound, and a drum can be played by one", () => {
+  const { song, bell, pad } = two(), [melody] = users(song, pad), shared = playThrough(song, melody!, bell);
+  assert.equal(find(shared, pad), undefined, "nothing played it any more");
+  const own = ownSound(shared, bell, melody!);
+  same(own.song);
+  assert.deepEqual(users(own.song, own.id), [melody]);
+  assert.deepEqual(patchOf(own.song, own.id), patchOf(shared, bell));
+  const beat = addBeat(song), kit = get(beat.song, get(beat.song, beat.id, "beat").sound, "kit");
+  const drummed = playThrough(beat.song, melody!, kit.sounds[0]!);
+  same(drummed);
+  assert.equal(keepers(drummed).has(kit.sounds[0]!), false);
+});
+
+Deno.test("a file with a sound that can't run says why", () => {
+  const damage = (change: (thing: (name: string) => Record<string, unknown>) => void) => {
+    const data = JSON.parse(write(firstLight()));
+    change((kind) => data.things.find((each: { kind: string }) => each.kind === kind));
+    return () => read(JSON.stringify(data));
+  };
+  assert.throws(damage((first) => first("sound").loudness = first("wave").id), /is missing its/);
+  assert.throws(damage((first) => first("sound").hears = []), /at least one wave or noise/);
+  assert.throws(damage((first) => first("beat").sound = first("sound").id), /is missing its/);
+  assert.throws(
+    damage((first) => first("wave").shake = { by: first("wave").id, depth: 1 }),
+    /shake each other/,
+  );
+});

@@ -5,7 +5,7 @@ import type { Id, Song } from "../song/model.ts";
 import { between as distance, part, type View } from "./camera.ts";
 import { fan, reachOf, type Way } from "./fan.ts";
 import { apart, between, ease, mix, type Point, type Ring, TAU } from "./ring.ts";
-import { type Orbits, orbits, sizes } from "./orbits.ts";
+import { besides, type Orbits, orbits, sizes } from "./orbits.ts";
 import { CORE, directions, type Seat, seats } from "./seats.ts";
 
 export interface Stage {
@@ -19,12 +19,18 @@ export interface Stage {
 export interface Shown extends Ring {
   /** 1 is in full view, near 0 is only a hint that something is there. */
   readonly light: number;
+  /** How far it has come out from the ring that keeps it. 0 is out of sight, and what nobody keeps is always 1. */
+  readonly out: number;
 }
 
 interface Home {
   x: number;
   y: number;
   size: number;
+  /** How big it is beside the ring you're at, in pixels. */
+  seat: number;
+  /** The ring that keeps it, if one does. */
+  within: Id | undefined;
   /** New things grow out of the place they were made. */
   grown: number;
 }
@@ -44,6 +50,8 @@ const FAINT = 0.16;
 const HUSHED = 0.12;
 /** How big a ring is when it first matters, when it starts to gather things, and when you've arrived. */
 const NOTICED = 0.3, COMING = 0.42, ARRIVED = 0.8;
+/** What a ring keeps starts to show at this size, and shows fully this much bigger. */
+const PEEKS = 6, SHOWS = 9;
 
 export class Layout {
   #camera: View = { x: 0, y: 0, zoom: 1 };
@@ -121,6 +129,15 @@ export class Layout {
   ring(id: Id): Shown | undefined {
     return this.#shown.get(id);
   }
+  /** The ring that keeps this one to itself, if one does. */
+  keeper(id: Id): Id | undefined {
+    return this.#homes.get(id)?.within;
+  }
+  /** What you can see of a thing: the thing itself, or the ring it's still inside. */
+  cover(id: Id): Id {
+    const keeper = this.keeper(id);
+    return keeper === undefined || this.ring(id)?.out === 1 ? id : this.cover(keeper);
+  }
   /** Whether a ring is close enough to write in. Further away it's something to go to. */
   within(id: Id): boolean {
     return id === this.#near && (this.ring(id)?.r ?? 0) >= Math.min(130, this.reach * 0.95);
@@ -176,7 +193,7 @@ export class Layout {
     return fan(way, out.length, ring, this.#stage).map((seat, i) => {
       const t = out[i]!, far = Math.max(1, apart(ring, seat)), rim = ring.r / far;
       const from = { x: mix(ring.x, seat.x, rim), y: mix(ring.y, seat.y, rim), r: seat.r * 0.3 };
-      return { ...blend(from, seat, t), light: t };
+      return { ...blend(from, seat, t), light: t, out: 1 };
     });
   }
   /** The choice here, by where it will be once it's all the way out. */
@@ -236,7 +253,10 @@ export class Layout {
     }
     const before = this.#under(at), was = this.#spread.sky;
     const change = (this.#spread.sky = between(was * by, 0.3, 6)) / was;
-    for (const home of this.#homes.values()) Object.assign(home, times(home, change));
+    for (const [id, home] of this.#homes) {
+      // What a ring keeps goes where it goes, no further from it than before.
+      if (home.within === undefined) this.#shift(id, times(home, change - 1));
+    }
     this.#take(this.#keeping(times(before, change), at, this.#camera.zoom));
   }
 
@@ -364,22 +384,38 @@ export class Layout {
   #settle(song: Song, nearer: (now: number, goal: number, scale?: number) => number): void {
     const { sky } = this.#spread, { zoom } = this.#camera;
     if (this.#sky?.song !== song) this.#sky = { song, orbits: orbits(song) };
-    const { places, size } = this.#sky.orbits;
-    this.#places = new Map([...places].map(([id, at]) => [id, times(at, sky)]));
-    const kinds = new Map<Id, number>(song.things.map((thing) => [thing.id, sizes[thing.kind]]));
-    kinds.set(CORE, size);
-    for (const id of this.#homes.keys()) if (!this.#places.has(id)) this.#homes.delete(id);
-    for (const [id, place] of this.#places) {
+    const { places } = this.#sky.orbits;
+    const kinds = new Map(song.things.map((thing) => [thing.id, thing.kind]));
+    for (const id of this.#homes.keys()) if (!places.has(id)) this.#homes.delete(id);
+    this.#places = new Map();
+    for (const [id, { x, y, r, within }] of places) {
+      const keeper = within === undefined ? undefined : this.#places.get(within)!;
+      const place = keeper ? { x: keeper.x + x, y: keeper.y + y } : times({ x, y }, sky);
+      this.#places.set(id, place);
+      const kind = kinds.get(id), seat = kind ? besides[kind] : r;
       const home = this.#homes.get(id);
       if (!home) {
-        this.#homes.set(id, { ...place, size: kinds.get(id)!, grown: nearer(0.2, 1, 60) });
+        this.#homes.set(id, { ...place, size: r, seat, within, grown: nearer(0.2, 1, 60) });
         continue;
       }
-      home.x = nearer(home.x, place.x, zoom);
-      home.y = nearer(home.y, place.y, zoom);
-      home.size = nearer(home.size, kinds.get(id)!, zoom);
+      home.within = within;
+      home.seat = seat;
+      this.#shift(id, {
+        x: nearer(home.x, place.x, zoom) - home.x,
+        y: nearer(home.y, place.y, zoom) - home.y,
+      });
+      home.size = nearer(home.size, r, zoom);
       home.grown = nearer(home.grown, 1, 60);
     }
+  }
+
+  /** Move a ring, and everything it keeps with it. */
+  #shift(id: Id, { x, y }: Point): void {
+    if (!x && !y) return;
+    const home = this.#homes.get(id)!;
+    home.x += x;
+    home.y += y;
+    for (const [each, { within }] of this.#homes) if (within === id) this.#shift(each, { x, y });
   }
 
   /** Where the camera rests, or null while you hold it. */
@@ -396,7 +432,8 @@ export class Layout {
   #around(): View {
     if (!this.#places.size) return { x: 0, y: 0, zoom: 1 };
     const { width, height, top, bottom } = this.#stage;
-    const all = [...this.#places].map(([id, place]) => ({ ...place, r: this.#homes.get(id)!.size }));
+    const all = [...this.#places].map(([id, place]) => ({ ...place, home: this.#homes.get(id)! }))
+      .filter(({ home }) => home.within === undefined).map(({ x, y, home }) => ({ x, y, r: home.size }));
     let left = Math.min(...all.map(({ x, r }) => x - r)), right = Math.max(...all.map(({ x, r }) => x + r));
     let high = Math.min(...all.map(({ y, r }) => y - r)), low = Math.max(...all.map(({ y, r }) => y + r));
     // Once there's a song, it stays in the middle.
@@ -444,27 +481,45 @@ export class Layout {
   #arrange(): void {
     const homes = new Map([...this.#homes.keys()].map((id) => [id, this.#home(id)!]));
     const pulls = [...this.#pulls].filter(([id]) => homes.has(id));
+    // What a ring keeps goes wherever that ring goes, until you come to it for itself.
+    const settle = (id: Id, rings: ReadonlyMap<Id, Ring>, except: Id | null, holds: number): Ring => {
+      const home = homes.get(id)!, { within } = this.#homes.get(id)!;
+      const pulling = pulls.filter(([near]) => near !== except);
+      if (within === undefined) return this.#beside(id, home, pulling, rings);
+      const from = homes.get(within)!, keeper = settle(within, rings, except ?? (holds ? id : null), 0);
+      const scale = keeper.r / from.r;
+      const along = {
+        x: keeper.x + (home.x - from.x) * scale,
+        y: keeper.y + (home.y - from.y) * scale,
+        r: home.r * scale,
+      };
+      return this.#beside(id, blend(along, home, ease(holds)), pulling, rings);
+    };
     // A ring can be leaving one place for another, so find those before what sits around them.
-    const held = new Map(pulls.map(([id]) => [id, this.#beside(id, homes.get(id)!, pulls, homes)]));
+    const held = new Map(pulls.map(([id, { hold }]) => [id, settle(id, homes, null, hold)]));
     this.#visiting.clear();
     this.#shown = new Map([...homes].map(([id, home]) => {
-      const ring = held.get(id) ?? this.#beside(id, home, pulls, held);
+      const ring = held.get(id) ?? settle(id, held, null, 0);
       if (apart(ring, home) > 2) this.#visiting.add(id);
       const slip = this.#slips.get(id);
-      const aside = pulls.reduce(
-        (sum, [near, { strength, seats }]) => near === id || seats.has(id) ? sum : sum + strength,
-        0,
-      );
+      let seated = this.holding(id), aside = 0;
+      for (const [near, { strength, seats }] of pulls) {
+        if (seats.has(id)) seated = Math.max(seated, strength);
+        else if (near !== id) aside += strength;
+      }
+      const out = this.#homes.get(id)!.within === undefined
+        ? 1
+        : Math.max(seated, ease(between((ring.r - PEEKS) / SHOWS)));
       const hushed = id === this.#near ? 1 : mix(1, HUSHED, this.#room);
-      const light = slip ? 1 : mix(1, FAINT, between(aside)) * hushed;
+      const light = (slip ? 1 : mix(1, FAINT, between(aside)) * hushed) * out;
       const shown = slip ? { x: ring.x + slip.x, y: ring.y + slip.y, r: ring.r } : ring;
-      return [id, id === CORE ? this.#corner(shown, light) : { ...shown, light }];
+      return [id, id === CORE ? this.#corner(shown, light) : { ...shown, light, out }];
     }));
   }
 
   /** Where a ring is once everything pulling on it has had its share. */
   #beside(id: Id, home: Ring, pulls: [Id, Pull][], rings: ReadonlyMap<Id, Ring>): Ring {
-    const { ring: spread } = this.#spread, { size, grown } = this.#homes.get(id)!;
+    const { ring: spread } = this.#spread, { seat: size, grown } = this.#homes.get(id)!;
     const { top, bottom, height } = this.#stage, { y: middle } = this.centre;
     return pulls.reduce((now, [near, { hold, strength, seats }]) => {
       const seat = seats.get(id), ring = rings.get(near);
@@ -500,6 +555,7 @@ export class Layout {
       y: mix(y, top + 66, there),
       r: mix(r, 40, there),
       light: mix(light, 1, there),
+      out: 1,
     };
   }
 }

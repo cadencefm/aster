@@ -1,9 +1,20 @@
 // Where everything sits around the core. The core is in the middle, its
 // sections go round it in the order you hear them, and what each one is made
-// of goes round outside that. All of it comes from the music, so nothing
-// needs putting away.
-import { get, type Id, isMaterial, type Kind, sections, type Song, wires } from "../song/model.ts";
-import { mix, type Point, TAU } from "./ring.ts";
+// of goes round outside that. What a sound or a kit keeps to itself goes round
+// it the same way, close in. All of it comes from the music, so nothing needs
+// putting away.
+import {
+  get,
+  type Id,
+  isMaterial,
+  keepers,
+  kept,
+  type Kind,
+  sections,
+  type Song,
+  users,
+} from "../song/model.ts";
+import { mix, type Point, type Ring, TAU } from "./ring.ts";
 import { CORE, firstHeard } from "./seats.ts";
 
 /** How big each ring is in the sky, before you come any closer. */
@@ -12,9 +23,32 @@ export const sizes: Record<Kind, number> = {
   chords: 44,
   beat: 44,
   follow: 34,
-  sound: 21,
   section: 56,
+  sound: 21,
+  kit: 24,
+  wave: 17,
+  noise: 17,
+  envelope: 17,
+  filter: 17,
 };
+
+/** How big each kind is beside the ring you're at. */
+export const besides: Readonly<Record<Kind, number>> = {
+  ...sizes,
+  sound: 28,
+  wave: 25,
+  noise: 25,
+  envelope: 25,
+  filter: 25,
+};
+
+/** How big something is beside the ring that keeps it, and how far out it goes round. */
+const TUCKED = 0.2, CLOSE = 1.32;
+
+/** Where a ring sits. Something kept by another ring has its place beside that one. */
+export interface Place extends Ring {
+  readonly within?: Id;
+}
 
 /** The way a part runs through the song, clockwise from where it comes in. */
 export interface Line {
@@ -24,8 +58,8 @@ export interface Line {
 }
 
 export interface Orbits {
-  readonly places: ReadonlyMap<Id, Point>;
-  readonly size: number;
+  /** A ring always comes before what it keeps. */
+  readonly places: ReadonlyMap<Id, Place>;
   /** How far out each orbit is. */
   readonly orbits: readonly number[];
   /** How far out a wire travels between two things. */
@@ -41,18 +75,16 @@ const ROOM = 58, BESIDE = 30, TRACK = 9;
 const INSIDE = 130;
 
 export function orbits(song: Song): Orbits {
-  const lines = wires(song), playing = song.visits.length > 0;
+  const playing = song.visits.length > 0;
+  const tucked = keepers(song), things = song.things.filter((thing) => !tucked.has(thing.id));
   const heard = firstHeard(song);
   const depths = depthsOf(song);
   const deepest = Math.max(0, ...depths.values());
   const angles = new Map<Id, number>(), radii: number[] = [];
   const inOrder = [...heard].toSorted((a, b) => a[1] - b[1]).map(([id]) => id);
-  const playedBy = (id: Id) =>
-    lines.flatMap((wire) =>
-      wire.verb === "plays" ? (wire.to === id ? [wire.from] : []) : wire.from === id ? [wire.to] : []
-    );
-  const parts = song.things.filter((thing) =>
-    isMaterial(thing) && playedBy(thing.id).some((to) => depths.get(to) === 1)
+  const usedBy = (id: Id) => outermost(song, users(song, id));
+  const parts = things.filter((thing) =>
+    isMaterial(thing) && usedBy(thing.id).some((to) => depths.get(to) === 1)
   );
   const bus = 30 + TRACK * parts.length;
 
@@ -61,7 +93,7 @@ export function orbits(song: Song): Orbits {
   if (playing) edge = size;
   radii.push(0);
   for (let depth = 1; depth <= deepest; depth++) {
-    const here = song.things.filter((thing) => depths.get(thing.id) === depth);
+    const here = things.filter((thing) => depths.get(thing.id) === depth);
     if (!here.length) {
       radii.push(edge);
       continue;
@@ -83,7 +115,7 @@ export function orbits(song: Song): Orbits {
   function wants(id: Id): number {
     const depth = depths.get(id)!;
     if (depth === 1) return heard.get(id) ?? TAU * 0.97;
-    const inner = playedBy(id).filter((to) => depths.get(to)! < depth).map((to) => angles.get(to)!);
+    const inner = usedBy(id).filter((to) => depths.get(to)! < depth).map((to) => angles.get(to)!);
     if (!inner.length) return TAU * 0.97;
     // A part sits where it comes in.
     if (depth === 2) return Math.min(...inner);
@@ -105,10 +137,24 @@ export function orbits(song: Song): Orbits {
   }
 
   const at = (angle: number, out: number): Point => ({ x: Math.sin(angle) * out, y: -Math.cos(angle) * out });
-  const places = new Map<Id, Point>(
-    [...angles].map(([id, angle]) => [id, at(angle, radii[depths.get(id)!]!)]),
-  );
-  if (playing) places.set(CORE, { x: 0, y: 0 });
+  const places = new Map<Id, Place>();
+  if (playing) places.set(CORE, { x: 0, y: 0, r: size });
+  for (const { id, kind } of things) {
+    const angle = angles.get(id)!;
+    places.set(id, { ...at(angle, radii[depths.get(id)!]!), r: sizes[kind] });
+    tuck(id, angle);
+  }
+
+  /** What a ring keeps spreads out on its far side, in the order the sound runs. */
+  function tuck(keeper: Id, away: number): void {
+    const { r } = places.get(keeper)!, inside = kept(song, keeper);
+    const gap = Math.min(0.5, TAU / inside.length);
+    inside.forEach((id, i) => {
+      const angle = away + (i - (inside.length - 1) / 2) * gap;
+      places.set(id, { ...at(angle, r * CLOSE), r: r * TUCKED, within: keeper });
+      tuck(id, angle);
+    });
+  }
 
   // Whatever comes in first travels closest in, so later ones don't cross it on their way.
   const order = parts.map((part) => part.id).toSorted((a, b) => angles.get(a)! - angles.get(b)!);
@@ -117,7 +163,6 @@ export function orbits(song: Song): Orbits {
 
   return {
     places,
-    size,
     orbits: radii,
     turn: (from, to) => (angles.get(to) ?? 0) - (angles.get(from) ?? 0),
     lines: playing ? order.map((id) => ({ of: id, runs: runs(id) })) : [],
@@ -125,9 +170,9 @@ export function orbits(song: Song): Orbits {
       if (from === CORE || to === CORE) return (size + radii[1]! - sizes.section) / 2;
       const inner = Math.min(depths.get(from)!, depths.get(to)!);
       if (inner === 1 && lanes.has(from)) return rim + 22 + lanes.get(from)! * TRACK;
-      const here = song.things.filter((thing) => depths.get(thing.id) === inner);
+      const here = things.filter((thing) => depths.get(thing.id) === inner);
       const wide = Math.max(...here.map((thing) => sizes[thing.kind]));
-      const next = song.things.filter((thing) => depths.get(thing.id) === inner + 1);
+      const next = things.filter((thing) => depths.get(thing.id) === inner + 1);
       const inward = Math.max(0, ...next.map((thing) => sizes[thing.kind]));
       const low = radii[inner]! + wide, high = (radii[inner + 1] ?? low + ROOM + inward) - inward;
       return mix(low, high, 0.62);
@@ -135,25 +180,26 @@ export function orbits(song: Song): Orbits {
   };
 }
 
-/** How many steps out from the song each thing is. */
+/** The rings in the open sky that these are, or are kept by. */
+export function outermost(song: Song, ids: readonly Id[]): Id[] {
+  const mine = keepers(song);
+  const out = (id: Id): Id => mine.has(id) ? out(mine.get(id)!) : id;
+  return [...new Set(ids.map(out))];
+}
+
+/** How many steps out from the song each thing in the open sky is. */
 function depthsOf(song: Song): Map<Id, number> {
-  const lines = wires(song);
+  const mine = keepers(song);
   const depths = new Map<Id, number>(sections(song).map((section) => [section.id, 1]));
   const outward = (id: Id): number => {
     const known = depths.get(id);
     if (known !== undefined) return known;
-    const users = lines.filter((wire) => wire.from === id).map((wire) => wire.to)
-      .filter((to) => song.things.find((thing) => thing.id === to)!.kind !== "sound");
-    const depth = users.length ? 1 + Math.min(...users.map(outward)) : 2;
+    const inner = outermost(song, users(song, id)).map(outward);
+    const depth = inner.length ? 1 + Math.min(...inner) : 2;
     depths.set(id, depth);
     return depth;
   };
-  for (const thing of song.things) if (thing.kind !== "sound") outward(thing.id);
-  for (const thing of song.things) {
-    if (thing.kind !== "sound") continue;
-    const users = lines.filter((wire) => wire.to === thing.id).map((wire) => depths.get(wire.from)!);
-    depths.set(thing.id, users.length ? 1 + Math.min(...users) : 3);
-  }
+  for (const thing of song.things) if (!mine.has(thing.id)) outward(thing.id);
   return depths;
 }
 

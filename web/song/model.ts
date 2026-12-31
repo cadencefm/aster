@@ -66,61 +66,69 @@ export interface Beat extends Named {
   readonly sound: Id;
 }
 
-export type Wave = "sine" | "triangle" | "saw" | "square";
+export type WaveShape = "sine" | "triangle" | "saw" | "square";
+
+/** One wave, going round for as long as a note sounds. */
+export interface Wave extends Named {
+  readonly kind: "wave";
+  readonly shape: WaveShape;
+  /** How many times it goes round while the note it plays goes round once. */
+  readonly ratio: number;
+  readonly cents: number;
+  /** Semitones added to the pitch as an envelope opens. */
+  readonly bend?: { readonly by: Id; readonly semitones: number };
+  /** Another wave that shakes this one's phase, in radians. An envelope can fade the shaking. */
+  readonly shake?: { readonly by: Id; readonly depth: number; readonly fades?: Id };
+}
+
+export interface Noise extends Named {
+  readonly kind: "noise";
+}
+
+/** How something opens and closes over one note, in seconds. It holds while the note does. */
+export interface Envelope extends Named {
+  readonly kind: "envelope";
+  readonly rise: number;
+  readonly fall: number;
+  readonly hold: number;
+  readonly tail: number;
+}
+
+export interface Filter extends Named {
+  readonly kind: "filter";
+  readonly pass: "low" | "high" | "band";
+  readonly cutoff: number;
+  readonly peak: number;
+  /** 1 keeps the filter in step with the note's pitch. */
+  readonly track: number;
+  /** Octaves the cutoff opens for a hard note compared with a soft one. */
+  readonly touch: number;
+  readonly sweep?: { readonly by: Id; readonly octaves: number };
+}
+
+/** A wave or noise in a sound, and how much of it. */
+export interface Layer {
+  readonly of: Id;
+  readonly level: number;
+}
 
 /**
- * One stage of a sound. A stage can only listen to stages listed before it, so
- * a patch always has an order to run in.
+ * Layers, through filters one after another, with an envelope for how loud it is.
+ * It points at each of them, so two sounds can share one. Every note still runs its own.
  */
-export type Stage =
-  | {
-    readonly kind: "wave";
-    readonly wave: Wave;
-    readonly ratio: number;
-    readonly cents: number;
-    readonly level: number;
-    /** Semitones added to the pitch as the envelope opens. */
-    readonly bend?: { readonly by: number; readonly semitones: number };
-    /** Another wave that shakes this one's phase, in radians. */
-    readonly shake?: { readonly by: number; readonly depth: number };
-  }
-  | { readonly kind: "noise"; readonly level: number }
-  | {
-    readonly kind: "envelope";
-    readonly rise: number;
-    readonly fall: number;
-    readonly hold: number;
-    readonly tail: number;
-  }
-  | {
-    readonly kind: "filter";
-    readonly pass: "low" | "high" | "band";
-    readonly cutoff: number;
-    readonly peak: number;
-    /** 1 keeps the filter in step with the note's pitch. */
-    readonly track: number;
-    /** Octaves the cutoff opens for a hard note compared with a soft one. */
-    readonly touch: number;
-    readonly hears: readonly number[];
-    readonly sweep?: { readonly by: number; readonly octaves: number };
-  }
-  | { readonly kind: "level"; readonly hears: readonly number[]; readonly by: number };
-
-export interface Patch {
-  readonly stages: readonly Stage[];
+export interface Sound extends Named {
+  readonly kind: "sound";
+  readonly hears: readonly Layer[];
+  readonly through: readonly Id[];
+  readonly loudness: Id;
   /** A ringing sound runs its course. Otherwise it is released when the note ends. */
   readonly rings: boolean;
 }
 
-export interface Piece {
-  readonly name: string;
-  readonly patch: Patch;
-}
-
-/** A pitched sound has one piece. A kit has one for each drum. */
-export interface Sound extends Named {
-  readonly kind: "sound";
-  readonly pieces: readonly Piece[];
+/** A sound for each drum. A hit says which one by its place here. */
+export interface Kit extends Named {
+  readonly kind: "kit";
+  readonly sounds: readonly Id[];
 }
 
 export interface Part {
@@ -153,7 +161,9 @@ export interface Visit {
 }
 
 export type Material = Phrase | Chords | Follow | Beat;
-export type Thing = Material | Sound | Section;
+/** What sounds are made from. */
+export type Making = Wave | Noise | Envelope | Filter;
+export type Thing = Material | Section | Sound | Kit | Making;
 export type Kind = Thing["kind"];
 
 export type Scale = "major" | "minor" | "dorian" | "lydian" | "mixolydian";
@@ -183,64 +193,221 @@ export const limits = {
   notes: 512,
   parts: 12,
   visits: 64,
-  things: 256,
+  things: 1024,
   name: 40,
+  layers: 8,
+  ratio: [0.01, 32],
+  cents: [-1200, 1200],
+  bend: [-60, 60],
+  shake: [0, 20],
+  seconds: [0.0001, 20],
+  cutoff: [20, 20000],
+  touch: [0, 6],
+  sweep: [-8, 8],
 } as const;
 
 export function clamp(value: number, low: number, high: number): number {
   return Math.min(high, Math.max(low, value));
 }
 
-export function find(song: Song, id: Id): Thing | undefined {
+export function find(song: Pick<Song, "things">, id: Id): Thing | undefined {
   return song.things.find((thing) => thing.id === id);
 }
 
 /** Look up a reference that a valid song always resolves. */
-export function get<K extends Kind>(song: Song, id: Id, kind: K): Extract<Thing, { kind: K }> {
+export function get<K extends Kind>(
+  song: Pick<Song, "things">,
+  id: Id,
+  kind: K,
+): Extract<Thing, { kind: K }> {
   const thing = find(song, id);
   if (thing?.kind !== kind) throw new Error(`${id} is not a ${kind} in this song.`);
   return thing as Extract<Thing, { kind: K }>;
 }
 
 export function isMaterial(thing: Thing): thing is Material {
-  return thing.kind !== "sound" && thing.kind !== "section";
+  return thing.kind === "phrase" || thing.kind === "chords" || thing.kind === "follow" ||
+    thing.kind === "beat";
+}
+
+export function isMaking(thing: Thing): thing is Making {
+  return thing.kind === "wave" || thing.kind === "noise" || thing.kind === "envelope" ||
+    thing.kind === "filter";
+}
+/** Whether a thing is a sound or a kit, or something they're made from. */
+export function isVoicing(thing: Thing): thing is Sound | Kit | Making {
+  return thing.kind !== "section" && !isMaterial(thing);
 }
 
 export function sections(song: Song): Section[] {
   return song.things.filter((thing) => thing.kind === "section");
 }
 
-/** The sound a material is heard through. A follow borrows its phrase's. */
+/** The sound a material is heard through, or the kit for a beat. A follow borrows its phrase's. */
 export function soundOf(song: Song, material: Material): Id {
   return material.kind === "follow" ? get(song, material.phrase, "phrase").sound : material.sound;
+}
+
+/** A song never changes, so what's worked out from one is kept with it. */
+function once<T>(work: (song: Song) => T): (song: Song) => T {
+  const known = new WeakMap<Song, { readonly found: T }>();
+  return (song) => {
+    const already = known.get(song);
+    if (already) return already.found;
+    const found = work(song);
+    known.set(song, { found });
+    return found;
+  };
 }
 
 export interface Wire {
   readonly from: Id;
   readonly to: Id;
-  /** Reads from `from` to `to`: "Melody goes into Follow". */
-  readonly verb: "tune" | "chords" | "plays" | "in";
+  /** Reads from `from` to `to`: "Melody is the tune of Follow", "Envelope opens Filter". */
+  readonly verb: "tune" | "chords" | "in" | "plays" | "drum" | "layer" | "filters" | "shapes" | Moves;
 }
+type Moves = "bends" | "shakes" | "fades" | "opens";
 
-export function wires(song: Song): Wire[] {
-  return song.things.flatMap((thing): Wire[] => {
+export const wires = once((song): readonly Wire[] =>
+  song.things.flatMap((thing): Wire[] => {
+    const to = thing.id;
     switch (thing.kind) {
       case "phrase":
       case "beat":
       case "chords":
-        return [{ from: thing.id, to: thing.sound, verb: "plays" }];
+        return [{ from: to, to: thing.sound, verb: "plays" }];
       case "follow":
-        return [
-          { from: thing.phrase, to: thing.id, verb: "tune" },
-          { from: thing.chords, to: thing.id, verb: "chords" },
-        ];
+        return [{ from: thing.phrase, to, verb: "tune" }, { from: thing.chords, to, verb: "chords" }];
       case "section":
-        return [...new Set(thing.parts.map((part) => part.plays))]
-          .map((id) => ({ from: id, to: thing.id, verb: "in" }));
+        return [...new Set(thing.parts.map((part) => part.plays))].map((from) => ({ from, to, verb: "in" }));
+      case "kit":
+        return thing.sounds.map((from) => ({ from, to, verb: "drum" }));
       case "sound":
+        return [
+          ...thing.hears.map(({ of: from }): Wire => ({ from, to, verb: "layer" })),
+          ...thing.through.map((from): Wire => ({ from, to, verb: "filters" })),
+          { from: thing.loudness, to, verb: "shapes" },
+        ];
+      case "wave": {
+        const { bend, shake } = thing;
+        return [
+          ...(shake ? [{ from: shake.by, to, verb: "shakes" } as const] : []),
+          ...(shake?.fades ? [{ from: shake.fades, to, verb: "fades" } as const] : []),
+          ...(bend ? [{ from: bend.by, to, verb: "bends" } as const] : []),
+        ];
+      }
+      case "filter":
+        return thing.sweep ? [{ from: thing.sweep.by, to, verb: "opens" }] : [];
+      case "noise":
+      case "envelope":
         return [];
     }
-  });
+  })
+);
+
+/** The same thing pointing somewhere else. */
+export function relinked<T extends Thing>(thing: T, link: (id: Id) => Id): T;
+export function relinked(thing: Thing, link: (id: Id) => Id): Thing {
+  switch (thing.kind) {
+    case "phrase":
+    case "beat":
+    case "chords":
+      return { ...thing, sound: link(thing.sound) };
+    case "follow":
+      return { ...thing, phrase: link(thing.phrase), chords: link(thing.chords) };
+    case "section":
+      return { ...thing, parts: thing.parts.map((part) => ({ ...part, plays: link(part.plays) })) };
+    case "kit":
+      return { ...thing, sounds: thing.sounds.map(link) };
+    case "sound":
+      return {
+        ...thing,
+        hears: thing.hears.map((layer) => ({ ...layer, of: link(layer.of) })),
+        through: thing.through.map(link),
+        loudness: link(thing.loudness),
+      };
+    case "wave": {
+      const { bend, shake } = thing;
+      return {
+        ...thing,
+        ...(bend ? { bend: { ...bend, by: link(bend.by) } } : {}),
+        ...(shake
+          ? { shake: { ...shake, by: link(shake.by), ...(shake.fades ? { fades: link(shake.fades) } : {}) } }
+          : {}),
+      };
+    }
+    case "filter":
+      return thing.sweep ? { ...thing, sweep: { ...thing.sweep, by: link(thing.sweep.by) } } : thing;
+    case "noise":
+    case "envelope":
+      return thing;
+  }
+}
+
+/** What each thing points at, and what points at it. A melody needs its sound, and a section what it plays. */
+const links = once((song) => {
+  const needs = new Map<Id, Set<Id>>(song.things.map((thing) => [thing.id, new Set()]));
+  const users = new Map<Id, Set<Id>>(song.things.map((thing) => [thing.id, new Set()]));
+  for (const { from, to, verb } of wires(song)) {
+    const [user, used] = verb === "plays" ? [from, to] : [to, from];
+    needs.get(user)!.add(used);
+    users.get(used)!.add(user);
+  }
+  return { needs, users };
+});
+export function needs(song: Song, id: Id): Id[] {
+  return [...links(song).needs.get(id) ?? []];
+}
+export function users(song: Song, id: Id): Id[] {
+  return [...links(song).users.get(id) ?? []];
+}
+
+/** Every sound a thing ends up in, by whatever way it gets there. */
+export function soundsOf(song: Song, id: Id): Id[] {
+  if (find(song, id)?.kind === "sound") return [id];
+  return [...new Set(users(song, id).flatMap((user) => soundsOf(song, user)))];
+}
+
+/**
+ * What keeps each thing to itself. A sound keeps what only it uses, and a kit keeps
+ * its drums and what only they share. Anything used more widely belongs to nobody,
+ * and keeps whatever only it needs, like the envelope that opens a shared filter.
+ */
+export const keepers = once((song): ReadonlyMap<Id, Id> => {
+  const kinds = new Map(song.things.map((thing) => [thing.id, thing.kind]));
+  const kitOf = (sound: Id) => {
+    const [kit, ...others] = users(song, sound);
+    return kit && !others.length && kinds.get(kit) === "kit" ? kit : undefined;
+  };
+  const found = new Map<Id, Id>();
+  for (const thing of song.things) {
+    if (thing.kind !== "sound" && !isMaking(thing)) continue;
+    const sounds = soundsOf(song, thing.id), kits = new Set(sounds.map(kitOf));
+    const [user, ...others] = users(song, thing.id);
+    const keeper = isMaking(thing) && sounds.length === 1
+      ? sounds[0]
+      : kits.size === 1 && !kits.has(undefined)
+      ? [...kits][0]
+      : isMaking(thing) && !others.length
+      ? user
+      : undefined;
+    if (keeper) found.set(thing.id, keeper);
+  }
+  return found;
+});
+
+/** What a sound or a kit keeps to itself, in the order it runs. What moves something comes straight after it. */
+export function kept(song: Song, id: Id): Id[] {
+  const mine = keepers(song), seen = new Set<Id>();
+  const look = (at: Id) => {
+    for (const each of needs(song, at)) {
+      if (seen.has(each)) continue;
+      seen.add(each);
+      look(each);
+    }
+  };
+  look(id);
+  return [...seen].filter((each) => mine.get(each) === id);
 }
 
 /** How a part plays on one visit, or everywhere when no visit is given. */

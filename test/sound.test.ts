@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { firstLight } from "../web/song/example.ts";
-import type { Patch, Song, Sound } from "../web/song/model.ts";
+import type { Song } from "../web/song/model.ts";
+import type { Patch } from "../web/song/patch.ts";
 import { plan } from "../web/song/play.ts";
-import { presets } from "../web/song/sounds.ts";
+import { kit, presets } from "../web/song/sounds.ts";
 import { Engine, kits } from "../web/sound/engine.ts";
 
 const rate = 48000;
@@ -19,20 +20,13 @@ function render(engine: Engine, frames: number, block = 128): { left: Float32Arr
 
 function playing(song: Song, loop = true): Engine {
   const engine = new Engine(rate);
-  const sounds = song.things.filter((thing) => thing.kind === "sound");
-  engine.send({ kits: kits(sounds), plan: plan(song, "song"), loop, play: 0 });
+  engine.send({ kits: kits(song), plan: plan(song, "song"), loop, play: 0 });
   return engine;
 }
 
 function touching(patch: Patch, pitch: number, seconds: number): Engine {
-  const sound: Sound = {
-    kind: "sound",
-    id: "s",
-    name: "s",
-    pieces: [{ name: "s", patch }],
-  };
   const engine = new Engine(rate);
-  engine.send({ kits: kits([sound]) });
+  engine.send({ kits: { s: [patch] } });
   engine.send({ touch: { sound: "s", piece: 0, pitches: [pitch], force: 0.7, seconds } });
   return engine;
 }
@@ -55,7 +49,7 @@ const plain = (wave: "saw" | "square" | "triangle"): Patch => ({
   rings: false,
   stages: [
     { kind: "envelope", rise: 0.005, fall: 1, hold: 1, tail: 0.1 },
-    { kind: "wave", wave, ratio: 1, cents: 0, level: 0.5 },
+    { kind: "wave", shape: wave, ratio: 1, cents: 0, level: 0.5 },
     { kind: "level", hears: [1], by: 0 },
   ],
 });
@@ -101,7 +95,7 @@ Deno.test("an edit while playing keeps the place and every sounding note", () =>
   render(edited, rate * 3);
   edited.send({
     plan: plan({ ...song }, "song"),
-    kits: kits(song.things.filter((each) => each.kind === "sound")),
+    kits: kits(song),
   });
   assert.equal(edited.position, steady.position);
   assert.deepEqual(render(edited, rate).left, render(steady, rate).left);
@@ -127,8 +121,9 @@ Deno.test("a song that doesn't loop ends, rings out and goes quiet", () => {
 });
 
 Deno.test("no starting sound clicks, drifts off centre or gets stuck", () => {
-  for (const preset of presets) {
-    for (const { name, patch } of preset.pieces) {
+  for (const preset of [...presets, kit]) {
+    for (const [index, patch] of kits(preset)[preset.things[0]!.id]!.entries()) {
+      const name = `${preset.name} ${index + 1}`;
       const engine = touching(patch, 57, 0.4);
       const { left } = render(engine, rate * 4);
       assert.equal(engine.voices, 0, `${name} ends`);

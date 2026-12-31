@@ -13,7 +13,7 @@ import {
 } from "../web/song/edit.ts";
 import { read } from "../web/song/file.ts";
 import { get, sections, type Song } from "../web/song/model.ts";
-import { apartBy, orbits, sizes } from "../web/sky/orbits.ts";
+import { apartBy, orbits } from "../web/sky/orbits.ts";
 import type { Point } from "../web/sky/ring.ts";
 import { CORE, neighbours } from "../web/sky/seats.ts";
 
@@ -42,7 +42,8 @@ const turn = ({ x, y }: Point) => (Math.atan2(x, -y) + TAU) % TAU;
 Deno.test("the song is in the middle and its sections go round it in the order you hear them", () => {
   for (const song of songs) {
     const { places } = orbits(song);
-    assert.deepEqual(places.get(CORE), { x: 0, y: 0 });
+    const core = places.get(CORE)!;
+    assert.deepEqual([core.x, core.y], [0, 0]);
     const heard = [...new Set(song.visits.map((visit) => visit.section))];
     const turns = heard.map((id) => turn(places.get(id)!));
     const first = turns.indexOf(Math.min(...turns));
@@ -54,18 +55,19 @@ Deno.test("the song is in the middle and its sections go round it in the order y
 
 Deno.test("no two rings touch, and what plays in a section is further out than it", () => {
   for (const song of [...songs, ...growing()]) {
-    const { places, size } = orbits(song);
-    const all = [...places].map(([id, at]) => ({
-      id,
-      at,
-      r: id === CORE ? size : sizes[song.things.find((thing) => thing.id === id)!.kind],
-    }));
+    const { places } = orbits(song);
+    // A ring's place is beside whatever keeps it, so follow that out into the sky.
+    const at = (id: string): Point => {
+      const { x, y, within } = places.get(id)!, keeper = within ? at(within) : { x: 0, y: 0 };
+      return { x: keeper.x + x, y: keeper.y + y };
+    };
+    const all = [...places].map(([id, { r }]) => ({ id, at: at(id), r }));
     all.forEach((a, i) => {
       for (const b of all.slice(i + 1)) {
         assert.ok(Math.hypot(a.at.x - b.at.x, a.at.y - b.at.y) > a.r + b.r, `${a.id} and ${b.id}`);
       }
     });
-    const out = (id: string) => Math.hypot(places.get(id)!.x, places.get(id)!.y);
+    const out = (id: string) => Math.hypot(at(id).x, at(id).y);
     for (const section of sections(song)) {
       for (const part of section.parts) assert.ok(out(part.plays) > out(section.id));
     }

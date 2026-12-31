@@ -5,15 +5,17 @@ import {
   type Chord,
   type Hit,
   type Id,
+  type Layer,
   limits,
+  type Making,
   type Note,
   type Part,
-  type Piece,
   type Song,
-  type Stage,
   type Thing,
   type Visit,
+  wires,
 } from "./model.ts";
+import { patchOf, STAGES } from "./patch.ts";
 import { scales } from "./pitch.ts";
 
 const format = "aster";
@@ -73,7 +75,6 @@ class Entry {
 }
 
 const unit: Range = [0, 1];
-const seconds: Range = [0.0001, 20];
 
 function note(entry: Entry, steps: number): Note {
   return {
@@ -100,61 +101,59 @@ function chord(entry: Entry): Chord {
   };
 }
 
-function stage(entry: Entry, index: number): Stage {
-  const earlier = (from: Entry) => from.whole([0, index - 1]);
-  const kind = entry.at("kind").choice(["wave", "noise", "envelope", "filter", "level"]);
+const name = (entry: Entry) => entry.text(limits.name);
+
+function making(entry: Entry, kind: Making["kind"], named: { id: Id; name: string }): Making {
   switch (kind) {
     case "wave": {
-      const bend = entry.at("bend"), shake = entry.at("shake");
+      const bend = entry.at("bend"),
+        shake = entry.at("shake"),
+        fades = shake.missing ? shake : shake.at("fades");
       return {
         kind,
-        wave: entry.at("wave").choice(["sine", "triangle", "saw", "square"]),
-        ratio: entry.at("ratio").number([0.01, 32]),
-        cents: entry.at("cents").number([-1200, 1200]),
-        level: entry.at("level").number(unit),
+        ...named,
+        shape: entry.at("shape").choice(["sine", "triangle", "saw", "square"]),
+        ratio: entry.at("ratio").number(limits.ratio),
+        cents: entry.at("cents").number(limits.cents),
         ...(bend.missing ? {} : {
-          bend: { by: earlier(bend.at("by")), semitones: bend.at("semitones").number([-60, 60]) },
+          bend: { by: name(bend.at("by")), semitones: bend.at("semitones").number(limits.bend) },
         }),
         ...(shake.missing ? {} : {
-          shake: { by: earlier(shake.at("by")), depth: shake.at("depth").number([0, 20]) },
+          shake: {
+            by: name(shake.at("by")),
+            depth: shake.at("depth").number(limits.shake),
+            ...(fades.missing ? {} : { fades: name(fades) }),
+          },
         }),
       };
     }
     case "noise":
-      return { kind, level: entry.at("level").number(unit) };
+      return { kind, ...named };
     case "envelope":
       return {
         kind,
-        rise: entry.at("rise").number(seconds),
-        fall: entry.at("fall").number(seconds),
+        ...named,
+        rise: entry.at("rise").number(limits.seconds),
+        fall: entry.at("fall").number(limits.seconds),
         hold: entry.at("hold").number(unit),
-        tail: entry.at("tail").number(seconds),
+        tail: entry.at("tail").number(limits.seconds),
       };
     case "filter": {
       const sweep = entry.at("sweep");
       return {
         kind,
+        ...named,
         pass: entry.at("pass").choice(["low", "high", "band"]),
-        cutoff: entry.at("cutoff").number([20, 20000]),
+        cutoff: entry.at("cutoff").number(limits.cutoff),
         peak: entry.at("peak").number(unit),
         track: entry.at("track").number(unit),
-        touch: entry.at("touch").number([0, 6]),
-        hears: entry.at("hears").list(index, earlier),
+        touch: entry.at("touch").number(limits.touch),
         ...(sweep.missing ? {} : {
-          sweep: { by: earlier(sweep.at("by")), octaves: sweep.at("octaves").number([-8, 8]) },
+          sweep: { by: name(sweep.at("by")), octaves: sweep.at("octaves").number(limits.sweep) },
         }),
       };
     }
-    case "level":
-      return { kind, hears: entry.at("hears").list(index, earlier), by: earlier(entry.at("by")) };
   }
-}
-
-function piece(entry: Entry): Piece {
-  const patch = entry.at("patch");
-  const stages = patch.at("stages").list(16, stage);
-  if (stages.at(-1)?.kind !== "level") patch.at("stages").fail("a list that ends with a level");
-  return { name: entry.at("name").text(limits.name), patch: { stages, rings: patch.at("rings").flag() } };
 }
 
 function part(entry: Entry): Part {
@@ -175,7 +174,19 @@ function thing(entry: Entry): Thing {
     id: entry.at("id").text(limits.name),
     name: entry.at("name").text(limits.name),
   };
-  const kind = entry.at("kind").choice(["phrase", "chords", "follow", "beat", "sound", "section"]);
+  const kind = entry.at("kind").choice([
+    "phrase",
+    "chords",
+    "follow",
+    "beat",
+    "section",
+    "sound",
+    "kit",
+    "wave",
+    "noise",
+    "envelope",
+    "filter",
+  ]);
   switch (kind) {
     case "phrase": {
       const steps = entry.at("steps").whole(limits.steps);
@@ -219,9 +230,24 @@ function thing(entry: Entry): Thing {
       };
     }
     case "sound": {
-      const pieces = entry.at("pieces").list(16, piece);
-      if (!pieces.length) entry.at("pieces").fail("at least one sound");
-      return { kind, ...named, pieces };
+      const hears = entry.at("hears").list(limits.layers, (each): Layer => ({
+        of: name(each.at("of")),
+        level: each.at("level").number(unit),
+      }));
+      if (!hears.length) entry.at("hears").fail("at least one wave or noise");
+      return {
+        kind,
+        ...named,
+        hears,
+        through: entry.at("through").list(STAGES, name),
+        loudness: name(entry.at("loudness")),
+        rings: entry.at("rings").flag(),
+      };
+    }
+    case "kit": {
+      const sounds = entry.at("sounds").list(16, name);
+      if (!sounds.length) entry.at("sounds").fail("at least one sound");
+      return { kind, ...named, sounds };
     }
     case "section":
       return {
@@ -230,6 +256,8 @@ function thing(entry: Entry): Thing {
         bars: entry.at("bars").whole(limits.bars),
         parts: entry.at("parts").list(limits.parts, part),
       };
+    default:
+      return making(entry, kind, named);
   }
 }
 
@@ -289,19 +317,67 @@ function connect(song: Song): void {
   unique(song.things.map((each) => each.id), "things");
   unique(song.visits.map((each) => each.id), "visits");
   for (const each of song.things) {
-    if (each.kind === "phrase" || each.kind === "chords" || each.kind === "beat") {
-      want(each.sound, ["sound"], each.name);
-    }
-    if (each.kind === "follow") {
-      want(each.phrase, ["phrase"], each.name);
-      want(each.chords, ["chords"], each.name);
-    }
-    if (each.kind === "section") {
-      unique(each.parts.map((part) => part.id), "parts");
-      for (const part of each.parts) want(part.plays, ["phrase", "chords", "follow", "beat"], each.name);
+    const envelope = (id: Id | undefined) => {
+      if (id !== undefined) want(id, ["envelope"], each.name);
+    };
+    switch (each.kind) {
+      case "phrase":
+      case "chords":
+        want(each.sound, ["sound"], each.name);
+        break;
+      case "beat":
+        want(each.sound, ["kit"], each.name);
+        break;
+      case "follow":
+        want(each.phrase, ["phrase"], each.name);
+        want(each.chords, ["chords"], each.name);
+        break;
+      case "section":
+        unique(each.parts.map((part) => part.id), "parts");
+        for (const part of each.parts) want(part.plays, ["phrase", "chords", "follow", "beat"], each.name);
+        break;
+      case "kit":
+        unique([...each.sounds], "drums");
+        for (const sound of each.sounds) want(sound, ["sound"], each.name);
+        break;
+      case "sound":
+        unique(each.hears.map((layer) => layer.of), "layers");
+        unique([...each.through], "filters");
+        for (const layer of each.hears) want(layer.of, ["wave", "noise"], each.name);
+        for (const filter of each.through) want(filter, ["filter"], each.name);
+        envelope(each.loudness);
+        break;
+      case "wave":
+        if (each.shake) want(each.shake.by, ["wave"], each.name);
+        envelope(each.shake?.fades);
+        envelope(each.bend?.by);
+        break;
+      case "filter":
+        envelope(each.sweep?.by);
+        break;
     }
   }
   for (const each of song.visits) want(each.section, ["section"], "the song");
+  runs(song);
+}
+
+/** Every sound has to have an order to run in, and room to run. */
+function runs(song: Song): void {
+  const shaking = new Map(
+    wires(song).flatMap((wire) => wire.verb === "shakes" ? [[wire.to, wire.from]] : []),
+  );
+  for (const start of shaking.keys()) {
+    const seen = new Set<Id>();
+    for (let at: Id | undefined = start; at !== undefined; at = shaking.get(at)) {
+      if (seen.has(at)) throw new Error("This file can't be opened: two waves shake each other.");
+      seen.add(at);
+    }
+  }
+  for (const each of song.things) {
+    if (each.kind === "sound" && patchOf(song, each.id).stages.length > STAGES) {
+      throw new Error(`This file can't be opened: ${each.name} has more than ${STAGES} stages.`);
+    }
+  }
 }
 
 export function write(song: Song): string {

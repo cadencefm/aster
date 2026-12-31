@@ -1,6 +1,6 @@
 // Turning music into places on a ring and back. Drawing and touch share these,
 // so what you see is what you can hold.
-import type { Song, Thing } from "../song/model.ts";
+import type { Filter, Song, Thing, Wave, WaveShape } from "../song/model.ts";
 import { get } from "../song/model.ts";
 import { strikes } from "../song/play.ts";
 
@@ -173,3 +173,50 @@ const DARK = 40, BRIGHT = 16000;
 export const brightOut = (hz: number) =>
   mix(LOUD[0], LOUD[1], between(Math.log(hz / DARK) / Math.log(BRIGHT / DARK)));
 export const brightAt = (out: number) => DARK * (BRIGHT / DARK) ** loudAt(out);
+
+// A filter's ring is one note's life, the same as its envelope's. How bright it
+// lets the sound be is how far out its edge is.
+export function edgeOut(song: Song, { cutoff, sweep }: Filter, turn: number): number {
+  const lift = sweep ? sweep.octaves * heightAt(get(song, sweep.by, "envelope"), turn) : 0;
+  return brightOut(cutoff * 2 ** lift);
+}
+/** When the envelope that opens a filter is all the way open. */
+export function openest(song: Song, { sweep }: Filter): number {
+  return sweep ? lifeOf(get(song, sweep.by, "envelope")).top : 0;
+}
+
+// A wave's ring is the note going round once, so a wave twice as fast goes up
+// and down twice on the way.
+const LEVEL = 0.66, SWING = 0.22;
+export const swingOut = (value: number) => LEVEL + SWING * value;
+
+export function shapeAt(shape: WaveShape, turn: number): number {
+  const t = turn - Math.floor(turn);
+  switch (shape) {
+    case "sine":
+      return Math.sin(t * TAU);
+    case "square":
+      return t < 0.5 ? 1 : -1;
+    case "saw":
+      return 1 - 2 * t;
+    case "triangle":
+      return 1 - 4 * Math.abs(((t + 0.75) % 1) - 0.5);
+  }
+}
+/** How high a wave is at a turn of its note, with whatever shakes it. */
+export function waveAt(song: Song, { shape, ratio, shake }: Wave, turn: number): number {
+  const shaken = shake ? shake.depth / TAU * waveAt(song, get(song, shake.by, "wave"), turn) : 0;
+  return shapeAt(shape, turn * ratio + shaken);
+}
+
+/** The times round you can turn a wave to. Slower than its note goes below it. */
+const TIMES = [0.125, 0.25, 0.5, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16];
+export const TIMES_TURN = 1 / 16;
+export function timesFrom(ratio: number, by: number): number {
+  if (!by) return ratio;
+  const at = TIMES.reduce(
+    (best, each, i) => Math.abs(Math.log(each / ratio)) < Math.abs(Math.log(TIMES[best]! / ratio)) ? i : best,
+    0,
+  );
+  return TIMES[between(at + by, 0, TIMES.length - 1)]!;
+}

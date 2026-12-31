@@ -16,7 +16,9 @@ import {
   type Song,
   soundOf,
   STEPS_PER_BAR,
+  STEPS_PER_BEAT,
   type Thing,
+  users,
 } from "./model.ts";
 import { chordTones, pitch, through } from "./pitch.ts";
 
@@ -54,7 +56,8 @@ export function cycle(song: Song, thing: Thing): number {
     }
     case "section":
       return thing.bars * STEPS_PER_BAR;
-    case "sound":
+    default:
+      // A sound has no length of its own.
       return STEPS_PER_BAR;
   }
 }
@@ -318,16 +321,44 @@ export function heads(song: Song, playing: Playing, step: number): Map<Id, numbe
   return found;
 }
 
-/** Every section that ends up playing a thing, directly or through a follow. */
+/** Every section that ends up playing a thing, by whatever way it gets there. */
 export function heardIn(song: Song, id: Id): Section[] {
-  const thing = find(song, id);
-  if (!thing) return [];
-  const carriers = new Set<Id>([id]);
-  for (const each of song.things) {
-    if (each.kind === "follow" && (each.phrase === id || each.chords === id)) carriers.add(each.id);
-    if (thing.kind === "sound" && each.kind !== "section" && each.kind !== "sound") {
-      if (soundOf(song, each) === id) carriers.add(each.id);
-    }
-  }
-  return sections(song).filter((section) => section.parts.some((part) => carriers.has(part.plays)));
+  const carriers = new Set([id]);
+  // A set visits what's added to it on the way, so this reaches everything.
+  for (const each of carriers) for (const user of users(song, each)) carriers.add(user);
+  return sections(song).filter((section) => section.id !== id && carriers.has(section.id));
+}
+
+/** A note going through a sound: how long ago it began and how long it's held, in seconds. */
+export interface Sounding {
+  readonly age: number;
+  readonly gate: number;
+}
+
+/** Every note a sound could still be playing, from where the music is. */
+export function notesThrough(song: Song, heads: ReadonlyMap<Id, number>, sound: Id): Sounding[] {
+  const perSecond = song.tempo * STEPS_PER_BEAT / 60;
+  const { rings, loudness } = get(song, sound, "sound");
+  const { rise, fall } = get(song, loudness, "envelope");
+  const from = (player: Id, drum: number | null): Sounding[] => {
+    const written = find(song, player);
+    if (!written || !isMaterial(written)) return [];
+    const heard = written.kind === "phrase"
+      ? song.things.find((each) => each.kind === "follow" && each.phrase === player && heads.has(each.id)) as
+        | Follow
+        | undefined ?? written
+      : written;
+    const head = heads.get(heard.id);
+    if (head === undefined) return [];
+    const turn = cycle(song, heard);
+    return strikes(song, heard).filter((strike) => drum === null || strike.piece === drum).map((strike) => ({
+      age: ((head - strike.at + turn) % turn) / perSecond,
+      gate: rings ? rise + fall : strike.length / perSecond,
+    }));
+  };
+  return users(song, sound).flatMap((user) => {
+    const kit = find(song, user);
+    if (kit?.kind !== "kit") return from(user, null);
+    return users(song, user).flatMap((beat) => from(beat, kit.sounds.indexOf(sound)));
+  });
 }

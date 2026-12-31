@@ -51,7 +51,7 @@ export function inSlice(all: readonly Strike[], steps: number, from: number, lon
 /** How far out a note or hit sits. */
 export function rowOf(song: Song, thing: Written, span: Span, strike: Strike): number {
   return thing.kind === "beat"
-    ? outOfPiece(get(song, thing.sound, "sound").pieces.length, strike.piece)
+    ? outOfPiece(get(song, thing.sound, "kit").sounds.length, strike.piece)
     : outOf(span, strike.degree);
 }
 

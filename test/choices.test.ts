@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import type { Choice, Desk } from "../web/desk.ts";
-import { type Compass, compass } from "../web/sky/compass.ts";
+import type { Compass } from "../web/sky/choices.ts";
+import { compass } from "../web/sky/compass.ts";
 import { fan, type Way } from "../web/sky/fan.ts";
 import { Layout } from "../web/sky/layout.ts";
 import { blank } from "../web/sky/look.ts";
@@ -128,7 +129,17 @@ Deno.test("every choice is a whole song you could keep, and points at a ring tha
         if (choice.goes) assert.ok(find(choice.song, choice.goes), `${what}: ${choice.label} goes nowhere`);
       }
     }
-    for (const label of ["Another chord", "Another sound", "Another wave"]) {
+    for (
+      const label of [
+        "Another chord",
+        "Another sound",
+        "Add to it",
+        "Another shape",
+        "Another kind",
+        "Move something",
+        "Use it in",
+      ]
+    ) {
       assert.ok(asked.has(label), label);
     }
   }

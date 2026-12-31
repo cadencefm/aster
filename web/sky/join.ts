@@ -1,6 +1,7 @@
 // What happens when you drop one thing on another.
 import { bringIn, follow, playThrough, visit } from "../song/edit.ts";
-import { find, type Id, isMaterial, type Song } from "../song/model.ts";
+import { moves, share } from "../song/making.ts";
+import { find, type Id, isMaking, isMaterial, type Song } from "../song/model.ts";
 import { CORE } from "./seats.ts";
 
 export interface Join {
@@ -40,14 +41,35 @@ export function join(song: Song, carried: Id, onto: Id): Join | null {
       },
     };
   }
-  const [player, sound] = thing.kind === "sound" ? [target, thing] : [thing, target];
-  if (sound.kind === "sound" && isMaterial(player)) {
-    const drums = sound.pieces.length > 1;
-    if (drums !== (player.kind === "beat") || playThrough(song, player.id, sound.id) === song) return null;
+  const [player, sound] = isMaterial(target) ? [target, thing] : [thing, target];
+  if ((sound.kind === "sound" || sound.kind === "kit") && isMaterial(player)) {
+    if (
+      (sound.kind === "kit") !== (player.kind === "beat") || playThrough(song, player.id, sound.id) === song
+    ) return null;
     return {
       verb: `Hear ${player.name} through ${sound.name}`,
       run: (song) => ({ song: playThrough(song, player.id, sound.id), to: player.id }),
     };
   }
+  if (isMaking(thing) && target.kind === "sound") {
+    return fits(song, `Use ${thing.name} in ${target.name}`, target.id, (song) => share(song, carried, onto));
+  }
+  if (thing.kind === "envelope" && (target.kind === "filter" || target.kind === "wave")) {
+    const verb = target.kind === "filter" ? "opens" : "bends";
+    return fits(song, `${thing.name} ${verb} ${target.name}`, onto, (song) => moves(song, carried, onto));
+  }
+  if (thing.kind === "wave" && target.kind === "wave") {
+    return fits(song, `${thing.name} shakes ${target.name}`, onto, (song) => moves(song, carried, onto));
+  }
   return null;
+}
+
+/** Offer a change only when there's room for it and it would change something. */
+function fits(song: Song, verb: string, to: Id, change: (song: Song) => Song): Join | null {
+  try {
+    if (change(song) === song) return null;
+  } catch {
+    return null;
+  }
+  return { verb, run: (song) => ({ song: change(song), to }) };
 }

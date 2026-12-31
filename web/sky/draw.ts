@@ -9,10 +9,8 @@ import {
   isMaterial,
   type Material,
   partOn,
-  type Piece,
   type Section,
   type Song,
-  type Sound,
   STEPS_PER_BAR,
   STEPS_PER_BEAT,
   type Thing,
@@ -21,49 +19,50 @@ import {
 } from "../song/model.ts";
 import { chordName, chordNumeral, chordTones, noteName } from "../song/pitch.ts";
 import { chordSteps, cycle, partStrikes, spots, type Strike, strikes } from "../song/play.ts";
-import { handles } from "../song/sounds.ts";
 import { DIAL_TURN, dialSize, handled, headOf, knobOf, rowOf, type Written } from "./chosen.ts";
 import type { Layout, Shown } from "./layout.ts";
 import { colour, type Look, type Moment } from "./look.ts";
 import type { Line } from "./orbits.ts";
 import { across, along, blend, round } from "./paths.ts";
+import { DISPLAY, INK, LIVE, Pen, PLAIN, sheer } from "./pen.ts";
 import { CORE, neighbours } from "./seats.ts";
+import { drawSource, drawVoicing } from "./voicing.ts";
 import {
   apart,
   band,
   between,
-  brightOut,
   detail,
   ease,
-  heightAt,
   HUB,
-  lifeOf,
-  lifeTurn,
-  loudOut,
   mix,
   on,
   outOf,
   outOfPiece,
   type Point,
-  radians,
   type Ring,
   type Span,
   spanOf,
   TAU,
 } from "./ring.ts";
 
-const DISPLAY = '"Optima", "Avenir Next", system-ui, sans-serif';
-const PLAIN = '"Avenir Next", system-ui, sans-serif';
-const LIVE = "#a5efb0";
-const INK = "#eef1fb";
-
-/** A colour with some of the sky showing through. */
-function sheer(hex: string, alpha: number): string {
-  return hex + Math.round(between(alpha) * 255).toString(16).padStart(2, "0");
-}
-
 /** Numbers around the rim wait until the name under it has moved to the middle. */
 const numbers = (open: number) => between((open - 0.6) / 0.4) * 0.66;
+
+/** What each kind of wire says while you're at one end of it. */
+const VERBS: Readonly<Record<Wire["verb"], string>> = {
+  tune: "the tune",
+  chords: "the chords",
+  in: "",
+  plays: "heard as",
+  drum: "",
+  layer: "",
+  filters: "",
+  shapes: "how loud",
+  bends: "bends it",
+  shakes: "shakes it",
+  fades: "how hard",
+  opens: "opens it",
+};
 
 /** How heavy a part's line is where it only passes a section, and where it plays. */
 const PASSING = 0.7, PLAYING = 1.9;
@@ -86,11 +85,13 @@ interface Frame {
 
 export class Painter {
   readonly #c: CanvasRenderingContext2D;
+  readonly #pen: Pen;
   #width = 0;
   #height = 0;
 
   constructor(canvas: HTMLCanvasElement) {
     this.#c = canvas.getContext("2d")!;
+    this.#pen = new Pen(this.#c);
   }
 
   resize(width: number, height: number, density: number): void {
@@ -139,132 +140,43 @@ export class Painter {
     if (look.join) this.#joining(frame);
   }
 
-  // ---- Marks ------------------------------------------------------------
-
-  #disc(at: Point, r: number, fill: string | CanvasGradient) {
-    const c = this.#c;
-    c.beginPath();
-    c.arc(at.x, at.y, Math.max(0, r), 0, TAU);
-    c.fillStyle = fill;
-    c.fill();
-  }
-  #circle(at: Point, r: number, stroke: string, width = 1) {
-    const c = this.#c;
-    c.beginPath();
-    c.arc(at.x, at.y, Math.max(0, r), 0, TAU);
-    c.strokeStyle = stroke;
-    c.lineWidth = width;
-    c.stroke();
-  }
-  #arc(ring: Ring, from: number, to: number, out: number, stroke: string, width: number) {
-    const c = this.#c;
-    c.beginPath();
-    c.arc(ring.x, ring.y, Math.max(0, out * ring.r), radians(from), radians(to));
-    c.strokeStyle = stroke;
-    c.lineWidth = width;
-    c.stroke();
-  }
-  #line(a: Point, b: Point, stroke: string, width = 1) {
-    const c = this.#c;
-    c.beginPath();
-    c.moveTo(a.x, a.y);
-    c.lineTo(b.x, b.y);
-    c.strokeStyle = stroke;
-    c.lineWidth = width;
-    c.stroke();
-  }
-  #wedge(ring: Ring, from: number, to: number, inner: number, outer: number, fill: string) {
-    const c = this.#c;
-    c.beginPath();
-    c.arc(ring.x, ring.y, outer * ring.r, radians(from), radians(to));
-    c.arc(ring.x, ring.y, inner * ring.r, radians(to), radians(from), true);
-    c.closePath();
-    c.fillStyle = fill;
-    c.fill();
-  }
-  #glow(at: Point, r: number, hex: string, alpha: number) {
-    const fill = this.#c.createRadialGradient(at.x, at.y, 0, at.x, at.y, r);
-    fill.addColorStop(0, sheer(hex, alpha));
-    fill.addColorStop(0.4, sheer(hex, alpha * 0.36));
-    fill.addColorStop(1, sheer(hex, 0));
-    this.#disc(at, r, fill);
-  }
-  #text(text: string, at: Point, fill: string, size: number, weight = 500, face = PLAIN, most?: number) {
-    const c = this.#c;
-    c.font = `${weight} ${size}px ${face}`;
-    c.textAlign = "center";
-    c.textBaseline = "middle";
-    c.fillStyle = fill;
-    let shown = text;
-    if (most && c.measureText(text).width > most) {
-      while (shown.length > 1 && c.measureText(`${shown}…`).width > most) shown = shown.slice(0, -1);
-      shown = `${shown.trimEnd()}…`;
-    }
-    c.fillText(shown, at.x, at.y);
-  }
-
-  /** Words that follow the rim, turned so they never read upside down. */
-  #around(text: string, ring: Ring, turn: number, most: number, fill: string) {
-    const c = this.#c;
-    c.font = `500 14px ${DISPLAY}`;
-    c.textAlign = "center";
-    c.textBaseline = "middle";
-    c.fillStyle = fill;
-    const under = turn > 0.25 && turn < 0.75;
-    const out = ring.r + 15, letters = [...text];
-    const total = c.measureText(text).width;
-    if (total > most) return;
-    let along = -total / 2;
-    for (const letter of letters) {
-      const width = c.measureText(letter).width;
-      const angle = turn * TAU + (under ? -1 : 1) * (along + width / 2) / out;
-      c.save();
-      c.translate(ring.x + Math.sin(angle) * out, ring.y - Math.cos(angle) * out);
-      c.rotate(under ? angle + Math.PI : angle);
-      c.fillText(letter, 0, 0);
-      c.restore();
-      along += width;
-    }
-  }
-
-  /** Small words lying on a wire, with a little night around them so they stay readable. */
-  #label(text: string, at: Point, light: number, size = 11) {
-    const c = this.#c;
-    c.save();
-    c.globalAlpha = light;
-    c.font = `500 ${size}px ${PLAIN}`;
-    c.textAlign = "center";
-    c.textBaseline = "middle";
-    c.strokeStyle = "#10162bee";
-    c.lineWidth = 6;
-    c.strokeText(text, at.x, at.y);
-    c.fillStyle = "#cfd6ee";
-    c.fillText(text, at.x, at.y);
-    c.restore();
-  }
-
   // ---- Wires ------------------------------------------------------------
 
+  /** A wire to something still out of sight stops at the ring that keeps it. */
   #wire(frame: Frame, wire: Wire, rest: number) {
+    const { layout } = frame, ends = [wire.from, wire.to] as const;
+    const out = Math.min(...ends.map((id) => layout.ring(id)?.out ?? 0));
+    if (out > 0) this.#strand(frame, wire, ends, rest, out);
+    if (out === 1) return;
+    const [from, to] = ends.map((id) => layout.cover(id)) as [Id, Id];
+    if (from !== to) this.#strand(frame, wire, [from, to], rest, 1 - out);
+  }
+
+  #strand(frame: Frame, wire: Wire, ends: readonly [Id, Id], rest: number, share: number) {
     const { song, look, layout, moment } = frame;
-    const from = layout.ring(wire.from), to = layout.ring(wire.to);
+    const from = layout.ring(ends[0]), to = layout.ring(ends[1]);
     if (!from || !to) return;
     const source = find(song, wire.from)!;
     const head = moment.heads.get(wire.from);
     const sounding = moment.playing && head !== undefined &&
       (moment.heads.has(wire.to) || wire.verb === "plays");
     const pointed = look.hover === wire.from || look.hover === wire.to;
-    const mine = Math.max(layout.gathering(wire.from), layout.gathering(wire.to));
+    const keeper = layout.keeper(ends[0]);
+    const mine = Math.max(
+      layout.gathering(ends[0]),
+      layout.gathering(ends[1]),
+      keeper && keeper === layout.keeper(ends[1]) ? layout.gathering(keeper) : 0,
+    );
     const quiet = mix(sounding ? 0.85 : rest, 0.4, layout.gathered);
-    const light = Math.min(from.light, to.light) * (pointed ? 1 : mix(quiet, 1, mine));
-    const path = this.#path(frame, from, to, [wire.from, wire.to]);
+    const light = Math.min(from.light, to.light) * (pointed ? 1 : mix(quiet, 1, mine)) * share;
+    const path = this.#path(frame, from, to, ends);
     // In the sky, a part's line is thin until it's playing.
     const thin = wire.verb === "in" ? mix(PASSING, 1, mine) : 1;
     this.#thread(path, colour(song, source), light, pointed ? 1 : mine, thin);
     if (sounding && isMaterial(source)) this.#sparks(frame, path, source, head, light);
-    const verb = { tune: "the tune", chords: "the chords", plays: "heard as", in: "" }[wire.verb];
-    if (verb && mine > 0.6) {
-      this.#label(verb, along(path, 0.5), (mine - 0.6) / 0.4 * Math.min(from.light, to.light));
+    const verb = VERBS[wire.verb];
+    if (verb && mine > 0.6 && share > 0.5) {
+      this.#pen.label(verb, along(path, 0.5), (mine - 0.6) / 0.4 * Math.min(from.light, to.light));
     }
   }
 
@@ -292,6 +204,14 @@ export class Painter {
     const sky = layout.orbits;
     const near = ease(Math.max(layout.holding(ends[0]), layout.holding(ends[1])));
     const straight = across(from, to);
+    const keeper = layout.keeper(ends[0]), other = layout.keeper(ends[1]);
+    if (keeper !== undefined || other !== undefined) {
+      const hub = keeper !== undefined && keeper === other ? layout.ring(keeper) : undefined;
+      if (!hub || near === 1) return straight;
+      // Between two things a ring keeps, a wire goes round that ring, the way it would go round the core.
+      const inner = Math.min(apart(hub, from) - from.r, apart(hub, to) - to.r);
+      return blend(round(from, to, hub, mix(hub.r, inner, 0.5), (inner - hub.r) * 0.4), straight, near);
+    }
     // From the very middle, every way out is straight.
     if (!sky || near === 1 || [from, to].some((ring) => apart(ring, sky.middle) < ring.r)) return straight;
     const out = sky.of.track(...ends) * sky.scale;
@@ -323,8 +243,8 @@ export class Painter {
       c.lineWidth = mix(1.1, 1.5, near) * weight;
       c.stroke();
       for (const path of paths) {
-        this.#disc(path[0]!, mix(1.8, 2.6, near), sheer(hex, light));
-        this.#disc(path.at(-1)!, mix(1.8, 2.6, near), sheer(hex, light));
+        this.#pen.disc(path[0]!, mix(1.8, 2.6, near), sheer(hex, light));
+        this.#pen.disc(path.at(-1)!, mix(1.8, 2.6, near), sheer(hex, light));
       }
     }
     this.#threads.clear();
@@ -339,7 +259,7 @@ export class Painter {
       const since = (head - strike.at + turn) % turn;
       if (since > flight) continue;
       const t = since / flight;
-      this.#glow(along(path, ease(t)), 9, LIVE, light * (1 - t) * 0.9 * (0.4 + strike.force * 0.6));
+      this.#pen.glow(along(path, ease(t)), 9, LIVE, light * (1 - t) * 0.9 * (0.4 + strike.force * 0.6));
     }
   }
 
@@ -349,7 +269,7 @@ export class Painter {
     if (!sky) return;
     const light = 0.07 * (1 - layout.gathered);
     for (const out of sky.of.orbits) {
-      if (out) this.#circle(sky.middle, out * sky.scale, sheer("#cdd6f4", light));
+      if (out) this.#pen.circle(sky.middle, out * sky.scale, sheer("#cdd6f4", light));
     }
   }
 
@@ -393,7 +313,7 @@ export class Painter {
     c.save();
     c.globalAlpha = ring.light;
     const lit = look.hover === thing.id || look.join?.onto === thing.id;
-    this.#plate(ring, hex, open, lit, head !== undefined, offered);
+    this.#pen.plate(ring, hex, open, lit, head !== undefined, offered);
     switch (thing.kind) {
       case "phrase":
       case "follow":
@@ -408,11 +328,10 @@ export class Painter {
       case "section":
         this.#section(frame, ring, thing, open, head);
         break;
-      case "sound":
-        this.#sound(frame, ring, thing, hex, open);
-        break;
+      default:
+        drawVoicing({ pen: this.#pen, song, look, moment, ring, hex, open }, thing);
     }
-    const size = thing.kind === "sound" ? 11.5 : 13;
+    const size = isMaterial(thing) || thing.kind === "section" ? 13 : 11.5;
     if (open < 0.6 && !offered && (ring.r > 7 || look.hover === thing.id)) {
       this.#named.push({ thing, ring, size, light: ring.light * (1 - open / 0.6) });
     }
@@ -449,7 +368,7 @@ export class Painter {
         hover: aimed ? shows : null,
       };
       this.#ring({ song, layout, moment: heard, look: inside }, thing, ring, true);
-      if (thing.kind === "sound") this.#made(ring, thing.pieces[look.piece] ?? thing.pieces[0]!, hex);
+      if (thing.kind === "sound") drawSource(this.#pen, song, thing, ring, hex);
     }
     this.#c.font = `500 13px ${PLAIN}`;
     const names = each.map(({ choice, ring }) => {
@@ -461,18 +380,8 @@ export class Painter {
     const beyond = names.every(({ x, wide }) => x - wide / 2 > 8 && x + wide / 2 < this.#width - 8);
     each.forEach(({ choice, ring, aimed }, i) => {
       const at = beyond ? names[i]! : { x: ring.x, y: ring.y + ring.r + 13 };
-      this.#label(choice.label, at, ring.light * (aimed ? 1 : 0.86), 13);
+      this.#pen.label(choice.label, at, ring.light * (aimed ? 1 : 0.86), 13);
     });
-  }
-
-  /** What a sound starts from, in the middle of a ring too small for its handles. */
-  #made(ring: Shown, { patch }: Piece, hex: string) {
-    const stage = patch.stages[handles(patch).wave];
-    if (stage?.kind !== "wave") return;
-    this.#c.save();
-    this.#c.globalAlpha = ring.light;
-    this.#waveform(ring, stage.wave, hex, ring.r * 0.62);
-    this.#c.restore();
   }
 
   readonly #named: { thing: Thing; ring: Ring; size: number; light: number }[] = [];
@@ -519,48 +428,17 @@ export class Painter {
         (at.x - middle.x) * (ring.x - middle.x) + (at.y - middle.y) * (ring.y - middle.y) > 0;
       const spots = [0, 8, 16, 24, 32, 40, 48].map(spot).filter((each, i) => i === 0 || own(each));
       const at = spots.find((each) => room(each) > 0) ?? spots.reduce((a, b) => room(b) > room(a) ? b : a);
-      const fits = thing.id === look.hover ? 1 : mix(between(1 + room(at) / 2), 1, layout.gathered);
+      // What a ring keeps is close together, so its names wait until each has room.
+      const roomy = layout.keeper(thing.id) === undefined ? 1 : between((ring.r - 12) / 6);
+      const fits = thing.id === look.hover ? 1 : mix(between(1 + room(at) / 2), 1, layout.gathered) * roomy;
       if (light * fits > 0.5) taken.push(at);
       c.globalAlpha = light * fits;
       c.strokeStyle = sheer("#10162b", 0.8);
       if (wide < 150) c.strokeText(thing.name, at.x, at.y);
-      this.#text(thing.name, at, sheer(INK, 0.86), size, 500, DISPLAY, 150);
+      this.#pen.text(thing.name, at, sheer(INK, 0.86), size, 500, DISPLAY, 150);
     }
     c.restore();
     this.#named.length = 0;
-  }
-
-  #plate(ring: Ring, hex: string, open: number, lit: boolean, live: boolean, broken = false) {
-    this.#glow(ring, ring.r * mix(1.6, 1.22, open), hex, lit ? 0.4 : live ? 0.3 : 0.17);
-    const fill = this.#c.createRadialGradient(ring.x, ring.y, ring.r * 0.2, ring.x, ring.y, ring.r);
-    fill.addColorStop(0, sheer("#101526", mix(0.9, 0.82, open)));
-    fill.addColorStop(1, sheer("#0b1020", mix(0.92, 0.66, open)));
-    this.#disc(ring, ring.r, fill);
-    if (broken) this.#c.setLineDash([ring.r * TAU / 60, ring.r * TAU / 36 - ring.r * TAU / 60]);
-    this.#circle(ring, ring.r, sheer(hex, lit ? 1 : 0.7), lit ? 2 : 1.3);
-    this.#c.setLineDash([]);
-  }
-
-  /** The name in the middle, once there's room for it. */
-  #hub(ring: Ring, hex: string, open: number, name: string, detail: string) {
-    if (open < 0.25) return;
-    const alpha = between((open - 0.25) / 0.75);
-    this.#disc(ring, ring.r * HUB, sheer("#080c18", 0.72 * alpha));
-    this.#circle(ring, ring.r * HUB, sheer(hex, 0.35 * alpha), 1);
-    const size = between(ring.r * 0.082, 14, 22);
-    const most = ring.r * HUB * 1.72;
-    this.#c.font = `500 ${size}px ${DISPLAY}`;
-    const fit = Math.max(13, size * Math.min(1, most / this.#c.measureText(name).width));
-    this.#text(name, { x: ring.x, y: ring.y - size * 0.36 }, sheer(INK, alpha), fit, 500, DISPLAY, most);
-    this.#text(
-      detail,
-      { x: ring.x, y: ring.y + size * 0.78 },
-      sheer(hex, 0.92 * alpha),
-      11.5,
-      500,
-      PLAIN,
-      most,
-    );
   }
 
   #clock(ring: Ring, steps: number, hex: string, open: number, numbered = true) {
@@ -569,12 +447,12 @@ export class Painter {
     for (let step = 0; step < steps; step += every) {
       const beat = step % STEPS_PER_BEAT === 0, bar = step % STEPS_PER_BAR === 0;
       const turn = step / steps;
-      this.#line(
+      this.#pen.line(
         on(ring, turn, HUB + 0.04),
         on(ring, turn, 0.985),
         sheer(hex, open * (bar ? 0.26 : beat ? 0.15 : 0.055)),
       );
-      this.#line(
+      this.#pen.line(
         on(ring, turn, 0.985),
         on(ring, turn, beat ? 1.03 : 1.012),
         sheer(hex, open * (beat ? 0.8 : 0.4)),
@@ -582,30 +460,13 @@ export class Painter {
       const few = steps <= 32 ? beat : bar;
       if (numbered && few && step) {
         const text = steps <= 32 ? String(step / STEPS_PER_BEAT + 1) : `Bar ${step / STEPS_PER_BAR + 1}`;
-        this.#text(text, on(ring, turn, 1 + 19 / ring.r), sheer("#cbd3ee", numbers(open)), 11);
+        this.#pen.text(text, on(ring, turn, 1 + 19 / ring.r), sheer("#cbd3ee", numbers(open)), 11);
       }
     }
   }
 
-  #hand(ring: Ring, turn: number, open: number) {
-    this.#line(
-      on(ring, turn, HUB * Math.min(1, open * 1.4)),
-      on(ring, turn, 1),
-      sheer(LIVE, 0.5),
-      mix(1, 1.6, open),
-    );
-    this.#disc(on(ring, turn, 1), mix(2.4, 4.5, open), LIVE);
-  }
-
-  /** The handle at the top. Turn it to make the round longer or shorter. */
   #handle({ look }: Frame, id: Id, ring: Ring, hex: string, open: number) {
-    if (open < 0.5 || look.near !== id) return;
-    const alpha = (open - 0.5) * 2;
-    const at = on(ring, 0, 1);
-    this.#disc(at, 8, sheer("#0b1020", alpha));
-    this.#circle(at, 8, sheer(hex, alpha), 1.6);
-    this.#line({ x: at.x - 3, y: at.y - 2.5 }, { x: at.x - 3, y: at.y + 2.5 }, sheer(hex, alpha), 1.4);
-    this.#line({ x: at.x + 3, y: at.y - 2.5 }, { x: at.x + 3, y: at.y + 2.5 }, sheer(hex, alpha), 1.4);
+    if (open >= 0.5 && look.near === id) this.#pen.grip(ring, hex, (open - 0.5) * 2);
   }
 
   #tune(frame: Frame, ring: Ring, thing: Material, hex: string, open: number, head?: number) {
@@ -619,7 +480,7 @@ export class Painter {
       for (let degree = span.low; degree <= span.high; degree++) {
         const home = ((degree % 7) + 7) % 7 === 0;
         const alpha = home ? mix(0.2, 0.34, open) : open * 0.07;
-        if (alpha > 0.02) this.#circle(ring, outOf(span, degree) * ring.r, sheer(hex, alpha));
+        if (alpha > 0.02) this.#pen.circle(ring, outOf(span, degree) * ring.r, sheer(hex, alpha));
       }
     }
     const notes = strikes(song, thing);
@@ -643,12 +504,12 @@ export class Painter {
       );
     }
     this.#grips(song, ring, thing, span, notes, mark, hex);
-    if (head !== undefined) this.#hand(ring, head / steps, open);
+    if (head !== undefined) this.#pen.hand(ring, head / steps, open);
     if (thing.kind === "phrase") {
       this.#handle(frame, thing.id, ring, hex, open);
       const followed = song.things.some((each) => each.kind === "follow" && each.phrase === thing.id);
       const empty = !thing.notes.length;
-      this.#hub(
+      this.#pen.hub(
         ring,
         hex,
         open,
@@ -656,7 +517,7 @@ export class Painter {
         empty ? "press to add a note" : followed ? `${steps} steps, as written` : `${steps} steps`,
       );
     } else {
-      this.#hub(
+      this.#pen.hub(
         ring,
         hex,
         open,
@@ -679,7 +540,7 @@ export class Painter {
         const tones = new Set(chordTones(chord).map((tone) => ((tone % 7) + 7) % 7));
         for (let degree = span.low; degree <= span.high; degree++) {
           if (!tones.has(((degree % 7) + 7) % 7)) continue;
-          this.#arc(
+          this.#pen.arc(
             ring,
             from + gap,
             to - gap,
@@ -690,7 +551,7 @@ export class Painter {
         }
         if (open > 0.4) {
           const middle = on(ring, (from + to) / 2, 1 - 13 / ring.r);
-          this.#text(chordName(song, chord), middle, sheer(hex, open), 12.5, 600);
+          this.#pen.text(chordName(song, chord), middle, sheer(hex, open), 12.5, 600);
         }
         at += chord.steps;
       }
@@ -734,14 +595,14 @@ export class Painter {
   #choosing({ look }: Frame, ring: Ring, thing: Written, steps: number, hex: string, open: number) {
     if (look.near !== thing.id || open <= 0.5) return;
     const { chosen: { slice }, sweep, rim } = look, wide = 0.045 * ring.r;
-    if (rim !== null) this.#arc(ring, rim - 0.012, rim + 0.012, 0.978, sheer(INK, 0.5), wide * 0.5);
+    if (rim !== null) this.#pen.arc(ring, rim - 0.012, rim + 0.012, 0.978, sheer(INK, 0.5), wide * 0.5);
     if (slice) {
       const from = slice.from / steps, to = (slice.from + slice.long) / steps;
-      this.#wedge(ring, from, to, HUB, 0.955, sheer(hex, 0.09));
-      this.#arc(ring, from, to, 0.978, sheer(hex, 0.5), wide * 0.7);
+      this.#pen.wedge(ring, from, to, HUB, 0.955, sheer(hex, 0.09));
+      this.#pen.arc(ring, from, to, 0.978, sheer(hex, 0.5), wide * 0.7);
       for (const edge of [from, to]) this.#bar(ring, edge, 0.978);
     }
-    if (sweep) this.#wedge(ring, sweep.from, sweep.to, sweep.inner, sweep.outer, sheer(INK, 0.13));
+    if (sweep) this.#pen.wedge(ring, sweep.from, sweep.to, sweep.inner, sweep.outer, sheer(INK, 0.13));
   }
 
   /** The handles of whatever's chosen, over everything else in the ring. */
@@ -768,21 +629,21 @@ export class Painter {
   /** The ring round a chosen note that turns to make it louder. */
   #dial(ring: Ring, at: Point, force: number, hex: string) {
     const dial = { ...at, r: dialSize(ring) }, low = -DIAL_TURN / 2, now = (force - 0.5) * DIAL_TURN;
-    this.#arc(dial, low, DIAL_TURN / 2, 1, sheer("#0b1020", 0.7), 6);
-    this.#arc(dial, low, DIAL_TURN / 2, 1, sheer(INK, 0.24), 2);
-    this.#arc(dial, low, now, 1, sheer(INK, 0.95), 2.4);
+    this.#pen.arc(dial, low, DIAL_TURN / 2, 1, sheer("#0b1020", 0.7), 6);
+    this.#pen.arc(dial, low, DIAL_TURN / 2, 1, sheer(INK, 0.24), 2);
+    this.#pen.arc(dial, low, now, 1, sheer(INK, 0.95), 2.4);
     this.#bead(knobOf(ring, at, force), hex);
   }
   /** Across the end of a chosen note or stretch, for making it longer. */
   #bar(ring: Ring, turn: number, out: number) {
     const half = 8 / ring.r, from = on(ring, turn, out - half), to = on(ring, turn, out + half);
-    this.#line(from, to, "#0b1020", 7);
-    this.#line(from, to, INK, 3);
+    this.#pen.line(from, to, "#0b1020", 7);
+    this.#pen.line(from, to, INK, 3);
   }
   #bead(at: Point, hex: string) {
-    this.#disc(at, 5, "#0b1020");
-    this.#circle(at, 5, INK, 1.6);
-    this.#disc(at, 2, hex);
+    this.#pen.disc(at, 5, "#0b1020");
+    this.#pen.circle(at, 5, INK, 1.6);
+    this.#pen.disc(at, 2, hex);
   }
 
   #note(
@@ -807,7 +668,7 @@ export class Painter {
       (0.72 + 0.4 * strike.force);
     const at = on(ring, from, out);
     if (to > from + 0.002) {
-      this.#arc(
+      this.#pen.arc(
         ring,
         from,
         to - Math.min(0.004, (to - from) / 5),
@@ -818,12 +679,12 @@ export class Painter {
     }
     const flare = sounding ? 1 - 0.6 * between(since / strike.length) : 0;
     if (open > 0.2 || sounding) {
-      this.#glow(at, size * mix(2.4, 3.4, flare), shade, alpha * mix(0.3, 0.85, flare));
+      this.#pen.glow(at, size * mix(2.4, 3.4, flare), shade, alpha * mix(0.3, 0.85, flare));
     }
-    this.#disc(at, size * (1 + flare * 0.25), sheer(shade, alpha));
-    if (mark.chosen && !mark.dial) this.#circle(at, size + 4, sheer(INK, alpha * 0.9), 1.4);
+    this.#pen.disc(at, size * (1 + flare * 0.25), sheer(shade, alpha));
+    if (mark.chosen && !mark.dial) this.#pen.circle(at, size + 4, sheer(INK, alpha * 0.9), 1.4);
     if (open > 0.55 && steps <= 96 && !(mark.dial && mark.loudness)) {
-      this.#text(
+      this.#pen.text(
         name(),
         on(ring, from, out + (mark.dial ? dialSize(ring) + 11 : size + 11) / ring.r),
         sheer(INK, alpha * (open - 0.55) * 1.9),
@@ -834,7 +695,7 @@ export class Painter {
   }
 
   #loudness(ring: Ring, at: Point, force: number) {
-    this.#text(`${Math.round(force * 100)}`, { x: at.x, y: at.y - dialSize(ring) - 12 }, INK, 12.5, 600);
+    this.#pen.text(`${Math.round(force * 100)}`, { x: at.x, y: at.y - dialSize(ring) - 12 }, INK, 12.5, 600);
   }
 
   #chords(frame: Frame, ring: Ring, thing: Chords, hex: string, open: number, head?: number) {
@@ -851,11 +712,11 @@ export class Painter {
       const live = head !== undefined && head / steps >= from && head / steps < to;
       const chosen = look.near === thing.id && look.item === index;
       const shade = live ? LIVE : hex;
-      if (chosen || live) this.#wedge(ring, from, to, HUB, 0.985, sheer(shade, chosen ? 0.17 : 0.1));
+      if (chosen || live) this.#pen.wedge(ring, from, to, HUB, 0.985, sheer(shade, chosen ? 0.17 : 0.1));
       const gap = Math.min(mix(0.012, 0.006, open), (to - from) / 5);
       for (const tone of chordTones(chord)) {
         const root = (((tone - chord.root) % 7) + 7) % 7 === 0;
-        this.#arc(
+        this.#pen.arc(
           ring,
           from + gap,
           to - gap,
@@ -865,12 +726,12 @@ export class Painter {
         );
       }
       if (open > 0.4) {
-        this.#line(on(ring, to, HUB + 0.02), on(ring, to, 1), sheer(hex, open * 0.5), 1.2);
+        this.#pen.line(on(ring, to, HUB + 0.02), on(ring, to, 1), sheer(hex, open * 0.5), 1.2);
         if (index < thing.chords.length - 1) this.#grip(on(ring, to, 1), hex, open);
         const middle = (from + to) / 2;
-        this.#text(chordName(song, chord), on(ring, middle, 1 - 17 / ring.r), sheer(INK, open), 15, 600);
+        this.#pen.text(chordName(song, chord), on(ring, middle, 1 - 17 / ring.r), sheer(INK, open), 15, 600);
         if (thing.chords.length <= 12) {
-          this.#text(
+          this.#pen.text(
             chordNumeral(song, chord),
             on(ring, middle, HUB + 0.055),
             sheer(hex, open * 0.85),
@@ -880,9 +741,9 @@ export class Painter {
         }
       }
     });
-    if (head !== undefined) this.#hand(ring, head / steps, open);
+    if (head !== undefined) this.#pen.hand(ring, head / steps, open);
     this.#handle(frame, thing.id, ring, hex, open);
-    this.#hub(
+    this.#pen.hub(
       ring,
       hex,
       open,
@@ -892,48 +753,60 @@ export class Painter {
   }
 
   #grip(at: Point, hex: string, alpha: number) {
-    this.#disc(at, 5, sheer("#0b1020", alpha));
-    this.#circle(at, 5, sheer(hex, alpha), 1.5);
+    this.#pen.disc(at, 5, sheer("#0b1020", alpha));
+    this.#pen.circle(at, 5, sheer(hex, alpha), 1.5);
   }
 
   #beat(frame: Frame, ring: Ring, id: Id, hex: string, open: number, head?: number) {
     const { song } = frame;
     const thing = get(song, id, "beat");
-    const { pieces } = get(song, thing.sound, "sound");
+    const drums = get(song, thing.sound, "kit").sounds.map((id) => find(song, id)!.name);
     this.#clock(ring, thing.steps, hex, open);
-    pieces.forEach((piece, index) => {
-      const out = outOfPiece(pieces.length, index);
-      this.#circle(ring, out * ring.r, sheer(hex, mix(0.18, 0.2, open)));
+    drums.forEach((name, index) => {
+      const out = outOfPiece(drums.length, index);
+      this.#pen.circle(ring, out * ring.r, sheer(hex, mix(0.18, 0.2, open)));
       if (open > 0.4) {
         for (let step = 0; step < thing.steps; step++) {
-          this.#disc(
+          this.#pen.disc(
             on(ring, step / thing.steps, out),
             step % STEPS_PER_BEAT ? 1.6 : 2.4,
             sheer(hex, open * 0.42),
           );
         }
-        this.#text(piece.name, on(ring, 0.5 / thing.steps, out), sheer("#dfe4f6", open * 0.62), 10.5, 600);
+        this.#pen.text(
+          name,
+          on(ring, 0.5 / thing.steps, out),
+          sheer("#dfe4f6", open * 0.62),
+          10.5,
+          600,
+        );
       }
     });
     this.#choosing(frame, ring, thing, thing.steps, hex, open);
     const span = spanOf(song, thing), hits = strikes(song, thing);
     const mark = this.#marks(frame, ring, thing, span, open);
     for (const hit of hits) {
-      const at = on(ring, hit.at / thing.steps, outOfPiece(pieces.length, hit.piece));
+      const at = on(ring, hit.at / thing.steps, outOfPiece(drums.length, hit.piece));
       const since = head === undefined ? Infinity : (head - hit.at + thing.steps) % thing.steps;
       const flare = since < 1.6 ? 1 - since / 1.6 : 0;
       const { chosen, dial, leaving } = mark(hit), alpha = leaving ? 0.25 : 1;
       const size = mix(ring.r * 0.055, between(ring.r * 0.04, 6, 13), open) * (0.6 + 0.55 * hit.force);
       if (open > 0.2 || flare) {
-        this.#glow(at, size * (2.6 + flare), flare ? LIVE : hex, alpha * (0.3 + flare * 0.5));
+        this.#pen.glow(at, size * (2.6 + flare), flare ? LIVE : hex, alpha * (0.3 + flare * 0.5));
       }
-      this.#disc(at, size * (1 + flare * 0.3), sheer(flare ? LIVE : hex, alpha));
-      if (chosen && !dial) this.#circle(at, size + 4, sheer(INK, alpha * 0.9), 1.4);
+      this.#pen.disc(at, size * (1 + flare * 0.3), sheer(flare ? LIVE : hex, alpha));
+      if (chosen && !dial) this.#pen.circle(at, size + 4, sheer(INK, alpha * 0.9), 1.4);
     }
     this.#grips(song, ring, thing, span, hits, mark, hex);
-    if (head !== undefined) this.#hand(ring, head / thing.steps, open);
+    if (head !== undefined) this.#pen.hand(ring, head / thing.steps, open);
     this.#handle(frame, thing.id, ring, hex, open);
-    this.#hub(ring, hex, open, thing.name, thing.hits.length ? `${thing.steps} steps` : "press to add a hit");
+    this.#pen.hub(
+      ring,
+      hex,
+      open,
+      thing.name,
+      thing.hits.length ? `${thing.steps} steps` : "press to add a hit",
+    );
   }
 
   #section(frame: Frame, ring: Ring, thing: Section, open: number, head?: number) {
@@ -943,9 +816,14 @@ export class Painter {
     if (open > 0.1) {
       for (let bar = 0; bar < thing.bars; bar++) {
         const turn = bar / thing.bars;
-        this.#line(on(ring, turn, HUB + 0.03), on(ring, turn, 1.025), sheer(hex, open * 0.36));
+        this.#pen.line(on(ring, turn, HUB + 0.03), on(ring, turn, 1.025), sheer(hex, open * 0.36));
         if (bar) {
-          this.#text(`Bar ${bar + 1}`, on(ring, turn, 1 + 24 / ring.r), sheer("#cbd3ee", numbers(open)), 11);
+          this.#pen.text(
+            `Bar ${bar + 1}`,
+            on(ring, turn, 1 + 24 / ring.r),
+            sheer("#cbd3ee", numbers(open)),
+            11,
+          );
         }
       }
     }
@@ -962,7 +840,7 @@ export class Painter {
       const dim = part.silent ? 0.2 : 1;
       const changed = visit?.changes[part.id] !== undefined;
       if (open > 0.3) {
-        this.#wedge(
+        this.#pen.wedge(
           ring,
           0,
           0.99999,
@@ -970,8 +848,8 @@ export class Painter {
           outer,
           sheer(shade, open * (chosen ? 0.2 : look.hover === part.plays ? 0.14 : 0.055)),
         );
-        if (chosen) this.#circle(ring, outer * ring.r, sheer(shade, 0.8), 1.2);
-        if (changed) this.#circle(ring, inner * ring.r, "#ffd27f", 1.6);
+        if (chosen) this.#pen.circle(ring, outer * ring.r, sheer(shade, 0.8), 1.2);
+        if (changed) this.#pen.circle(ring, inner * ring.r, "#ffd27f", 1.6);
       }
       const notes = partStrikes(song, thing, part);
       const pitches = notes.map((strike) => strike.pitch + strike.piece * 3);
@@ -983,7 +861,7 @@ export class Painter {
           head < strike.at + strike.length;
         const from = strike.at / steps;
         const to = Math.min(1, (strike.at + Math.max(0.55, strike.length * 0.9)) / steps);
-        this.#arc(
+        this.#pen.arc(
           ring,
           from,
           to,
@@ -993,12 +871,12 @@ export class Painter {
         );
       }
       if (open > 0.6 && part.silent) {
-        this.#text("silent here", on(ring, 0.5, (inner + outer) / 2), sheer("#dfe4f6", 0.7), 11, 600);
+        this.#pen.text("silent here", on(ring, 0.5, (inner + outer) / 2), sheer("#dfe4f6", 0.7), 11, 600);
       }
     });
-    if (head !== undefined) this.#hand(ring, head / steps, open);
+    if (head !== undefined) this.#pen.hand(ring, head / steps, open);
     this.#handle(frame, thing.id, ring, hex, open);
-    this.#hub(
+    this.#pen.hub(
       ring,
       hex,
       open,
@@ -1007,139 +885,12 @@ export class Painter {
     );
   }
 
-  #sound(frame: Frame, ring: Ring, thing: Sound, hex: string, open: number) {
-    const { song, look, moment } = frame;
-    const piece = thing.pieces[Math.min(look.near === thing.id ? look.piece : 0, thing.pieces.length - 1)]!;
-    const at = handles(piece.patch);
-    const envelope = piece.patch.stages[at.envelope], filter = piece.patch.stages[at.filter];
-    if (envelope?.kind !== "envelope") return;
-    const { top, held, off, end } = lifeOf(envelope);
-    const c = this.#c;
-    // Loudness fills out from the middle as the note goes round.
-    c.beginPath();
-    const slices = 120;
-    for (let i = 0; i <= slices; i++) {
-      const p = on(ring, end * i / slices, loudOut(heightAt(envelope, end * i / slices)));
-      if (i) c.lineTo(p.x, p.y);
-      else c.moveTo(p.x, p.y);
-    }
-    c.arc(ring.x, ring.y, loudOut(0) * ring.r, radians(end), radians(0), true);
-    c.closePath();
-    c.fillStyle = sheer(hex, mix(0.4, 0.24, open));
-    c.fill();
-    c.strokeStyle = sheer(hex, 0.95);
-    c.lineWidth = mix(1.2, 2, open);
-    c.stroke();
-    if (open > 0.1) {
-      for (const [turn, name] of [[top, "rise"], [held, "fall"], [off, "hold"], [end, "tail"]] as const) {
-        if (name === "hold" && off === held) continue;
-        this.#line(on(ring, turn, HUB + 0.02), on(ring, turn, 1), sheer(hex, open * 0.22));
-      }
-      this.#arc(ring, end + 0.01, 0.99, loudOut(0), sheer(hex, open * 0.2), 1);
-    }
-    if (filter?.kind === "filter" && open > 0.1) {
-      const sweep = filter.sweep;
-      const opener = sweep && piece.patch.stages[sweep.by];
-      c.beginPath();
-      for (let i = 0; i <= slices; i++) {
-        const turn = end * i / slices;
-        const lift = sweep && opener?.kind === "envelope"
-          ? sweep.octaves * heightAt(opener, turn * lifeOf(opener).end / end)
-          : 0;
-        const p = on(ring, turn, brightOut(filter.cutoff * 2 ** lift));
-        if (i) c.lineTo(p.x, p.y);
-        else c.moveTo(p.x, p.y);
-      }
-      c.strokeStyle = sheer("#ffd8a3", open * 0.9);
-      c.setLineDash([2, 6]);
-      c.lineWidth = 2.2;
-      c.stroke();
-      c.setLineDash([]);
-    }
-    this.#ages(frame, ring, thing, envelope, open);
-    if (open > 0.5) {
-      const alpha = (open - 0.5) * 2;
-      const mark = (turn: number, out: number, name: string, tint = hex) => {
-        const p = on(ring, turn, out);
-        this.#disc(p, 7.5, sheer("#0b1020", alpha));
-        this.#circle(p, 7.5, sheer(tint, alpha), 2);
-        this.#text(name, on(ring, turn, out + 23 / ring.r), sheer(INK, alpha * 0.86), 12, 600);
-      };
-      mark(top, loudOut(1), "Rise");
-      mark(held, loudOut(envelope.hold), envelope.hold > 0.001 ? "Hold" : "Fall");
-      mark(end, loudOut(0), "Tail");
-      if (filter?.kind === "filter") mark(0, brightOut(filter.cutoff), "Bright", "#ffd8a3");
-    }
-    const wave = piece.patch.stages[at.wave];
-    const detail = wave?.kind === "wave" ? wave.wave : "noise";
-    const users = song.things.filter((each) =>
-      isMaterial(each) && each.kind !== "follow" && each.sound === thing.id
-    );
-    this.#hub(ring, hex, open, thing.pieces.length > 1 ? piece.name : thing.name, detail);
-    if (open > 0.6 && wave?.kind === "wave") {
-      this.#waveform({ x: ring.x, y: ring.y + ring.r * HUB * 0.62 }, wave.wave, hex);
-    }
-    if (users.length > 1 && open > 0.6 && !moment.playing) {
-      this.#text(`shared by ${users.length}`, on(ring, 0.5, HUB + 0.09), sheer(hex, 0.8), 11);
-    }
-  }
-
-  #waveform(at: Point, wave: string, hex: string, width = 34) {
-    const c = this.#c, height = width * 0.18;
-    c.beginPath();
-    for (let i = 0; i <= 48; i++) {
-      const t = i / 24 % 1;
-      const y = wave === "sine"
-        ? Math.sin(t * TAU)
-        : wave === "square"
-        ? (t < 0.5 ? 1 : -1)
-        : wave === "saw"
-        ? 1 - 2 * t
-        : 1 - 4 * Math.abs(((t + 0.75) % 1) - 0.5);
-      c.lineTo(at.x + (i / 48 - 0.5) * width, at.y - y * height);
-    }
-    c.strokeStyle = sheer(hex, 0.8);
-    c.lineWidth = 1.4;
-    c.stroke();
-  }
-
-  /** Every note sounding through this now, each where it is in its life. */
-  #ages(frame: Frame, ring: Ring, sound: Sound, _: unknown, open: number) {
-    const { song, moment, look } = frame;
-    if (!moment.playing) return;
-    const perSecond = song.tempo * 4 / 60;
-    for (const each of song.things) {
-      if (each.kind !== "phrase" && each.kind !== "chords" && each.kind !== "beat") continue;
-      if (each.sound !== sound.id) continue;
-      const through = song.things.find((other) => other.kind === "follow" && other.phrase === each.id);
-      const heard = through && moment.heads.has(through.id) ? through as Follow : each;
-      const head = moment.heads.get(heard.id);
-      if (head === undefined) continue;
-      const turn = cycle(song, heard);
-      for (const strike of strikes(song, heard)) {
-        const piece = sound.pieces[strike.piece];
-        const index = piece ? handles(piece.patch).envelope : -1;
-        const envelope = piece?.patch.stages[index];
-        if (envelope?.kind !== "envelope") continue;
-        if (look.near === sound.id && strike.piece !== look.piece) continue;
-        const age = ((head - strike.at + turn) % turn) / perSecond;
-        const gate = piece!.patch.rings ? envelope.rise + envelope.fall : strike.length / perSecond;
-        const over = piece!.patch.rings ? gate : gate + envelope.tail;
-        if (age > over) continue;
-        const where = lifeTurn(envelope, age, gate);
-        const p = on(ring, where, loudOut(heightAt(envelope, where)));
-        this.#glow(p, mix(6, 18, open), LIVE, 0.8);
-        this.#disc(p, mix(1.8, 4.5, open), LIVE);
-      }
-    }
-  }
-
   #core(frame: Frame, ring: Ring) {
     const { song, look, moment } = frame;
     const open = detail(ring.r);
     const total = song.visits.reduce((sum, visit) => sum + get(song, visit.section, "section").bars, 0);
     const lit = look.hover === CORE || look.join?.onto === CORE;
-    this.#plate(ring, "#f3e7c9", open, lit, moment.playing && moment.what === "song");
+    this.#pen.plate(ring, "#f3e7c9", open, lit, moment.playing && moment.what === "song");
     const all = spots(song);
     const here = moment.what === "song" ? all.findLast((spot) => spot.start <= moment.position) : undefined;
     for (const { index, start, section } of all) {
@@ -1148,7 +899,7 @@ export class Painter {
       const hex = colour(song, section);
       const live = moment.playing && here?.index === index;
       const chosen = open > 0.5 && look.near === CORE && look.item === index;
-      this.#wedge(
+      this.#pen.wedge(
         ring,
         from + gap,
         to - gap,
@@ -1162,7 +913,7 @@ export class Painter {
           const part = partOn(written, visit);
           const shade = colour(song, find(song, part.plays)!);
           const out = mix(0.91, 0.5, (i + 0.5) / section.parts.length);
-          this.#arc(
+          this.#pen.arc(
             ring,
             from + gap * 2.4,
             to - gap * 2.4,
@@ -1170,9 +921,9 @@ export class Painter {
             sheer(shade, open * (part.silent ? 0.16 : 0.85)),
             part.silent ? 1 : 3.4,
           );
-          if (visit.changes[part.id]) this.#disc(on(ring, from + gap * 3, out), 4, "#ffd27f");
+          if (visit.changes[part.id]) this.#pen.disc(on(ring, from + gap * 3, out), 4, "#ffd27f");
         });
-        this.#around(
+        this.#pen.around(
           section.name,
           ring,
           (from + to) / 2,
@@ -1183,11 +934,11 @@ export class Painter {
     }
     if (total && moment.what === "song") {
       const turn = moment.position / (total * STEPS_PER_BAR) % 1;
-      if (moment.playing || moment.position > 0) this.#hand(ring, turn, open);
+      if (moment.playing || moment.position > 0) this.#pen.hand(ring, turn, open);
     }
-    this.#hub(ring, "#f3e7c9", open, song.name, `${total} ${total === 1 ? "bar" : "bars"}`);
+    this.#pen.hub(ring, "#f3e7c9", open, song.name, `${total} ${total === 1 ? "bar" : "bars"}`);
     if (open < 0.4) {
-      this.#text(
+      this.#pen.text(
         "Core",
         { x: ring.x, y: ring.y + ring.r + 14 },
         sheer(INK, 0.86 * (1 - open * 2.5)),
@@ -1201,7 +952,7 @@ export class Painter {
   #joining({ look, layout }: Frame) {
     const ring = layout.ring(look.join!.onto);
     if (!ring) return;
-    this.#circle(ring, ring.r + 7, "#ffffffcc", 1.6);
+    this.#pen.circle(ring, ring.r + 7, "#ffffffcc", 1.6);
     const at = { x: ring.x, y: ring.y - ring.r - 24 };
     const c = this.#c;
     c.font = `600 13px ${PLAIN}`;
@@ -1210,7 +961,7 @@ export class Painter {
     c.roundRect(at.x - width / 2, at.y - 14, width, 28, 14);
     c.fillStyle = "#f4ead2";
     c.fill();
-    this.#text(look.join!.verb, at, "#1b1a22", 13, 600);
+    this.#pen.text(look.join!.verb, at, "#1b1a22", 13, 600);
   }
 }
 

@@ -5,7 +5,6 @@ import {
   addNote,
   changeChord,
   changeNote,
-  changeStage,
   moveChange,
   moveVisit,
   resize,
@@ -16,19 +15,24 @@ import {
 import {
   type Beat,
   type Chords,
+  type Envelope,
+  type Filter,
   find,
   type Follow,
   get,
   type Id,
+  isMaterial,
+  limits,
   type Phrase,
   type Section,
   type Song,
-  type Sound,
   STEPS_PER_BAR,
+  type Thing,
+  type Wave,
 } from "../song/model.ts";
+import { changeMaking } from "../song/making.ts";
 import { chordTones, pitch } from "../song/pitch.ts";
 import { chordAt, chordSteps, cycle, spots, type Strike, strikes } from "../song/play.ts";
-import { handles } from "../song/sounds.ts";
 import {
   choose,
   DIAL_TURN,
@@ -42,7 +46,6 @@ import {
   source,
   type Written,
 } from "./chosen.ts";
-import { sample } from "./compass.ts";
 import { join } from "./join.ts";
 import { CORE } from "./seats.ts";
 import {
@@ -58,6 +61,7 @@ import {
   loudAt,
   loudOut,
   on,
+  openest,
   pieceAt,
   type Point,
   type Ring,
@@ -66,8 +70,12 @@ import {
   spanOf,
   STEP_TURN,
   TAU,
+  TIMES_TURN,
+  timesFrom,
   where,
 } from "./ring.ts";
+import { brightTurn } from "./voicing.ts";
+import { sample } from "./workshop.ts";
 
 interface Grip {
   readonly middle: Point;
@@ -88,6 +96,20 @@ const SLOP = 5;
 const REMOVE_INSIDE = HUB - 0.04, REMOVE_OUTSIDE = 1.16;
 /** The rim itself, clear of the highest note. Drag along it to choose a stretch of time. */
 const RIM = 0.955;
+
+/** Something to hold inside a ring. It's set by how far round and how far out you take it. */
+interface Knob {
+  readonly turn: number;
+  readonly out: number;
+  readonly set: (by: number, out: number) => Song;
+}
+
+/** Whether a ring's rim can be turned, to make a round longer or a wave faster. */
+function turnable(thing: Thing): boolean {
+  return thing.kind === "phrase" || thing.kind === "chords" || thing.kind === "beat" ||
+    thing.kind === "section" ||
+    thing.kind === "wave";
+}
 
 /** Turns travelled since the start, counting past the top. */
 function winding(ring: Ring, from: Point): (at: Point) => number {
@@ -202,7 +224,7 @@ export class Hands {
     let best: Id | null = null, nearest = Infinity;
     for (const thing of book.song.things) {
       const ring = layout.ring(thing.id);
-      if (!ring || thing.id === look.carried?.id) continue;
+      if (!ring || ring.out < 0.5 || thing.id === look.carried?.id) continue;
       const far = apart(ring, at) - Math.max(ring.r, 16), faint = this.#faint(thing.id);
       if (far >= (faint ? 0 : 7)) continue;
       // Something faint is only there to press where nothing else is.
@@ -266,7 +288,7 @@ export class Hands {
       const thing = find(book.song, found)!, ring = layout.ring(found)!;
       const spot = where(ring, at);
       cursor = "default";
-      if (this.#onHandle(ring, at) && thing.kind !== "follow" && thing.kind !== "sound") cursor = "ew-resize";
+      if (this.#onHandle(ring, at) && turnable(thing)) cursor = "ew-resize";
       else if (isWritten(thing) && spot.out > HUB) {
         const knob = this.#knobAt(ring, thing, at), note = this.#noteAt(ring, thing, at);
         if (knob || note) cursor = !knob && note?.end ? "ew-resize" : "grab";
@@ -454,8 +476,8 @@ export class Hands {
     if (id === CORE) return this.#core(ring, at);
     const { song } = this.#desk.book;
     const thing = find(song, id)!;
-    if (thing.kind !== "follow" && thing.kind !== "sound" && this.#onHandle(ring, at)) {
-      return this.#resize(ring, id, at);
+    if (turnable(thing) && this.#onHandle(ring, at)) {
+      return thing.kind === "wave" ? this.#speed(ring, thing, at) : this.#resize(ring, id, at);
     }
     const { out } = where(ring, at);
     if (out < HUB) {
@@ -465,7 +487,7 @@ export class Hands {
           const { look } = this.#desk;
           if (look.item !== null) look.item = null;
           else if (look.chosen.notes.length) look.chosen = nothing;
-          else if (thing.kind === "sound") sample(this.#desk, thing.id);
+          else if (!isMaterial(thing) && thing.kind !== "section") sample(this.#desk, thing.id);
           this.#desk.refresh();
         },
       };
@@ -479,8 +501,25 @@ export class Hands {
         return this.#chords(ring, thing, at);
       case "section":
         return this.#section(thing, out);
-      case "sound":
-        return this.#sound(ring, thing, at);
+      case "sound": {
+        const filter = thing.through.at(-1);
+        return this.#knobs(ring, thing.id, at, [
+          ...this.#life(thing.loudness),
+          ...(filter ? this.#brightness(filter, 0) : []),
+        ]);
+      }
+      case "envelope":
+        return this.#knobs(ring, thing.id, at, this.#life(thing.id));
+      case "filter":
+        return this.#knobs(ring, thing.id, at, this.#brightness(thing.id));
+      case "kit":
+        return {
+          move: () => {},
+          end: () => sample(this.#desk, thing.sounds[pieceAt(thing.sounds.length, out)]!),
+        };
+      case "wave":
+      case "noise":
+        return { move: () => {}, end: () => sample(this.#desk, thing.id) };
     }
   }
 
@@ -510,7 +549,7 @@ export class Hands {
   #rowAt(thing: Written, span: Span, out: number): number {
     const { song } = this.#desk.book;
     return thing.kind === "beat"
-      ? pieceAt(get(song, thing.sound, "sound").pieces.length, out)
+      ? pieceAt(get(song, thing.sound, "kit").sounds.length, out)
       : degreeAt(span, out);
   }
 
@@ -837,41 +876,77 @@ export class Hands {
     };
   }
 
-  #sound(ring: Ring, thing: Sound, from: Point): Gesture {
-    const { book, look } = this.#desk;
-    const kept = book.song, { piece } = look;
-    const patch = thing.pieces[piece]!.patch, at = handles(patch);
-    const envelope = patch.stages[at.envelope], filter = patch.stages[at.filter];
-    const none: Gesture = { move: () => {}, end: () => sample(this.#desk, thing.id) };
-    if (envelope?.kind !== "envelope") return none;
-    const life = lifeOf(envelope);
-    const marks = [
-      { name: "rise", at: on(ring, life.top, loudOut(1)) },
-      { name: "fall", at: on(ring, life.held, loudOut(envelope.hold)) },
-      { name: "tail", at: on(ring, life.end, loudOut(0)) },
-      ...(filter?.kind === "filter" ? [{ name: "bright", at: on(ring, 0, brightOut(filter.cutoff)) }] : []),
-    ].map((mark) => ({ ...mark, far: apart(mark.at, from) })).sort((a, b) => a.far - b.far);
-    const mark = marks[0]!;
-    if (mark.far > 26) return none;
-    const turned = winding(
-      ring,
-      on(ring, mark.name === "rise" ? life.top : mark.name === "fall" ? life.held : life.end, 1),
-    );
-    const shape = (change: Parameters<typeof changeStage<"envelope">>[5]) =>
-      book.attempt(changeStage(kept, thing.id, piece, at.envelope, "envelope", change));
+  /** Hold the nearest of a ring's knobs. Anywhere else plays a note. */
+  #knobs(ring: Ring, id: Id, from: Point, knobs: readonly Knob[]): Gesture {
+    const { book, player } = this.#desk;
+    const far = (knob: Knob) => apart(on(ring, knob.turn, knob.out), from);
+    const held = knobs.reduce((best, each) => far(each) < far(best) ? each : best, knobs[0]!);
+    if (far(held) > 26) return { move: () => {}, end: () => sample(this.#desk, id) };
+    const turned = winding(ring, on(ring, held.turn, 1));
     return {
-      move: (to) => {
-        const { out } = where(ring, to), by = turned(to);
-        if (mark.name === "rise") shape({ rise: secondsFor(life.top + by, "rise") });
-        else if (mark.name === "fall") {
-          const hold = loudAt(out);
-          shape({ fall: secondsFor(life.held - life.top + by, "fall"), hold: hold < 0.02 ? 0 : hold });
-        } else if (mark.name === "tail") shape({ tail: secondsFor(life.end - life.off + by, "tail") });
-        else book.attempt(changeStage(kept, thing.id, piece, at.filter, "filter", { cutoff: brightAt(out) }));
-      },
+      move: (to) => book.attempt(held.set(turned(to), where(ring, to).out)),
       end: () => {
         book.keep();
-        if (!this.#desk.player.playing) sample(this.#desk, thing.id);
+        if (!player.playing) sample(this.#desk, id);
+      },
+    };
+  }
+
+  /** How long a note takes to rise, fall and let go. */
+  #life(id: Id): Knob[] {
+    const song = this.#desk.book.song, envelope = get(song, id, "envelope"), life = lifeOf(envelope);
+    const shape = (change: Partial<Envelope>) => changeMaking(song, id, "envelope", change);
+    return [
+      {
+        turn: life.top,
+        out: loudOut(1),
+        set: (by) => shape({ rise: secondsFor(life.top + by, "rise") }),
+      },
+      {
+        turn: life.held,
+        out: loudOut(envelope.hold),
+        set: (by, out) => {
+          const hold = loudAt(out);
+          return shape({ fall: secondsFor(life.held - life.top + by, "fall"), hold: hold < 0.02 ? 0 : hold });
+        },
+      },
+      {
+        turn: life.end,
+        out: loudOut(0),
+        set: (by) => shape({ tail: secondsFor(life.end - life.off + by, "tail") }),
+      },
+    ];
+  }
+
+  /** How bright a filter leaves things, and how far its envelope opens it. */
+  #brightness(id: Id, turn?: number): Knob[] {
+    const song = this.#desk.book.song, filter = get(song, id, "filter"), { cutoff, sweep } = filter;
+    const set = (change: Partial<Filter>) => changeMaking(song, id, "filter", change);
+    const bright: Knob = {
+      turn: turn ?? brightTurn(filter),
+      out: brightOut(cutoff),
+      set: (_, out) => set({ cutoff: brightAt(out) }),
+    };
+    if (!sweep || turn !== undefined) return [bright];
+    return [bright, {
+      turn: openest(song, filter),
+      out: brightOut(cutoff * 2 ** sweep.octaves),
+      set: (_, out) =>
+        set({ sweep: { ...sweep, octaves: between(Math.log2(brightAt(out) / cutoff), ...limits.sweep) } }),
+    }];
+  }
+
+  /** Turn a wave's rim to make it go round more times for each note. */
+  #speed(ring: Ring, thing: Wave, from: Point): Gesture {
+    const { book, player } = this.#desk, kept = book.song, turned = winding(ring, from);
+    return {
+      move: (at) =>
+        book.attempt(changeMaking(kept, thing.id, "wave", {
+          ratio: timesFrom(thing.ratio, Math.round(turned(at) / TIMES_TURN)),
+        })),
+      end: () => {
+        book.keep();
+        if (!player.playing) sample(this.#desk, thing.id);
       },
     };
   }

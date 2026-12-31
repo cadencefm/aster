@@ -4,7 +4,7 @@ import { part } from "../web/sky/camera.ts";
 import { Layout } from "../web/sky/layout.ts";
 import { orbits } from "../web/sky/orbits.ts";
 import { CORE, neighbours, seats } from "../web/sky/seats.ts";
-import type { Id } from "../web/song/model.ts";
+import { type Id, keepers, kept } from "../web/song/model.ts";
 
 const TAU = Math.PI * 2;
 
@@ -43,7 +43,7 @@ Deno.test("neighbours keep their order around the ring, however unevenly they ar
 /** A layout that has settled on First light. Without motion, each frame arrives straight away. */
 function settled() {
   Object.assign(globalThis, { matchMedia: () => ({ matches: true }) });
-  const layout = new Layout(), song = firstLight();
+  const layout = new Layout(), song = firstLight(), { places } = orbits(song);
   const settle = () => {
     while (!layout.advance(song, null, 1));
   };
@@ -52,19 +52,32 @@ function settled() {
     layout.go(id);
     settle();
   };
+  /** Where something is in the sky, going out from ring to ring. */
+  const place = (id: Id): { x: number; y: number } => {
+    const { x, y, within } = places.get(id)!;
+    const keeper = within === undefined ? { x: 0, y: 0 } : place(within);
+    return { x: keeper.x + x, y: keeper.y + y };
+  };
+  /** Where something rests. What a ring keeps rests beside that ring, unless it's the one you're at. */
+  const rest = (id: Id): { x: number; y: number } => {
+    const { x, y, within } = places.get(id)!;
+    if (within === undefined || layout.near === id) return layout.toScreen(place(id));
+    const keeper = layout.ring(within)!, scale = keeper.r / places.get(within)!.r;
+    return { x: keeper.x + x * scale, y: keeper.y + y * scale };
+  };
   const named = (name: string) => song.things.find((thing) => thing.name === name)!;
-  return { layout, song, places: orbits(song).places, settle, go, named };
+  return { layout, song, places, rest, settle, go, named };
 }
 const close = (a: number, b: number) => Math.abs(a - b) < 1e-6;
 
 Deno.test("going to a ring moves the camera and nothing that isn't wired to it", () => {
-  const { layout, song, places, go } = settled();
+  const { layout, song, rest, go } = settled();
   for (const near of song.things) {
     go(near.id);
     assert.equal(layout.near, near.id);
     const wired = neighbours(song, near.id);
     for (const thing of song.things) {
-      const ring = layout.ring(thing.id)!, place = layout.toScreen(places.get(thing.id)!);
+      const ring = layout.ring(thing.id)!, place = rest(thing.id);
       const home = close(ring.x, place.x) && close(ring.y, place.y);
       assert.equal(home, !wired.includes(thing.id), `${thing.name} beside ${near.name}`);
       assert.equal(ring.light < 0.5, home && thing !== near, `${thing.name} beside ${near.name}`);
@@ -73,7 +86,7 @@ Deno.test("going to a ring moves the camera and nothing that isn't wired to it",
 });
 
 Deno.test("pinching all the way to a ring gets you to the same place as pressing it", () => {
-  const { layout, song, places, settle, go } = settled();
+  const { layout, song, rest, settle, go } = settled();
   const thing = song.things.find((each) => each.kind === "section")!;
   go(thing.id);
   const pressed = layout.ring(thing.id)!;
@@ -98,9 +111,9 @@ Deno.test("pinching all the way to a ring gets you to the same place as pressing
   settle();
   assert.equal(layout.near, null);
   for (const each of song.things) {
-    const ring = layout.ring(each.id)!, place = layout.toScreen(places.get(each.id)!);
+    const ring = layout.ring(each.id)!, place = rest(each.id);
     assert.ok(close(ring.x, place.x) && close(ring.y, place.y), `${each.name} is home`);
-    assert.equal(ring.light, 1);
+    assert.equal(ring.light, ring.out);
   }
 });
 
@@ -224,8 +237,8 @@ Deno.test("the whole sky is how you left it when you come back from a ring", () 
 });
 
 Deno.test("spreading moves things apart and leaves them the same size", () => {
-  const { layout, song, places, settle } = settled();
-  const [a, b] = [song.things[1]!.id, song.things[3]!.id];
+  const { layout, song, places, settle, named } = settled();
+  const [a, b] = [named("Chords").id, song.things.find((each) => each.kind === "section")!.id];
   const gap = () => Math.hypot(layout.ring(a)!.x - layout.ring(b)!.x, layout.ring(a)!.y - layout.ring(b)!.y);
   const before = { gap: gap(), ring: layout.ring(a)! };
   layout.spread(2, before.ring);
@@ -235,10 +248,49 @@ Deno.test("spreading moves things apart and leaves them the same size", () => {
   assert.ok(close(layout.ring(a)!.x, before.ring.x), "what's under your hand stays there");
 
   // A place in the song still reads back as itself, so things land where you drop them.
-  const place = places.get(song.things[1]!.id)!, back = layout.toSky(layout.toScreen(place));
+  const place = places.get(a)!, back = layout.toSky(layout.toScreen(place));
   assert.ok(Math.hypot(back.x - place.x, back.y - place.y) < 1e-6);
 
   layout.fit();
   settle();
   assert.ok(close(gap(), before.gap));
+});
+
+Deno.test("what a sound keeps comes out as you get closer, and gathers when you're there", () => {
+  const { layout, song, places, settle, go } = settled();
+  const sound = song.things.find((each) => each.kind === "sound" && !keepers(song).has(each.id))!;
+  const inside = kept(song, sound.id), out = () => inside.map((id) => layout.ring(id)!.out);
+  assert.ok(inside.length > 2);
+  assert.deepEqual(new Set(out()), new Set([0]), "out of sight from the whole sky");
+  assert.deepEqual(new Set(inside.map((id) => layout.cover(id))), new Set([sound.id]));
+  let before = out();
+  while (layout.near !== sound.id) {
+    layout.zoom(1.01, layout.toScreen(places.get(sound.id)!), sound.id);
+    settle();
+    const now = out();
+    now.forEach((each, i) => {
+      assert.ok(each >= before[i]! - 1e-6, "it never goes back in on the way");
+      assert.ok(each - before[i]! < 0.12, "or jumps out");
+    });
+    before = now;
+  }
+  go(sound.id);
+  for (const id of inside) {
+    assert.ok(layout.away(id));
+    assert.equal(layout.ring(id)!.light, 1);
+    assert.equal(layout.cover(id), id);
+  }
+});
+
+Deno.test("spreading things apart never takes a sound away from what it keeps", () => {
+  const { layout, song, settle } = settled();
+  const beside = () =>
+    [...keepers(song)].map(([id, keeper]) => {
+      const a = layout.ring(id)!, b = layout.ring(keeper)!;
+      return Math.hypot(a.x - b.x, a.y - b.y);
+    });
+  const before = beside();
+  layout.spread(2.5, layout.centre);
+  settle();
+  beside().forEach((far, i) => assert.ok(close(far, before[i]!)));
 });
