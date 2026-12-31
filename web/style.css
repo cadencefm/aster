@@ -387,7 +387,10 @@ footer > * {
   display: none;
 }
 #hint {
-  margin: 0 0 6px;
+  margin: 0;
+  padding: 7px 16px;
+  border-radius: 14px;
+  background: #11172ccc;
   color: var(--soft);
 }
 #message {

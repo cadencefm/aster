@@ -5,9 +5,10 @@ import { compass, sample, takeAway } from "./sky/compass.ts";
 import { controls, type Slider } from "./sky/controls.ts";
 import { night, Painter } from "./sky/draw.ts";
 import { Hands } from "./sky/hands.ts";
-import { Layout, SCORE } from "./sky/layout.ts";
+import { Layout } from "./sky/layout.ts";
 import { blank, kindName, type Look } from "./sky/look.ts";
 import { between, type Point } from "./sky/ring.ts";
+import { SCORE } from "./sky/seats.ts";
 import { emptySong, type Made, rename, type Way } from "./song/edit.ts";
 import { firstLight } from "./song/example.ts";
 import { read, write } from "./song/file.ts";
@@ -40,7 +41,7 @@ class App implements Desk {
   readonly #hands = new Hands(by<HTMLCanvasElement>("sky"), this);
   readonly #painter = new Painter(by<HTMLCanvasElement>("sky"));
   /** The rings you came through, so you can go back the way you came. */
-  #trail: { open: Id; visit: number | null }[] = [];
+  #trail: { id: Id; visit: number | null }[] = [];
   #options: readonly Option[] = [];
   #choosing: Way = "down";
   #before = performance.now();
@@ -62,16 +63,23 @@ class App implements Desk {
 
   // ---- What the compass and the hands ask for -----------------------------
 
-  open(id: Id | null, inside: { item?: number; visit?: number | null } = {}): void {
+  go(id: Id | null, inside: { item?: number; visit?: number | null } = {}): void {
     const { look } = this;
-    this.#choose([]);
-    if (look.open && look.open !== id && id !== null) {
-      this.#trail.push({ open: look.open, visit: look.visit });
+    if (look.near && look.near !== id && id !== null) {
+      this.#trail.push({ id: look.near, visit: look.visit });
       if (this.#trail.length > 24) this.#trail.shift();
     }
+    this.layout.go(id);
+    this.#arrive(id, inside);
+  }
+
+  /** You're somewhere else now, whether you pressed a ring or moved the view there yourself. */
+  #arrive(id: Id | null, inside: { item?: number; visit?: number | null } = {}): void {
+    const { look } = this;
+    this.#choose([]);
     if (id === null) this.#trail = [];
-    if (look.open !== id) look.piece = 0;
-    look.open = id;
+    if (look.near !== id) look.piece = 0;
+    look.near = id;
     look.item = inside.item ?? null;
     look.visit = inside.visit ?? null;
     look.spot = id === null && !this.book.song.things.length ? { x: 0, y: 0 } : null;
@@ -83,14 +91,22 @@ class App implements Desk {
 
   back(): void {
     if (this.#options.length) return this.#choose([]);
-    if (this.look.item !== null && this.look.open !== SCORE) {
+    if (this.look.item !== null && this.look.near !== SCORE) {
       this.look.item = null;
       return this.refresh();
     }
     const from = this.#trail.pop();
-    if (!from || !this.#there(from.open)) return this.open(null);
-    this.look.open = null;
-    this.open(from.open, { visit: from.visit });
+    if (!from || !this.#there(from.id)) return this.#out();
+    this.layout.go(from.id);
+    this.#arrive(from.id, { visit: from.visit });
+  }
+
+  /** From a ring to the sky, then from part of the sky to all of it. */
+  #out(): void {
+    if (this.look.near) return this.go(null);
+    if (this.look.spot && this.book.song.things.length) this.look.spot = null;
+    else this.layout.fit();
+    this.refresh();
   }
 
   keep(change: (song: Song) => Song): void {
@@ -108,7 +124,7 @@ class App implements Desk {
       made = result.id;
       return result.song;
     });
-    if (made) this.open(made);
+    if (made) this.go(made);
   }
 
   hear(material: Id, pitches: readonly number[], force = 0.75, piece = 0): void {
@@ -151,11 +167,8 @@ class App implements Desk {
 
   #changed(song: Song): void {
     const { look } = this;
-    if (look.open && !this.#there(look.open)) {
-      look.open = look.item = look.visit = null;
-      this.#trail = [];
-    }
-    if (look.visit !== null && song.visits[look.visit]?.section !== look.open) look.visit = null;
+    if (look.near && !this.#there(look.near)) this.go(null);
+    if (look.visit !== null && song.visits[look.visit]?.section !== look.near) look.visit = null;
     if (!song.things.length && !look.spot) look.spot = { x: 0, y: 0 };
     if (this.player.what !== "song" && !this.#there(this.player.what)) {
       this.player.pause();
@@ -168,11 +181,11 @@ class App implements Desk {
   /** Play the song, or everything in the sky until there is one. */
   #toggle(): void {
     if (this.player.playing) return this.player.pause();
-    const { song } = this.book, { open, visit } = this.look;
+    const { song } = this.book, { near, visit } = this.look;
     if (!song.things.some(isMaterial)) return this.say("Make something to play first.");
     const at = this.player.what === "song" ? this.player.position : 0;
-    // From a section opened on one visit, play starts there.
-    this.player.play("song", open && visit !== null && at === 0 ? this.#visitStart(visit) : at);
+    // From a section on one of its visits, play starts there.
+    this.player.play("song", near && visit !== null && at === 0 ? this.#visitStart(visit) : at);
   }
 
   #visitStart(visit: number): number {
@@ -184,12 +197,12 @@ class App implements Desk {
   }
 
   #alone(): void {
-    const { open } = this.look;
-    if (!open) return;
-    const thing = find(this.book.song, open);
-    if (this.player.playing && this.player.what === open) return this.player.pause();
+    const { near } = this.look;
+    if (!near) return;
+    const thing = find(this.book.song, near), what = near === SCORE ? "song" : near;
+    if (this.player.playing && this.player.what === what) return this.player.pause();
     if (thing?.kind === "sound") return sample(this, thing);
-    this.player.play(open === SCORE ? "song" : open, 0);
+    this.player.play(what, 0);
   }
 
   // ---- The page -----------------------------------------------------------
@@ -211,7 +224,7 @@ class App implements Desk {
     button("menu").onclick = () => this.#menu();
     by("compass").addEventListener("click", (event) => {
       const way = (event.target as Element).closest("button")?.dataset["way"] as Way | undefined;
-      if (way) this.#go(way);
+      if (way) this.#point(way);
     });
     const scale = by<HTMLSelectElement>("scale"), tonic = by<HTMLSelectElement>("tonic");
     scale.append(...scales.map((name) => entry(name)));
@@ -225,9 +238,9 @@ class App implements Desk {
     };
     const name = by<HTMLInputElement>("name");
     name.onchange = () => {
-      const { open } = this.look;
-      if (open === SCORE) this.keep((song) => ({ ...song, name: name.value.trim() || song.name }));
-      else if (open) this.keep((song) => rename(song, open, name.value));
+      const { near } = this.look;
+      if (near === SCORE) this.keep((song) => ({ ...song, name: name.value.trim() || song.name }));
+      else if (near) this.keep((song) => rename(song, near, name.value));
     };
     const file = by<HTMLInputElement>("file");
     file.onchange = async () => {
@@ -257,7 +270,7 @@ class App implements Desk {
     this.player.seek(0);
     this.keep(() => song);
     this.layout.reset();
-    this.open(null);
+    this.go(null);
   }
 
   #menu(): void {
@@ -323,9 +336,9 @@ class App implements Desk {
     this.refresh();
   }
 
-  #go(way: Way): void {
+  #point(way: Way): void {
     this.#choosing = way;
-    if (this.look.open === null && !this.look.spot) this.look.spot = this.layout.toSky(this.layout.centre);
+    if (this.look.near === null && !this.look.spot) this.look.spot = this.layout.toSky(this.layout.centre);
     else compass(this)[way]?.act();
     this.refresh();
   }
@@ -353,12 +366,11 @@ class App implements Desk {
       if (event.key === "Escape") {
         if (this.#hands.busy) this.#hands.cancel();
         else if (this.#options.length) this.#choose([]);
-        else if (this.look.open) this.open(null);
-        else if (this.book.song.things.length) this.look.spot = null;
+        else this.#out();
       } else if (event.repeat || this.#hands.busy) return;
       else if (event.code === "Space") this.#toggle();
       else if (this.#options.length && digit) this.#pick(Number(digit) - 1);
-      else if (way) this.#go(way);
+      else if (way) this.#point(way);
       else if (event.code === "KeyQ") this.back();
       else if (event.code === "KeyX") takeAway(this);
       else if (event.code === "KeyF") this.#alone();
@@ -390,7 +402,8 @@ class App implements Desk {
     const { song } = this.book, { look, player, layout } = this;
     const stale = this.#stale;
     this.#stale = false;
-    const arrived = layout.advance(song, look.open, look.carried, seconds);
+    const arrived = layout.advance(song, look.carried, seconds);
+    if (layout.near !== look.near) this.#arrive(layout.near);
     const { position } = player;
     this.#painter.draw({
       song,
@@ -416,7 +429,7 @@ class App implements Desk {
   /** Where a compass point sits, level with the ring it belongs to. */
   #beside(way: Way): Point {
     const { look, layout } = this;
-    const ring = look.open ? layout.ring(look.open) : undefined;
+    const ring = look.near ? layout.ring(look.near) : undefined;
     const at = ring ?? (look.spot ? layout.toScreen(look.spot) : layout.centre);
     const far = ring ? ring.r + 52 : 74;
     return {
@@ -427,9 +440,7 @@ class App implements Desk {
 
   #compass(): void {
     const { look, layout } = this;
-    const ring = look.open ? layout.ring(look.open) : undefined;
-    const ready = !this.#hands.busy &&
-      (!ring || ring.r > Math.max(90, layout.reach * layout.camera.zoom * 0.8));
+    const ready = !this.#hands.busy && (look.near === null || layout.arrived);
     const points = ready ? compass(this) : {};
     for (const each of by("compass").querySelectorAll("button")) {
       const way = each.dataset["way"] as Way, point = points[way];
@@ -503,23 +514,23 @@ class App implements Desk {
     this.#value("tonic", String(song.tonic));
     this.#value("scale", song.scale);
 
-    const thing = look.open && look.open !== SCORE ? find(song, look.open) : undefined;
+    const thing = look.near && look.near !== SCORE ? find(song, look.near) : undefined;
     const holding = by("holding");
-    holding.hidden = !look.open;
-    by("hint").textContent = look.open || !song.things.length
+    holding.hidden = !look.near;
+    by("hint").textContent = look.near || !song.things.length
       ? ""
       : this.layout.moved
       ? "Scroll to look around, pinch to come closer, Shift and scroll to spread things out. E puts it all back."
-      : "Press a ring to open it. Drag one onto another to join them. Press the sky to add something.";
+      : "Press a ring to go to it, or pinch towards it. Drag one onto another to join them. Press the sky to add something.";
     this.#chips(song);
     this.#slides(song);
-    if (!look.open) return;
+    if (!look.near) return;
     button("fit").hidden = !this.layout.moved;
     const kind = thing ? kindName(thing) : "Song";
     by("kind").textContent = (thing?.name ?? song.name).startsWith(kind) ? "" : kind;
     this.#value("name", thing?.name ?? song.name);
     by("reach").textContent = this.#reach(song);
-    const alone = player.playing && player.what === (look.open === SCORE ? "song" : look.open);
+    const alone = player.playing && player.what === (look.near === SCORE ? "song" : look.near);
     button("alone").querySelector("span")!.textContent = alone
       ? "Stop"
       : !thing
@@ -542,7 +553,7 @@ class App implements Desk {
   /** Say how far a change made here would be heard. */
   #reach(song: Song): string {
     const { look } = this;
-    const thing = look.open && look.open !== SCORE ? find(song, look.open) : undefined;
+    const thing = look.near && look.near !== SCORE ? find(song, look.near) : undefined;
     if (!thing) {
       return `${song.visits.length} ${song.visits.length === 1 ? "visit" : "visits"}. Drag one to move it.`;
     }
@@ -574,7 +585,7 @@ class App implements Desk {
 
   #chips(song: Song): void {
     const { look } = this;
-    const thing = look.open ? find(song, look.open) : undefined;
+    const thing = look.near ? find(song, look.near) : undefined;
     let chips: { label: string; on: boolean; act: () => void }[] = [];
     if (thing?.kind === "section") {
       const visits = song.visits.flatMap((visit, index) => visit.section === thing.id ? [index] : []);

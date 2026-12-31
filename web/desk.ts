@@ -16,11 +16,11 @@ export interface Desk {
   readonly player: Player;
   readonly layout: Layout;
   readonly look: Look;
-  /** Open a ring, or step back to the whole sky with null. */
-  open(id: Id | null, inside?: { item?: number; visit?: number | null }): void;
+  /** Go to a ring, or step back to the whole sky with null. */
+  go(id: Id | null, inside?: { item?: number; visit?: number | null }): void;
   /** Keep a change. A change that can't be made says why and leaves the song alone. */
   keep(change: (song: Song) => Song): void;
-  /** Make something and open it. */
+  /** Make something and go to it. */
   make(change: (song: Song) => Made): void;
   /** Hear a material's own sound, whether or not anything is playing. */
   hear(material: Id, pitches: readonly number[], force?: number, piece?: number): void;

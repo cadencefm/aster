@@ -1,12 +1,12 @@
 // What happens when you drop one thing on another.
 import { bringIn, follow, playThrough, visit } from "../song/edit.ts";
 import { find, type Id, isMaterial, type Song } from "../song/model.ts";
-import { SCORE } from "./layout.ts";
+import { SCORE } from "./seats.ts";
 
 export interface Join {
   /** Shown over the target before you let go. */
   readonly verb: string;
-  readonly run: (song: Song) => { song: Song; open: Id };
+  readonly run: (song: Song) => { song: Song; to: Id };
 }
 
 export function join(song: Song, carried: Id, onto: Id): Join | null {
@@ -16,7 +16,7 @@ export function join(song: Song, carried: Id, onto: Id): Join | null {
     if (thing.kind !== "section") return null;
     return {
       verb: `Play ${thing.name} next`,
-      run: (song) => ({ song: visit(song, thing.id, song.visits.length), open: SCORE }),
+      run: (song) => ({ song: visit(song, thing.id, song.visits.length), to: SCORE }),
     };
   }
   const target = find(song, onto);
@@ -25,7 +25,7 @@ export function join(song: Song, carried: Id, onto: Id): Join | null {
     if (bringIn(song, onto, carried) === song) return null;
     return {
       verb: `Put ${thing.name} in`,
-      run: (song) => ({ song: bringIn(song, onto, carried), open: onto }),
+      run: (song) => ({ song: bringIn(song, onto, carried), to: onto }),
     };
   }
   const [tune, chords] = thing.kind === "chords" ? [target, thing] : [thing, target];
@@ -36,7 +36,7 @@ export function join(song: Song, carried: Id, onto: Id): Join | null {
       verb: `${tune.name} follows ${chords.name}`,
       run: (song) => {
         const made = follow(song, phrase, chords.id);
-        return { song: made.song, open: made.id };
+        return { song: made.song, to: made.id };
       },
     };
   }
@@ -46,7 +46,7 @@ export function join(song: Song, carried: Id, onto: Id): Join | null {
     if (drums !== (player.kind === "beat") || playThrough(song, player.id, sound.id) === song) return null;
     return {
       verb: `Hear ${player.name} through ${sound.name}`,
-      run: (song) => ({ song: playThrough(song, player.id, sound.id), open: player.id }),
+      run: (song) => ({ song: playThrough(song, player.id, sound.id), to: player.id }),
     };
   }
   return null;
