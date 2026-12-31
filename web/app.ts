@@ -173,6 +173,8 @@ class App implements Desk {
   /** Chosen notes stay chosen, but the stretch of rim you chose may not be where they are any more. */
   #travel(way: "undo" | "redo"): void {
     this.look.chosen = { ...this.look.chosen, slice: null };
+    // What was said was about the song as it is now.
+    this.say("");
     this.book[way]();
   }
 

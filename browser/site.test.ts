@@ -103,8 +103,11 @@ Deno.test("a new song leaves the last one in the menu, and you can go back to it
     await press("#menu");
     await press("#discard");
     await page.until(`${song} === null && ${start} && !${playing}`, "an empty sky");
+    const said = "document.querySelector('#message').textContent";
+    assert.equal(await page.ask(said), "First light is gone. Undo brings it back until you close this page.");
     await press("#undo");
     await page.until(`${song}?.things.length > 0 && !${start}`, "the small song without the start over it");
+    assert.equal(await page.ask(said), "");
   });
 });
 
