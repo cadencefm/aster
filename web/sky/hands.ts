@@ -415,8 +415,9 @@ export class Hands {
     return apart(on(ring, 0, 1), at) < 16;
   }
 
+  /** The note or hit under a point. A note you've chosen also has an end to hold. */
   #noteAt(ring: Ring, thing: Written, at: Point): { strike: Strike; end: boolean } | null {
-    const { song } = this.#desk.book;
+    const { book: { song }, look } = this.#desk;
     const steps = cycle(song, thing), span = spanOf(song, thing);
     const spot = where(ring, at);
     let best: { strike: Strike; end: boolean } | null = null, nearest = 15;
@@ -430,8 +431,10 @@ export class Hands {
         continue;
       }
       if (head < nearest) [best, nearest] = [{ strike, end: false }, head];
-      const tail = apart(on(ring, (strike.at + strike.length) / steps, out), at) + 3;
-      if (tail < Math.min(12, nearest)) [best, nearest] = [{ strike, end: true }, tail];
+      if (look.chosen.notes.includes(strike.note)) {
+        const tail = apart(on(ring, (strike.at + strike.length) / steps, out), at) + 3;
+        if (tail < Math.min(12, nearest)) [best, nearest] = [{ strike, end: true }, tail];
+      }
       const along = ((spot.turn - strike.at / steps + 1) % 1) * steps;
       const off = Math.abs(spot.out - out) * ring.r + 6;
       if (along < strike.length && off < nearest) [best, nearest] = [{ strike, end: false }, off];
@@ -821,7 +824,7 @@ export class Hands {
     if (knob) return this.#turn(ring, thing, knob, from);
     const found = this.#noteAt(ring, thing, from);
     if (found && adding) return this.#include(thing, found.strike);
-    if (found?.end) return this.#stretch(ring, thing, found.strike, from);
+    if (found?.end && thing.kind !== "beat") return this.#stretch(ring, thing, found.strike, from);
     if (found) return this.#moveNotes(ring, thing, found.strike, from, song);
     if (where(ring, from).out > RIM) return this.#slice(ring, thing, from);
     if (adding) return this.#sweep(ring, thing, from);
@@ -994,18 +997,25 @@ export class Hands {
     };
   }
 
-  #stretch(ring: Ring, thing: Written, strike: Strike, from: Point): Gesture {
+  #stretch(ring: Ring, thing: Phrase | Follow, strike: Strike, from: Point): Gesture {
     const { book, look } = this.#desk;
     const kept = book.song, steps = cycle(kept, thing), notes = this.#together(strike);
     const { id } = source(kept, thing), turned = winding(ring, from);
+    let dragged = false;
     look.held = { notes, doing: "moving" };
     return {
       move: (at) => {
+        dragged ||= apart(from, at) > SLOP;
+        if (!dragged) return;
         const longer = Math.round(turned(at) * steps);
         this.#length = Math.max(1, Math.round(strike.length + longer));
         book.attempt(shift(kept, id, notes, { longer }).song);
       },
-      end: () => book.keep(),
+      end: () => {
+        if (dragged) return book.keep();
+        // The next note begins where this one ends, so a press there writes it.
+        this.#drawNote(ring, thing, from).end(from);
+      },
     };
   }
 
