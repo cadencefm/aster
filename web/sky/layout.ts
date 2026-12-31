@@ -2,21 +2,11 @@
 // a place in the sky and stays there. Going to one only moves the camera. As a
 // ring grows, what it's wired to drifts in to its edge, and drifts home again
 // as you leave.
-import type { Id, Kind, Song } from "../song/model.ts";
+import type { Id, Song } from "../song/model.ts";
 import { between as distance, part, type View } from "./camera.ts";
 import { apart, between, ease, mix, type Point, type Ring, TAU } from "./ring.ts";
-import { directions, SCORE, type Seat, seats, songPlace } from "./seats.ts";
-
-/** How big each ring is in the sky, before you come any closer. */
-export const sizes: Record<Kind, number> = {
-  phrase: 44,
-  chords: 44,
-  beat: 44,
-  follow: 34,
-  sound: 21,
-  section: 56,
-};
-const SONG = 48;
+import { type Orbits, orbits, sizes } from "./orbits.ts";
+import { directions, SCORE, type Seat, seats } from "./seats.ts";
 
 export interface Stage {
   readonly width: number;
@@ -34,7 +24,7 @@ export interface Shown extends Ring {
 interface Home {
   x: number;
   y: number;
-  readonly size: number;
+  size: number;
   /** New things grow out of the place they were made. */
   grown: number;
 }
@@ -74,7 +64,7 @@ export class Layout {
   #docked = 0;
   #shown = new Map<Id, Shown>();
   readonly #visiting = new Set<Id>();
-  #songPlace: { readonly song: Song; readonly at: Point } | null = null;
+  #sky: { readonly song: Song; readonly orbits: Orbits } | null = null;
 
   #stage: Stage = { width: 800, height: 600, top: 64, bottom: 100 };
   readonly #calm = matchMedia("(prefers-reduced-motion: reduce)");
@@ -134,6 +124,16 @@ export class Layout {
   away(id: Id): boolean {
     if (id === SCORE) return this.#docked > 0.5;
     return this.#visiting.has(id);
+  }
+
+  /** The orbits around the song, in the window. */
+  get orbits(): { readonly middle: Point; readonly scale: number; readonly of: Orbits } | null {
+    const scale = this.#camera.zoom * this.#spread.sky;
+    return this.#sky && { middle: this.#over({ x: 0, y: 0 }), scale, of: this.#sky.orbits };
+  }
+  /** How much a ring has started to matter, from 0 to 1. */
+  holding(id: Id): number {
+    return this.#pulls.get(id)?.hold ?? 0;
   }
 
   /** Where a place in the song is in the window. */
@@ -220,7 +220,7 @@ export class Layout {
   }
   /** Forget where you were looking, for a different song. */
   reset(): void {
-    this.#near = this.#whole = this.#songPlace = null;
+    this.#near = this.#whole = null;
     this.#rest = { on: null };
     this.#spread.sky = 1;
   }
@@ -322,15 +322,11 @@ export class Layout {
   /** Bring every home towards its place in the song. */
   #settle(song: Song, nearer: (now: number, goal: number, scale?: number) => number): void {
     const { sky } = this.#spread, { zoom } = this.#camera;
-    this.#places = new Map(song.things.map((thing) => [thing.id, times(thing.at, sky)]));
-    const kinds = new Map(song.things.map((thing) => [thing.id, sizes[thing.kind]]));
-    if (song.visits.length) {
-      if (this.#songPlace?.song !== song) {
-        this.#songPlace = { song, at: songPlace(song, this.#songPlace?.at ?? null) };
-      }
-      this.#places.set(SCORE, times(this.#songPlace.at, sky));
-      kinds.set(SCORE, SONG);
-    }
+    if (this.#sky?.song !== song) this.#sky = { song, orbits: orbits(song) };
+    const { places, size } = this.#sky.orbits;
+    this.#places = new Map([...places].map(([id, at]) => [id, times(at, sky)]));
+    const kinds = new Map<Id, number>(song.things.map((thing) => [thing.id, sizes[thing.kind]]));
+    kinds.set(SCORE, size);
     for (const id of this.#homes.keys()) if (!this.#places.has(id)) this.#homes.delete(id);
     for (const [id, place] of this.#places) {
       const home = this.#homes.get(id);
@@ -340,6 +336,7 @@ export class Layout {
       }
       home.x = nearer(home.x, place.x, zoom);
       home.y = nearer(home.y, place.y, zoom);
+      home.size = nearer(home.size, kinds.get(id)!, zoom);
       home.grown = nearer(home.grown, 1, 60);
     }
   }
@@ -357,10 +354,20 @@ export class Layout {
     if (!this.#places.size) return { x: 0, y: 0, zoom: 1 };
     const { width, height, top, bottom } = this.#stage;
     const all = [...this.#places].map(([id, place]) => ({ ...place, r: this.#homes.get(id)!.size }));
-    const left = Math.min(...all.map(({ x, r }) => x - r)), right = Math.max(...all.map(({ x, r }) => x + r));
-    const high = Math.min(...all.map(({ y, r }) => y - r)), low = Math.max(...all.map(({ y, r }) => y + r));
+    let left = Math.min(...all.map(({ x, r }) => x - r)), right = Math.max(...all.map(({ x, r }) => x + r));
+    let high = Math.min(...all.map(({ y, r }) => y - r)), low = Math.max(...all.map(({ y, r }) => y + r));
+    // Once there's a song, it stays in the middle.
+    if (this.#places.has(SCORE)) {
+      right = Math.max(right, -left);
+      low = Math.max(low, -high);
+      [left, high] = [-right, -low];
+    }
     const zoom = Math.min((width - 130) / (right - left), (height - top - bottom - 90) / (low - high));
-    return { x: (left + right) / 2, y: (high + low) / 2, zoom: between(zoom, 0.15, 1.1) };
+    return {
+      x: (left + right) / 2,
+      y: (high + low) / 2,
+      zoom: between(zoom, 0.15, Math.min(1.1, this.reach * NOTICED * 0.96 / 72)),
+    };
   }
 
   /** Let each ring that matters from here gather what it's wired to. */
