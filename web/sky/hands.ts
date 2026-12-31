@@ -415,30 +415,30 @@ export class Hands {
     return apart(on(ring, 0, 1), at) < 16;
   }
 
-  /** The note or hit under a point. A note you've chosen also has an end to hold. */
-  #noteAt(ring: Ring, thing: Written, at: Point): { strike: Strike; end: boolean } | null {
+  /**
+   * The note or hit under a point. A note that shows its handles also has an end to hold. The last half
+   * step of a note is `spare`, because a press there means the step after it. Nothing is when you aren't writing.
+   */
+  #noteAt(ring: Ring, thing: Written, at: Point, spare = 0.5): { strike: Strike; end: boolean } | null {
     const { book: { song }, look } = this.#desk;
     const steps = cycle(song, thing), span = spanOf(song, thing);
-    const spot = where(ring, at);
+    const spot = where(ring, at), ends = handled(ring, song, thing, span, look.chosen);
     let best: { strike: Strike; end: boolean } | null = null, nearest = 15;
     for (const strike of strikes(song, thing)) {
       const out = rowOf(song, thing, span, strike);
       const head = apart(on(ring, strike.at / steps, out), at);
-      if (thing.kind === "beat") {
-        // Leave room to press the empty step beside a hit.
-        const reach = Math.PI * out * ring.r / steps;
-        if (head < Math.min(nearest, Math.max(6, reach))) [best, nearest] = [{ strike, end: false }, head];
-        continue;
-      }
-      if (head < nearest) [best, nearest] = [{ strike, end: false }, head];
-      if (look.chosen.notes.includes(strike.note)) {
+      // Leave room to press the empty step beside it.
+      const reach = Math.PI * out * ring.r / steps;
+      if (head < Math.min(nearest, Math.max(6, reach))) [best, nearest] = [{ strike, end: false }, head];
+      if (thing.kind === "beat") continue;
+      if (ends.includes(strike)) {
         const tail = apart(on(ring, (strike.at + strike.length) / steps, out), at) + 3;
         if (tail < Math.min(12, nearest)) [best, nearest] = [{ strike, end: true }, tail];
       }
       const along = ((spot.turn - strike.at / steps + 1) % 1) * steps;
       const off = Math.abs(spot.out - out) * ring.r + 6;
-      // A press nearer the step after a note writes there.
-      if (Math.round(along) < strike.length && off < nearest) [best, nearest] = [{ strike, end: false }, off];
+      const over = Math.floor(along + spare) % steps < strike.length;
+      if (over && off < nearest) [best, nearest] = [{ strike, end: false }, off];
     }
     return best;
   }
@@ -1015,7 +1015,8 @@ export class Hands {
       end: () => {
         if (dragged) return book.keep();
         // The next note begins where this one ends, so a press there writes it.
-        this.#drawNote(ring, thing, from).end(from);
+        const next = on(ring, (strike.at + strike.length) / steps, where(ring, from).out);
+        this.#drawNote(ring, thing, next).end(next);
       },
     };
   }
@@ -1318,7 +1319,7 @@ export class Hands {
       if (corner !== null) this.#desk.keep((song) => removeCorner(song, thing.id, corner));
       return;
     }
-    const note = isWritten(thing) ? this.#noteAt(ring, thing, at) : null;
+    const note = isWritten(thing) ? this.#noteAt(ring, thing, at, 0) : null;
     if (note) this.#desk.keep((song) => takeOut(song, source(song, thing as Written).id, [note.strike.note]));
   }
 
@@ -1335,7 +1336,7 @@ export class Hands {
       ? find(book.song, look.near)
       : undefined;
     const note = !closer && !wider && this.#scroll !== "view" && isWritten(thing)
-      ? this.#noteAt(layout.ring(thing.id)!, thing, at)
+      ? this.#noteAt(layout.ring(thing.id)!, thing, at, 0)
       : null;
     this.#scroll ??= note ? "loudness" : "view";
     clearTimeout(this.#settling);
