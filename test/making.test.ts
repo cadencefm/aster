@@ -33,6 +33,8 @@ function two(): { song: Song; bell: Id; pad: Id } {
   return { song, bell: bell!, pad: pad! };
 }
 const same = (song: Song) => assert.deepEqual(read(write(song)), song);
+/** What a sound does when it plays, whichever waves and filters it does it with. */
+const runs = (song: Song, id: Id) => patchOf(song, id).stages.map((stage) => ({ ...stage, of: null }));
 const names = (song: Song, ids: readonly Id[]) => ids.map((id) => find(song, id)!.kind);
 
 Deno.test("a sound keeps what only it uses, and a kit keeps its drums", () => {
@@ -66,7 +68,7 @@ Deno.test("splitting something off sounds the same until you change it, and then
   const { song, bell, pad } = two(), filter = get(song, pad, "sound").through.at(-1)!;
   const shared = share(song, filter, bell), own = unshare(shared, filter, bell);
   same(own.song);
-  for (const id of [bell, pad]) assert.deepEqual(patchOf(own.song, id), patchOf(shared, id));
+  for (const id of [bell, pad]) assert.deepEqual(runs(own.song, id), runs(shared, id));
   const changed = changeMaking(own.song, own.id, "filter", { cutoff: 4321 });
   assert.notDeepEqual(patchOf(changed, bell), patchOf(shared, bell));
   assert.deepEqual(patchOf(changed, pad), patchOf(shared, pad));
@@ -137,7 +139,7 @@ Deno.test("a melody can have its own copy of a sound, and a drum can be played b
   const own = ownSound(shared, bell, melody!);
   same(own.song);
   assert.deepEqual(users(own.song, own.id), [melody]);
-  assert.deepEqual({ ...patchOf(own.song, own.id), of: bell }, patchOf(shared, bell));
+  assert.deepEqual(runs(own.song, own.id), runs(shared, bell));
   const beat = addBeat(song), kit = get(beat.song, get(beat.song, beat.id, "beat").sound, "kit");
   const drummed = playThrough(beat.song, melody!, kit.sounds[0]!);
   same(drummed);

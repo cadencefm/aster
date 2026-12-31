@@ -229,7 +229,7 @@ function drones(onStrip: boolean): void {
         rings: false,
         stages: [
           { kind: "envelope", rise: 0.05, fall: 1, hold: 1, tail: 0.1 },
-          { kind: "wave", shape: "sine", ratio: 1, cents: 0, level: 0.3 },
+          { kind: "wave", of: "w", shape: "sine", ratio: 1, cents: 0, level: 0.3 },
           { kind: "level", hears: [1], by: 0, level: 1 },
         ],
       }],

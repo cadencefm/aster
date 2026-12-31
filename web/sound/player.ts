@@ -44,7 +44,7 @@ export class Player {
       sounds.some((each, i) => each !== this.#sounds[i]);
     if (changed) {
       this.#sounds = sounds;
-      this.#kits = kits(song);
+      this.#kits = kits({ things: sounds });
     }
     const now = this.position;
     this.#plan = plan(song, this.what);

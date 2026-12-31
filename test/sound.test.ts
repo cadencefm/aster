@@ -71,7 +71,7 @@ const plain = (wave: "saw" | "square" | "triangle"): Patch => ({
   rings: false,
   stages: [
     { kind: "envelope", rise: 0.005, fall: 1, hold: 1, tail: 0.1 },
-    { kind: "wave", shape: wave, ratio: 1, cents: 0, level: 0.5 },
+    { kind: "wave", of: "w", shape: wave, ratio: 1, cents: 0, level: 0.5 },
     { kind: "level", hears: [1], by: 0, level: 1 },
   ],
 });
@@ -79,7 +79,8 @@ const plain = (wave: "saw" | "square" | "triangle"): Patch => ({
 Deno.test("a layer that is a sound fades by itself, and the note ends when everything in it has", () => {
   const life = (fall: number, hold = 0) =>
     ({ kind: "envelope", rise: 0.001, fall, hold, tail: 0.05 }) as const;
-  const tone = (ratio: number) => ({ kind: "wave", shape: "sine", ratio, cents: 0, level: 0.5 }) as const;
+  const tone = (ratio: number) =>
+    ({ kind: "wave", of: "w", shape: "sine", ratio, cents: 0, level: 0.5 }) as const;
   const drum = (fall: number): Patch => ({
     of: "s",
     rings: true,
@@ -251,7 +252,7 @@ Deno.test("a note that makes room for another fades from where it was", () => {
     rings: false,
     stages: [
       { kind: "envelope", rise: 0.5, fall: 1, hold: 1, tail: 0.1 },
-      { kind: "wave", shape: "sine", ratio: 1, cents: 0, level: 0.5 },
+      { kind: "wave", of: "w", shape: "sine", ratio: 1, cents: 0, level: 0.5 },
       { kind: "level", hears: [1], by: 0, level: 0.02 },
     ],
   };
