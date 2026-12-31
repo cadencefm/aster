@@ -53,8 +53,10 @@ sounds in this sky. Read it before adding either, and add what you learn.
 - Have someone who didn't write it read all of it once, and try to break it. They pick the change someone is
   likely to make next, take the most tempting wrong turn, and see whether anything stops them. They also ask
   what was changed only to satisfy a check.
-- A problem they report says how to make it happen. Make it happen yourself before you fix it, and try the
-  same thing again after.
+- A problem they report says how to make it happen. Make it happen yourself before you fix it or write it
+  down, because it may have changed since they looked. Try the same thing again after.
+- What you found and didn't fix goes in an [issue](CONTRIBUTING.md#find-something-to-do), so nobody has to
+  find it twice.
 - Say what you checked and what you couldn't. A test can show that a sound stayed the same, but only listening
   says whether it's any good.
 

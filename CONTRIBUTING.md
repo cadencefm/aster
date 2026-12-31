@@ -10,6 +10,16 @@ deno task dev
 
 Then open <http://localhost:8010>, and reload the page after a change.
 
+## Find something to do
+
+[Issues](https://github.com/cadencefm/aster/issues) are what we know about and haven't done, and
+[milestones](https://github.com/cadencefm/aster/milestones) say what each release should let someone do. An
+issue marked "design" needs talking through before anyone builds it.
+
+Each issue is one thing you could check when it's done. It says what someone runs into, how to make that
+happen and where to start looking. Before you add one, make it happen on the newest version, and see whether
+it's already there.
+
 ## Make a change
 
 Start from something you wanted to do in a song and couldn't, or that took you out of the music. Say what
