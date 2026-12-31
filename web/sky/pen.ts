@@ -36,7 +36,7 @@ export class Pen {
   arc(ring: Ring, from: number, to: number, out: number, stroke: string, width: number) {
     const c = this.c;
     c.beginPath();
-    c.arc(ring.x, ring.y, Math.max(0, out * ring.r), radians(from), radians(to));
+    c.arc(ring.x, ring.y, Math.max(0, out * ring.r), radians(ring, from), radians(ring, to));
     c.strokeStyle = stroke;
     c.lineWidth = width;
     c.stroke();
@@ -54,7 +54,7 @@ export class Pen {
     for (const { from, to, out } of each) {
       const start = on(ring, from, out);
       c.moveTo(start.x, start.y);
-      c.arc(ring.x, ring.y, Math.max(0, out * ring.r), radians(from), radians(to));
+      c.arc(ring.x, ring.y, Math.max(0, out * ring.r), radians(ring, from), radians(ring, to));
     }
     c.strokeStyle = stroke;
     c.lineWidth = width;
@@ -72,8 +72,8 @@ export class Pen {
   wedge(ring: Ring, from: number, to: number, inner: number, outer: number, fill: string) {
     const c = this.c;
     c.beginPath();
-    c.arc(ring.x, ring.y, outer * ring.r, radians(from), radians(to));
-    c.arc(ring.x, ring.y, inner * ring.r, radians(to), radians(from), true);
+    c.arc(ring.x, ring.y, outer * ring.r, radians(ring, from), radians(ring, to));
+    c.arc(ring.x, ring.y, inner * ring.r, radians(ring, to), radians(ring, from), true);
     c.closePath();
     c.fillStyle = fill;
     c.fill();

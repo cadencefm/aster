@@ -39,6 +39,7 @@ export function emptySong(name = "New song"): Song {
     tempo: 104,
     tonic: 2,
     scale: "major",
+    swing: 0,
     level: 0.7,
     room: 2.4,
     echo: 3,

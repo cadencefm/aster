@@ -26,6 +26,8 @@ export interface Phrase extends Named {
   readonly kind: "phrase";
   readonly steps: number;
   readonly octave: number;
+  /** How late every second step is. Left out, it swings as the song does. */
+  readonly swing?: number;
   readonly notes: readonly Note[];
   readonly sound: Id;
 }
@@ -64,6 +66,8 @@ export interface Hit {
 export interface Beat extends Named {
   readonly kind: "beat";
   readonly steps: number;
+  /** How late every second step is. Left out, it swings as the song does. */
+  readonly swing?: number;
   readonly hits: readonly Hit[];
   readonly sound: Id;
 }
@@ -194,6 +198,8 @@ export interface Song {
   readonly tempo: number;
   readonly tonic: number;
   readonly scale: Scale;
+  /** How late every second step is, as a share of a step. */
+  readonly swing: number;
   readonly level: number;
   /** Seconds the room takes to fall by 60 dB. */
   readonly room: number;
@@ -209,6 +215,7 @@ export const limits = {
   tempo: [40, 220],
   degree: [-10, 21],
   octave: [-3, 3],
+  swing: [0, 0.5],
   root: [-3, 3],
   chords: 32,
   notes: 512,
