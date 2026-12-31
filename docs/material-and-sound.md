@@ -22,7 +22,7 @@ you can see it's one idea in many places and not many copies.
 
 ### An operation is a ring
 
-A melody that follows chords is the only operation Aster has, and it's a good pattern for the rest:
+A melody that follows chords is the only one of these Aster has, and it's a good pattern for the rest:
 
 - It takes other rings in and gives one back, so anything that takes a melody can take the result.
 - You can come close and see and hear the result. It's never a setting hidden somewhere else.
@@ -62,6 +62,21 @@ inside the section, the way a wave that only one sound uses lives inside that so
 would move out into the sky and become a ring. If anything could be a chain or a stack, a verse and chorus
 could be one thing you place twice, and a melody could be an opening phrase and an answer that are written
 separately.
+
+Drive is the first bead. Building it settled a few things:
+
+- **A bead and a ring are the same thing at two distances.** On one line, the bead is all there is, and going
+  to it opens it up. Used on several lines, it has a ring in the sky and a bead on each line. Nobody chooses
+  which, just as with the pieces of a sound.
+- **The part holds the list, in order.** The drive only knows what it does. That gives one section or one
+  visit its own way through without copying anything.
+- **Order is place.** Slide one bead past another and you hear the change.
+- **Putting it on reaches further than taking it off.** From a melody, a drive goes on everywhere the melody
+  plays. Pulling a bead off a line only changes that section. The words say so, but it could still surprise
+  people.
+
+It leaves one question open for changes to notes. A bead near the melody could mean "everywhere this plays"
+and one near the section "only here". For now all the beads on a line belong to that section.
 
 ### A melody that answers itself
 
@@ -202,14 +217,15 @@ part in a section, not to a ring of their own.
 
 ### Notes jump, sound flows
 
-Lines carry two different things. Notes are moments, and they already travel as sparks. Sound is continuous,
-so its lines could glow with how loud they are right now. You'd be able to see where the notes turn into sound
-and where the sound goes quiet.
+Lines carry two different things. Notes are moments, and they already travel as sparks. Sound is continuous.
+Up close, a line is thin while it carries notes and thick once it carries sound, with a dot where one becomes
+the other. Beads for notes would go before the dot, and beads for sound go after it.
+
+The thick part could also glow with how loud it is right now, so you'd see where the sound goes quiet.
 
 ### Effects, shared rooms and feedback
 
-- An effect on one part has one input, so it's a **bead on its line**, like a transposition is. Order on the
-  line is order in the sound.
+- An effect on one part has one input, so it's a **bead on its line**. Drive works that way.
 - A room or echo that many parts share could sit on an orbit between the core and its sections, since that's
   what the sound passes on its way to the middle. How heavy a part's line is there would be how much it sends.
 - Every line runs clockwise. **Feedback could be the one line that runs the other way**, so you'd never
@@ -217,14 +233,38 @@ and where the sound goes quiet.
   the line. A melody that answers itself is the same shape, so one gesture could do both: send a line back to
   where it came from, then choose how much later.
 - Nothing hidden still applies. A filter that stops feedback building up is a bead you can see and take off.
+  Today the echo feeds a little into the room by an amount you can't see or change, and that needs a line too.
+
+### A mixer in the same sky
+
+The words a mixer uses for its wiring could all be lines and stops:
+
+| In a mixer | Here                                                                     |
+| ---------- | ------------------------------------------------------------------------ |
+| Insert     | A bead on one line                                                       |
+| Send       | A line from a part to a shared ring, heavier the more it sends           |
+| Return     | That ring's own line in to the core                                      |
+| Group      | A ring that several lines go into and one comes out of                   |
+| Side-chain | A line from the kick to a bead on the bass, so you see what ducks what   |
+| Fader      | How heavy the line is, which you could pull on, with the number close by |
+
+A side-chain is the interesting one, because the line doesn't carry sound to the core. It carries how loud
+something is to something else, which is what an envelope or a shape does already. So a bead that something
+else moves might be all it takes.
+
+Sharing a drive shares its recipe: each part runs its own copy. A compressor on a group has to share the
+sound, or the parts won't push each other down. That's when the difference between those two will need to
+show.
 
 ## What could go wrong
 
 - **The line shows a part going to its section, but its sound hangs off the outside.** The real path is notes,
-  then sound, then section. That's fine until there are effects, because a bead has to be before or after the
-  sound. Two kinds of line, or a clear point where one becomes the other, might settle it.
-- **Beads could crowd a line** the way names crowd a small sky. They'd need the same answer: gather up when
-  there's no room, spread out as you come closer.
+  then sound, then section. The dot on the line says where it turns into sound, but not which sound that is.
+- **Beads could crowd a line** the way names crowd a small sky. A part can have up to four, which fits. More
+  would need to gather up when there's no room and spread out as you come closer.
+- **How hard something goes in isn't on the bead.** Two parts can share a drive and be pushed very
+  differently, because one is louder to begin with. A part's level comes after its drives, so it can't help.
+  The amount may belong to the line, as it does for an envelope.
 - **Three operations deep, writing through may surprise people.** You press one note and something two rings
   away changes. The bar saying where a change goes may not be enough.
 - **Some patches aren't trees.** A pair that shake each other can share a ring. A mix where everything reaches
@@ -244,9 +284,11 @@ Each is small and answers one question.
 | Start a beat later in one section, as a bead on its line | You can tell what's different from the whole sky, without opening it |
 | Give one visit its own last bar                          | You never wonder whether you've changed the others                   |
 | Let a tune take a beat's rhythm                          | You can write in the result and guess right about what will change   |
-| Put one effect on one line                               | You can see it's there, hear it, and take it off in one move         |
+| Drop a filter that opens to a pattern on a line          | One bead can hold a small ring of its own and still read as one      |
+| Duck the bass with the kick                              | You can see what's ducking what before you hear it                   |
 
-I'd do the bead next. Shapes are in, and drawing one can only be judged by hand.
+Shapes and the first bead are in: a drive you can see, hear and take off in one move. How they feel can only
+be judged by hand.
 
 ## What a fifteen-minute song showed
 
@@ -262,9 +304,14 @@ It isn't in this repository, because we can't license the music.
 - **A shape does what a hand on the knob did.** One bass line rides its filter for the whole piece. Drawn as
   27 shapes, its brightness swings about as far as the original's, where one fixed setting hardly moved.
 
+- **Drive was most of what one bass line was missing.** With one drive on it in every section, its balance of
+  low and high came about twice as close to the original, and its notes stand out as sharply as they should.
+  The same drive on the 808 took it further away, because in the original a compressor follows it and gives
+  the drums back their edge.
+
 What it still couldn't say, roughly in the order you'd miss it:
 
-1. Drive, and a filter that opens to a pattern. Both sit on a part, so they're the first two beads to try.
+1. A filter that opens to a pattern, and a compressor. Both sit on a part, so they're beads.
 2. Level, side and echo that move during a section, not only from one visit to the next.
 3. The same melody three semitones lower, without writing it again. That's a bead too.
 4. An echo that has a place and movement of its own.

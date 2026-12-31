@@ -23,7 +23,7 @@ export function onLine(bead: Bead, from: Ring, to: Ring): Ring {
 
 /** A bead in the sky, where its line turns in to the section. Each line has a lane, so this says which one it's on. */
 export function onLane(bead: Bead, to: Point, middle: Point, out: number, scale: number): Ring {
-  const r = FAR * between(scale * 1.7, 0.3, 1);
+  const r = FAR * between(scale * 1.7, 0.55, 1);
   const angle = Math.atan2(to.x - middle.x, middle.y - to.y) +
     (bead.place - (bead.of - 1) / 2) * r * 2.4 / Math.max(1, out);
   return { x: middle.x + Math.sin(angle) * out, y: middle.y - Math.cos(angle) * out, r };

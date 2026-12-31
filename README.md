@@ -117,6 +117,32 @@ a filter and press **A** to have it follow a shape you have. A filter opens, and
 | Flip it, reverse it or halve it   | W                                                |
 | Take it out of one section        | Go to the section, press the shape in it, then X |
 
+### Drive a part
+
+Drive pushes a part up against a ceiling until it flattens. A little warms it, and a lot turns a smooth bass
+into a buzz.
+
+Go to a melody or beat, press **D** for **Drive it**, and try the four kinds. You can do it while the song
+plays. It goes on as a **bead**, sitting on the line between the melody and each section that plays it. The
+line is thin while it carries notes and thick once they've become sound, and the bead sits on the thick part.
+
+To drive a part in one section only, go to the section, press the part, then **S**. With **2nd** picked, only
+the second time is driven.
+
+Go to the drive itself to see what it does. A wave grows as it goes round the ring, until it hits the ceiling
+and goes flat. Drag the handle where that happens: back towards the top to push harder, in or out to change
+how loud it comes out.
+
+| To do this                             | Use                                                        |
+| -------------------------------------- | ---------------------------------------------------------- |
+| Put several on, and change their order | Slide a bead past another. You hear them in that order.    |
+| Take one off                           | Pull the bead off its line, or right-click it              |
+| Put something else through it          | Drop the bead on another melody or beat, or D in the drive |
+| Give one section its own copy          | **Split it off** in the drive                              |
+
+A drive that several lines use has a ring in the open sky, and an orange stop at every section where something
+goes through it. Point at it to light them all.
+
 ### Keys
 
 The four keys around a ring always say what comes next. Undo covers everything, including starting a new song.
@@ -175,8 +201,8 @@ its own view. The core waits in the corner whenever it's out of sight.
 
 ## What it can't do yet
 
-Recorded audio, shapes that move a part's level or its room and echo, effects of your own, ducking, groups,
-adding a drum to a kit, and a part that starts partway through a section.
+Recorded audio, shapes that move a part's level or its room and echo, effects other than drive, room and echo,
+ducking, groups, adding a drum to a kit, and a part that starts partway through a section.
 
 [Material and sound](docs/material-and-sound.md) collects ideas for where it could go next.
 

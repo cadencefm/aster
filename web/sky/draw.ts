@@ -291,7 +291,7 @@ export class Painter {
       if (shine < 0.01) continue;
       const hex = colour(song, find(song, drive)!);
       if (lit || playing) this.#pen.glow(hung, r * 2.6, hex, 0.5 * shine);
-      this.#pen.disc(hung, r + 1.6, sheer("#0b1020", shine));
+      this.#pen.disc(hung, r + Math.min(1.6, r * 0.4), sheer("#0b1020", shine));
       this.#pen.disc(hung, r * (r > 5 ? 0.45 : 1), sheer(hex, shine));
       if (r > 5) this.#pen.circle(hung, r, sheer(hex, shine), 1.6);
     }
