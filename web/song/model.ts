@@ -192,7 +192,7 @@ export const limits = {
   chords: 32,
   notes: 512,
   parts: 12,
-  visits: 64,
+  visits: 512,
   things: 1024,
   name: 40,
   layers: 8,
@@ -210,8 +210,22 @@ export function clamp(value: number, low: number, high: number): number {
   return Math.min(high, Math.max(low, value));
 }
 
+/** A song never changes, so what's worked out from one, or from part of one, is kept with it. */
+export function once<From extends object, T>(work: (from: From) => T): (from: From) => T {
+  const known = new WeakMap<From, { readonly found: T }>();
+  return (from) => {
+    const already = known.get(from);
+    if (already) return already.found;
+    const found = work(from);
+    known.set(from, { found });
+    return found;
+  };
+}
+
+const byId = once((things: readonly Thing[]) => new Map(things.map((thing) => [thing.id, thing])));
+
 export function find(song: Pick<Song, "things">, id: Id): Thing | undefined {
-  return song.things.find((thing) => thing.id === id);
+  return byId(song.things).get(id);
 }
 
 /** Look up a reference that a valid song always resolves. */
@@ -248,18 +262,6 @@ export function soundOf(song: Song, material: Material): Id {
   return material.kind === "follow" ? get(song, material.phrase, "phrase").sound : material.sound;
 }
 
-/** A song never changes, so what's worked out from one is kept with it. */
-function once<T>(work: (song: Song) => T): (song: Song) => T {
-  const known = new WeakMap<Song, { readonly found: T }>();
-  return (song) => {
-    const already = known.get(song);
-    if (already) return already.found;
-    const found = work(song);
-    known.set(song, { found });
-    return found;
-  };
-}
-
 export interface Wire {
   readonly from: Id;
   readonly to: Id;
@@ -268,7 +270,7 @@ export interface Wire {
 }
 type Moves = "bends" | "shakes" | "fades" | "opens";
 
-export const wires = once((song): readonly Wire[] =>
+export const wires = once((song: Song): readonly Wire[] =>
   song.things.flatMap((thing): Wire[] => {
     const to = thing.id;
     switch (thing.kind) {
@@ -345,7 +347,7 @@ export function relinked(thing: Thing, link: (id: Id) => Id): Thing {
 }
 
 /** What each thing points at, and what points at it. A melody needs its sound, and a section what it plays. */
-const links = once((song) => {
+const links = once((song: Song) => {
   const needs = new Map<Id, Set<Id>>(song.things.map((thing) => [thing.id, new Set()]));
   const users = new Map<Id, Set<Id>>(song.things.map((thing) => [thing.id, new Set()]));
   for (const { from, to, verb } of wires(song)) {
@@ -373,7 +375,7 @@ export function soundsOf(song: Song, id: Id): Id[] {
  * its drums and what only they share. Anything used more widely belongs to nobody,
  * and keeps whatever only it needs, like the envelope that opens a shared filter.
  */
-export const keepers = once((song): ReadonlyMap<Id, Id> => {
+export const keepers = once((song: Song): ReadonlyMap<Id, Id> => {
   const kinds = new Map(song.things.map((thing) => [thing.id, thing.kind]));
   const kitOf = (sound: Id) => {
     const [kit, ...others] = users(song, sound);

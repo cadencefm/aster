@@ -4,7 +4,7 @@ import { part } from "../web/sky/camera.ts";
 import { Layout } from "../web/sky/layout.ts";
 import { orbits } from "../web/sky/orbits.ts";
 import { CORE, neighbours, seats } from "../web/sky/seats.ts";
-import { type Id, keepers, kept } from "../web/song/model.ts";
+import { type Id, keepers, kept, limits } from "../web/song/model.ts";
 
 const TAU = Math.PI * 2;
 
@@ -40,10 +40,10 @@ Deno.test("neighbours keep their order around the ring, however unevenly they ar
   assert.deepEqual(placed.map(([id]) => Number(id)), bars.map((_, i) => (first + i) % bars.length));
 });
 
-/** A layout that has settled on First light. Without motion, each frame arrives straight away. */
-function settled() {
+/** A layout that has settled on a song. Without motion, each frame arrives straight away. */
+function settled(song = firstLight()) {
   Object.assign(globalThis, { matchMedia: () => ({ matches: true }) });
-  const layout = new Layout(), song = firstLight(), { places } = orbits(song);
+  const layout = new Layout(), { places } = orbits(song);
   const settle = () => {
     while (!layout.advance(song, null, 1));
   };
@@ -293,4 +293,27 @@ Deno.test("spreading things apart never takes a sound away from what it keeps", 
   layout.spread(2.5, layout.centre);
   settle();
   beside().forEach((far, i) => assert.ok(close(far, before[i]!)));
+});
+
+Deno.test("however long a song gets, you can step back far enough to see all of it", () => {
+  const small = firstLight(), [section] = small.things.filter((thing) => thing.kind === "section");
+  const many = Array.from({ length: limits.visits }, (_, i) => ({ ...section!, id: `long${i}` }));
+  const song = {
+    ...small,
+    things: [...small.things, ...many],
+    visits: many.map(({ id }) => ({ id: `to ${id}`, section: id, changes: {} })),
+  };
+  const { layout, settle } = settled(song);
+  const inside = () =>
+    many.every(({ id }) => {
+      const { x, y, r } = layout.ring(id)!;
+      return x > r && x < 800 - r && y > r && y < 600 - r;
+    });
+  assert.ok(inside(), "the whole sky has room for it");
+  layout.zoom(8, layout.centre);
+  settle();
+  assert.ok(!inside());
+  for (let i = 0; i < 80; i++) layout.zoom(0.9, layout.centre);
+  settle();
+  assert.ok(inside(), "and you can get back to it by hand");
 });

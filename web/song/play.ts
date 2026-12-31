@@ -8,6 +8,7 @@ import {
   type Id,
   isMaterial,
   type Material,
+  once,
   type Part,
   partOn,
   type Phrase,
@@ -279,7 +280,7 @@ export interface Spot {
 }
 
 /** Each visit with the step it starts on. */
-export function spots(song: Song): Spot[] {
+export const spots = once((song: Song): readonly Spot[] => {
   let start = 0;
   return song.visits.map((visit, index) => {
     const section = get(song, visit.section, "section");
@@ -287,7 +288,7 @@ export function spots(song: Song): Spot[] {
     start += section.bars * STEPS_PER_BAR;
     return spot;
   });
-}
+});
 
 export function spotAt(song: Song, step: number): Spot | undefined {
   return spots(song).findLast((spot) => spot.start <= step);
