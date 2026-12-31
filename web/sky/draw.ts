@@ -772,11 +772,13 @@ export class Painter {
       const angle = way
         ? Math.atan2((ring.y - middle.y) * way, (ring.x - middle.x) * way) + aside
         : Math.PI / 2;
+      // Round the ring you're at, a name is on the far side of its own ring, where no line reaches it.
+      const beyond = ring.y < layout.centre.y ? -ring.r - 13 : ring.r + 15;
       const spot = (more: number, turn = 0) => {
         const x = Math.cos(angle + turn), y = Math.sin(angle + turn);
         return {
           x: ring.x + mix(x * (ring.r + 9 + more + wide / 2), 0, layout.gathered),
-          y: ring.y + mix(y * (ring.r + 13 + more), ring.r + 15, layout.gathered),
+          y: ring.y + mix(y * (ring.r + 13 + more), beyond, layout.gathered),
           wide,
         };
       };
