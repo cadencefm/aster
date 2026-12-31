@@ -1,0 +1,182 @@
+# Material and sound: where this could go
+
+These are working notes, not decisions. They say what already works in Aster, what it suggests for changing
+material and for designing sounds, and what we'd have to try to find out. Change them as we learn.
+
+## What the sky already says
+
+Four rules have held up so far. New ideas should keep them, or have a good reason not to.
+
+1. **Round is time.** One turn of a melody is its steps, one turn of a section its bars, one turn of the song
+   all of it, and one turn of a sound the life of a single note.
+2. **Out is more.** Higher in a melody, brighter or louder in a sound.
+3. **The middle is what you hear.** What it's made of is further out. Follow any line inwards and you end up
+   at the song.
+4. **Each thing is written once.** A line shows every place it's used: heavy where it plays, thin where it
+   only passes.
+
+The sky is also a map of reuse. When a melody plays, its notes leave along every line that uses it at once, so
+you can see it's one idea in many places and not many copies.
+
+## Changing material
+
+### An operation is a ring
+
+A melody that follows chords is the only operation Aster has, and it's a good pattern for the rest:
+
+- It takes other rings in and gives one back, so anything that takes a melody can take the result.
+- You can come close and see and hear the result. It's never a setting hidden somewhere else.
+- Its inputs stay live. Change the chords and the tune moves.
+- **You can write through it.** Press where you want to hear a note and Aster works out what to write in the
+  melody underneath.
+
+The last one matters most. An operation that can be run backwards keeps the result as writable as the source.
+One that can't, such as leaving notes out by chance, has to say so and take you to the source instead.
+
+### Two inputs make a ring, one makes a bead
+
+If every operation were a ring, a song with a few turned and transposed parts would fill the sky. Most of
+those have one input and belong to one use: _this_ bass, an octave down, in _this_ section.
+
+So a change with one input could be a **bead on the line** between the thing and where it plays. It sits where
+it acts, you can slide it along or pull it off, and the melody at the other end isn't touched. A change with
+two or more inputs is somewhere lines meet, so it's a ring. A bead that turns out to be useful in several
+places can be pulled out into a ring of its own.
+
+| Change              | Inputs       | What you'd do                                       | Can you write through it?    |
+| ------------------- | ------------ | --------------------------------------------------- | ---------------------------- |
+| Start later         | One          | Turn the whole ring by its rim                      | Yes                          |
+| Higher or lower     | One          | Pull every note outwards together                   | Yes                          |
+| Faster or slower    | One          | Pull the length handle with a key held              | Yes, on the steps it can hit |
+| Backwards           | One          | Spin it anticlockwise                               | Yes                          |
+| Same, but different | One          | Change notes in one place only                      | Yes, that's what it's for    |
+| Fewer notes         | One          | Thin it until the pulse is right                    | Only the notes that are left |
+| Follow chords       | Tune, chords | Drop one on the other                               | Yes, today                   |
+| Follow a rhythm     | Tune, beat   | Drop a beat on a tune: its notes, the beat's timing | Pitch here, timing there     |
+| One after another   | Two or more  | Drop a ring on another's rim                        | Yes, each slice is its own   |
+| All together        | Two or more  | Drop a ring on another's middle                     | Yes, each layer is its own   |
+
+The last two are already here under other names. The song is a chain of sections and a section is a stack of
+parts. If anything could be a chain or a stack, a verse and chorus could be one thing you place twice, and a
+melody could be an opening phrase and an answer that are written separately.
+
+### How far a change reaches
+
+There are three answers to "change this note", and you should always be able to tell which one you're giving:
+
+- **Everywhere.** You're at the thing itself. The bottom bar already lists where a change will be heard.
+- **Only here.** You came to it from one place, so it keeps the difference there. A second visit to a section
+  does this today for silence and octave.
+- **A new thing.** You wanted a copy.
+
+"Only here" is the one to grow. If a use can hold different notes the way a visit holds a different octave, a
+fill in bar 8 no longer needs a second beat. The difference should be drawn, so a line that isn't quite the
+melody it comes from looks that way.
+
+### Choosing is where it starts
+
+Choosing some notes gives you the piece of material to work on: move it, repeat it, or make it a thing of its
+own. Later that's also how you'd say "only these" to any operation, or pull a slice out into the sky and chain
+it back in.
+
+### Limits worth keeping
+
+- A thing has to know how long it is before it plays. Every ring, line and orbit depends on that, and so does
+  drawing a song you haven't heard yet.
+- Material can't go round in a circle. A melody can't follow something made from itself. Sound can, through a
+  delay, and that's a different kind of line.
+- A note before the start of its thing, such as a pickup, needs an answer to "what if it starts before the
+  song?" Letting a section start its parts partway through gets most of the way without asking.
+
+## Designing sounds
+
+### It's already the same shape
+
+A sound is a list of stages that each hear earlier ones: waves, noise, filters, levels and the envelopes that
+move them. That's a small network with one end you listen to. By rule 3, that end goes in the middle, what it
+hears goes round it, and what those hear goes further out. **Come closer to a sound and it could open into a
+sky of its own**, with the same camera, the same lines and nothing new to learn.
+
+Rule 1 still works in there. One turn is one note's life, so every stage can draw what it does over that life:
+a filter how bright it is, a level how loud, a wave how its pitch falls. You'd see a kick's pitch drop and its
+click line up at the top of their rings.
+
+### A modulator is a line with stops
+
+This is the idea I'd try first. The usual way to show an envelope or a wobble moving several things is a
+table, or a cable to each. We already have something better: one thing, one line, a stop at everything it
+reaches. Here the weight of the line at a stop is **how much** it moves it.
+
+Point at an envelope and its line lights up through the filter, the level and the pitch. Point at the filter
+and every line that stops there lights up, which answers "why does this keep moving?"
+
+### One shape, different clocks
+
+A melody, an automation curve, a wobble and an envelope are the same kind of thing: a value going round. What
+differs is what turns it.
+
+| What turns it     | What we'd call it today |
+| ----------------- | ----------------------- |
+| The song's steps  | A melody, or a pattern  |
+| A section's bars  | Automation              |
+| Each note's life  | An envelope             |
+| Its own free rate | A wobble                |
+
+So there might be one new material, a **shape**, that you draw in a ring like a melody without the note names.
+Wire it to a part's level, a filter or a sound's pitch, and choose its clock. Everything above would apply to
+it: follow, turn, chain, use in many places. That would make sound design and composing the same activity at
+different distances, which seems like the biggest prize here.
+
+### Notes jump, sound flows
+
+Lines carry two different things. Notes are moments, and they already travel as sparks. Sound is continuous,
+so its lines could glow with how loud they are right now. You'd be able to see where the notes turn into sound
+and where the sound goes quiet.
+
+### Effects, shared rooms and feedback
+
+- An effect on one part has one input, so it's a **bead on its line**, like a transposition is. Order on the
+  line is order in the sound.
+- A room or echo that many parts share could sit on an orbit between the song and its sections, since that's
+  what the sound passes on its way to the middle. How heavy a part's line is there would be how much it sends.
+- Every line runs clockwise. **Feedback could be the one line that runs the other way**, so you'd never
+  mistake it for anything else. It always needs a delay in it, and the delay would be a ring you can see.
+- Nothing hidden still applies. A filter that stops feedback building up is a bead you can see and take off.
+
+## What could go wrong
+
+- **The line shows a part going to its section, but its sound hangs off the outside.** The real path is notes,
+  then sound, then section. That's fine until there are effects, because a bead has to be before or after the
+  sound. Two kinds of line, or a clear point where one becomes the other, might settle it.
+- **Beads could crowd a line** the way names crowd a small sky. They'd need the same answer: gather up when
+  there's no room, spread out as you come closer.
+- **Three operations deep, writing through may surprise people.** You press one note and something two rings
+  away changes. The bar saying where a change goes may not be enough.
+- **Some patches aren't trees.** Two waves that shake each other have no clear inside and outside.
+- **Drum kits are many sounds in one ring.** Perhaps a kit is a stack too, with a sky for each drum.
+- **Exact values.** A ring is good for shape and bad for "442 Hz". Numbers have to stay close by.
+- **Recorded audio** is a thing with a length and no notes. It fits round a ring, and slicing it makes hits.
+  What following chords would mean for it is an open question.
+
+## Small things to try
+
+Each is small and answers one question.
+
+| Try                                                      | It works if                                                          |
+| -------------------------------------------------------- | -------------------------------------------------------------------- |
+| Start a beat later in one section, as a bead on its line | You can tell what's different from the whole sky, without opening it |
+| Give one visit its own last bar                          | You never wonder whether you've changed the others                   |
+| Let a tune take a beat's rhythm                          | You can write in the result and guess right about what will change   |
+| Open Halo into its own sky, just to look at              | You can say what makes it swell without reading any numbers          |
+| Draw a shape and wire it to one sound's brightness       | Drawing it feels like writing a melody                               |
+| Put one effect on one line                               | You can see it's there, hear it, and take it off in one move         |
+
+I'd do the bead and the shape first. If those two hold up, most of the rest is more of the same.
+
+## Tried and put aside
+
+- **Placing rings by hand.** It made up for not being able to see enough. Working places out from the music
+  and zooming freely did more.
+- **An ellipse round the sections a part plays in.** Beautiful, but it covered the lines, which already said
+  the same thing. Making the lines heavy and thin said it better.
+- **A separate close-up mode.** Coming closer now does it by degrees, and there's nothing to leave.

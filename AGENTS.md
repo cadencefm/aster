@@ -29,3 +29,6 @@ Run `deno task check` before you commit. It covers formatting, lint, types and t
 - Show what comes next, not everything that's possible.
 - No packages and no build step. Ask before adding either.
 - A file is checked completely before it's opened, and a bad one leaves the current song alone.
+
+[Material and sound](docs/material-and-sound.md) has our notes on changing material and designing sounds in
+this sky. Read it before adding either, and add what you learn.
