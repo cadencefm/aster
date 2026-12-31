@@ -100,11 +100,15 @@ class Bus {
   readonly chain: Chain;
   readonly toLeft = new Gain();
   readonly toRight = new Gain();
+  /** How much of it is heard, besides what it sends. */
+  readonly direct = new Gain();
   /** What it sends, by the strip it goes to. One that's gone turns down to nothing first. */
   sends: { readonly to: Bus; readonly level: Gain }[] = [];
   /** Samples since anything last came in. */
   quiet = Infinity;
-  peak = 0;
+  /** The loudest it's been on each side since anyone asked. */
+  peakLeft = 0;
+  peakRight = 0;
   constructor(id: string, rate: number) {
     this.id = id;
     this.chain = new Chain(2, rate);
@@ -115,10 +119,11 @@ class Bus {
     return this.quiet >= SETTLES + this.chain.tail(time);
   }
 
-  set({ level, side }: Lane): void {
+  set({ level, side, direct }: Lane): void {
     const angle = (side + 1) * Math.PI / 4;
     this.toLeft.set(level * Math.cos(angle) * Math.SQRT2);
     this.toRight.set(level * Math.sin(angle) * Math.SQRT2);
+    this.direct.set(direct ? 1 : 0);
   }
 
   /** Add a part that comes out here, at the level it's asked for. */
@@ -173,14 +178,16 @@ export class Engine {
 
   /** How many numbers `meters` fills in. */
   get metered(): number {
-    return this.#plan.lanes.length;
+    return this.#plan.lanes.length * 2;
   }
-  /** How loud each strip has been since the last call, in the plan's order. */
+  /** How loud each strip has been since the last call, left then right, in the plan's order. */
   meters(into: Float32Array): void {
     const gone = this.#buses.length - this.#plan.lanes.length;
-    for (let i = 0; i < into.length && gone + i < this.#buses.length; i++) {
-      into[i] = this.#buses[gone + i]!.peak;
-      this.#buses[gone + i]!.peak = 0;
+    for (let i = 0; i < this.#plan.lanes.length; i++) {
+      const bus = this.#buses[gone + i]!;
+      into[2 * i] = bus.peakLeft;
+      into[2 * i + 1] = bus.peakRight;
+      bus.peakLeft = bus.peakRight = 0;
     }
   }
 
@@ -395,27 +402,32 @@ export class Engine {
     glide: number,
     time: Time,
   ): void {
-    const { toLeft, toRight, sends } = bus, a = bus.left, b = bus.right;
+    const { toLeft, toRight, direct, sends } = bus, a = bus.left, b = bus.right;
     toLeft.aim(glide, count);
     toRight.aim(glide, count);
+    direct.aim(glide, count);
     for (const { level } of sends) level.aim(glide, count);
     if (bus.settled(time)) {
       toLeft.now += toLeft.step * count;
       toRight.now += toRight.step * count;
+      direct.now += direct.step * count;
       for (const { level } of sends) level.now += level.step * count;
       return;
     }
     bus.chain.run(bus.sides, count, glide, time);
-    let peak = bus.peak;
+    let { peakLeft, peakRight } = bus;
     for (let n = 0; n < count; n++) {
       toLeft.now += toLeft.step;
       toRight.now += toRight.step;
+      direct.now += direct.step;
       const l = a[n]! *= toLeft.now, r = b[n]! *= toRight.now;
-      left[from + n]! += l;
-      right[from + n]! += r;
-      peak = Math.max(peak, Math.abs(l), Math.abs(r));
+      left[from + n]! += l * direct.now;
+      right[from + n]! += r * direct.now;
+      peakLeft = Math.max(peakLeft, Math.abs(l));
+      peakRight = Math.max(peakRight, Math.abs(r));
     }
-    bus.peak = peak;
+    bus.peakLeft = peakLeft;
+    bus.peakRight = peakRight;
     for (const { to, level } of sends) {
       if (level.goal === 0 && level.now <= SILENT) {
         level.now = 0;

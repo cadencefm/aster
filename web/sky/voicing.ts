@@ -3,7 +3,6 @@
 import { flatten } from "../sound/drive.ts";
 import {
   type Drive,
-  type Effect,
   type Envelope,
   type Filter,
   find,
@@ -14,7 +13,6 @@ import {
   runsIn,
   type Song,
   type Sound,
-  type Strip,
   type Wave,
 } from "../song/model.ts";
 import { notesThrough, type Sounding } from "../song/play.ts";
@@ -56,14 +54,10 @@ interface Scene {
 /** Points round a ring for a smooth line. */
 const SLICES = 120;
 
-export function drawVoicing(scene: Scene, thing: Sound | Kit | Making | Effect | Strip): void {
+export function drawVoicing(scene: Scene, thing: Sound | Kit | Making | Drive): void {
   switch (thing.kind) {
     case "drive":
       return drive(scene, thing);
-    case "room":
-    case "echo":
-    case "strip":
-      return scene.pen.hub(scene.ring, scene.hex, scene.open, thing.name, "");
     case "sound":
       return sound(scene, thing);
     case "kit":

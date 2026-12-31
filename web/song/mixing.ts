@@ -79,6 +79,14 @@ export function heardOn(song: Song, id: Id): Id[] {
   }).map(({ id }) => id);
 }
 
+/**
+ * Every strip you'd hear with only this one turned up. For a return, that's
+ * everything on its way there, though all you hear is what comes back.
+ */
+export function onlyThrough(song: Song, id: Id): ReadonlySet<Id> {
+  return new Set(strips(song).filter((each) => reaches(song, each.id, id)).map((each) => each.id));
+}
+
 export function changeStrip(
   song: Song,
   id: Id,
@@ -107,6 +115,32 @@ export function sendTo(song: Song, id: Id, to: Id, level: number): Song {
 export function stopSending(song: Song, id: Id, to: Id): Song {
   const strip = get(song, id, "strip");
   return prune(put(song, { ...strip, sends: strip.sends.filter((send) => send.to !== to) }));
+}
+
+/** Everything that sends to a strip. */
+export function sendersTo(song: Song, id: Id): readonly Strip[] {
+  return strips(song).filter(({ sends }) => sends.some(({ to }) => to === id));
+}
+
+/** The kit that a strip's one drum can go back to. */
+function home(song: Song, { hears }: Strip): Strip | undefined {
+  const kit = song.things.find((each) =>
+    each.kind === "kit" && hears.length > 0 && hears.every((id) => each.sounds.includes(id))
+  );
+  return kit && stripFor(song, kit.id);
+}
+
+/** Whether a strip can go. An instrument has to come out somewhere. */
+export function canRemove(song: Song, strip: Strip): boolean {
+  return !strip.hears.length || home(song, strip) !== undefined;
+}
+
+/** Take a strip away. A drum comes out with the rest of its kit again, and nothing sends to a return. */
+export function removeStrip(song: Song, id: Id): Song {
+  const strip = get(song, id, "strip");
+  if (!canRemove(song, strip)) throw new Error(`${strip.name} has to come out somewhere.`);
+  const left = sendersTo(song, id).reduce((next, from) => stopSending(next, from.id, id), song);
+  return prune({ ...left, things: left.things.filter((each) => each.id !== id) });
 }
 
 /** Give a sound, or one drum of a kit, a strip that starts out like the one it's on. */

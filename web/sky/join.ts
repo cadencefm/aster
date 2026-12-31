@@ -2,6 +2,7 @@
 import { bringIn, follow, playFrom, playThrough, visit } from "../song/edit.ts";
 import { putThrough, wherePlayed } from "../song/effects.ts";
 import { moves, share } from "../song/making.ts";
+import { sendTo } from "../song/mixing.ts";
 import { movable, wireTo } from "../song/shaping.ts";
 import {
   find,
@@ -42,6 +43,15 @@ export function join(
   if (!target) return null;
   if (isEffect(thing) || isEffect(target)) {
     return through(song, thing, target, slot, visited);
+  }
+  if (thing.kind === "strip" && target.kind === "strip" && !target.hears.length) {
+    if (thing.sends.some(({ to }) => to === target.id)) return null;
+    return fits(
+      song,
+      `Send ${thing.name} to ${target.name}`,
+      onto,
+      (song) => sendTo(song, carried, onto, 0.25),
+    );
   }
   if (target.kind === "section" && isMaterial(thing)) {
     const part = slot && target.parts[slot.part];
@@ -111,6 +121,10 @@ function through(song: Song, thing: Thing, target: Thing, slot: Slot | null, vis
   if (part) {
     const at = { section: other.id, part: part.id, ...(visited === null ? {} : { visit: visited }) };
     return fits(song, `Put it through ${effect.name}`, other.id, (song) => putThrough(song, effect.id, [at]));
+  }
+  if (other.kind === "strip" && effect.kind === "drive") {
+    const verb = `Put all of ${other.name} through ${effect.name}`;
+    return fits(song, verb, target.id, (song) => putThrough(song, effect.id, [{ strip: other.id }]));
   }
   if (!isPlayed(other)) return null;
   const verb = `Put ${other.name} through ${effect.name}`;

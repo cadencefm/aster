@@ -54,7 +54,8 @@ import { type Turn, turned } from "../song/shape.ts";
 import { couldMove, wireTo } from "../song/shaping.ts";
 import { type Chosen, isWritten, nothing, source, type Written } from "./chosen.ts";
 import { type Compass, MANY, rings } from "./choices.ts";
-import { driveIt, driving, waysThrough } from "./effects.ts";
+import { driveIt, effect, waysThrough } from "./effects.ts";
+import { mixer } from "./mixer.ts";
 import { CORE } from "./seats.ts";
 import { workshop } from "./workshop.ts";
 
@@ -73,11 +74,11 @@ export function compass(desk: Desk): Compass {
     case "section":
       return section(desk, thing);
     case "drive":
-      return driving(desk, thing);
-    case "strip":
     case "room":
     case "echo":
-      return {};
+      return effect(desk, thing);
+    case "strip":
+      return mixer(desk, thing);
     case undefined:
       return {};
     default:

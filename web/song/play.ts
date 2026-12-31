@@ -27,10 +27,11 @@ import {
   soundOf,
   STEPS_PER_BAR,
   STEPS_PER_BEAT,
+  type Strip,
   type Thing,
   users,
 } from "./model.ts";
-import { stripOf, strips } from "./mixing.ts";
+import { onlyThrough, stripOf, strips } from "./mixing.ts";
 import { heardAt, swingOf, writtenAt } from "./swing.ts";
 import { chordTones, pitch, through } from "./pitch.ts";
 
@@ -229,6 +230,8 @@ export interface Lane {
   readonly level: number;
   readonly side: number;
   readonly through: readonly Effect[];
+  /** Whether you hear it, or only what it sends. */
+  readonly direct: boolean;
   /** To lanes that come after this one. */
   readonly sends: readonly { readonly to: number; readonly level: number }[];
 }
@@ -289,6 +292,14 @@ function together(song: Song, materials: readonly Material[]): number {
   return all <= 64 * STEPS_PER_BAR ? all : Math.max(...turns);
 }
 
+/** The strip you're hearing alone, when you're playing one or an effect that's only on strips. */
+function onStrip(song: Song, playing: Playing): Strip | undefined {
+  const thing = find(song, playing);
+  if (thing?.kind === "strip") return thing;
+  if (!thing || !isEffect(thing) || firstThrough(song, thing.id)) return undefined;
+  return users(song, thing.id).map((id) => find(song, id)!).find((each) => each.kind === "strip");
+}
+
 /** What a material goes through in the first part that plays it. By itself it sounds the same way. */
 export function usual(song: Song, id: Id): readonly Id[] {
   return ways(song).get(id) ?? [];
@@ -317,19 +328,29 @@ export function firstThrough(song: Song, effect: Id): { of: Played; through: rea
 }
 /** What plays when the whole song doesn't: one section, or things going round by themselves and what they go through. */
 export interface ByItself {
+  /** The song goes round, or everything in the sky until there is one. */
+  readonly song: boolean;
+  /** Only what goes through this strip is heard. */
+  readonly strip?: Strip;
   readonly section?: Section;
   readonly materials: readonly { readonly material: Material; readonly through: readonly Id[] }[];
 }
 export function byItself(song: Song, playing: Playing): ByItself {
+  const strip = onStrip(song, playing);
   const each = (material: Material) => ({ material, through: usual(song, material.id) });
-  if (playing === "song") return { materials: arranged(song) ? [] : sky(song).map(each) };
+  if (playing === "song" || strip) {
+    return { song: true, ...(strip ? { strip } : {}), materials: arranged(song) ? [] : sky(song).map(each) };
+  }
   const first = firstThrough(song, playing);
-  if (first) return { materials: [{ material: first.of, through: first.through }] };
+  if (first) return { song: false, materials: [{ material: first.of, through: first.through }] };
   const thing = find(song, playing);
-  if (thing?.kind === "section") return { section: thing, materials: [] };
-  if (!thing || !isMaterial(thing)) return { materials: [] };
+  if (thing?.kind === "section") return { song: false, section: thing, materials: [] };
+  if (!thing || !isMaterial(thing)) return { song: false, materials: [] };
   // A shape is heard on everything it moves.
-  return { materials: [thing, ...(thing.kind === "shape" ? movedBy(song, thing) : [])].map(each) };
+  return {
+    song: false,
+    materials: [thing, ...(thing.kind === "shape" ? movedBy(song, thing) : [])].map(each),
+  };
 }
 
 export function effects(song: Song, through: readonly Id[]): Effect[] {
@@ -350,6 +371,7 @@ const lanes = once((song: Song): readonly Lane[] => {
     level,
     side,
     through: effects(song, through),
+    direct: true,
     sends: sends.map(({ to, level }) => ({ to: at.get(to)!, level })),
   }));
 });
@@ -357,13 +379,17 @@ const lanes = once((song: Song): readonly Lane[] => {
 export function plan(song: Song, playing: Playing): Plan {
   const tracks: Track[] = [];
   const cues: Cue[] = [], rides: Ride[] = [];
+  const { song: whole, strip: alone, section, materials } = byItself(song, playing);
+  const heard = alone && onlyThrough(song, alone.id);
   const channels = new Map<string, number>(), outs = lanes(song).map(({ id }) => id);
   /**
-   * The track a hit or a note goes on. Each has one sound and comes out on one strip,
-   * so a kit whose kick has a strip to itself needs two.
+   * The track a hit or a note goes on, unless nobody would hear it. Each has one
+   * sound and comes out on one strip, so a kit whose kick has a strip to itself needs two.
    */
-  const trackFor = (key: string, sound: Id, piece: number, { level, through }: Mix): number => {
-    const strip = stripOf(song, sound, piece)!, own = `${key}/${sound}/${strip.id}`;
+  const trackFor = (key: string, sound: Id, piece: number, { level, through }: Mix): number | undefined => {
+    const strip = stripOf(song, sound, piece)!;
+    if (heard && !heard.has(strip.id)) return undefined;
+    const own = `${key}/${sound}/${strip.id}`;
     if (!channels.has(own)) {
       const track = { key: own, sound, out: outs.indexOf(strip.id), level, through: effects(song, through) };
       channels.set(own, tracks.push(track) - 1);
@@ -383,7 +409,7 @@ export function plan(song: Song, playing: Playing): Plan {
         while (strike.at >= heard[now]!.to) now++;
         const plays = heard[now]!.plays as Played;
         const track = trackFor(key, soundOf(song, plays), strike.piece, part);
-        cues.push(cue(strike, start, swingOf(song, plays), track));
+        if (track !== undefined) cues.push(cue(strike, start, swingOf(song, plays), track));
       }
     }
   };
@@ -394,21 +420,19 @@ export function plan(song: Song, playing: Playing): Plan {
       for (const strike of strikes(song, material)) {
         if (start + strike.at >= end) continue;
         const track = trackFor(`alone/${material.id}`, sound, strike.piece, mix);
-        cues.push(cue(strike, start, swingOf(song, material), track));
+        if (track !== undefined) cues.push(cue(strike, start, swingOf(song, material), track));
       }
     }
   };
-  const { section, materials } = byItself(song, playing), first = materials[0]?.material;
+  const first = materials[0]?.material;
   let steps = 0;
   if (section) {
     steps = cycle(song, section);
     lay(section, 0);
   } else if (first) {
-    steps = playing === "song"
-      ? together(song, materials.map(({ material }) => material))
-      : cycle(song, first);
+    steps = whole ? together(song, materials.map(({ material }) => material)) : cycle(song, first);
     for (const { material, through } of materials) layAlone(material, steps, through);
-  } else if (playing === "song") {
+  } else if (whole) {
     for (const visit of song.visits) {
       const section = get(song, visit.section, "section");
       lay(section, steps, visit);
@@ -420,7 +444,13 @@ export function plan(song: Song, playing: Playing): Plan {
   }
   cues.sort(byTime);
   const { tempo, level } = song;
-  return { steps, tempo, level, lanes: lanes(song), tracks, cues, rides };
+  // On the way to a return, all that's heard is what goes there.
+  const mixed = lanes(song).map((lane) =>
+    heard?.has(lane.id) && lane.id !== alone!.id
+      ? { ...lane, direct: false, sends: lane.sends.filter(({ to }) => heard.has(outs[to]!)) }
+      : lane
+  );
+  return { steps, tempo, level, lanes: mixed, tracks, cues, rides };
 }
 
 export interface Spot {
@@ -473,14 +503,21 @@ export function heads(song: Song, playing: Playing, step: number): Heads {
       if (now?.plays) enter(now.plays, local - now.from);
     }
   };
-  const { section, materials } = byItself(song, playing);
+  const { song: whole, section, materials } = byItself(song, playing);
   if (section) inside(section, step);
   for (const { material } of materials) enter(material, step);
-  if (playing === "song" && !materials.length) {
+  if (whole && !materials.length) {
     const spot = spotAt(song, step);
     if (spot) inside(spot.section, step - spot.start, song.visits[spot.index]);
   }
   return { all, struck };
+}
+
+/** Where to start so you hear something: here if it's about to come in, or else the bar where it next does. */
+export function soonest(song: Song, playing: Playing, from: number): number {
+  const { cues } = plan(song, playing), next = cues.find(({ at }) => at >= from) ?? cues[0];
+  if (!next || next.at >= from && next.at - from < STEPS_PER_BAR) return from;
+  return Math.floor(next.at / STEPS_PER_BAR) * STEPS_PER_BAR;
 }
 
 /** Every section that ends up playing a thing, by whatever way it gets there. */

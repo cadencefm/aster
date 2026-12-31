@@ -24,6 +24,7 @@ import {
   type Kit,
   type Making,
   needs,
+  type Played,
   type Song,
   type Sound,
   soundOf,
@@ -35,7 +36,8 @@ import {
 import { ownSound } from "../song/edit.ts";
 import { patchOf } from "../song/patch.ts";
 import { pitch } from "../song/pitch.ts";
-import { firstThrough, heads } from "../song/play.ts";
+import { heardOn } from "../song/mixing.ts";
+import { byItself, firstThrough, heads } from "../song/play.ts";
 import { addShape, couldBeMovedBy, outlet, wireTo } from "../song/shaping.ts";
 import { type Preset, presets } from "../song/sounds.ts";
 import { type Compass, MANY, rings } from "./choices.ts";
@@ -285,7 +287,10 @@ function players(song: Song, id: Id): Id[] {
 
 /** Play the home note through a sound, in the range of what uses it. A piece plays the first sound it's in. */
 export function sample(desk: Desk, id: Id): void {
-  const { song } = desk.book, first = firstThrough(song, id)?.of;
+  const { song } = desk.book, { strip } = byItself(song, id);
+  // Where sound comes out, you hear whatever comes out there first.
+  if (strip) return sample(desk, soundOf(song, find(song, heardOn(song, strip.id)[0]!) as Played));
+  const first = firstThrough(song, id)?.of;
   const sound = first || find(song, id)?.kind === "kit" ? id : soundsOf(song, id)[0];
   if (!sound) return;
   const tuned = first?.kind === "follow" ? get(song, first.phrase, "phrase") : first;
