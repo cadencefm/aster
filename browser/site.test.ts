@@ -89,6 +89,14 @@ Deno.test("a new song leaves the last one in the menu, and you can go back to it
     await press("#songs button:not([aria-current])");
     await page.until("document.title.startsWith('First light')", "the small song again");
     assert.equal(await page.ask("document.querySelector('#files').matches(':popover-open')"), false);
+
+    // Taking it away leaves an empty sky with somewhere to start, and undo puts it all back.
+    const start = "document.querySelector('[data-way=up]').checkVisibility()";
+    await press("#menu");
+    await press("#discard");
+    await page.until(`${song} === null && ${start}`, "an empty sky");
+    await press("#undo");
+    await page.until(`${song}?.things.length > 0 && !${start}`, "the small song without the start over it");
   });
 });
 

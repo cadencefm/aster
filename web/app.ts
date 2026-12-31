@@ -84,6 +84,8 @@ class App implements Desk {
     drop: () => this.book.drop(),
   });
   readonly #painter = new Painter(by<HTMLCanvasElement>("sky"));
+  /** Whether there was nothing in the sky. */
+  #bare = true;
   /** Where the song you're looking at is kept. */
   #place = this.book.place;
   /** The rings you came through, so you can go back the way you came. */
@@ -392,7 +394,11 @@ class App implements Desk {
     if (look.item !== null && look.item >= inside) look.item = null;
     if (near?.kind === "section") look.bar = Math.min(look.bar, near.bars - 1);
     if (look.visit !== null && song.visits[look.visit]?.section !== look.near) look.visit = null;
-    if (!song.things.length && !look.spot) look.spot = { x: 0, y: 0 };
+    // An empty sky offers you a start. Once there's something in it again, that's out of the way.
+    const bare = !song.things.length;
+    if (bare) look.spot ??= { x: 0, y: 0 };
+    else if (this.#bare && !look.offer) look.spot = null;
+    this.#bare = bare;
     if (this.player.what !== "song" && !this.#there(this.player.what)) {
       this.player.pause();
       this.player.what = "song";
