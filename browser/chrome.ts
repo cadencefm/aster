@@ -258,6 +258,10 @@ export async function browse(
 /** How long Chrome has to start. A machine that has never run it can need more than twenty seconds. */
 const STARTING = 60_000;
 
+/** Somebody's computer has a mouse. One that only runs tests may not, and then a page is told there's only touch. */
+const mouse =
+  "--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4";
+
 /** Start Chrome, talk to it, and see that it's gone afterwards however that went. */
 async function run(chrome: string, home: string, use: (socket: WebSocket) => Promise<void>): Promise<void> {
   const running = new Deno.Command(chrome, {
@@ -267,6 +271,7 @@ async function run(chrome: string, home: string, use: (socket: WebSocket) => Pro
       "--no-first-run",
       "--no-default-browser-check",
       "--disable-extensions",
+      mouse,
       "--remote-debugging-port=0",
       `--user-data-dir=${home}`,
       "about:blank",
