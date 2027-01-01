@@ -74,6 +74,8 @@ export class Recordings {
     this.#worker?.terminate();
     this.#worker = null;
     by("recording").hidden = by("loud").hidden = true;
+    // They hold on to the whole file, and it can be a long one.
+    button("quieter").onclick = button("cut").onclick = null;
     button("audio").disabled = false;
   }
 }
