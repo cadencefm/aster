@@ -1,7 +1,11 @@
 # Material and sound: where this could go
 
 These are working notes, not decisions. They say what already works in Aster, what it suggests for changing
-material and for designing sounds, and what we'd have to try to find out. Change them as we learn.
+material and for designing sounds, and what we'd have to try to find out. Change them as we learn. If you
+haven't used Aster yet, start with [the README](../README.md).
+
+Two words come up a lot. **Material** is what you write: melodies, chords, beats and shapes. A **visit** is
+one time the song plays a section, so a section you hear twice has two.
 
 ## What the sky already says
 
@@ -43,7 +47,8 @@ A melody that follows chords is the only one of these Aster has, and it's a good
 - You can come close and see and hear the result. It's never a setting hidden somewhere else.
 - Its inputs stay live. Change the chords and the tune moves.
 - **You can write through it.** Press where you want to hear a note and Aster works out what to write in the
-  melody underneath.
+  melody underneath. That works when the melody moves with the chords. When it bends to fit them, a note that
+  isn't in the chord still goes to the nearest one that is.
 
 The last one matters most. An operation that can be run backwards keeps the result as writable as the source.
 One that can't, such as leaving notes out by chance, has to say so and take you to the source instead.
@@ -117,7 +122,7 @@ There are three answers to "change this note", and you should always be able to 
 
 - **Everywhere.** You're at the thing itself. The bottom bar already lists where a change will be heard.
 - **Only here.** You came to it from one place, so it keeps the difference there. A second visit to a section
-  does this today for silence and octave.
+  does this today for how loud a part is, its octave, its effects and what it plays.
 - **A new thing.** You wanted a copy.
 
 "Only here" is the one to grow. If a use can hold different notes the way a visit holds a different octave, a
@@ -214,9 +219,9 @@ differs is what turns it.
 | Each note's life  | An envelope             |
 | Its own free rate | A wobble                |
 
-The first two are in Aster. A **shape** is a line you draw round a ring, like a melody without the note names.
-A section plays it, so its clock is the section's bars. It can be placed twice, turned over, slowed down or
-split into stretches, because it's material like anything else. Building it settled a few things:
+All but the last are in Aster. A **shape** is a line you draw round a ring, like a melody without the note
+names. A section plays it, so its clock is the section's bars. It can be placed twice, turned over, slowed
+down or split into stretches, because it's material like anything else. Building it settled a few things:
 
 - **It points at what it moves.** A melody points at its sound, and a shape points at a filter or a wave. How
   far it moves each one belongs to that line, so one shape can open a filter an octave and bend a wave a
@@ -229,9 +234,7 @@ split into stretches, because it's material like anything else. Building it sett
   where it rests.
 
 What's left is the rest of the table. With its clock set to a note, a shape would do an envelope's job, so an
-envelope may turn out to be a shape that starts out drawn. A free clock would make it a wobble. Moving a
-part's level, side, room or echo is the other half, and it needs somewhere to draw the wire: those belong to a
-part in a section, not to a ring of their own.
+envelope may turn out to be a shape that starts out drawn. A free clock would make it a wobble.
 
 ### Notes jump, sound flows
 
@@ -257,7 +260,8 @@ turn into sound, with a dot where it does.
   line. A melody that answers itself is the same shape, so one gesture could do both: send a line back to
   where it came from, then choose how much later.
 - Nothing hidden still applies. A filter that stops feedback building up is a bead you can see and take off.
-  Today the echo feeds a little into the room by an amount you can't see or change, and that needs a line too.
+  Today every repeat of an echo goes through a filter you can't see, and that
+  [needs a place too](https://github.com/cadencefm/aster/issues/57).
 
 ### A mixer in the same sky
 
@@ -317,7 +321,6 @@ Each is small and answers one question.
 | Try                                                      | It works if                                                          |
 | -------------------------------------------------------- | -------------------------------------------------------------------- |
 | Start a beat later in one section, as a bead on its line | You can tell what's different from the whole sky, without opening it |
-| Give one visit its own last bar                          | You never wonder whether you've changed the others                   |
 | Let a tune take a beat's rhythm                          | You can write in the result and guess right about what will change   |
 | Drop a filter that opens to a pattern on a line          | One bead can hold a small ring of its own and still read as one      |
 | Keep a shape inside the only section that plays it       | The whole sky gets calmer, and you still know where to look for it   |
@@ -326,8 +329,8 @@ Shapes, drives, strips and ducking are in. How they feel can only be judged by h
 
 ## What a fifteen-minute song showed
 
-We converted a 547-bar mix made in Cadence, with 32 sections and 77 patterns, to see what breaks at that size.
-It isn't in this repository, because we can't license the music.
+To see what breaks at that size, we rebuilt a fifteen-minute dance mix with 32 sections, and compared it with
+a recording of the original. The music isn't ours to share, so it isn't in this repository.
 
 - **The sky holds up.** With about three hundred things in it you can still see which patterns come back, and
   where. It needed sounds to stay inside what uses them, and lines between the same places to run together.
@@ -337,18 +340,17 @@ It isn't in this repository, because we can't license the music.
   and cymbals could share one piece of metal. Snare wires, claps and cymbals are still the furthest off.
 - **A shape does what a hand on the knob did.** One bass line rides its filter for the whole piece. Drawn as
   27 shapes, its brightness swings about as far as the original's, where one fixed setting hardly moved.
-
 - **Drive was most of what one bass line was missing.** With one drive on it in every section, its balance of
   low and high came about twice as close to the original, and its notes stand out as sharply as they should.
-  The same drive on the 808 took it further away, because in the original a compressor follows it and gives
-  the drums back their edge.
+  The same drive on the drums took them further away, because in the original a compressor follows it and
+  gives them back their edge.
 - **The whole mix fits on four strips and an echo.** The original has one distortion and one compressor, and
   switches instruments in and out of them. Here that's one drive and one compressor in the sky, with a line
   from each part that goes through.
 - **A section's mix is one flat shape.** Most of the mixing was knobs that sit somewhere else for a section
   and stay there. One shape sets them all, and only the knobs that really move need their own.
-- **Its compressor brings the level back up.** We only found that by comparing with a recording of the
-  original. With 14 dB of gain after it, our loudness from bar to bar is typically within 2 dB.
+- **A compressor has to bring the level back up.** The original's does, and we only found that by comparing
+  with the recording. With 14 dB of gain after ours, the loudness from bar to bar is typically within 2 dB.
 
 What it still couldn't say, roughly in the order you'd miss it:
 

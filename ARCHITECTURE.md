@@ -1,7 +1,8 @@
 # How Aster works
 
-A song is a set of things that point at each other. Everything else, what you see, what you hear and what the
-next key offers, is worked out from it.
+A song is a set of things that point at each other. Some are **material**: melodies, chords, beats and shapes.
+A section plays them, and each time the song comes to a section is a **visit**. Everything else, what you see,
+what you hear and what the next key offers, is worked out from it.
 
 ```mermaid
 flowchart LR
@@ -31,12 +32,13 @@ worked out from a song can be kept until there's a new one.
   to what it moves. `effects.ts` puts parts and strips through effects, and says which bead is on which line.
   `mixing.ts` works out where every instrument comes out and what it sends, and `fader.ts` how far a level
   travels. `triggers.ts` says what sets off what while the song plays, from the core out to the sounds.
-- `web/sound/` turns a plan of notes into sound. It runs on the audio thread, so it makes no garbage while it
-  plays. `player.ts` is the page's end of it, and the only place that knows what's playing, where the song is
-  and what to go back to. `engine.ts` runs each part through its own effects and then its level, adds the
-  parts up on the strip their instrument comes out on, and sends strips on to returns and the main. `chain.ts`
-  is what a part or a strip goes through, one after another, and `drive.ts`, `compressor.ts` and `space.ts`
-  are what can be in it.
+- `web/sound/` turns a plan of notes into sound. It runs on the audio thread, where stopping to clear up
+  memory can leave a gap in the sound, so anything that runs for every sample should reuse what it has. It
+  doesn't everywhere yet, and a drive leaves the most behind. `player.ts` is the page's end of it, and the
+  only place that knows what's playing, where the song is and what to go back to. `engine.ts` runs each part
+  through its own effects and then its level, adds the parts up on the strip their instrument comes out on,
+  and sends strips on to returns and the main. `chain.ts` is what a part or a strip goes through, one after
+  another, and `drive.ts`, `compressor.ts` and `space.ts` are what can be in it.
 - `web/sky/` draws the song and reads your hands. `layout.ts` owns where everything is, how you're looking at
   it and which ring you're at. `orbits.ts` works out every ring's place from the song, in shells: the core,
   its sections, what they play, what makes the sound, then the strips and returns it comes out on, `paths.ts`
@@ -67,7 +69,9 @@ at it, so look at `connect` in `file.ts`, and at `movable` in `shape.ts` if a sh
 - Each thing is written once. A section, a follow or a second visit points at it and holds only what's
   different.
 - Nothing in the sound is hidden. Every filter, effect or limit is a stage you can see and choose. Pausing
-  lets tails ring. Only trying one choice after another cuts the last one short.
+  lets tails ring. Only two things cut a sound short. Trying the next choice does, and so does a 65th note at
+  once, which takes the place of the quietest. The echo and the room still have
+  [filters you can't see](https://github.com/cadencefm/aster/issues/57).
 - A knob stays where you put it. A shape that moves it is drawn as a live mark beside it, and what several
   shapes do to one thing adds together.
 - What only one sound uses goes round that sound, out of sight until you're close. What several use has its
@@ -111,5 +115,6 @@ at it, so look at `connect` in `file.ts`, and at `movable` in `shape.ts` if a sh
 `dist/`. Everything except the page itself goes in a folder named after what's in it, so a browser never mixes
 modules from two versions. `deno task browser` builds the site, then writes and plays music in it.
 
-Nothing is published yet. When it is, earlier folders have to stay for a while. A page fetches its sound the
-first time you press play, so one that was opened before a new version still needs the old files.
+When a new version goes up, the folders from earlier ones have to stay for a while. A page fetches its sound
+the first time it makes one, so a page that was opened before then still needs the old files. Nothing keeps
+them yet, because [nothing is published](https://github.com/cadencefm/aster/issues/36).

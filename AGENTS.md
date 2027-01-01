@@ -32,8 +32,8 @@ sounds in this sky. Read it before adding either, and add what you learn.
 - Test with real hands. People press a little off, too early, and change their minds. A test that presses
   exactly on the spot can pass while half of what they write goes missing. So can one that only tries the
   length of note and size of ring you had in mind.
-- When you split one thing into several, or share one between several, ask what else it was carrying. Giving
-  each visit its own channel also gave each one a compressor that started over.
+- When you split one thing into several, or share one between several, ask what else it was carrying. An
+  effect remembers what it has heard, so each copy of one starts from nothing.
 - See a new test fail before you trust it. Break what it guards, watch it fail, then put it back.
 - Measure before you pick a limit, somewhere as slow as it has to work. A guess that's fine on your computer
   can fail on someone else's.
@@ -41,7 +41,7 @@ sounds in this sky. Read it before adding either, and add what you learn.
   they came from. Comments describe how things are now, not what they used to be or why they changed.
 - When a check fails, work out whether the code or the check is wrong, and fix that one. Never change code
   only to get past a check.
-- Aster hasn't been released, so replace what's wrong instead of keeping an old way working beside it.
+- Aster is young, so replace what's wrong instead of keeping an old way working beside it.
 - Fix what's bad in the code you're changing, in a commit of its own. If it's bigger than your change, say so
   instead of working round it.
 - Only commit music and sounds that we made or can license. Keep anything else you test with out of the
