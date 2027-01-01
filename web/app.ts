@@ -756,6 +756,8 @@ class App implements Desk {
 
   /** Type a new name for the ring you're at, or for the song when you aren't at one. */
   #name(): void {
+    // You may have only just got here, and the next key you press is the first letter.
+    this.#words(this.book.song);
     const field = by<HTMLInputElement>(this.look.near ? "name" : "song-name");
     if (!this.look.near) by("files").showPopover();
     field.focus();

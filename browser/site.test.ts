@@ -383,7 +383,12 @@ Deno.test("a tempo keeps the keys you type it with, and the sky has the rest", a
 
 Deno.test("R names the ring you're at, and then the keys are for the sky again", async () => {
   await visit(async (page) => {
-    await page.key("w");
+    // Some hands are quicker than the next frame.
+    await page.ask(`(() => {
+      for (const [key, code] of [["w", "KeyW"], ["r", "KeyR"]]) {
+        document.body.dispatchEvent(new KeyboardEvent("keydown", { key, code, bubbles: true }));
+      }
+    })()`);
     const tunes = `${song}?.things.filter(({ kind }) => kind === "phrase").map(({ name }) => name).join()`;
     await page.until(`${tunes} === "Melody"`, "a melody");
     const field = "document.querySelector('#name')",
@@ -391,7 +396,6 @@ Deno.test("R names the ring you're at, and then the keys are for the sky again",
         for (const letter of words) await page.key(letter);
       };
     // What you type replaces the old name, and every letter goes into it, even the ones the sky has a use for.
-    await page.key("r");
     await type("Raw sax");
     await page.key("Enter");
     await page.until(`${tunes} === "Raw sax"`, "the new name");
