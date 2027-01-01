@@ -56,7 +56,7 @@ function atMelody(bars = 1) {
   layout.go(look.near = id);
   while (!layout.advance(book.song, null, 1));
 
-  const fire = (type: string, { x, y }: Point, button = 0) =>
+  const fire = (type: string, { x, y }: Point, button = 0, more = {}) =>
     canvas.dispatchEvent(
       Object.assign(new Event(type), {
         pointerId: 1,
@@ -64,6 +64,7 @@ function atMelody(bars = 1) {
         pointerType: "mouse",
         clientX: x,
         clientY: y,
+        ...more,
       }),
     );
   /** Where a note is written, or would be. */
@@ -82,6 +83,12 @@ function atMelody(bars = 1) {
       fire("pointerup", way.at(-1)!);
     },
     erase: (at: Point) => fire("contextmenu", at, 2),
+    /** Scroll with Ctrl held, which is also how a pinch on a trackpad arrives, and say how much closer you are. */
+    closer(deltaY: number): number {
+      const before = layout.view.zoom;
+      fire("wheel", layout.centre, 0, { deltaX: 0, deltaY, ctrlKey: true });
+      return layout.view.zoom / before;
+    },
     cursor(at: Point) {
       fire("pointermove", at);
       return canvas.style.cursor;
@@ -166,4 +173,16 @@ Deno.test("only a note that shows its end can be held by it", () => {
   // There's no room for all of them to show their handles, so only the first does.
   assert.equal(cursor(spot(2, 0)), "ew-resize");
   assert.equal(cursor(spot(14, 0)), "crosshair");
+});
+
+Deno.test("a click of a mouse wheel is a small step, and a trackpad pinch stays as fine as it was", () => {
+  const near = (value: number, wanted: number) => assert.ok(Math.abs(value - wanted) < 0.001, `${value}`);
+  // Browsers say a click is 100 or 120, or more when you spin the wheel.
+  for (const click of [100, 120, 360]) {
+    const { closer } = atMelody();
+    near(closer(-click), 1.25);
+    near(closer(click), 1 / 1.25);
+  }
+  // A slow pinch is many events of a few pixels each.
+  for (const pixels of [0.5, 2, 6, 12]) near(atMelody().closer(-pixels), Math.exp(pixels * 0.012));
 });
