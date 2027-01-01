@@ -6,7 +6,7 @@ import { Chain } from "../web/sound/chain.ts";
 import { thingId } from "./ids.ts";
 
 const rate = 48000;
-const around: Around = { rate, step: rate / 8, lifts: new Map(), hear: () => null, press: () => {} };
+const around: Around = { rate, step: rate / 8, lifts: new Map(), hear: () => null };
 /** Two settings of every kind of effect there is. */
 const pairs = Object.values(characters).map(([first, last]) =>
   [first!, last!].map((like): Effect => ({ ...like, id: thingId("e") })) as [Effect, Effect]

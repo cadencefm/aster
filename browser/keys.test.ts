@@ -267,3 +267,45 @@ Deno.test("a phone says what its buttons do, and a key's letter is there once yo
     assert.ok((await shown("kbd")).includes("A"));
   }, { width: 390, height: 664 });
 });
+
+Deno.test("undo takes back a tempo you've stepped to, and not one you're still typing", async () => {
+  await visit(async (page) => {
+    const field = "document.querySelector('#tempo')", undo = () => page.key("z", { holding: ["ctrl"] });
+    const tempo = `${song}?.tempo`;
+    await melody(page);
+    const was = await page.ask(tempo) as number;
+    await page.ask(`${field}.focus()`);
+    await page.key("ArrowUp");
+    await page.until(`${tempo} === ${was + 1}`, "the next tempo");
+    await undo();
+    await page.until(`${tempo} === ${was} && ${field}.value === "${was}"`, "the tempo you had");
+
+    await page.ask(`${field}.select()`);
+    await page.key("9");
+    await undo();
+    assert.equal(await page.ask(`document.activeElement === ${field}`), true, "you're still typing");
+    assert.equal(await page.ask(`${song}.things.length > 0`), true, "the melody is still there");
+
+    // Once it says what the song does again, nothing in it is yours to undo.
+    await page.ask(`${field}.select()`);
+    for (const digit of String(was)) await page.key(digit);
+    await undo();
+    await page.until(`${song} === null`, "the melody to go");
+  });
+});
+
+Deno.test("Space presses the button you've come to with Tab, and plays from anywhere else", async () => {
+  await visit(async (page) => {
+    await melody(page);
+    const loop = "document.querySelector('#loop').ariaPressed", before = await page.ask(loop);
+    await page.ask("document.querySelector('#loop').focus()");
+    await page.key(" ");
+    await page.until(`${loop} !== "${before}"`, "the button to be pressed");
+    assert.equal(await page.ask(playing), false);
+    // A key for the sky takes you there.
+    await page.key("Escape");
+    await page.key(" ");
+    await page.until(playing, "it to play");
+    assert.notEqual(await page.ask(loop), before, "the button is left alone");
+  });
+});

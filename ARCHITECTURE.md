@@ -119,8 +119,9 @@ at it, so look at `connect` in `file.ts`, and at `movable` in `shape.ts` if a sh
   the way out. Ask before adding either.
 - A file is checked completely before it's opened, and a bad one leaves the current song alone. When a change
   means older songs can't be read, raise `version` in `file.ts` so they say so.
-- Nothing you kept is ever written over. A song that can't be read stays where it is. When two tabs have the
-  same song open, what one does becomes a step in the other, so undo reaches both.
+- Nothing you kept is ever written over. A song that can't be read stays where it is until you remove it, and
+  undo brings back any song you removed. When two tabs have the same song open, what one does becomes a step
+  in the other, so undo reaches both.
 - Every change leaves a song that opens and plays. An edit that can't do that says why, in words. `keep`
   checks once more, and `test/wander.test.ts` makes a few thousand changes at random to find one that slips
   through.
@@ -148,10 +149,10 @@ at it, so look at `connect` in `file.ts`, and at `movable` in `shape.ts` if a sh
 ## Publishing
 
 `deno task build` erases the types, points each import at the file's new name and writes plain files to
-`dist/`. Nearly everything goes in a folder named after what's in it, so a browser never mixes modules from
-two versions. The page itself stays at the top, and so does the picture a shared link shows, because other
-sites keep asking for it where they first found it. `deno task browser` builds the site, then writes and plays
-music in it.
+`dist/`. Nearly everything goes in a folder named after all of that version, so a browser never mixes modules
+from two of them, and a new page can be told from the last one. The page itself stays at the top, and so does
+the picture a shared link shows, because other sites keep asking for it where they first found it.
+`deno task browser` builds the site, then writes and plays music in it.
 
 `deno task guide` adds the guide at `docs/`. Its pages are in `guide/`, and it shares a few with the
 repository, so there's one of each. It follows every link, and stops if one goes nowhere. `deno task site`

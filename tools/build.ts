@@ -22,6 +22,15 @@ for (const path of (await Array.fromAsync(under())).sort()) {
     built.set(path.replace(/ts$/, "js"), encoder.encode(script(decoder.decode(file))));
   } else built.set(path, file);
 }
+/** Which release this is, for when something's wrong with it. */
+const { version: release } = JSON.parse(await Deno.readTextFile(new URL("../deno.json", import.meta.url)));
+
+// Browsers keep files for a while. A folder named after everything in web/ means a page never mixes modules
+// from two versions, and anyone waiting for a new page can tell it from the last one.
+const all = new Blob([release, ...[...built].flatMap(([path, file]) => [`${path} ${file.length} `, file])]);
+const version = new Uint8Array(await crypto.subtle.digest("SHA-256", await all.arrayBuffer())).toHex()
+  .slice(0, 10);
+
 /** A file that stays where it is. Everything else moves to a folder of its own. */
 function staying(path: string) {
   const file = built.get(path);
@@ -32,17 +41,6 @@ function staying(path: string) {
 const pages = new Map(["index.html", "404.html"].map((path) => [path, decoder.decode(staying(path))]));
 /** Other sites ask for this at the address they were given, whichever version they saw. */
 const share = staying("share.jpg");
-
-// Browsers keep files for a while. A folder named after what's in it means a page
-// never mixes modules from two versions of Aster.
-const all = new Blob([...built].flatMap(([path, file]) => [`${path} ${file.length} `, file]));
-const version = new Uint8Array(await crypto.subtle.digest("SHA-256", await all.arrayBuffer())).toHex().slice(
-  0,
-  10,
-);
-
-/** Which release this is, for when something's wrong with it. */
-const { version: release } = JSON.parse(await Deno.readTextFile(new URL("../deno.json", import.meta.url)));
 
 /** What a script and everything it imports are called. */
 function reached(from: string, found = new Set<string>()): Set<string> {

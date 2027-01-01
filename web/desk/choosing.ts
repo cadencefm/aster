@@ -60,10 +60,9 @@ export class Choosing {
     this.#listening.enough();
     look.offer = { ...offer, aim: index };
     const choice = index === null ? undefined : offer.choices[index];
-    const shown = offer.draft.show(choice?.song ?? offer.draft.from);
+    const { draft } = offer;
     // One that can't be played leaves you with the song as it was, and not with the last one you tried.
-    if (!shown) offer.draft.show(offer.draft.from);
-    else if (choice) this.#listening.try(choice);
+    if (draft.show(choice?.song ?? draft.from, draft.from) && choice) this.#listening.try(choice);
     this.#desk.refresh();
   }
 

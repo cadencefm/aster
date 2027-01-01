@@ -20,6 +20,8 @@ export class Compressed implements Running<Compressor> {
   #held = 0;
   /** What makes up for it. */
   readonly #gain = new Setting();
+  /** The most it has done since anyone asked. */
+  readonly #most = { loud: 0, held: 0 };
 
   constructor(how: Compressor, rate: number) {
     this.#rate = rate;
@@ -47,6 +49,13 @@ export class Compressed implements Running<Compressor> {
     this.#follow(by === undefined ? null : around.hear(by), null, count, around);
   }
 
+  /** Add that to what the same one did elsewhere. */
+  tell(most: { loud: number; held: number }): void {
+    most.loud = Math.max(most.loud, this.#most.loud);
+    most.held = Math.max(most.held, this.#most.held);
+    this.#most.loud = this.#most.held = 0;
+  }
+
   #follow(heard: Sides | null, sides: Sides | null, count: number, around: Around): void {
     if (!heard && !sides && this.#held === 0) return;
     const how = this.#how, curve = this.#curve, gain = this.#gain;
@@ -66,7 +75,8 @@ export class Compressed implements Running<Compressor> {
       for (let i = 0; i < sides.length; i++) sides[i]![n]! *= share;
     }
     this.#held = held < NOTHING ? 0 : held;
-    around.press(how.id, loudest, most);
+    this.#most.loud = Math.max(this.#most.loud, loudest);
+    this.#most.held = Math.max(this.#most.held, most);
   }
 
   clear(): void {
