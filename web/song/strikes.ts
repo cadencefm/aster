@@ -186,6 +186,17 @@ export function passages(song: Song, section: Section, part: Part): Passage[] {
   });
 }
 
+/** Each time a material comes round, while it plays from one step until another. */
+export function* turns(song: Song, { plays, from, to }: Turning, since = from): Generator<number> {
+  const turn = cycle(song, plays);
+  for (let at = from + Math.max(0, Math.floor((since - from) / turn)) * turn; at < to; at += turn) yield at;
+}
+interface Turning {
+  readonly plays: Material;
+  readonly from: number;
+  readonly to: number;
+}
+
 const rows = once((_: Song) => new Map<Part["stretches"], Map<string, readonly PartStrike[]>>());
 
 interface PartStrike extends Strike {
@@ -205,7 +216,7 @@ export function partStrikes(song: Song, section: Section, part: Part): readonly 
   const all: PartStrike[] = [];
   for (const { from, to, plays } of passages(song, section, part)) {
     if (!plays || !isPlayed(plays)) continue;
-    for (let start = from; start < to; start += cycle(song, plays)) {
+    for (const start of turns(song, { plays, from, to })) {
       for (const strike of strikes(song, plays.id)) {
         const at = start + strike.at;
         if (at >= to) break;
