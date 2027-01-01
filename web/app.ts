@@ -47,6 +47,7 @@ import { Player } from "./sound/player.ts";
 import { Fields } from "./fields.ts";
 import { Songs } from "./songs.ts";
 import { button, by } from "./page.ts";
+import { upFrom } from "./song/decibels.ts";
 import type { Made } from "./song/things.ts";
 import { type Spot, spotAt, spots, spotsOf } from "./song/visits.ts";
 
@@ -800,9 +801,9 @@ class App implements Desk {
     this.player.left = this.player.right = 0;
     meter.querySelectorAll("i").forEach((bar, i) => {
       const level = this.#levels[i] = Math.max(now[i]!, this.#levels[i]! * fall);
-      const loud = level > 0.001 ? Math.max(0, 1 + 20 * Math.log10(level) / 54) : 0;
+      const loud = upFrom(54, level);
       if (loud > 0.01) moving = true;
-      bar.style.setProperty("--level", `${Math.min(100, loud * 100).toFixed(1)}%`);
+      bar.style.setProperty("--level", `${(loud * 100).toFixed(1)}%`);
     });
     meter.classList.toggle("over", this.player.over);
     meter.title = this.player.over ? "Too loud: the peaks are being cut off. Press to clear." : "";

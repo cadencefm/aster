@@ -1,6 +1,7 @@
 // The room and the echo that strips send to. Only what they add comes out, so what
 // you send is what decides how much of it you hear.
 import type { Echo, Room } from "../song/model.ts";
+import { AWAY, fromDb, inDb } from "../song/decibels.ts";
 
 const TINY = 1e-18;
 
@@ -61,7 +62,7 @@ export class Walls {
   set({ seconds }: Room): void {
     if (seconds === this.#seconds) return;
     this.#seconds = seconds;
-    this.#lines.forEach((line, i) => this.#loss[i] = 10 ** (-3 * line.data.length / this.#rate / seconds));
+    this.#lines.forEach((line, i) => this.#loss[i] = fromDb(-AWAY * line.data.length / this.#rate / seconds));
   }
 
   /** What's left in the walls has already fallen away. */
@@ -124,7 +125,7 @@ export class Repeats {
   /** What's left on the line has already faded away. */
   rest(): void {}
   tail({ step }: { readonly step: number }): number {
-    const { again, steps } = this.#goal, times = again > 0 ? -GONE / (20 * Math.log10(again)) : 0;
+    const { again, steps } = this.#goal, times = again > 0 ? -GONE / inDb(again) : 0;
     return (times + 1) * Math.min(this.#left.length, steps * step);
   }
 

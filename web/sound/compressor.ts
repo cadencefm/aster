@@ -3,6 +3,7 @@
 // exactly what you hear.
 import { clamp, type Compressor, limits } from "../song/model.ts";
 import type { Around, Sides } from "./chain.ts";
+import { fromDb } from "../song/decibels.ts";
 
 /** How gradually it starts, in dB either side of where it does. */
 const KNEE = 3;
@@ -38,7 +39,7 @@ export class Compressed {
   constructor(how: Compressor, rate: number) {
     this.#rate = rate;
     this.#how = how;
-    this.#gain = 10 ** (how.gain / 20);
+    this.#gain = fromDb(how.gain);
     this.set(how);
   }
 
@@ -50,7 +51,7 @@ export class Compressed {
 
   run(sides: Sides, count: number, glide: number, around: Around): void {
     const { by, gain } = this.#how, heard = by === undefined ? sides : around.hear(by);
-    const louder = (10 ** (gain / 20) - this.#gain) * glide / count;
+    const louder = (fromDb(gain) - this.#gain) * glide / count;
     this.#follow(heard, sides, count, louder, around);
   }
 
@@ -65,7 +66,7 @@ export class Compressed {
     const how = this.#how, curve = this.#curve;
     curve.over = clamp(how.over + (around.lifts.get(how.id) ?? 0), ...limits.over);
     curve.ratio = how.ratio;
-    const least = 10 ** ((curve.over - KNEE) / 20);
+    const least = fromDb(curve.over - KNEE);
     let held = this.#held, most = held, loudest = 0;
     for (let n = 0; n < count; n++) {
       let loud = 0;
@@ -85,7 +86,7 @@ export class Compressed {
 
   rest(): void {
     if (this.#how.by === undefined) this.#held = 0;
-    this.#gain = 10 ** (this.#how.gain / 20);
+    this.#gain = fromDb(this.#how.gain);
   }
   tail(): number {
     return 0;

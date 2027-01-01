@@ -4,6 +4,7 @@ import type { Filter, Material, Section, Song, Thing, Wave, WaveShape } from "..
 import { get } from "../song/model.ts";
 import { cycle, strikes } from "../song/strikes.ts";
 import { heardAt, swingOf, writtenAt } from "../song/swing.ts";
+import { AWAY, fromDb, upFrom } from "../song/decibels.ts";
 
 export const TAU = 2 * Math.PI;
 
@@ -173,7 +174,7 @@ export function lifeOf(envelope: Life): { top: number; held: number; off: number
   return { top, held, off, end: off + share(envelope.tail, "tail") };
 }
 
-const DROP = Math.log(1000);
+const DROP = Math.log(fromDb(AWAY));
 
 /** The envelope's height at a turn round the ring. */
 export function heightAt(envelope: Life, turn: number): number {
@@ -231,11 +232,10 @@ export const swingOut = (value: number) => LEVEL + SWING * value;
 export const LEVEL_OUT = LEVEL;
 const REACH = 0.3, SOFTEST = 30;
 /** How far out a drive's ceiling is, by how loud it is. */
-export const ceilingOut = (level: number) =>
-  LEVEL + REACH * between(1 + Math.log10(Math.max(1e-6, level)) * 20 / SOFTEST, 0.08);
+export const ceilingOut = (level: number) => LEVEL + REACH * Math.max(0.08, upFrom(SOFTEST, level));
 export const ceilingAt = (out: number) => {
   const height = between((out - LEVEL) / REACH);
-  return height <= 0.08 ? 0 : 10 ** ((height - 1) * SOFTEST / 20);
+  return height <= 0.08 ? 0 : fromDb((height - 1) * SOFTEST);
 };
 /** Where on the way round a drive starts to go flat. The harder it's pushed, the sooner. */
 export const flatTurn = (push: number) => 0.97 - 0.94 * push / 48;

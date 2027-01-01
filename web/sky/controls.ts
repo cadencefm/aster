@@ -4,7 +4,7 @@ import { changeMaking, setLayer } from "../song/making.ts";
 import { changeEffect } from "../song/effects.ts";
 import { changeStrip, sendTo } from "../song/mixing.ts";
 import { reach, setMove } from "../song/shaping.ts";
-import { LOUDEST, QUIETEST } from "../song/fader.ts";
+import { fromFader, LOUDEST, QUIETEST, toFader } from "../song/fader.ts";
 import { setSwing, swingOf } from "../song/swing.ts";
 import {
   type Chords,
@@ -111,9 +111,9 @@ function loudness(name: string, level: number, set: (song: Song, level: number) 
   return {
     name,
     range: [QUIETEST, LOUDEST, 0.5],
-    value: Math.max(QUIETEST, 20 * Math.log10(level)),
+    value: toFader(level),
     show: (value) => value <= QUIETEST ? "off" : `${value > 0 ? "+" : ""}${decimal(value)} dB`,
-    set: (song, value) => set(song, value <= QUIETEST ? 0 : 10 ** (value / 20)),
+    set: (song, value) => set(song, fromFader(value)),
   };
 }
 
@@ -324,10 +324,9 @@ function ofDrive({ id, push, edge, level }: Drive): Control[] {
     {
       name: "Level",
       range: [QUIETEST, 0, 0.5],
-      value: Math.max(QUIETEST, 20 * Math.log10(level)),
+      value: toFader(level),
       show: (value) => value <= QUIETEST ? "silent" : `${decimal(value)} dB`,
-      set: (song, value) =>
-        changeEffect(song, id, "drive", { level: value <= QUIETEST ? 0 : 10 ** (value / 20) }),
+      set: (song, value) => changeEffect(song, id, "drive", { level: fromFader(value) }),
     },
   ];
 }

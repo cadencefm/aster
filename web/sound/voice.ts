@@ -2,6 +2,7 @@
 // strip of samples. Nothing here allocates once the voices exist.
 import { type Patch, type Stage, STAGES } from "../song/patch.ts";
 import type { Tables } from "./tables.ts";
+import { AWAY, fromDb } from "../song/decibels.ts";
 
 export const BLOCK = 128;
 /** Numbers a stage remembers between blocks. */
@@ -9,7 +10,7 @@ const MEMORY = 4;
 /** Samples between updates of a filter's cutoff. It glides in between. */
 const CHUNK = 16;
 /** An envelope's fall and tail are the time to drop by 60 dB. */
-const DROP = Math.log(1000);
+const DROP = Math.log(fromDb(AWAY));
 const SILENT = 1e-4;
 
 /** How far each thing a shape moves is from where it rests, by its id in the song. */

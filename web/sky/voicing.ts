@@ -48,6 +48,7 @@ import {
   THROUGH_OUT,
   waveAt,
 } from "./ring.ts";
+import { fromDb, inDb } from "../song/decibels.ts";
 
 interface Scene {
   readonly pen: Pen;
@@ -353,8 +354,7 @@ function drive({ pen, moment, ring, hex, open }: Scene, { id, name, push, edge, 
   const waves = open > 0.3 ? WAVES : 7, slices = waves * 24;
   // The wave is as it's pushed right now. The knob stays where you put it.
   const now = clamp(push + (moment.lifts.get(id) ?? 0), ...limits.push);
-  const pushed = (turn: number) =>
-    10 ** ((now - QUIET * (1 - turn)) / 20) * Math.sin(turn * waves * 2 * Math.PI);
+  const pushed = (turn: number) => fromDb(now - QUIET * (1 - turn)) * Math.sin(turn * waves * 2 * Math.PI);
   c.beginPath();
   trace(pen, ring, 0, 1, (turn) => LEVEL_OUT + top * flatten(pushed(turn), edge), slices);
   trace(pen, ring, 1, 0, () => LEVEL_OUT, slices);
@@ -399,7 +399,7 @@ function compressor({ pen, song, moment, ring, hex, open }: Scene, thing: Compre
   const press = moment.presses.get(thing.id);
   if (press && press.loud > 0.004) {
     // It takes a moment to catch up, so the light leaves the curve and comes back to it.
-    const at = on(ring, loudTurn(20 * Math.log10(press.loud)), heldOut(press.held));
+    const at = on(ring, loudTurn(inDb(press.loud)), heldOut(press.held));
     pen.glow(at, mix(8, 26, open), hex, 0.7);
     pen.disc(at, mix(1.8, 5, open), LIVE);
   }

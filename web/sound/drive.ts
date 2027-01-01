@@ -7,6 +7,7 @@ import { faded } from "../song/fader.ts";
 import { dialOf } from "../song/shape.ts";
 import type { Around } from "./chain.ts";
 import { BLOCK } from "./voice.ts";
+import { fromDb } from "../song/decibels.ts";
 
 /** As sharp as a corner gets. Straight off would have no curve to work from. */
 const SHARPEST = 0.98;
@@ -88,8 +89,6 @@ function halfBand(count: number, gap: number): Float64Array {
 }
 const near = halfBand(8, 0.07), far = halfBand(4, 0.28);
 
-const gain = (db: number) => 10 ** (db / 20);
-
 /** One side of a drive. Each side has filters of its own, and remembers where it was. */
 class Side {
   /** The last value under the curve, and the area up to it. */
@@ -166,7 +165,7 @@ export class Driven {
     this.#goal = drive;
     this.#dial = dialOf({ of: drive.id, dial: "level" });
     this.#sides = Array.from({ length: sides }, () => new Side());
-    this.#push = begin(gain(drive.push));
+    this.#push = begin(fromDb(drive.push));
     this.#edge = begin(drive.edge);
     this.#level = begin(drive.level);
   }
@@ -185,7 +184,7 @@ export class Driven {
   /** `glide` is how far settings move towards their goal in this time. */
   run(sides: readonly Float32Array[], count: number, glide: number, { lifts }: Pick<Around, "lifts">): void {
     const { id, push, level } = this.#goal;
-    slide(this.#push, gain(clamp(push + (lifts.get(id) ?? 0), ...limits.push)), glide);
+    slide(this.#push, fromDb(clamp(push + (lifts.get(id) ?? 0), ...limits.push)), glide);
     slide(this.#edge, this.#goal.edge, glide);
     slide(this.#level, faded(level, lifts.get(this.#dial) ?? 0), glide);
     for (let i = 0; i < sides.length; i++) {

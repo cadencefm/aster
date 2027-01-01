@@ -8,13 +8,14 @@ import { find, get } from "../song/model.ts";
 import { colour, type Loud } from "./look.ts";
 import { INK, LIVE, type Pen, sheer } from "./pen.ts";
 import { between, mix, on, type Point, type Ring, TAU } from "./ring.ts";
+import { fromDb, inDb, upFrom } from "../song/decibels.ts";
 
 const FADER = [0.42, 0.93] as const;
 /** How far out a level is. All the way in is off. */
 export const faderOut = (level: number) => mix(FADER[0], FADER[1], travel(level));
 export const faderAt = (out: number) => {
   const height = between((out - FADER[0]) / (FADER[1] - FADER[0]));
-  return height <= 0.01 ? 0 : 10 ** (mix(QUIETEST, LOUDEST, height) / 20);
+  return height <= 0.01 ? 0 : fromDb(mix(QUIETEST, LOUDEST, height));
 };
 
 /** Hard left and hard right are a quarter of the way round from the top. */
@@ -25,7 +26,7 @@ export const sideFor = (turn: number) => between(turn * 4, -1, 1);
 export const sendTurn = (at: number, of: number) => 0.5 - (at - (of - 1) / 2) * Math.min(0.13, 0.42 / of);
 
 function decibels(level: number): string {
-  const value = 20 * Math.log10(Math.max(1e-9, level));
+  const value = inDb(level);
   return value <= QUIETEST
     ? "off"
     : `${value >= 0.05 ? "+" : value <= -0.05 ? "−" : ""}${Math.abs(value).toFixed(1)} dB`;
@@ -60,7 +61,7 @@ export function strip(
   const halves = [[loud?.right ?? 0, -0.25], [loud?.left ?? 0, 0.25]] as const;
   for (const [now, from] of halves) {
     // It fills from the middle, so even a small one breathes with the music.
-    const out = now > 1e-4 ? mix(0, faderOut(now), between((20 * Math.log10(now) + 52) / 12)) : 0;
+    const out = mix(0, faderOut(now), between((inDb(now) + 52) / 12));
     if (out <= 0) continue;
     c.beginPath();
     c.arc(ring.x, ring.y, ring.r * out, from * TAU, (from + 0.5) * TAU);
@@ -169,7 +170,7 @@ export function main(
 ): void {
   const { c } = pen, hex = "#f3e7c9", ring = { ...middle, r: out }, deep = between(out * 0.05, 8, 26);
   pen.circle(middle, out, sheer(hex, 0.3 * light), 1.2);
-  const high = (loud: number) => loud > 0 ? between((20 * Math.log10(loud) + 40) / 40) : 0;
+  const high = (loud: number) => upFrom(40, loud);
   c.beginPath();
   for (let i = 0; i <= heard.length; i++) {
     const p = on(ring, i / heard.length, 1 + high(heard[i % heard.length]!) * deep / out);

@@ -1,6 +1,7 @@
 // Draws the sky. A ring is the same drawing at every size: coming closer only
 // makes room for the detail.
 import type { Choice } from "../desk.ts";
+import { upFrom } from "../song/decibels.ts";
 import { faded } from "../song/fader.ts";
 import {
   type Chords,
@@ -124,7 +125,7 @@ const TURNS = 0.24;
 const TAIL = 5, BEHIND = 0.035;
 
 /** How much of a line's glow a loudness is worth. Below -46 dB it's dark. */
-const height = (loud: number) => loud > 0 ? between((20 * Math.log10(loud) + 46) / 46) : 0;
+const height = (loud: number) => upFrom(46, loud);
 const loudest = ({ loud }: Moment, strip: Id) => {
   const now = loud.get(strip);
   return now ? Math.max(now.left, now.right) : 0;
