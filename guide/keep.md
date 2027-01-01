@@ -13,7 +13,7 @@ file** brings it back, on this computer or another one.
 the page closes. Save that song to a file, or remove one you're done with to make room.
 
 **If Aster can't read a song**, perhaps because a newer Aster made it, it stays in the menu. Press it to save
-it to a file. After that there's a **Remove** beside it.
+it to a file, or press **Remove** beside it. Undo brings it back until you close the page.
 
 ## Share it as sound
 

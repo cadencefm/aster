@@ -19,6 +19,9 @@ export interface Shelved {
   readonly when: number;
 }
 
+/** What to call a song that may not say. */
+export const called = ({ name }: Pick<Shelved, "name">) => name ?? "A song Aster can't read";
+
 type Store = Pick<Storage, "getItem" | "setItem" | "removeItem" | "key" | "length">;
 
 /** Keeps things for as long as the page is open, when a browser won't keep them any longer. */

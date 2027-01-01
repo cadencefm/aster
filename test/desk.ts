@@ -25,7 +25,7 @@ export class TestDesk extends Desk {
     super(shelf, new Layout({ matches: true }), player, {
       leaving() {},
       changed() {},
-      say: (message) => message && said.push(message),
+      say: (message) => said.push(message),
       refresh() {},
     });
     this.heard = heard;
