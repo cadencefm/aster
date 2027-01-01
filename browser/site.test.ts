@@ -662,6 +662,38 @@ Deno.test("how close you like to be to a ring is how you see it when you come ba
   });
 });
 
+Deno.test("however close you come to a ring, its labels stay clear of the bars, or make way", async () => {
+  await visit(async (page) => {
+    await page.calm();
+    await pressing(page)("#example");
+    await settle(page);
+    await toSection(page);
+    await settle(page);
+    const { x, y } = await page.middle("#sky");
+    let seen = 0;
+    for (let step = 0; step < 24; step++) {
+      const { labels, under } = await page.ask(`(() => {
+        const shown = (what) => [...document.querySelectorAll(what)].filter((each) => each.checkVisibility());
+        const at = (each) => (({ left, right, top, bottom }) => ({ left, right, top, bottom }))(each.getBoundingClientRect());
+        const labels = shown("#compass button").map((each) => ({ text: each.textContent, ...at(each) }));
+        const bars = shown("header, footer button:not(#compass *), #holding").map(at);
+        return {
+          labels: labels.length,
+          under: labels.filter((one) => bars.some((bar) =>
+            one.left < bar.right && one.right > bar.left && one.top < bar.bottom && one.bottom > bar.top
+          )).map(({ text }) => text),
+        };
+      })()`);
+      assert.deepEqual(under, [], `${step} steps closer`);
+      seen += labels;
+      await page.wheel(x, y, -4, { ctrl: true });
+      await settle(page);
+    }
+    assert.ok(seen > 20, `only ${seen} labels`);
+    assert.ok(await page.ask(closer));
+  }, { width: 1180, height: 670 });
+});
+
 Deno.test("you can hear one section or one part by itself, then the song again from where it was", async () => {
   await visit(async (page) => {
     const place = "document.querySelector('#place').textContent";

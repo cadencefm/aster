@@ -9,9 +9,9 @@ import { by, label } from "./elements.ts";
 
 /** How far a label sits from the edge of a ring, and from an empty spot. */
 const CLEAR = 52, AWAY = 74;
-/** The least room between a label and the edges of the window, and under the bar along the top. */
-const EDGE = 10, UNDER = 70;
-/** A label moved further than this to stay in the window isn't beside its ring any more. */
+/** The least room between a label and the sides of the window, and the bars along the top and the bottom. */
+const EDGE = 10, BAR = 6;
+/** A label moved further than this to stay in view isn't beside its ring any more. */
 const MOVED = 40;
 
 export class Points {
@@ -61,12 +61,13 @@ export class Points {
   }
 
   #put(each: HTMLButtonElement, way: Way): void {
+    const { room: { top, bottom }, moved } = this.#desk.layout;
     const at = this.#beside(way), width = each.offsetWidth, half = each.offsetHeight / 2;
     const left = at.x - (way === "left" ? width : way === "right" ? 0 : width / 2);
     const x = between(left, EDGE, innerWidth - width - EDGE);
-    const y = between(at.y - half, UNDER, innerHeight - 2 * half - EDGE);
-    // Close in, a label whose place is out of the window would only cover the notes.
-    if (this.#desk.layout.moved && Math.hypot(x - left, y - at.y + half) > MOVED) each.hidden = true;
+    const y = between(at.y - half, top + BAR, bottom - 2 * half - BAR);
+    // Close in, a label whose place is out of view would only cover the notes.
+    if (moved && Math.hypot(x - left, y - at.y + half) > MOVED) each.hidden = true;
     else each.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
   }
 
