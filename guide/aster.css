@@ -46,6 +46,16 @@ html {
 .content video {
   border-radius: 12px;
 }
+/* The menu is a narrow one. Everything else is as wide as the page. */
+.content img[src$="menu.webp"] {
+  width: 260px;
+}
+/* A ring beside what it does. The words get the rest of the room. */
+.content td img {
+  display: block;
+  width: min(180px, 30vw);
+  max-width: none;
+}
 .content td,
 .content th {
   vertical-align: top;

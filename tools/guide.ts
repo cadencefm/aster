@@ -107,7 +107,7 @@ relink(await Deno.readTextFile(new URL("README.md", root)), "README.md", (wanted
   if (here !== undefined) readme.push(new URL(here.replace(/\.md$/, ".html") + part, out).href);
   return wanted;
 });
-const made = pages.size;
+const count = pages.size, shown = new Set<string>();
 pages.set(new URL("README.md", root).href, { ids: new Set(), links: readme });
 for (const [page, { links }] of pages) {
   for (const link of new Set(links)) {
@@ -115,6 +115,7 @@ for (const [page, { links }] of pages) {
     if (to.protocol !== "file:") continue;
     to.hash = to.search = "";
     if (to.pathname.endsWith("/")) to.pathname += "index.html";
+    shown.add(to.href);
     const there = pages.has(to.href) || await Deno.stat(to).then(() => true, () => false);
     if (there && (!hash || pages.get(to.href)?.ids.has(decodeURIComponent(hash.slice(1))) !== false)) {
       continue;
@@ -127,13 +128,14 @@ for (const [page, { links }] of pages) {
   }
 }
 for await (const file of under(new URL("guide/", root))) {
-  const page = new URL(from(new URL("guide/", root), file).replace(/\.md$/, ".html"), out);
-  if (file.pathname.endsWith(".md") && !file.pathname.endsWith("/SUMMARY.md") && !pages.has(page.href)) {
-    lost.push(`${from(root, file)} isn't in guide/SUMMARY.md, so nobody would find it.`);
+  const path = from(root, file), made = new URL(path.slice("guide/".length).replace(/\.md$/, ".html"), out);
+  if (path.endsWith(".md") && path !== "guide/SUMMARY.md" && !pages.has(made.href)) {
+    lost.push(`${path} isn't in guide/SUMMARY.md, so nobody would find it.`);
   }
+  if (path.startsWith("guide/pictures/") && !shown.has(made.href)) lost.push(`${path} isn't on any page.`);
 }
 if (lost.length) {
   console.error(lost.join("\n"));
   Deno.exit(1);
 }
-console.log(`Built the guide: ${made} pages in dist/docs/`);
+console.log(`Built the guide: ${count} pages in dist/docs/`);

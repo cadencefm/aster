@@ -49,6 +49,9 @@ The second needs Chrome. If it isn't in the usual place, set `CHROME` to where i
 without sound, and with a profile of its own. The third needs [mdBook](https://rust-lang.github.io/mdBook/)
 0.5, and only matters if you changed a page of writing.
 
+If you changed how Aster looks, run `deno task pictures` and look at what it did to `guide/pictures/`. It
+takes every picture in the guide again, by doing what the page beside it says.
+
 GitHub runs all three on every pull request.
 
 Test what someone would notice, through the same functions the rest of Aster uses. When a change is meant to

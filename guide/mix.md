@@ -11,12 +11,16 @@ compressors. You can do it while the song plays. It goes on as a **bead**, sitti
 melody and each section that plays it. The section asks for the melody through that drive, so the notes that
 pass it turn orange on their way to the sound.
 
+![A bass line wired to two sections, Dawn and Rise. A small orange bead sits on each line.](pictures/bead.webp)
+
 To drive a part in one section only, go to the section, press the part, then **S**. With **2nd** picked, only
 the second time is driven.
 
 Go to the drive itself to see what it does. A wave grows as it goes round the ring, until it hits the ceiling
 and goes flat. Drag the handle where that happens: back towards the top to push harder, in or out to change
 how loud it comes out.
+
+![The ring of a drive called Crunch. A wave grows as it goes round, and past the handle marked Goes flat its tops are squared off.](pictures/drive.webp)
 
 | To do this                             | Use                                                        |
 | -------------------------------------- | ---------------------------------------------------------- |
@@ -35,6 +39,8 @@ where something goes through it. Point at it to light them all.
 
 Every sound or kit that a section plays comes out into a **strip**, just outside the sounds, and every strip
 runs to the edge of the sky, which is what you hear. However many parts play an instrument, it has one strip.
+
+![A strip with a handle for its level at the top, and two more at the bottom for what it sends to a room and an echo.](pictures/strip.webp)
 
 Go to a strip and drag its handle: out is louder, and round is left or right. The keys do the rest.
 

@@ -7,6 +7,7 @@
     "build": "deno run --no-remote --allow-read=. --allow-write=dist tools/build.ts",
     "guide": "deno task build && deno run --no-remote --allow-read=. --allow-write=dist,tmp --allow-run=mdbook tools/guide.ts",
     "site": "deno task guide && deno run --no-remote --allow-net=127.0.0.1:8010 --allow-read=dist tools/serve.ts dist",
+    "pictures": "deno task build && deno run --no-remote --allow-read --allow-write --allow-env=CHROME,SITE --allow-net=127.0.0.1 --allow-run tools/pictures.ts",
     "browser": "deno task build && deno test --no-remote --allow-read --allow-write --allow-env=CHROME,SITE --allow-net=127.0.0.1 --allow-run browser/"
   },
   "compilerOptions": {

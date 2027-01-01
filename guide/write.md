@@ -4,6 +4,8 @@ Press a note or a drum hit to choose it. Turn the ring round it to make it loude
 at a note's end to change its length. Drag it round to move it in time, or in and out to change its pitch or
 drum.
 
+![A melody of twelve notes in a ring, each with its number in the key. Its sound is wired to it, and the four keys sit round it.](pictures/melody.webp)
+
 Choose several and they all change together, keeping their shape. The four keys change too: play them again
 straight after, shift them an octave, or make a new melody or beat from them. In a melody that follows chords,
 every repeat of the note lights up, because you wrote it once.
@@ -42,6 +44,8 @@ and press **Esc** before you let go to put it back.
 A label with a broken ring on it, like **Another sound**, opens the rings you could have. Each one is a small
 picture of what you'd get. Point at one and you hear it, and see it in place in the ring you're at. Nothing is
 yours until you keep it, and if the song is playing you hear the choice in it as it goes.
+
+![A bass line with twelve rings fanned out round its right side: four drives, then compressors. Crunch is the one being tried.](pictures/choices.webp)
 
 You can do it in one movement: press the label, slide onto a ring and let go. Or hold the key, point with your
 other hand and let go of the key.

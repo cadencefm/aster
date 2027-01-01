@@ -6,8 +6,12 @@ A section plays several things together for a while: a verse, a chorus, eight ba
 and press **A** to add a part to it. You can bring in something you have already, or start something new. A
 new melody or bass follows the section's chords.
 
+![The section called Dawn. Its chords, melody, bass and beat are bands in one ring, and each is wired to a ring of its own outside.](pictures/section.webp)
+
 **D** adds another section after this one. The core holds them all in the order you hear them, clockwise from
 the top. Go to the core to move one by dragging it, or to play it again later in the song.
+
+![The core of First light. Dawn plays twice and then Rise, each a third of the way round, with a line for every part that plays.](pictures/core.webp)
 
 ## Change it the second time
 
