@@ -34,6 +34,9 @@ const version = new Uint8Array(await crypto.subtle.digest("SHA-256", await all.a
   10,
 );
 
+/** Which release this is, for when something's wrong with it. */
+const { version: release } = JSON.parse(await Deno.readTextFile(new URL("../deno.json", import.meta.url)));
+
 /** What a script and everything it imports are called. */
 function reached(from: string, found = new Set<string>()): Set<string> {
   if (found.has(from)) return found;
@@ -64,6 +67,7 @@ await put(
   encoder.encode(
     pages.get("index.html")!.replace(/((?:href|src)=")\.\//g, `$1./${version}/`)
       .replace('.ts"></script>', '.js"></script>')
+      .replace('id="version">from its source', `id="version">${release} (${version})`)
       .replace("</head>", `  ${early.join("\n    ")}\n  </head>`),
   ),
 );

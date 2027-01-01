@@ -82,6 +82,7 @@ class App {
       keyboard: this.#keyboard,
     });
     pinches(this.#sky, this.#hands);
+    help();
     new Recordings(book, (message) => this.#say(message));
     addEventListener("resize", () => this.#resize());
     // If the browser stopped the music, it goes on when you come back or touch anything. A button does what it

@@ -65,6 +65,81 @@
       <button type="button" id="audio">Save as audio</button>
       <button type="button" id="discard" popovertarget="files">Remove this song</button>
       <div id="songs" role="group" aria-label="Your songs"></div>
+      <button type="button" id="how" popovertarget="files">Help</button>
+    </div>
+
+    <!-- The guide says all of this at more length, in the same words. -->
+    <div id="help" popover role="dialog" aria-labelledby="helping" tabindex="-1" autofocus>
+      <h1 id="helping">How to use Aster</h1>
+      <button type="button" popovertarget="help" popovertargetaction="hide">Close</button>
+      <section>
+        <h2>Write</h2>
+        <dl>
+          <dt>Add a note</dt>
+          <dd>Press in the ring. Further out is higher.</dd>
+          <dt>Hold it for longer</dt>
+          <dd>Go clockwise as you press, or drag the bar at its end.</dd>
+          <dt>Move it</dt>
+          <dd>Drag it round to change when it plays, or in and out to change its pitch.</dd>
+          <dt>Remove it</dt>
+          <dd class="by-mouse">Right-click it, or drag it to the middle.</dd>
+          <dd class="by-touch">Drag it to the middle.</dd>
+          <dt>Take anything back</dt>
+          <dd><span class="by-key">⌘Z or Ctrl+Z, or </span>the arrow at the top.</dd>
+        </dl>
+      </section>
+      <section>
+        <h2>Choose</h2>
+        <dl>
+          <dt>See what comes next</dt>
+          <dd><span class="by-key">Press W, A, S or D, or </span>press a label beside the ring.</dd>
+          <dt>Try something</dt>
+          <dd class="by-mouse">A label with a broken ring on it opens rings to choose from. Point at one.</dd>
+          <dd class="by-touch">A label with a broken ring on it opens rings to choose from. Slide onto one.</dd>
+          <dt>Keep it</dt>
+          <dd class="by-mouse">Press it<span class="by-key">, or press the same key again</span>.</dd>
+          <dd class="by-touch">Let go on it, or press it.</dd>
+          <dt>Change nothing</dt>
+          <dd>Press anywhere else.</dd>
+        </dl>
+      </section>
+      <section>
+        <h2>Look around</h2>
+        <dl>
+          <dt>Go to something</dt>
+          <dd>Press its ring.</dd>
+          <dt>Go back to where you were</dt>
+          <dd><span class="by-key">Q, or </span>press <b>Back</b>.</dd>
+          <dt>See the whole sky</dt>
+          <dd class="by-key">Esc.</dd>
+          <dd class="by-hand">Press <b>Back</b> until you’re there.</dd>
+          <dt>Move the sky</dt>
+          <dd class="by-mouse">Scroll, or drag it.</dd>
+          <dd class="by-touch">Drag with two fingers.</dd>
+          <dt>Come closer or step back</dt>
+          <dd class="by-mouse">Pinch, or hold ⌘ or Ctrl and scroll.</dd>
+          <dd class="by-touch">Pinch.</dd>
+        </dl>
+      </section>
+      <section>
+        <h2>Listen and mix</h2>
+        <dl>
+          <dt>Play or pause</dt>
+          <dd><span class="by-key">Space, or </span>the button at the top.</dd>
+          <dt>Hear only the ring you’re at</dt>
+          <dd><span class="by-key">F, or </span>press <b>Hear just this</b>.</dd>
+          <dt>Turn a dial</dt>
+          <dd>Slide up and down from its middle.</dd>
+          <dt>Make an instrument louder, or move it to one side</dt>
+          <dd>Go to its strip, near the edge of the sky, and drag the handle.</dd>
+        </dl>
+      </section>
+      <p>
+        <a href="docs/" target="_blank">Read the guide</a>
+        <a id="report" target="_blank">Report a problem</a>
+        <a href="https://github.com/cadencefm/aster" target="_blank">See how it’s made</a>
+        <small>Aster <span id="version">from its source</span></small>
+      </p>
     </div>
 
     <footer>

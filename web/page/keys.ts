@@ -143,7 +143,7 @@ export function listen({ doing, desk, fields, hands, dials, keyboard }: Asks): v
       if (!stopped()) doing.do(wants);
       return;
     }
-    if (event.altKey || by("files").matches(":popover-open")) return;
+    if (event.altKey || document.querySelector(":popover-open")) return;
     const way = wayOf(event.code), what = keys[event.code];
     if (event.key === "Escape") {
       if (!stopped()) desk.out();
