@@ -3,7 +3,8 @@ import { Desk } from "./desk/desk.ts";
 import { Shelf } from "./desk/shelf.ts";
 import { Bar } from "./page/bar.ts";
 import { Frames } from "./page/frames.ts";
-import { type Does, Keyboard, listen } from "./page/keys.ts";
+import { Doing } from "./page/doing.ts";
+import { Keyboard, listen } from "./page/keys.ts";
 import { Panel } from "./page/panel.ts";
 import { Points } from "./page/points.ts";
 import { controls } from "./sky/controls.ts";
@@ -19,7 +20,7 @@ import { byItself, heads, isOnePart, visitAt } from "./song/playing.ts";
 import { Player } from "./sound/player.ts";
 import { Fields } from "./page/fields.ts";
 import { Songs } from "./page/songs.ts";
-import { button, by } from "./page/elements.ts";
+import { by } from "./page/elements.ts";
 
 class App {
   readonly #sky = by("sky", HTMLCanvasElement);
@@ -55,7 +56,7 @@ class App {
   #hush: ReturnType<typeof setTimeout> | undefined;
 
   /** What each button does, and the key for it. */
-  readonly #does: Readonly<Record<Does, () => void>> = {
+  readonly #doing = new Doing(this.#desk, {
     play: () => this.#desk.listening.toggle(),
     alone: () => this.#desk.listening.alone()?.act(),
     take: () => this.#desk.take(),
@@ -65,13 +66,13 @@ class App {
     undo: () => this.#desk.undo(),
     redo: () => this.#desk.redo(),
     all: () => this.#desk.chooseAll(),
-  };
+  });
 
   start(): void {
     const { book } = this.#desk;
     this.#buttons();
     listen({
-      does: this.#does,
+      doing: this.#doing,
       desk: this.#desk,
       fields: this.#fields,
       hands: this.#hands,
@@ -109,9 +110,6 @@ class App {
       event.preventDefault();
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     });
-    for (const each of ["play", "undo", "redo", "alone", "take", "back", "fit"] as const) {
-      button(each).onclick = this.#does[each];
-    }
   }
 
   /** Type a new name for the ring you're at, or for the song when you aren't at one. */
@@ -171,6 +169,7 @@ class App {
     if (stale) {
       this.#bar.show(song);
       this.#panel.show();
+      this.#doing.show();
     }
     this.#points.show();
     this.#bar.follow(song);

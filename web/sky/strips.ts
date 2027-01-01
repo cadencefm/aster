@@ -9,7 +9,7 @@ import { INK, LIVE, type Pen, sheer } from "./pen.ts";
 import { between, mix, on, type Point, type Ring, TAU } from "./ring.ts";
 import { fromDb, inDb, upFrom } from "../song/decibels.ts";
 import type { Loud } from "../sound/messages.ts";
-import { loudness } from "./amounts.ts";
+import { counted, lasting, leaning, loudness } from "./amounts.ts";
 
 const FADER = [0.42, 0.93] as const;
 /** How far out a level is. All the way in is off. */
@@ -90,10 +90,8 @@ export function strip(
   } else {
     pen.disc(on(ring, sideTurn(turned), faderOut(nowAt)), between(ring.r * 0.09, 1.2, 3), sheer(hex, 0.9));
   }
-  const where = Math.abs(side) < 0.01
-    ? ""
-    : ` · ${Math.round(Math.abs(side) * 100)}% ${side < 0 ? "left" : "right"}`;
-  pen.hub(ring, hex, open, name, loudness(inDb(level)) + where);
+  const words = [loudness(inDb(level)), leaning(side)].filter((each) => each !== null);
+  pen.hub(ring, hex, open, name, words.join(" · "));
 }
 
 /** Once round a room's ring, in seconds. */
@@ -122,7 +120,7 @@ export function room(face: Face, thing: Room): void {
   reflections(face, thing);
   const alpha = between((open - 0.4) / 0.6);
   if (alpha > 0) pen.knob(ring, roomTurn(seconds), FADER[0], "Gone", hex, alpha);
-  pen.hub(ring, hex, open, name, `${seconds.toFixed(1)} s`);
+  pen.hub(ring, hex, open, name, lasting(seconds));
 }
 
 /** Once round an echo's ring is a bar. */
@@ -150,7 +148,7 @@ export function echo(face: Face, thing: Echo): void {
   repeats(face, thing);
   const alpha = between((open - 0.4) / 0.6);
   if (alpha > 0) pen.knob(ring, steps / ECHO_TURN, againOut(again), "Again", hex, alpha);
-  pen.hub(ring, hex, open, name, `every ${steps} ${steps === 1 ? "step" : "steps"}`);
+  pen.hub(ring, hex, open, name, `every ${counted(steps, "step")}`);
 }
 
 /** The edge of everything: how loud all of it was, the last time the song came by. */

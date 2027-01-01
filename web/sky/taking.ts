@@ -11,6 +11,7 @@ import {
   takeOut,
 } from "../song/edit.ts";
 import { CORE, get, isEffect, isMaking, type Song, type Thing, users } from "../song/model.ts";
+import { counted } from "./amounts.ts";
 import { isWritten, nothing, source } from "./chosen.ts";
 import { inside } from "./look.ts";
 
@@ -23,7 +24,7 @@ export function taking(desk: Desk): Act | { readonly stays: string } | null {
   if (isWritten(thing) && chosen.notes.length) {
     const count = chosen.notes.length, what = thing.kind === "beat" ? "hit" : "note";
     return {
-      label: count === 1 ? `Remove ${what}` : `Remove ${count} ${what}s`,
+      label: count === 1 ? `Remove ${what}` : `Remove ${counted(count, what)}`,
       act: () => {
         desk.keep((song) => takeOut(song, source(song, thing).id, chosen.notes));
         desk.look.chosen = nothing;

@@ -1,4 +1,5 @@
 // What the page says about where you are, and how far a change you make there would be heard.
+import { counted } from "../sky/amounts.ts";
 import { kindName, type Look, type Offer } from "../sky/look.ts";
 import { goingThrough } from "../song/effects.ts";
 import { isPart } from "../song/making.ts";
@@ -57,7 +58,7 @@ export function asked({ asks, choices, aim }: Offer, key: string | null, turns: 
 export function reach(song: Song, look: Look): string {
   const thing = find(song, look.near);
   if (!thing) {
-    return `${song.visits.length} ${song.visits.length === 1 ? "visit" : "visits"}. Drag one to move it.`;
+    return `${counted(song.visits.length, "visit")}. Drag one to move it.`;
   }
   if (thing.kind === "section") return played(song, thing, look);
   if (thing.kind === "strip") return mixed(song, thing);

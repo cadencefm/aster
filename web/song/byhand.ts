@@ -1,8 +1,18 @@
 // What you hear when you play something by hand. It goes the way it would in the song, as loud as it's written. How
 // loud a part is in a section doesn't count, and nor does it when you hear a thing by itself.
 import { heardAs } from "./edit.ts";
-import { heardOn, stripAround, stripOf } from "./mixing.ts";
-import { type Effect, find, get, type Id, isPlayed, type Song, soundOf, soundsOf } from "./model.ts";
+import { outOn, stripAround, stripOf } from "./mixing.ts";
+import {
+  type Effect,
+  find,
+  get,
+  type Id,
+  isPlayed,
+  type Song,
+  soundOf,
+  soundsOf,
+  type Thing,
+} from "./model.ts";
 import { pitch } from "./pitch.ts";
 import { effects } from "./plan.ts";
 import { byItself } from "./playing.ts";
@@ -69,14 +79,18 @@ export function chordOn(song: Song, id: Id, index: number): ByHand {
 export function sampleOf(song: Song, id: Id): ByHand | undefined {
   const { strip } = byItself(song, { thing: id });
   if (strip) {
-    const [first] = heardOn(song, strip.id);
-    return first === undefined ? undefined : sampleOf(song, soundOf(song, get(song, first, isPlayed)));
+    const [first] = outOn(song, strip.id);
+    return first && home(song, soundOf(song, first.of), first.piece, first.of, []);
   }
   const first = firstThrough(song, id);
   const sound = first ? soundOf(song, first.of) : find(song, id)?.kind === "kit" ? id : soundsOf(song, id)[0];
   if (sound === undefined) return undefined;
-  const by = first?.of ?? find(song, playersOf(song, sound)[0]);
+  return home(song, sound, 0, first?.of ?? find(song, playersOf(song, sound)[0]), first?.through ?? []);
+}
+
+/** The home note, in the range of whatever plays the sound. */
+function home(song: Song, sound: Id, piece: number, by: Thing | undefined, way: readonly Id[]): ByHand {
   const player = by?.kind === "follow" ? get(song, by.phrase, "phrase") : by;
-  const home = player?.kind === "phrase" || player?.kind === "chords" ? pitch(song, 0, player.octave) : DRUM;
-  return play(song, sound, first?.through ?? [], [{ pitch: home, force: FORCE, piece: 0 }]);
+  const note = player?.kind === "phrase" || player?.kind === "chords" ? pitch(song, 0, player.octave) : DRUM;
+  return play(song, sound, way, [{ pitch: note, force: FORCE, piece }]);
 }

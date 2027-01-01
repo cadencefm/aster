@@ -1,5 +1,5 @@
 // One sounding note. A voice runs its patch stage by stage, each into its own
-// strip of samples. Nothing here allocates once the voices exist.
+// strip of samples. Playing one allocates nothing.
 import { type Patch, type Stage, STAGES } from "../song/patch.ts";
 import { BLOCK } from "./block.ts";
 import type { Lifts } from "../song/shape.ts";

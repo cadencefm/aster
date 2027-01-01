@@ -49,3 +49,11 @@ Deno.test("a section you visit more than once can be changed on one visit or on 
   const once = song.things.findLast(({ kind }) => kind === "section")!.id;
   assert.deepEqual(chips(new TestDesk(song, { near: once })), []);
 });
+
+Deno.test("choosing which visit to change puts away choices made for another", () => {
+  const desk = new TestDesk(song, { near: section, item: 0 });
+  desk.choosing.press("up");
+  assert.ok(desk.choosing.open);
+  press(desk, "2nd");
+  assert.ok(!desk.choosing.open);
+});

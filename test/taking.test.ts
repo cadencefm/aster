@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import type { Act } from "../web/desk/option.ts";
 import { choose } from "../web/sky/chosen.ts";
 import { taking } from "../web/sky/taking.ts";
-import { remove, removeChord } from "../web/song/edit.ts";
+import { addPhrase, follow, remove, removeChord } from "../web/song/edit.ts";
 import { firstLight } from "../web/song/example.ts";
-import { CORE, find, get, type Id, type Song } from "../web/song/model.ts";
+import { neededBy } from "../web/song/making.ts";
+import { CORE, find, get, type Id, type Song, users } from "../web/song/model.ts";
 import { strikes } from "../web/song/strikes.ts";
 import { TestDesk } from "./desk.ts";
 
@@ -18,18 +19,23 @@ function act(desk: TestDesk): Act {
 }
 
 Deno.test("anything you can go to either comes out when you ask, or says why it stays", () => {
-  const song = firstLight();
+  const tune = addPhrase(firstLight()), { song } = follow(tune.song, tune.id, first(tune.song, "chords"));
+  const went = new Set<number>();
   for (const thing of song.things) {
     const desk = new TestDesk(song, { near: thing.id }), what = taking(desk)!;
     if ("act" in what) {
       what.act();
       assert.equal(find(desk.book.song, thing.id), undefined, `${thing.name} is gone`);
       assert.notEqual(desk.look.near, thing.id, "and you're somewhere else");
-      assert.match(desk.said.join(), new RegExp(`^Removed ${thing.name}.*Undo brings it back`));
+      const others = song.things.length - desk.book.song.things.length - 1;
+      const also = others ? ` and ${others} that needed it` : "";
+      assert.deepEqual(desk.said, [`Removed ${thing.name}${also}. Undo brings it back.`]);
+      went.add(others);
       desk.book.undo();
       assert.deepEqual(desk.book.song, song);
     } else assert.throws(() => remove(song, thing.id), { message: what.stays }, thing.name);
   }
+  assert.ok(went.has(0) && went.has(1) && Math.max(...went) > 1, "alone, with one other, and with more");
 });
 
 Deno.test("what you chose inside a ring goes, and the ring stays", () => {
@@ -80,4 +86,30 @@ Deno.test("taking out visits one after another ends with you back in the sky", (
   }
   assert.equal(desk.look.near, null);
   assert.equal(taking(desk), null);
+});
+
+Deno.test("X says why something has to stay, and leaves you there", () => {
+  const song = firstLight();
+  let stayed = 0;
+  for (const { id } of song.things) {
+    const desk = new TestDesk(song, { near: id }), what = taking(desk)!;
+    if (!("stays" in what)) continue;
+    desk.take();
+    assert.deepEqual(desk.said, [what.stays]);
+    assert.deepEqual([desk.look.near, desk.book.song], [id, song]);
+    stayed++;
+  }
+  assert.ok(stayed > 1);
+});
+
+Deno.test("taking out a piece leaves you at what it was in, and anything else leaves you in the sky", () => {
+  const song = firstLight();
+  const wave = song.things.find(({ id, kind }) => kind === "wave" && neededBy(song, id) === null)!;
+  const inSound = new TestDesk(song, { near: wave.id }), [user] = users(song, wave.id);
+  inSound.take();
+  assert.equal(inSound.look.near, user);
+
+  const desk = new TestDesk(song, { near: first(song, "phrase") });
+  desk.take();
+  assert.equal(desk.look.near, null);
 });

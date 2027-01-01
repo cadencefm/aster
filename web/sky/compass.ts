@@ -419,8 +419,7 @@ function section(desk: Desk, thing: Section): Compass {
     up: {
       label: heard.length ? "Play it again" : "Add it to the song",
       act: () => {
-        desk.keep((song) => visit(song, thing.id, next));
-        desk.go(thing.id, { visit: next });
+        if (desk.keep((song) => visit(song, thing.id, next))) desk.go(thing.id, { visit: next });
       },
     },
     right: {

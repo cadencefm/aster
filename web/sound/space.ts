@@ -50,7 +50,8 @@ const GONE = 120;
 export class Walls implements Running<Room> {
   readonly #rate: number;
   readonly #lines: Line[];
-  readonly #loss = new Float64Array(8);
+  /** How much of each is left every time round. */
+  readonly #keeps = milliseconds.map(() => new Setting());
   readonly #dull = new Float64Array(8);
   readonly #a: Diffuser[];
   readonly #b: Diffuser[];
@@ -69,19 +70,25 @@ export class Walls implements Running<Room> {
   set({ seconds }: Room): void {
     if (seconds === this.#seconds) return;
     this.#seconds = seconds;
-    this.#lines.forEach((line, i) => this.#loss[i] = fromDb(-AWAY * line.data.length / this.#rate / seconds));
+    this.#lines.forEach((line, i) =>
+      this.#keeps[i]!.set(fromDb(-AWAY * line.data.length / this.#rate / seconds))
+    );
   }
 
-  wait(): void {}
+  wait(): void {
+    for (const each of this.#keeps) each.land();
+  }
   clear(): void {
     for (const line of [...this.#lines, ...this.#a, ...this.#b]) line.clear();
     this.#dull.fill(0);
+    this.wait();
   }
   tail(): number {
     return this.#seconds * this.#rate * GONE / 60;
   }
 
-  run([left, right]: readonly Float32Array[], count: number): void {
+  run([left, right]: readonly Float32Array[], count: number, glide: number): void {
+    for (const each of this.#keeps) each.aim(glide, count);
     for (let n = 0; n < count; n++) this.#pass(left!, right!, n);
   }
 
@@ -96,7 +103,9 @@ export class Walls implements Running<Room> {
     }
     const share = sum / 4;
     for (let i = 0; i < 8; i++) {
-      this.#lines[i]!.push((i % 2 ? b : a) * 0.5 + (this.#dull[i]! - share) * this.#loss[i]!);
+      const kept = this.#keeps[i]!;
+      kept.now += kept.step;
+      this.#lines[i]!.push((i % 2 ? b : a) * 0.5 + (this.#dull[i]! - share) * kept.now);
     }
     left[n] = 0.5 * (this.#dull[0]! - this.#dull[2]! + this.#dull[4]! - this.#dull[6]!);
     right[n] = 0.5 * (this.#dull[1]! - this.#dull[3]! + this.#dull[5]! - this.#dull[7]!);
@@ -115,7 +124,7 @@ export class Repeats implements Running<Echo> {
   #heardLeft = 0;
   #heardRight = 0;
   #index = 0;
-  /** How far back it listens, in samples. At nothing, it starts out wherever it should be. */
+  /** How far back it listens, in samples. Nothing until something comes in, and then it starts out where it should be. */
   #distance = 0;
   #goal: Echo;
   readonly #again = new Setting();
@@ -134,15 +143,16 @@ export class Repeats implements Running<Echo> {
     this.#goal = echo;
     this.#again.set(echo.again);
   }
+  /** It has room for the longest echo there is, so it lets go of what it heard before a longer one can find it. */
   wait(): void {
-    this.#again.land();
-    this.#distance = 0;
+    if (this.#distance > 0) this.clear();
   }
   clear(): void {
     this.#left.fill(0);
     this.#right.fill(0);
     this.#heardLeft = this.#heardRight = 0;
-    this.wait();
+    this.#again.land();
+    this.#distance = 0;
   }
   tail({ step }: { readonly step: number }): number {
     const { again, steps } = this.#goal, times = again > 0 ? -GONE / inDb(again) : 0;

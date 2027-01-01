@@ -26,7 +26,7 @@
         <img src="./aster.svg" alt="" width="24" height="24"><span id="title">New song</span>
       </button>
       <div class="transport">
-        <button type="button" id="play" aria-label="Play">
+        <button type="button" id="play" data-does="play" aria-label="Play">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path class="go" d="M8 5.4v13.2L18.6 12z" />
             <path class="wait" d="M7 5.5h3.6v13H7zM13.4 5.5H17v13h-3.6z" />
@@ -44,9 +44,9 @@
         <label><span class="hidden">Key</span><select id="tonic"></select></label>
         <label><span class="hidden">Scale</span><select id="scale"></select></label>
         <button type="button" id="meter" aria-label="Output level"><i></i><i></i></button>
-        <button type="button" id="undo"
+        <button type="button" id="undo" data-does="undo"
           aria-label="Undo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7L4 12l5 5M4.6 12H14a5 5 0 0 1 5 5v1" /></svg></button>
-        <button type="button" id="redo"
+        <button type="button" id="redo" data-does="redo"
           aria-label="Redo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 7l5 5-5 5M19.4 12H10a5 5 0 0 0-5 5v1" /></svg></button>
       </div>
     </header>
@@ -89,10 +89,10 @@
           </label>
         </div>
         <div class="does">
-          <button type="button" id="fit" hidden><kbd>E</kbd><span>Fit</span></button>
-          <button type="button" id="alone"><kbd>F</kbd><span>Hear just this</span></button>
-          <button type="button" id="take"><kbd>X</kbd><span>Remove</span></button>
-          <button type="button" id="back"><kbd>Q</kbd><span>Back</span></button>
+          <button type="button" id="fit" data-does="fit" hidden><kbd>E</kbd><span>Fit</span></button>
+          <button type="button" id="alone" data-does="alone"><kbd>F</kbd><span>Hear just this</span></button>
+          <button type="button" id="take" data-does="take"><kbd>X</kbd><span>Remove</span></button>
+          <button type="button" id="back" data-does="back"><kbd>Q</kbd><span>Back</span></button>
         </div>
       </div>
       <p id="hint"></p>

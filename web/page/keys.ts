@@ -3,11 +3,9 @@ import { Desk } from "../desk/desk.ts";
 import { Dials } from "../sky/dials.ts";
 import { type Way, ways } from "../sky/fan.ts";
 import { Hands } from "../sky/hands.ts";
+import type { Does, Doing } from "./doing.ts";
 import { by } from "./elements.ts";
 import type { Fields } from "./fields.ts";
-
-/** Everything with a name that you can do. A button and a key for the same thing go by the same one. */
-export type Does = "play" | "back" | "fit" | "take" | "alone" | "name" | "undo" | "redo" | "all";
 
 /** What a key does by itself. It goes by where the key is, so your left hand can stay in one place. */
 const letters: Readonly<Record<Way, string>> = { up: "W", left: "A", down: "S", right: "D" };
@@ -86,7 +84,7 @@ function takes(field: HTMLInputElement | HTMLSelectElement, event: KeyboardEvent
 }
 
 interface Asks {
-  readonly does: Readonly<Record<Does, () => void>>;
+  readonly doing: Doing;
   readonly desk: Desk;
   readonly fields: Fields;
   readonly hands: Hands;
@@ -95,7 +93,7 @@ interface Asks {
 }
 
 /** Listen to the keyboard for as long as the page is open. */
-export function listen({ does, desk, fields, hands, dials, keyboard }: Asks): void {
+export function listen({ doing, desk, fields, hands, dials, keyboard }: Asks): void {
   const { choosing } = desk;
   /** The list you're in, if you pressed it. */
   let pressed: HTMLSelectElement | null = null;
@@ -135,7 +133,7 @@ export function listen({ does, desk, fields, hands, dials, keyboard }: Asks): vo
       event.preventDefault();
       hands.cancel();
       dials.cancel();
-      return choosing.open ? choosing.close() : does[wants]();
+      return choosing.open ? choosing.close() : doing.do(wants);
     }
     if (event.altKey || by("files").matches(":popover-open")) return;
     const way = wayOf(event.code), what = keys[event.code];
@@ -145,18 +143,16 @@ export function listen({ does, desk, fields, hands, dials, keyboard }: Asks): vo
       else if (choosing.open) choosing.close();
       else desk.out();
     } else if (hands.busy || event.repeat && !choosing.turns(way)) return;
-    else if (what === "play") does.play();
+    else if (what === "play") doing.do(what);
     else if (dials.busy) return;
     else if (way) {
       const before = choosing.open;
       choosing.press(way);
       if (!before && choosing.open) opener = event.code;
-    } else if (!what) return;
-    // These are about the ring you have, and you're choosing one you don't have yet.
-    else if (choosing.open && (what === "take" || what === "alone" || what === "name")) return;
+    } else if (!what || !doing.can(what)) return;
     else {
       if (what === "name") brought = event.code;
-      does[what]();
+      doing.do(what);
     }
     event.preventDefault();
   });

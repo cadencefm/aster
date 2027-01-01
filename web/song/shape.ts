@@ -43,7 +43,7 @@ export type Lifts = ReadonlyMap<string, number>;
 
 export type Movable = Filter | Wave | Drive | Compressor | Strip;
 /** Whether a shape can move a thing. */
-export const movable = oneOf<Movable["kind"]>({
+export const movable = oneOf<Movable>({
   filter: true,
   wave: true,
   drive: true,

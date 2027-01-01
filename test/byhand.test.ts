@@ -3,6 +3,7 @@ import { type ByHand, chordOn, noteOn, sampleOf, strikeOn } from "../web/song/by
 import { addEffect, wherePlayed } from "../web/song/effects.ts";
 import { firstLight } from "../web/song/example.ts";
 import { find, get, type Id, isEffect, isPlayed, type Song } from "../web/song/model.ts";
+import { comeOutAlone, onlyThrough, strips } from "../web/song/mixing.ts";
 import { plan } from "../web/song/plan.ts";
 import { playsThrough } from "../web/song/playing.ts";
 import { strikes } from "../web/song/strikes.ts";
@@ -43,19 +44,36 @@ Deno.test("a chord you press has every note it has in the song, as loud", () => 
   const [chords] = all("chords"), { id } = chords!;
   get(song, id, "chords").chords.forEach((_, index) => {
     const written = strikes(song, id).filter(({ note }) => note === index);
-    const { pitches, force } = chordOn(song, id, index);
+    const { pitches, force, seconds } = chordOn(song, id, index);
     assert.deepEqual(pitches, written.map(({ pitch }) => pitch));
     assert.ok(pitches.length > 2);
+    // There's more in a chord to listen to than in one note.
+    assert.ok(seconds > 2 * strikeOn(song, id, written[0]!).seconds);
     assert.deepEqual(new Set(written.map((each) => each.force)), new Set([force]));
   });
 });
 
 Deno.test("a note in a melody that follows chords is played in the melody's range", () => {
-  const follow = get(song, all("follow")[0]!.id, "follow");
-  const [note] = noteOn(song, follow.id, 0, 0.5).pitches,
-    [sharp] = noteOn(song, follow.id, 0, 0.5, 1).pitches;
-  assert.equal(note, noteOn(song, follow.phrase, 0, 0.5).pitches[0]);
-  assert.equal(sharp, note! + 1);
+  const follows = all("follow").map(({ id }) => get(song, id, "follow"));
+  const notes = follows.map(({ id, phrase }) => {
+    const [[note], [sharp]] = [0, 1].map((alter) => noteOn(song, id, 0, 0.5, alter).pitches) as [
+      [number],
+      [number],
+    ];
+    assert.equal(note, noteOn(song, phrase, 0, 0.5).pitches[0]);
+    assert.equal(sharp, note + 1);
+    return note;
+  });
+  assert.ok(new Set(notes).size > 1, "they aren't all in the same range");
+});
+
+Deno.test("a sound is heard in the range of what plays it", () => {
+  const notes = song.things.filter((each) => each.kind === "phrase").map(({ id, sound }) => {
+    const [note] = sampleOf(song, sound)!.pitches;
+    assert.equal(note, noteOn(song, id, 0, 0.5).pitches[0]);
+    return note;
+  });
+  assert.ok(new Set(notes).size > 1, "they aren't all in the same range");
 });
 
 Deno.test("everything that makes or changes a sound can be heard by itself", () => {
@@ -68,6 +86,21 @@ Deno.test("everything that makes or changes a sound can be heard by itself", () 
     assert.ok(heard, `${kind} ${id}`);
     assert.ok(["sound", "kit"].includes(find(song, heard.sound)!.kind), `${kind} ${id}`);
     assert.notEqual(heard.out, null, `${kind} ${id} comes out somewhere`);
+  }
+});
+
+Deno.test("a strip, or an effect on one, is heard on something that comes out there", () => {
+  const { sounds } = get(song, all("kit")[0]!.id, "kit");
+  // Every drum gets a strip to itself, one after another.
+  const apart = sounds.reduce((next, drum) => comeOutAlone(next, drum).song, song);
+  assert.ok(strips(apart).length > strips(song).length + 1);
+  for (const { id, name } of strips(apart)) {
+    const on = onlyThrough(apart, id), made = addEffect(apart, [{ strip: id }]);
+    for (const heard of [sampleOf(apart, id), sampleOf(made.song, made.id)]) {
+      // With all its drums somewhere else, nothing comes out on the kit's own.
+      if (name === "Kit") assert.equal(heard, undefined);
+      else assert.ok(on.has(heard!.out!), `${name}: ${heard!.out}`);
+    }
   }
 });
 

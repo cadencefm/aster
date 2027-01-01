@@ -28,8 +28,8 @@ import {
   type Strip,
   type Wave,
 } from "../song/model.ts";
-import { changeSettings } from "../song/settings.ts";
-import { decimal, loudness } from "./amounts.ts";
+import { changeMove, changeSettings, changeSong, type Turn } from "../song/settings.ts";
+import { counted, decimal, lasting, leaning, loudness, squeeze } from "./amounts.ts";
 import type { Look } from "./look.ts";
 
 export interface Control {
@@ -88,7 +88,7 @@ export function controls(song: Song, look: Look): Control[] {
 function octave({ id, octave }: Phrase | Chords): Control {
   return {
     name: "Octave",
-    range: [-3, 3, 1],
+    range: [...limits.octave, 1],
     from: 0,
     value: octave,
     show: (value) => value > 0 ? `+${value}` : String(value),
@@ -119,8 +119,8 @@ function fader(name: string, level: number, set: (song: Song, level: number) => 
 
 function ofSong({ swing: late, level }: Song): Control[] {
   return [
-    swing(late, (song, swing) => ({ ...song, swing })),
-    fader("Level", level, (song, level) => ({ ...song, level })),
+    swing(late, (song, swing) => changeSong(song, { swing })),
+    fader("Level", level, (song, level) => changeSong(song, { level })),
   ];
 }
 
@@ -133,8 +133,7 @@ function ofStrip(song: Song, { id, level, side, sends }: Strip): Control[] {
       range: [-1, 1, 0.02],
       from: 0,
       value: side,
-      show: (value) =>
-        Math.abs(value) < 0.02 ? "middle" : `${percent(Math.abs(value))}% ${value < 0 ? "left" : "right"}`,
+      show: (value) => leaning(value) ?? "middle",
       set: (song, side) => changeSettings(song, id, "strip", { side }),
     },
     ...sends.map(({ to, level }) => ({
@@ -145,14 +144,14 @@ function ofStrip(song: Song, { id, level, side, sends }: Strip): Control[] {
 }
 
 function ofCompressor({ id, over, ratio, attack, release, gain }: Compressor): Control[] {
-  const set = (change: (value: number) => Partial<Compressor>) => (song: Song, value: number) =>
+  const set = (change: (value: number) => Turn<"compressor">) => (song: Song, value: number) =>
     changeSettings(song, id, "compressor", change(value));
   // Times are spread so that twice as long is always as far along.
   const time = (
     name: string,
     seconds: number,
     [low, high]: readonly [number, number],
-    to: (s: number) => Partial<Compressor>,
+    to: (s: number) => Turn<"compressor">,
   ) => ({
     name,
     range: [Math.log2(low), Math.log2(high), 0.05] as const,
@@ -175,7 +174,7 @@ function ofCompressor({ id, over, ratio, attack, release, gain }: Compressor): C
       name: "Ratio",
       range: [...limits.squeeze, 0.1],
       value: ratio,
-      show: (v) => `${decimal(v)}:1`,
+      show: squeeze,
       set: set((ratio) => ({ ratio })),
     },
     time("Attack", attack, limits.attack, (attack) => ({ attack })),
@@ -195,7 +194,7 @@ function ofRoom({ id, seconds }: Room): Control[] {
     name: "Lasts",
     range: [0.3, 8, 0.1],
     value: seconds,
-    show: (value) => `${value.toFixed(1)} s`,
+    show: lasting,
     set: (song, seconds) => changeSettings(song, id, "room", { seconds }),
   }];
 }
@@ -206,7 +205,7 @@ function ofEcho({ id, steps, again }: Echo): Control[] {
       name: "Every",
       range: [1, 8, 1],
       value: steps,
-      show: (value) => `${value} ${value === 1 ? "step" : "steps"}`,
+      show: (value) => counted(value, "step"),
       set: (song, steps) => changeSettings(song, id, "echo", { steps }),
     },
     {
@@ -274,14 +273,13 @@ function ofSound(song: Song, { id, hears }: Sound): Control[] {
 }
 
 function ofWave({ id, cents, shake, bend }: Wave): Control[] {
-  const set = (change: Partial<Wave>) => (song: Song) => changeSettings(song, id, "wave", change);
   const all: Control[] = [{
     name: "Tune",
     range: [-50, 50, 1],
     from: 0,
     value: cents,
-    show: (value) => `${Math.round(value)} cents`,
-    set: (song, cents) => set({ cents })(song),
+    show: (value) => counted(Math.round(value), "cent"),
+    set: (song, cents) => changeSettings(song, id, "wave", { cents }),
   }];
   if (shake) {
     all.push({
@@ -289,7 +287,7 @@ function ofWave({ id, cents, shake, bend }: Wave): Control[] {
       range: [0, 8, 0.1],
       value: shake.depth,
       show: (value) => value.toFixed(1),
-      set: (song, depth) => set({ shake: { ...shake, depth } })(song),
+      set: (song, depth) => changeMove(song, id, "shake", depth),
     });
   }
   if (bend) {
@@ -298,8 +296,8 @@ function ofWave({ id, cents, shake, bend }: Wave): Control[] {
       range: [-24, 48, 1],
       from: 0,
       value: bend.semitones,
-      show: (value) => `${value} semitones`,
-      set: (song, semitones) => set({ bend: { ...bend, semitones } })(song),
+      show: (value) => counted(value, "semitone"),
+      set: (song, semitones) => changeMove(song, id, "bend", semitones),
     });
   }
   return all;
@@ -332,28 +330,27 @@ function ofDrive({ id, push, edge, level }: Drive): Control[] {
 }
 
 function ofFilter({ id, peak, track, touch, sweep }: Filter): Control[] {
-  const set = (change: Partial<Filter>) => (song: Song) => changeSettings(song, id, "filter", change);
   const all: Control[] = [
     {
       name: "Edge",
       range: [0, 1, 0.01],
       value: peak,
       show: percent,
-      set: (song, peak) => set({ peak })(song),
+      set: (song, peak) => changeSettings(song, id, "filter", { peak }),
     },
     {
       name: "Higher notes",
       range: [0, 1, 0.01],
       value: track,
       show: (value) => value < 0.005 ? "the same" : percent(value),
-      set: (song, track) => set({ track })(song),
+      set: (song, track) => changeSettings(song, id, "filter", { track }),
     },
     {
       name: "Harder notes",
-      range: [0, 6, 0.1],
+      range: [...limits.touch, 0.1],
       value: touch,
       show: (value) => value < 0.05 ? "the same" : `${value.toFixed(1)} oct`,
-      set: (song, touch) => set({ touch })(song),
+      set: (song, touch) => changeSettings(song, id, "filter", { touch }),
     },
   ];
   if (sweep) {
@@ -363,7 +360,7 @@ function ofFilter({ id, peak, track, touch, sweep }: Filter): Control[] {
       from: 0,
       value: sweep.octaves,
       show: (value) => `${value.toFixed(1)} oct`,
-      set: (song, octaves) => set({ sweep: { ...sweep, octaves } })(song),
+      set: (song, octaves) => changeMove(song, id, "sweep", octaves),
     });
   }
   return all;

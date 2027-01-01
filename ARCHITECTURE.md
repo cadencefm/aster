@@ -20,21 +20,22 @@ worked out from a song can be kept until there's a new one.
 
 - `web/song/` is the song and the rules of music. It knows nothing about drawing, sound or the browser. Every
   change is a function from one song to the next: `edit.ts` for what you write, `making.ts` for sounds and
-  what they're made from, `settings.ts` for anything you turn, which keeps it within its limits, and
-  `things.ts` for what they all do, like copying a thing with everything it needs. `model.ts` is what a song
-  can hold. Ids of things, parts and visits are only strings when Aster runs, but each has a type of its own,
-  so one can't be used for another. `find` looks for something that may have gone, and `get` is for what has
-  to be there. `records.ts` lists what's in a record without forgetting what its names are. `strikes.ts` says
-  what notes a thing has and when they strike, `ways.ts` what each is heard through and where, `visits.ts`
-  when the song gets to each section, `playing.ts` what's playing and where in it the music is, and `plan.ts`
-  turns that into what the engine needs. `byhand.ts` is what you hear when you press something, which goes the
-  same way it would in the song. `patch.ts` turns a sound into the list of stages a voice runs. `swing.ts`
-  bends time between how music is written and how it's heard. `shape.ts` is a shape's line and what it does to
-  it, and `shaping.ts` wires it to what it moves. `effects.ts` puts parts and strips through effects, and says
-  which bead is on which line. `mixing.ts` works out where every instrument comes out and what it sends, and
-  `fader.ts` how far a level travels. `decibels.ts` turns levels into decibels and back, and `curves.ts` is
-  what a drive and a compressor do to a level, for the sound and the rings alike. `triggers.ts` says what sets
-  off what while the song plays, from the core out to the sounds.
+  what they're made from, `settings.ts` for what you turn, with how far each goes, which files are held to as
+  well, and `things.ts` for what they all do, like copying a thing with everything it needs. `model.ts` is
+  what a song can hold. Ids of things, parts and visits are only strings when Aster runs, but each has a type
+  of its own, so one can't be used for another. `find` looks for something that may have gone, and `get` is
+  for what has to be there. `records.ts` lists what's in a record without forgetting what its names are.
+  `strikes.ts` says what notes a thing has and when they strike, `ways.ts` what each is heard through and
+  where, `visits.ts` when the song gets to each section, `playing.ts` what's playing and where in it the music
+  is, and `plan.ts` turns that into what the engine needs. `byhand.ts` is what you hear when you press
+  something, which goes the same way it would in the song. `patch.ts` turns a sound into the list of stages a
+  voice runs. `swing.ts` bends time between how music is written and how it's heard. `shape.ts` is a shape's
+  line and what it does to it, and `shaping.ts` wires it to what it moves. `effects.ts` puts parts and strips
+  through effects, and says which bead is on which line. `mixing.ts` works out where every instrument comes
+  out, what comes out on each strip and what it sends, and `fader.ts` how far a level travels. `decibels.ts`
+  turns levels into decibels and back, and `curves.ts` is what a drive and a compressor do to a level, for the
+  sound and the rings alike. `triggers.ts` says what sets off what while the song plays, from the core out to
+  the sounds.
 - `web/sound/` turns a plan of notes into sound. It runs on the audio thread, where stopping to clear up
   memory can leave a gap in the sound, so anything that runs for every sample should reuse what it has. It
   doesn't everywhere yet. `player.ts` is the page's end of it, and the only place that knows what's playing,
@@ -54,11 +55,11 @@ worked out from a song can be kept until there's a new one.
   what they offer inside a sound, `effects.ts` what they offer for effects, `mixer.ts` on a strip, `moving.ts`
   for what shapes move, and `fan.ts` where choices open. `controls.ts` lists what you can set on the ring
   you're at, `dials.ts` is the dials you set it with, and `settling.ts` knows when a scroll is over.
-  `amounts.ts` writes an amount the same way on a ring and on its dial. `beads.ts` says where a bead sits on
-  its line, for both the painter and your hands. `draw.ts` paints the sky, `voicing.ts` the rings of sounds
-  and what they're made from, and `strips.ts` those of strips, rooms and echoes. All use the marks in
-  `pen.ts`. `loudness.ts` takes how loud everything has been and lets it fall away smoothly, for every light
-  and meter. `shaped.ts` turns a shape into a line round a ring, and a place in the ring back into a corner.
+  `amounts.ts` writes an amount the same way wherever you see it. `beads.ts` says where a bead sits on its
+  line, for both the painter and your hands. `draw.ts` paints the sky, `voicing.ts` the rings of sounds and
+  what they're made from, and `strips.ts` those of strips, rooms and echoes. All use the marks in `pen.ts`.
+  `loudness.ts` takes how loud everything has been and lets it fall away smoothly, for every light and meter.
+  `shaped.ts` turns a shape into a line round a ring, and a place in the ring back into a corner.
 - `web/desk/` is what you're working on and where you are in it. It knows nothing about the page, so a test
   can sit at the same desk you do. `desk.ts` is what the sky and the page share: where you are, how you got
   there, and every way to change the song. `choosing.ts` is the choices that are open and the one you're
@@ -66,13 +67,15 @@ worked out from a song can be kept until there's a new one.
   straight away, or a choice. `words.ts` says where you are and how far a change would be heard. `book.ts`
   owns the current song, undo and saving. Something that changes all at once is a `change`. What you hold,
   turn or look through first is a draft, and only whoever began it can keep it. When something else begins,
-  the draft is over. What you see is either kept in this browser or the book says it isn't, because there was
-  no room or the browser keeps nothing. If another tab changes a song while yours isn't kept, yours goes on as
-  a song of its own. `shelf.ts` is where songs are kept in the browser, each in a place of its own.
+  the draft is over, and so is whatever your hand was doing with it. What you see is either kept in this
+  browser or the book says it isn't, because there was no room or the browser keeps nothing. If another tab
+  changes a song while yours isn't kept, yours goes on as a song of its own. `shelf.ts` is where songs are
+  kept in the browser, each in a place of its own.
 - `web/page/` is everything on the page that isn't in the sky, and `elements.ts` finds it. `bar.ts` is the bar
   along the top, `panel.ts` the one along the bottom, `points.ts` the labels for the four keys, `fields.ts`
-  what you type in, and `songs.ts` the menu of songs and what tells you when one isn't kept. `keys.ts` is what
-  each key does, and `frames.ts` knows when there's something to draw.
+  what you type in, and `songs.ts` the menu of songs and what tells you when one isn't kept. `doing.ts` is
+  everything you can do with a button or a key, and when you can. `keys.ts` is which key does what, and
+  `frames.ts` knows when there's something to draw.
 - `web/app.ts` puts a desk on the page, and draws both.
 - `tools/serve.ts` is the server you work with, and `tools/build.ts` makes the files we publish. `browser/`
   uses those files in a real Chrome.
@@ -132,6 +135,9 @@ at it, so look at `connect` in `file.ts`, and at `movable` in `shape.ts` if a sh
 5. Sixty times a second at most, the engine says where it is, which notes are sounding and how loud each strip
    has been. The lights, the meters and the dots on a sound come from that, so they're right whether the song
    played a note or you did. What's under the playhead on a melody or a section comes from the song.
+6. When the music ends, or you stop it, what's still ringing dies away as it was. Shapes stay where they had
+   got to until it's gone or you play something else. When you open another song, what's left of the last one
+   rings out too, and nothing in the new song touches it, even where their ids are the same.
 
 ## Publishing
 

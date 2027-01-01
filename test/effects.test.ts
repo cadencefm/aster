@@ -197,6 +197,15 @@ Deno.test("quiet things go through a drive unchanged, only louder, and silence s
   assert.ok(driven([warm], () => 0, 4096).every((each) => each === 0));
 });
 
+Deno.test("a hard drive leaves everything under its ceiling alone, and a soft one never does", () => {
+  const [soft, hard] = [0, 1].map((edge) =>
+    driven([{ ...warm, push: 0, edge, level: 1 }], sine(100, 0.9), rate / 10)
+  );
+  const top = (samples: Float32Array) => Math.max(...samples.subarray(rate / 20));
+  assert.ok(Math.abs(top(hard!) - 0.9) < 0.01, `${top(hard!)}`);
+  assert.ok(top(soft!) < 0.75, `${top(soft!)}`);
+});
+
 Deno.test("the order of two drives is something you can hear", () => {
   const soft = { ...warm, edge: 0, push: 20, level: 0.9 }, hard = { ...warm, edge: 1, push: 12, level: 0.3 };
   const [a, b] = [[soft, hard], [hard, soft]].map((each) =>

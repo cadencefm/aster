@@ -861,3 +861,21 @@ Deno.test("undo remembers every song, and not all that was worked out from them"
   for (let i = 0; i < 20; i++) book.undo();
   assert.deepEqual(names(book.song), []);
 });
+
+Deno.test("a scroll you haven't finished can be undone, and there's nothing left to redo", () => {
+  const { book } = new Browser().tab();
+  add(book, "First");
+  add(book, "Second");
+  book.undo();
+  book.undo();
+  assert.deepEqual([book.canUndo, book.canRedo], [false, true]);
+  const before = book.song, draft = book.draft("keep");
+  assert.deepEqual([book.canUndo, book.canRedo], [false, true], "it hasn't done anything yet");
+  draft.show({ ...before, tempo: 91 });
+  assert.deepEqual([book.canUndo, book.canRedo], [true, false]);
+  book.undo();
+  assert.deepEqual(book.song, before);
+  const dropped = book.draft();
+  dropped.show({ ...before, tempo: 92 });
+  assert.equal(book.canUndo, false, "what you're only trying goes back by itself");
+});

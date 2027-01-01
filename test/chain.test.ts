@@ -68,3 +68,33 @@ Deno.test("an effect that was still coming in when the sound stopped is all ther
     assert.ok(apart(run(chain, 0.5), run(made(effect), 0.5)) < 1e-4, effect.kind);
   }
 });
+
+Deno.test("an effect has let go of what went through it once it has rung out, whatever you set it to next", () => {
+  for (const [effect] of pairs) {
+    const chain = made(effect);
+    run(chain, 3);
+    run(chain, chain.tail(around) / rate + 0.02, 0);
+    wait(chain, 0.1);
+    for (const like of characters[effect.kind]) {
+      chain.through([{ ...like, id: effect.id, ...(like.kind === "echo" ? { steps: 16 } : {}) }], true);
+      const after = run(chain, 2.5, 0);
+      assert.ok(after.every((value) => Math.abs(value) < 1e-5), `${like.name}: ${Math.max(...after)}`);
+    }
+  }
+});
+
+Deno.test("changing how an effect is set never clicks", () => {
+  const steepest = (samples: Float32Array) =>
+    samples.reduce((most, value, i) => i ? Math.max(most, Math.abs(value - samples[i - 1]!)) : 0, 0);
+  for (const pair of pairs) {
+    for (const [before, after] of [pair, pair.toReversed()] as const) {
+      const chain = made(before!), steady = steepest(run(chain, 2));
+      chain.through([after!], false);
+      const changing = run(chain, 0.5, 0), still = made(before!);
+      run(still, 2);
+      // With nothing more going in, all there is to hear is what's ringing.
+      const ringing = steepest(run(still, 0.5, 0).subarray(1));
+      assert.ok(steepest(changing.subarray(1)) < 1.2 * Math.max(ringing, 0.01 * steady), `${before!.kind}`);
+    }
+  }
+});

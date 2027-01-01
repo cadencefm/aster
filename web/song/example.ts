@@ -39,7 +39,7 @@ function write(song: Song, id: Id, steps: number, line: Line): Song {
 function harmonize(song: Song, id: Id, chords: readonly Chord[]): Song {
   return {
     ...song,
-    things: song.things.map((each) => each.id === id ? { ...each, chords } as typeof each : each),
+    things: song.things.map((each) => each.id === id && each.kind === "chords" ? { ...each, chords } : each),
   };
 }
 

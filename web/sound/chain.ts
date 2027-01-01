@@ -51,6 +51,12 @@ export class Chain {
     this.#rate = rate;
   }
 
+  /** Whether this is what it goes through already, however each is set. */
+  goes(wanted: readonly Effect[]): boolean {
+    const now = this.#links.filter((each) => each.wanted);
+    return now.length === wanted.length && now.every(({ effect }, i) => same(effect, wanted[i]!));
+  }
+
   /**
    * What stays keeps running. The rest fade in or out, and so do all of them when
    * their order changes. When it's `quiet` there's nothing to fade.

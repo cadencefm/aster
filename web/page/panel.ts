@@ -16,7 +16,7 @@ export class Panel {
   readonly #fields: Fields;
   readonly #dials: Dials;
   readonly #keyboard: Keyboard;
-  /** The chips there are, and which of them are lit. */
+  /** The chips there are, what each says and which of them are lit. */
   #chips = "";
 
   constructor(desk: Desk, fields: Fields, dials: Dials, keyboard: Keyboard) {
@@ -50,15 +50,13 @@ export class Panel {
     label(alone, this.#desk.listening.alone()!.label);
     take.hidden = what === null || !("act" in what);
     if (what && "act" in what) label(take, what.label);
-    // These are about the ring you have, and you're choosing one you don't have yet.
-    alone.disabled = take.disabled = offer !== null;
   }
 
   /** The same buttons stay for as long as they say the same, so one you're pressing isn't taken away. */
   #row(all: readonly Chip[]): void {
-    const row = by("chips"), says = all.map(({ label, on }) => `${label}${on}`).join();
-    if (says !== this.#chips) {
-      this.#chips = says;
+    const row = by("chips"), now = all.map(({ label, says, on }) => [label, says, on].join()).join();
+    if (now !== this.#chips) {
+      this.#chips = now;
       row.replaceChildren(...all.map(({ label, says, on }) => {
         const each = Object.assign(document.createElement("button"), { type: "button", textContent: label });
         if (says) each.title = each.ariaLabel = says;

@@ -39,8 +39,10 @@ import {
   waysOf,
 } from "./ways.ts";
 
-/** The whole song, one thing going round by itself, or only one part of a section. */
-export type Playing = "song" | { readonly thing: Id } | OnePart;
+/** One thing going round by itself, or only one part of a section. */
+export type Alone = { readonly thing: Id } | OnePart;
+/** What you're hearing: the whole song, or something in it. */
+export type Playing = "song" | Alone;
 
 interface OnePart {
   readonly section: Id;
@@ -135,7 +137,7 @@ export function course(song: Song, playing: Playing): Course {
   return { steps: thing ? cycle(song, thing) : 0, sections: [], materials: [] };
 }
 
-/** What plays when the whole song doesn't: one section, or things going round by themselves and what they go through. */
+/** What plays, worked out: where the song goes, one section, or things going round and what they go through. */
 interface ByItself {
   /** The song goes round, or everything in the sky until there is one. */
   readonly song: boolean;
@@ -258,9 +260,8 @@ export function visitAt(song: Song, playing: Playing, step: number): Spot | unde
 }
 
 /** Whether something you hear by itself is also in what was playing, so that's where to go back to. */
-export function within(song: Song, inner: Playing, outer: Playing): boolean {
+export function within(song: Song, inner: Alone, outer: Playing): boolean {
   if (outer === "song") return true;
-  if (inner === "song") return false;
   if (isOnePart(inner)) return !isOnePart(outer) && outer.thing === inner.section;
   if (!isOnePart(outer)) return heardIn(song, inner.thing).some(({ id }) => id === outer.thing);
   const carriers = carriersOf(song, inner.thing);

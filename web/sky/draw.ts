@@ -37,6 +37,7 @@ import { hopOf, LANDED, type Trigger } from "../song/triggers.ts";
 import { dialOf, levelAt } from "../song/shape.ts";
 import { swingOf, writtenAt } from "../song/swing.ts";
 import { lengthOf, spots } from "../song/visits.ts";
+import { counted } from "./amounts.ts";
 import { DIAL_TURN, dialSize, handled, headOf, knobOf, rowOf, type Written } from "./chosen.ts";
 import type { Way } from "./fan.ts";
 import type { Hung, Layout, Shown } from "./layout.ts";
@@ -246,11 +247,11 @@ export class Painter {
     const out = Math.min(...ends.map((id) => layout.ring(id)?.out ?? 0));
     if (out > 0) this.#strand(frame, wire, ends, rest, out);
     if (out === 1) return;
-    const [from, to] = ends.map((id) => layout.cover(id)) as [Id, Id];
+    const from = layout.cover(wire.from), to = layout.cover(wire.to);
     if (from !== to) this.#strand(frame, wire, [from, to], rest, 1 - out);
   }
 
-  #strand(frame: Frame, wire: Wire, ends: readonly [Id, Id], rest: number, share: number) {
+  #strand(frame: Frame, wire: Wire, ends: readonly [Where, Where], rest: number, share: number) {
     const { song, look, layout, moment } = frame;
     const from = layout.ring(ends[0]), to = layout.ring(ends[1]);
     if (!from || !to) return;
@@ -496,7 +497,7 @@ export class Painter {
   }
 
   /** The way a wire goes from here: round the core in the sky, and straight across beside the ring you're at. */
-  #path({ layout }: Frame, from: Ring, to: Ring, ends: readonly [Id, Id]): readonly Point[] {
+  #path({ layout }: Frame, from: Ring, to: Ring, ends: readonly [Where, Where]): readonly Point[] {
     const sky = layout.orbits;
     const near = ease(Math.max(layout.holding(ends[0]), layout.holding(ends[1])));
     const straight = across(from, to);
@@ -945,7 +946,11 @@ export class Painter {
         hex,
         open,
         thing.name,
-        empty ? "press to add a note" : followed ? `${steps} steps, as written` : `${steps} steps`,
+        empty
+          ? "press to add a note"
+          : followed
+          ? `${counted(steps, "step")}, as written`
+          : counted(steps, "step"),
       );
     } else {
       this.#pen.hub(
@@ -1229,7 +1234,7 @@ export class Painter {
       hex,
       open,
       thing.name,
-      thing.hits.length ? `${thing.steps} steps` : "press to add a hit",
+      thing.hits.length ? counted(thing.steps, "step") : "press to add a hit",
     );
   }
 
@@ -1255,7 +1260,7 @@ export class Painter {
     }
     this.#handle(frame, thing.id, ring, hex, open);
     const bars = thing.steps / STEPS_PER_BAR;
-    const long = Number.isInteger(bars) ? `${bars} ${bars === 1 ? "bar" : "bars"}` : `${thing.steps} steps`;
+    const long = Number.isInteger(bars) ? counted(bars, "bar") : counted(thing.steps, "step");
     this.#pen.hub(ring, hex, open, thing.name, thing.moves.length ? long : "drop it on a sound");
   }
 
@@ -1382,7 +1387,7 @@ export class Painter {
       hex,
       open,
       thing.name,
-      thing.parts.length ? `${thing.bars} ${thing.bars === 1 ? "bar" : "bars"}` : "bring something in",
+      thing.parts.length ? counted(thing.bars, "bar") : "bring something in",
     );
   }
 
@@ -1443,7 +1448,7 @@ export class Painter {
     if (moment.spot && moment.turn !== null && (moment.playing || moment.turn > 0)) {
       this.#pen.hand(ring, moment.turn, open);
     }
-    this.#pen.hub(ring, "#f3e7c9", open, song.name, `${bars} ${bars === 1 ? "bar" : "bars"}`);
+    this.#pen.hub(ring, "#f3e7c9", open, song.name, counted(bars, "bar"));
     if (open < 0.4) {
       this.#pen.text(
         "Core",

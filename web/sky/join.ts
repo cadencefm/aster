@@ -13,7 +13,7 @@ import {
   isMaking,
   isMaterial,
   isPlayed,
-  shapesParts,
+  isShaper,
   type Song,
   type Thing,
   type Where,
@@ -145,7 +145,7 @@ function through(song: Song, thing: Thing, target: Thing, slot: Slot | null, vis
       (song) => pushedBy(song, effect.id, other.id),
     );
   }
-  if (!shapesParts(effect)) return send(song, effect.id, other, target.id);
+  if (!isShaper(effect)) return send(song, effect.id, other, target.id);
   if (other.kind === "strip") {
     const verb = `Put all of ${other.name} through ${effect.name}`;
     return fits(song, verb, target.id, (song) => putThrough(song, effect.id, [{ strip: other.id }]));

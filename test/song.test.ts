@@ -31,6 +31,7 @@ import {
   get,
   type Id,
   isMaterial,
+  type Kind,
   limits,
   type Material,
   type Played,
@@ -49,7 +50,7 @@ import { cycle, strikes } from "../web/song/strikes.ts";
 import { heads, type Playing, visitAt } from "../web/song/playing.ts";
 import { heardIn } from "../web/song/ways.ts";
 import { addShape } from "../web/song/shaping.ts";
-import { addEffect } from "../web/song/effects.ts";
+import { addEffect, characters } from "../web/song/effects.ts";
 import { put, rename } from "../web/song/things.ts";
 import { partId, thingId, visitId } from "./ids.ts";
 
@@ -263,6 +264,41 @@ Deno.test("a damaged file says what's wrong with it", () => {
   );
   assert.throws(damage((song) => song.things[1].id = song.things[0].id), /two things share an id/);
   assert.throws(damage((song) => song.visits[0].changes.gone = { silent: true }), /doesn't have/);
+});
+
+Deno.test("a file where something leads to the wrong kind of thing isn't opened, and says what it's for", () => {
+  const made = firstLight(), strips = made.things.filter((each) => each.kind === "strip");
+  const song = Object.values(characters).reduce(
+    (all, [like], i) => addEffect(all, [{ strip: strips[i % strips.length]!.id }], like!).song,
+    made,
+  );
+  const of = (kind: Kind) => song.things.find((each) => each.kind === kind)!.id;
+  const shaped = addShape(song, { of: of("filter") });
+  const wrong: [Kind, unknown][] = [
+    ["section", { parts: [{ ...get(song, of("section"), "section").parts[0], through: [of("room")] }] }],
+    ["compressor", { by: of("wave") }],
+    ["sound", { hears: [{ of: of("filter"), level: 1 }] }],
+    ["sound", { through: [of("wave")] }],
+    ["sound", { loudness: of("wave") }],
+    ["kit", { sounds: [of("kit")] }],
+    ["beat", { sound: of("sound") }],
+    ["phrase", { sound: of("kit") }],
+    ["strip", { hears: [of("phrase")] }],
+    ["strip", { through: [of("sound")] }],
+    ["strip", { sends: [{ to: of("room"), level: 1 }] }],
+    ["shape", { moves: [{ of: of("sound"), by: 1 }] }],
+    ["shape", { moves: [{ of: of("filter"), dial: "side", by: 1 }] }],
+  ];
+  assert.doesNotThrow(() => read(write(shaped.song)));
+  for (const [kind, has] of wrong) {
+    const data = JSON.parse(write(shaped.song)), what = JSON.stringify(has);
+    Object.assign(data.things.find((each: { kind: string }) => each.kind === kind), has);
+    assert.throws(
+      () => read(JSON.stringify(data)),
+      /is missing its|something that isn't there/,
+      `${kind} ${what}`,
+    );
+  }
 });
 
 Deno.test("at 120 beats a minute, a second is two beats long", () => {

@@ -13,6 +13,8 @@ interface Listener {
   readonly reported: (report: Report) => void;
   /** Its state has changed. */
   readonly changed: () => void;
+  /** The engine has gone, and everything it was playing with it. */
+  readonly gone: () => void;
   /** You asked for sound, and the browser said no. */
   readonly refused: () => void;
   /** You asked a while ago, and the engine still hasn't come. */
@@ -107,6 +109,7 @@ export class Output {
     context.onstatechange = () => {
       if (this.#way !== way) return;
       this.#stilled = context.state !== "running";
+      if (context.state === "closed") this.#listener.gone();
       this.#listener.changed();
     };
     this.#fetch(way).catch((error) => this.#fail(way, `Sound couldn't start. ${whyOf(error)}`));
@@ -120,7 +123,9 @@ export class Output {
     const node = new AudioWorkletNode(context, "aster", { numberOfInputs: 0, outputChannelCount: [2] });
     node.port.onmessage = ({ data }: MessageEvent<Report>) => {
       node.port.postMessage("read" satisfies Message);
-      if (this.#way === way) this.#listener.reported({ ...data, time: data.time + way.ahead });
+      if (this.#way === way && context.state !== "closed") {
+        this.#listener.reported({ ...data, time: data.time + way.ahead });
+      }
     };
     node.onprocessorerror = () =>
       this.#fail(
@@ -139,6 +144,7 @@ export class Output {
     if (this.#way !== way) return;
     this.#ran = this.now;
     this.#way = null;
+    this.#listener.gone();
     this.#listener.failed(why);
     if (way.context.state !== "closed") way.context.close().catch(() => {});
   }

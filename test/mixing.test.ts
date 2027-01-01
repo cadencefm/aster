@@ -261,7 +261,9 @@ Deno.test("a drum's strip has to stay while a melody plays through that drum", (
   const alone = comeOutAlone(song, kick!), bass = addPhrase(alone.song, "bass");
   const through = playThrough(bass.song, bass.id, kick!);
   assert.ok(needsStrip(through, get(through, alone.id, "strip")));
-  assert.throws(() => remove(through, alone.id), /has to come out somewhere/);
+  for (const take of [remove, removeStrip]) {
+    assert.throws(() => take(through, alone.id), /has to come out somewhere/);
+  }
   plan(remove(remove(through, bass.id), alone.id), "song");
 });
 
