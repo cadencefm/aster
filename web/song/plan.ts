@@ -28,9 +28,9 @@ import {
   type Visit,
 } from "./model.ts";
 import { chordTones } from "./pitch.ts";
-import { byItself, course, oncePlayed, type Playing } from "./playing.ts";
+import { byItself, course, oncePlayed, type Playing, type Run, runs } from "./playing.ts";
 import { dialOf, levelAt } from "./shape.ts";
-import { byTime, cycle, partStrikes, passages, type Strike, strikes } from "./strikes.ts";
+import { byTime, cycle, notesOf, passages, type Strike } from "./strikes.ts";
 import { heardAt, swingOf } from "./swing.ts";
 import { spotsOf } from "./visits.ts";
 
@@ -199,6 +199,17 @@ const running = once((song: Song): number => {
 const mixOf = ({ id }: Section, part: Part, visit?: Visit): string =>
   visit && remixed(part, visit) ? joined(id, part.id, visit.id) : joined(id, part.id);
 
+/** How a run is mixed, and the names of its track and its visit. */
+function mixFor({ plays, through, of }: Run): Mix & { key: string; visit: string } {
+  if (!of) {
+    const key = joined("", plays.id);
+    return { key, visit: key, level: 1, through };
+  }
+  const { section, written, part, visit } = of;
+  const named = joined(section.id, part.id, ...visit ? [visit.id] : []);
+  return { level: part.level, through, key: mixOf(section, written, visit), visit: named };
+}
+
 /** Whether there's little enough in a song for a browser to play it. */
 export const playable = (song: Song): boolean =>
   busiest(song) <= limits.plays && running(song) <= limits.running;
@@ -208,9 +219,9 @@ export function effects(song: Song, through: readonly Id[]): Effect[] {
 }
 
 /** A strike as it's heard. What swings is where it falls in the song, so a ring of five steps alternates. */
-function cue({ at, length, pitch, force, piece }: Strike, start: number, swing: number, place: Place): Cue {
-  const from = heardAt(start + at, swing);
-  return { at: from, length: heardAt(start + at + length, swing) - from, pitch, force, piece, ...place };
+function cue({ at, length, pitch, force, piece }: Strike, swing: number, place: Place): Cue {
+  const from = heardAt(at, swing);
+  return { at: from, length: heardAt(at + length, swing) - from, pitch, force, piece, ...place };
 }
 
 /** Every strip, ready to run. */
@@ -247,7 +258,7 @@ function loudest(cues: readonly Cue[], tracks: readonly Track[]): readonly Cue[]
 export const plan = oncePlayed((song, playing): Plan => {
   const tracks: Track[] = [];
   const cues: Cue[] = [], rides: Ride[] = [];
-  const { strip: alone } = byItself(song, playing), { steps, sections, materials } = course(song, playing);
+  const { strip: alone } = byItself(song, playing), { steps } = course(song, playing);
   const heard = alone && onlyThrough(song, alone.id);
   const compressors = song.things.filter((each) => each.kind === "compressor");
   const ears = [...new Set(compressors.flatMap(({ by }) => by ?? []))].map((by): Ear => {
@@ -281,35 +292,18 @@ export const plan = oncePlayed((song, playing): Plan => {
     places.set(named(visit), place);
     return place;
   };
-  const lay = (section: Section, start: number, visit?: Song["visits"][number]) => {
-    for (const written of section.parts) {
-      const part = partOn(written, visit);
-      if (part.silent) continue;
-      const key = mixOf(section, written, visit);
-      const mix = { ...part, key, visit: joined(section.id, part.id, ...visit ? [visit.id] : []) };
-      for (const { from, to, plays } of passages(song, section, part)) {
-        if (plays?.kind === "shape") rides.push(ride(plays, start + from, start + to));
-      }
-      for (const strike of partStrikes(song, section, part)) {
-        const place = placeFor(mix, soundOf(song, strike.plays), strike.piece);
-        if (place) cues.push(cue(strike, start, swingOf(song, strike.plays), place));
-      }
+  for (const run of runs(song, playing)) {
+    const { plays, from, to, of } = run;
+    if (plays.kind === "shape") {
+      rides.push(ride(plays, from, to));
+      continue;
     }
-  };
-  const layAlone = (material: Material, end: number, way: readonly Id[]) => {
-    if (material.kind === "shape") return void rides.push(ride(material, 0, end));
-    const key = joined("", material.id), mix = { key, visit: key, level: 1, through: way };
-    const sound = soundOf(song, material);
-    for (let start = 0; start < end; start += cycle(song, material)) {
-      for (const strike of strikes(song, material.id)) {
-        if (start + strike.at >= end) continue;
-        const place = placeFor(mix, sound, strike.piece);
-        if (place) cues.push(cue(strike, start, swingOf(song, material), place));
-      }
+    const mix = mixFor(run), sound = soundOf(song, plays), swing = swingOf(song, plays);
+    for (const note of notesOf(song, { plays, from, to }, of?.part)) {
+      const place = placeFor(mix, sound, note.piece);
+      if (place) cues.push(cue(note, swing, place));
     }
-  };
-  for (const { section, start, visit } of sections) lay(section, start, visit);
-  for (const { material, through } of materials) layAlone(material, steps, through);
+  }
   // On the way to a return, all that's heard is what goes there.
   const mixed = lanes(song).map((lane) =>
     heard?.has(lane.id) && lane.id !== alone!.id

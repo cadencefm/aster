@@ -9,6 +9,7 @@ import {
   joined,
   type Material,
   once,
+  type Part,
   type PartId,
   partOn,
   type Played,
@@ -137,6 +138,39 @@ export function course(song: Song, playing: Playing): Course {
   return { steps: thing ? cycle(song, thing) : 0, sections: [], materials: [] };
 }
 
+/** One material going round for a while, and what it's heard through. */
+export interface Run {
+  readonly plays: Material;
+  /** The steps of what's playing that it starts and ends at. */
+  readonly from: number;
+  readonly to: number;
+  readonly through: readonly Id[];
+  /** The part it's for, as it's written and as it is this time. Something by itself isn't for any. */
+  readonly of?: {
+    readonly section: Section;
+    readonly written: Part;
+    readonly part: Part;
+    readonly visit?: Visit;
+  };
+}
+
+/** Everything that plays, from when to when. What you hear, where the playheads are and what sets off what all come from this. */
+export const runs = oncePlayed((song, playing): readonly Run[] => {
+  const { steps, sections, materials } = course(song, playing);
+  return [
+    ...sections.flatMap(({ section, start, visit }) =>
+      section.parts.flatMap((written): Run[] => {
+        const part = partOn(written, visit), of = { section, written, part, ...visit ? { visit } : {} };
+        if (part.silent) return [];
+        return passages(song, section, part).flatMap(({ from, to, plays }) =>
+          plays ? [{ plays, from: start + from, to: start + to, through: part.through, of }] : []
+        );
+      })
+    ),
+    ...materials.map(({ material, through }) => ({ plays: material, from: 0, to: steps, through })),
+  ];
+});
+
 /** What plays, worked out: where the song goes, one section, or things going round and what they go through. */
 interface ByItself {
   /** The song goes round, or everything in the sky until there is one. */
@@ -232,19 +266,12 @@ export function heads(song: Song, playing: Playing, step: number): Heads {
       enter(get(song, thing.chords, "chords"), local, all);
     }
   };
-  const inside = (section: Section, local: number, visit?: Visit) => {
-    enter(section, local);
-    for (const written of section.parts) {
-      const part = partOn(written, visit);
-      if (part.silent) continue;
-      const now = passages(song, section, part).find(({ from, to }) => local >= from && local < to);
-      if (now?.plays) enter(now.plays, local - now.from);
-    }
-  };
-  const { section, materials } = byItself(song, playing), spot = visitAt(song, playing, step);
-  if (section) inside(section, step);
-  for (const { material } of materials) enter(material, step);
-  if (spot) inside(spot.section, step - spot.start, spot.visit);
+  const { section } = byItself(song, playing), spot = visitAt(song, playing, step);
+  if (section) enter(section, step);
+  if (spot) enter(spot.section, step - spot.start);
+  for (const { plays, from, to } of runs(song, playing)) {
+    if (step >= from && step < to) enter(plays, step - from);
+  }
   return { all, struck };
 }
 

@@ -186,34 +186,58 @@ export function passages(song: Song, section: Section, part: Part): Passage[] {
   });
 }
 
-const rows = once((_: Song) => new Map<Part["stretches"], Map<string, readonly PartStrike[]>>());
+/** Each time a material comes round, while it plays from one step until another. */
+export function* turns(song: Song, { plays, from, to }: Turning, since = from): Generator<number> {
+  const turn = cycle(song, plays);
+  for (let at = from + Math.max(0, Math.floor((since - from) / turn)) * turn; at < to; at += turn) yield at;
+}
+interface Turning<Plays extends Material = Material> {
+  readonly plays: Plays;
+  readonly from: number;
+  readonly to: number;
+}
 
-interface PartStrike extends Strike {
+/** A note where it comes in what's playing. */
+interface Note extends Strike {
   /** What it's written in. */
   readonly plays: Played;
 }
 
 /**
- * A part's strikes across its whole section, on the steps they're written. What it plays starts over with each
- * stretch, and is let go where that ends.
+ * Every note of something while it goes round, on the steps they're written. What you hear, what a section shows
+ * and what sets off each sound all come from this. A part plays it as high as it says, and lets go where that
+ * ends. By itself, a note can go on into the next time round.
  */
-export function partStrikes(song: Song, section: Section, part: Part): readonly PartStrike[] {
+export function* notesOf(
+  song: Song,
+  { plays, from, to }: Turning<Played>,
+  part: Part | undefined,
+  since = from,
+): Generator<Note> {
+  for (const start of turns(song, { plays, from, to }, since)) {
+    for (const strike of strikes(song, plays.id)) {
+      const at = start + strike.at;
+      if (at >= to) break;
+      if (!part) yield { ...strike, plays, at };
+      else {
+        const length = Math.min(strike.length, to - at);
+        yield { ...strike, plays, at, length, pitch: strike.pitch + 12 * part.octave };
+      }
+    }
+  }
+}
+
+const rows = once((_: Song) => new Map<Part["stretches"], Map<string, readonly Note[]>>());
+
+/** A part's notes across its whole section. What it plays starts over with each stretch. */
+export function partStrikes(song: Song, section: Section, part: Part): readonly Note[] {
   let known = rows(song).get(part.stretches);
   if (!known) rows(song).set(part.stretches, known = new Map());
   const key = `${section.bars} ${part.octave}`, already = known.get(key);
   if (already) return already;
-  const all: PartStrike[] = [];
-  for (const { from, to, plays } of passages(song, section, part)) {
-    if (!plays || !isPlayed(plays)) continue;
-    for (let start = from; start < to; start += cycle(song, plays)) {
-      for (const strike of strikes(song, plays.id)) {
-        const at = start + strike.at;
-        if (at >= to) break;
-        const length = Math.min(strike.length, to - at);
-        all.push({ ...strike, plays, at, length, pitch: strike.pitch + 12 * part.octave });
-      }
-    }
-  }
+  const all = passages(song, section, part).flatMap(({ from, to, plays }) =>
+    plays && isPlayed(plays) ? [...notesOf(song, { plays, from, to }, part)] : []
+  );
   known.set(key, all);
   return all;
 }

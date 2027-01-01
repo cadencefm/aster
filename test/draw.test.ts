@@ -1,3 +1,4 @@
+import "./browser.ts";
 import assert from "node:assert/strict";
 import type { Draft } from "../web/desk/book.ts";
 import { loudness } from "../web/sky/amounts.ts";
@@ -6,21 +7,55 @@ import { controls } from "../web/sky/controls.ts";
 import { Painter } from "../web/sky/draw.ts";
 import type { Way } from "../web/sky/fan.ts";
 import { Layout, type Stage } from "../web/sky/layout.ts";
-import { blank, type Moment, nowhere } from "../web/sky/look.ts";
-import { HUB, type Ring } from "../web/sky/ring.ts";
-import { addPhrase, andThenEmpty, emptySong } from "../web/song/edit.ts";
-import { addReturn, characters } from "../web/song/effects.ts";
+import { blank, colour, type Moment, nowhere } from "../web/sky/look.ts";
+import { apart, HUB, type Ring } from "../web/sky/ring.ts";
+import { addPhrase, andThenEmpty, bringIn, emptySong } from "../web/song/edit.ts";
+import {
+  addEffect,
+  addReturn,
+  alongOne,
+  characters,
+  duck,
+  pushers,
+  wherePlayed,
+} from "../web/song/effects.ts";
 import { firstLight } from "../web/song/example.ts";
+import { read } from "../web/song/file.ts";
 import { sendTo, strips } from "../web/song/mixing.ts";
-import { CORE, get, type Id, limits, sections, type Song, type Where } from "../web/song/model.ts";
+import {
+  CORE,
+  find,
+  get,
+  type Id,
+  limits,
+  sections,
+  type Song,
+  STEPS_PER_BEAT,
+  type Where,
+  type Wire,
+  wires,
+} from "../web/song/model.ts";
+import { plan } from "../web/song/plan.ts";
+import type { Playing } from "../web/song/playing.ts";
 import { changeSettings } from "../web/song/settings.ts";
+import { addShape } from "../web/song/shaping.ts";
+import { type Trigger, triggers } from "../web/song/triggers.ts";
 import { Sheet } from "./canvas.ts";
 import { TestDesk } from "./desk.ts";
 import { computers, phones } from "./windows.ts";
 
 const song = firstLight();
+const fivefold = read(Deno.readTextFileSync(new URL("fivefold.aster.json", import.meta.url)));
 const quiet: Moment = {
-  ...{ playing: false, turn: 0, spot: undefined, parts: null, heads: nowhere, struck: nowhere, triggers: [] },
+  ...{
+    playing: false,
+    turn: 0,
+    spot: undefined,
+    parts: null,
+    heads: nowhere,
+    struck: nowhere,
+    begins: () => [],
+  },
   ...{ sounding: new Map(), main: 0, round: new Float32Array(64) },
   ...{ lifts: new Map(), loud: new Map(), presses: new Map() },
 };
@@ -57,24 +92,39 @@ Deno.test("a ring's name is there while you carry it, and until it's big enough 
   }
 });
 
-/** What the wires say. */
-const wires = [
-  "the tune",
-  "the chords",
-  "heard as",
-  "how hard",
-  "how loud",
-  "opens it",
-  "shakes it",
-  "bends it",
-];
+/** What each kind of wire says it does. */
+const words: Partial<Record<Wire["verb"], string>> = {
+  tune: "the tune",
+  chords: "the chords",
+  plays: "heard as",
+  shapes: "how loud",
+  opens: "opens it",
+  bends: "bends it",
+  shakes: "shakes it",
+  fades: "how hard",
+  moves: "moves",
+};
+const says = (text: string) => Object.values(words).includes(text);
+
+Deno.test("a wire says what it does for the ring you're at", () => {
+  const filter = song.things.find(({ kind }) => kind === "filter")!.id;
+  const songs = [song, fivefold, addShape(song, { of: filter }).song];
+  for (const [verb, text] of Object.entries(words)) {
+    const shown = songs.find((each) => wires(each).some((wire) => wire.verb === verb));
+    assert.ok(shown, `nothing ${verb}`);
+    const { to } = wires(shown).find((wire) => wire.verb === verb)!,
+      { sheet, draw } = looking(to, computers.usual, shown);
+    draw();
+    assert.ok(sheet.says(text), `"${text}" at ${find(shown, to)?.name}`);
+  }
+});
 
 Deno.test("a smaller window on a computer says everything about a ring's wires that a big one does", () => {
   const said = (id: Id, window: Stage) => {
     const { sheet, layout, draw } = looking(id, window), near = layout.ring(id)!;
     draw();
     return sheet.words.filter(({ text, light, x, y }) =>
-      wires.includes(text) && light > 0.9 && Math.hypot(x - near.x, y - near.y) > near.r / 2
+      says(text) && light > 0.9 && Math.hypot(x - near.x, y - near.y) > near.r / 2
     ).map(({ text }) => text);
   };
   for (const { id, name } of song.things) {
@@ -107,7 +157,7 @@ Deno.test("on a phone, a name beside the ring you're at keeps off the other ring
         // What's in the ring, or on its rim, is about the ring itself.
         const inside = Math.hypot(x - near.x, y - near.y) < near.r * 1.03;
         if (light < 0.2 || inside) continue;
-        assert.ok(!wires.includes(text), `"${text}" at ${here}, ${width} wide`);
+        assert.ok(!says(text), `"${text}" at ${here}, ${width} wide`);
         if (!named) continue;
         assert.ok(
           text === shown || shown.length > 2,
@@ -392,4 +442,238 @@ Deno.test("a sound shows each note going through it, whether or not the song is 
   };
   assert.notEqual(drawn(one!), drawn());
   assert.equal(drawn(other!), drawn());
+});
+
+/** A light on its own: where it is, how big and what colour its glow is, and the smaller ones behind it. */
+interface Light extends Ring {
+  readonly hex: string;
+  readonly glows: boolean;
+  readonly tail: readonly Ring[];
+}
+
+/** Look at one light at a time, `due` steps before what it sets off begins. There's nothing before it leaves. */
+function lightsIn({ sheet, draw }: Pick<ReturnType<typeof looking>, "sheet" | "draw">) {
+  const look = (begins: Moment["begins"]) => {
+    sheet.asked = [];
+    draw(undefined, { ...quiet, playing: true, begins });
+    return sheet.asked.flatMap((each, i) => {
+      if (!each.startsWith("arc ")) return [];
+      const [x, y, r] = each.slice("arc ".length).split(",").map(Number);
+      const [, fill = ""] = /^fillStyle = (#.*)/.exec(sheet.asked[i + 1]!) ?? [];
+      const [, glow = ""] = /^stop 0,(#.*)/.exec(sheet.asked[i - 4] ?? "") ?? [];
+      // The last two say how strong it is, and nobody sees one that isn't.
+      const hex = fill || glow;
+      return hex.endsWith("00") ? [] : [{ each, x: x!, y: y!, r: r!, glows: !fill, hex: hex.slice(0, 7) }];
+    });
+  };
+  const before = new Set(look(() => []).map(({ each }) => each));
+  return (trigger: Sets, due: number): Light | null => {
+    const drawn = look(({ back, on }) => -back <= due && due <= on ? [{ ...trigger, due }] : [])
+      .filter(({ each }) => !before.has(each));
+    // The light itself goes over its glow and its tail.
+    const last = drawn.at(-1);
+    if (!last) return null;
+    const here = drawn.filter((each) => apart(each, last) < 1e-6);
+    return {
+      ...last,
+      r: Math.max(...here.map(({ r }) => r)),
+      glows: here.some(({ glows }) => glows),
+      tail: drawn.filter((each) => !here.includes(each)),
+    };
+  };
+}
+
+/** How early a light leaves, to a hundredth of a step. */
+function leaves(lightOn: ReturnType<typeof lightsIn>, each: Sets): number {
+  let gone = 0, waiting = 100;
+  while (waiting - gone > 0.01) {
+    const due = (gone + waiting) / 2;
+    if (lightOn(each, due)) gone = due;
+    else waiting = due;
+  }
+  return gone;
+}
+type Sets = Omit<Trigger, "due">;
+
+/** One light for every line that something you play goes along, as bright as it gets. */
+function everySet(song: Song, playing: Playing = "song"): Sets[] {
+  const { steps } = plan(song, playing), round = { position: 0, steps, loop: false, played: 0 };
+  const all = triggers(song, playing, round, { back: 0, on: steps }).toSorted((a, b) => a.force - b.force);
+  return [...new Map(all.map((each) => [`${each.from} ${each.to} ${each.visit}`, each])).values()];
+}
+/** The section with the most in it. */
+const busiest = (song: Song) => sections(song).toSorted((a, b) => b.parts.length - a.parts.length)[0]!;
+const busy = busiest(song);
+
+/** Every kind of thing that sets something off, with shapes that move what a sound keeps inside it. */
+const moving = song.things.filter(({ kind }) => kind === "filter").reduce((song, { id }) => {
+  const made = addShape(song, { of: id });
+  return bringIn(made.song, busy.id, made.id);
+}, song);
+const isShape = (song: Song, { from }: Sets) => from !== CORE && get(song, from).kind === "shape";
+
+/** A song where a part goes through an effect of its own, and one where several go through the same one. */
+const driven = [1, Infinity].map((count) => {
+  const { to } = everySet(song, { thing: busy.id }).find(({ from }) => from === busy.id)!;
+  return addEffect(song, wherePlayed(song, to).slice(0, count));
+});
+
+Deno.test("every light goes at one speed, however long its line is", () => {
+  for (const shown of [fivefold, moving, ...driven.map((each) => each.song)]) {
+    const lightOn = lightsIn(looking(null, computers.usual, shown)), speeds: number[] = [];
+    for (const each of everySet(shown)) {
+      const before = lightOn(each, 0.15), after = lightOn(each, 0.1);
+      assert.ok(before && after, `${each.from} to ${each.to} has no light just before it lands`);
+      speeds.push(apart(before, after) / 0.05);
+    }
+    const slowest = Math.min(...speeds), fastest = Math.max(...speeds);
+    assert.ok(speeds.length > 10 && fastest - slowest < fastest * 0.05, `${slowest} to ${fastest} a step`);
+  }
+});
+
+Deno.test("a light goes from the edge of one ring to the edge of the next, and gets there just as that begins", () => {
+  const sky = looking(null, computers.usual, moving), lightOn = lightsIn(sky), { layout } = sky;
+  const off = (light: Light | null, id: Where) => {
+    const ring = layout.ring(layout.cover(id))!;
+    return light ? Math.abs(apart(light, ring) - ring.r) : Infinity;
+  };
+  let longest = 0;
+  for (const each of everySet(moving)) {
+    const early = leaves(lightOn, each), says = `${each.from} to ${each.to}`;
+    // Out of the core, it starts on the rim at the bar it's for.
+    assert.ok(off(lightOn(each, early), each.from) < 2, `where ${says} starts`);
+    assert.ok(off(lightOn(each, 1e-4), each.to) < 1, `where ${says} ends`);
+    longest = Math.max(longest, early);
+  }
+  assert.ok(longest > 2 * STEPS_PER_BEAT, `the longest is only ${longest}`);
+});
+
+Deno.test("a light gets to the edge of a ring just as that begins when you're close to it too", () => {
+  const sky = looking(busy.id, computers.usual, moving), lightOn = lightsIn(sky);
+  const seen = everySet(moving).filter(({ from }) => from === busy.id);
+  assert.ok(seen.length > 2);
+  for (const each of seen) {
+    const at = lightOn(each, 1e-4), ring = sky.layout.ring(each.to)!;
+    assert.ok(at && Math.abs(apart(at, ring) - ring.r) < 1, `${each.to}`);
+  }
+});
+
+Deno.test("where a light lands, it flashes as that begins and fades", () => {
+  const lightOn = lightsIn(looking(null, computers.usual, moving));
+  for (const each of everySet(moving)) {
+    const before = lightOn(each, 1e-4)!, flash = lightOn(each, -1e-4);
+    // Nothing strikes at a shape's end, so there's nothing to see there.
+    if (isShape(moving, each)) assert.equal(flash, null);
+    else assert.ok(flash && flash.r > before.r && apart(flash, before) < 1, `${each.from} to ${each.to}`);
+    assert.equal(lightOn(each, -1.1), null);
+  }
+});
+
+Deno.test("a light only glows over its last beat, so a long line with a lot on it stays quiet", () => {
+  const lightOn = lightsIn(looking(null, computers.usual, moving));
+  // A shape's light is all glow, and says how high it is.
+  const far = everySet(moving).filter((each) => !isShape(moving, each))
+    .filter((each) => lightOn(each, 1.5 * STEPS_PER_BEAT));
+  assert.ok(far.length > 10);
+  for (const each of far) {
+    assert.equal(lightOn(each, 1.5 * STEPS_PER_BEAT)!.glows, false);
+    assert.equal(lightOn(each, 0.5 * STEPS_PER_BEAT)!.glows, true);
+  }
+});
+
+Deno.test("a light has a tail behind it, and a shape's is as big as the shape is high", () => {
+  const sky = looking(null, computers.usual, moving), lightOn = lightsIn(sky), due = 0.5;
+  for (const each of everySet(moving)) {
+    const light = lightOn(each, due);
+    if (!light) continue;
+    if (isShape(moving, each)) {
+      const [low, high] = [0.2, 0.9].map((force) => lightOn({ ...each, force }, due)!.r);
+      assert.ok(low! < high!);
+      continue;
+    }
+    const end = lightOn(each, 1e-4)!;
+    assert.ok(light.tail.length > 2, `${each.from} to ${each.to}`);
+    for (const behind of light.tail) assert.ok(apart(behind, end) > apart(light, end));
+  }
+});
+
+Deno.test("coming closer doesn't change when a light leaves", () => {
+  const all = everySet(song).filter(({ from }) => from === busy.id);
+  const [far, close] = [null, busy.id].map((at) => lightsIn(looking(at, computers.usual, song)));
+  assert.ok(all.length > 2);
+  for (const each of all) assert.ok(Math.abs(leaves(far!, each) - leaves(close!, each)) < 0.02, each.to);
+});
+
+Deno.test("when the song changes while it plays, the lights go along the lines it has now", () => {
+  const before = looking(null), after = looking(null, computers.usual, moving);
+  before.draw();
+  const lightOn = lightsIn({ sheet: before.sheet, draw: (_, moment) => after.draw(before.painter, moment) });
+  const fresh = lightsIn(after);
+  for (const each of everySet(moving)) assert.deepEqual(lightOn(each, 0.1), fresh(each, 0.1));
+});
+
+Deno.test("what goes through an effect is its colour, and you can follow it in and out when you're at it", () => {
+  for (const { song: shown, id } of driven) {
+    const hex = colour(shown, get(shown, id)), sky = looking(id, computers.usual, shown);
+    const through = everySet(shown, { thing: busy.id }).filter((each) => each.through.includes(id));
+    const whole = looking(null, computers.usual, shown), near = lightsIn(sky), far = lightsIn(whole);
+    const asks = through.filter(({ from }) => from === busy.id), ring = sky.layout.ring(id)!;
+    const plays = through.filter(({ from, plays, to }) =>
+      from === plays && !asks.some((each) => each.to === to)
+    );
+    assert.ok(asks.length && plays.length);
+    // One that several go through has a place of its own in the sky, and its section sets that off too.
+    const own = whole.layout.ring(id)!, shared = alongOne(shown).get(id) === undefined;
+    const there = [far(asks[0]!, 1e-4)!].flatMap((light) => [light, ...light.tail])
+      .some((light) => Math.abs(apart(light, own) - own.r) < 1);
+    assert.equal(there, shared);
+    for (const each of [...asks, ...plays]) {
+      assert.equal(far(each, 1e-4)!.hex, hex);
+      const light = near(each, 1e-4);
+      assert.ok(light && Math.abs(apart(light, ring) - ring.r) < 1, `${each.from} doesn't get to it`);
+      // It's the effect's colour from when it gets there.
+      assert.equal(near(each, -1e-4)!.hex, hex);
+      // You get to see it coming, not only landing.
+      assert.ok(leaves(near, each) > 0.25, `${each.from} is only there for ${leaves(near, each)}`);
+    }
+  }
+});
+
+Deno.test("the sky is still there whatever you try, even something that isn't in it yet", () => {
+  let tried = 0;
+  for (const shown of [song, addPhrase(emptySong()).song]) {
+    const all: Where[] = shown.things.map(({ id }) => id);
+    if (shown.visits.length) all.push(CORE);
+    for (const near of all) {
+      for (const way of ["up", "down", "left", "right"] as const) {
+        const desk = new TestDesk(shown);
+        desk.go(near);
+        desk.settle();
+        if (!desk.choosing.offer(way)) continue;
+        for (const i of desk.look.offer!.choices.keys()) {
+          desk.choosing.consider(i);
+          desk.settle();
+          const sheet = new Sheet(), painter = new Painter(sheet.element), { look, layout, book } = desk;
+          painter.resize(computers.usual.width, computers.usual.height, 1);
+          painter.draw({ song: book.song, look, layout, moment: { ...quiet, playing: true } });
+          tried++;
+        }
+      }
+    }
+  }
+  assert.ok(tried > 200, `only ${tried}`);
+});
+
+Deno.test("what pushes a compressor has a line all the way to it, on a part or on a strip", () => {
+  const part = wherePlayed(fivefold, get(fivefold, busiest(fivefold).parts[0]!.stretches[0]!.plays!).id)
+    .slice(0, 1);
+  for (const where of [part, [{ strip: strips(fivefold)[0]!.id }]]) {
+    const { song: shown, id } = addEffect(fivefold, where, duck(pushers(fivefold, where)[0]!));
+    const { sheet, layout, draw } = looking(null, computers.usual, shown);
+    draw();
+    const bead = layout.beads.find(({ bead }) => bead.effect === id)!;
+    const ends = sheet.strokes(colour(shown, get(shown, id))).filter((line) => line.length > 2)
+      .map((line) => apart(line.at(-1)!, bead));
+    assert.ok(Math.min(...ends) <= bead.r + 1, `it ends ${Math.min(...ends)} away`);
+  }
 });

@@ -83,6 +83,8 @@ export class Player {
   /** Where it was at a time, by the output's clock. */
   #position = 0;
   #time = 0;
+  /** When it last started from somewhere, by the same clock. */
+  #started = 0;
   /** The message that last said what to play or where. Until the engine has read that, it's somewhere else. */
   #told = 0;
 
@@ -160,6 +162,11 @@ export class Player {
     const at = this.#position + Math.max(0, this.#output.now - this.#time) * speed;
     if (this.#loop) return at % steps;
     return at < steps ? at : 0;
+  }
+
+  /** How many steps it has played since it last started from somewhere. */
+  get played(): number {
+    return this.#wanted ? Math.max(0, this.#output.now - this.#started) * this.#plan.speed : 0;
   }
 
   /** Every note you can hear right now, by the sound it goes through. */
@@ -272,6 +279,7 @@ export class Player {
     this.#wanted = true;
     const at = this.steps ? from % this.steps : 0;
     this.#told = this.#go(at, { do: "follow", plan: this.#plan, ending: "ring" }, { do: "play", from: at });
+    this.#started = this.#output.now;
     this.#output.ask();
   }
 

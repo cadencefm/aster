@@ -32,8 +32,13 @@ a thing to what that thing points at.** Building it settled a few things:
 - **Each shell has its own pace.** The core sets off a section once, a section sets off a part each time the
   part comes round, and a part sets off its sound with every note. It's slow in the middle and busy at the
   edge, and a five-step melody against a four-beat bar shows up as lights that drift apart.
-- **The lights leave early.** Every step out takes the same time, and the last one lands as you hear it. We
-  can do that because the song is already written. Something played live would have no light on the way in.
+- **Lights leave early, all at one speed.** Each lands just as what it sets off begins, and a longer line
+  takes longer, so its lights leave sooner. In a bar, a light could get from the core to the edge of the sky,
+  so they go with the tempo. We can do that because the song is already written. Something played live would
+  have no light on the way in.
+- **Far off, a light is only a dot.** A long line can have a dozen on it at once, and if they all glow you
+  can't tell which of them matters. Each one lights up over its last beat, so what's bright is what's about to
+  happen.
 - **Being read isn't being played.** A melody that follows chords asks the chords what they are, and its light
   stops there. It goes on through the tune, which has notes to play.
 

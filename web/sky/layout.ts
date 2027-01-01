@@ -8,7 +8,7 @@ import { type Around, corners, holds } from "./corners.ts";
 import { between as distance, part, type View } from "./camera.ts";
 import { fan, notch, past, reachOf, turns, type Way } from "./fan.ts";
 import { apart, between, ease, feelOf, mix, NAMED, type Point, type Ring, TAU } from "./ring.ts";
-import { besides, type Orbits, orbits, sizes } from "./orbits.ts";
+import { besides, type Orbits, orbits, sizes, type Sky } from "./orbits.ts";
 import { directions, type Seat, seats } from "./seats.ts";
 
 export interface Stage {
@@ -214,7 +214,7 @@ export class Layout {
   }
 
   /** The orbits around the core, in the window. */
-  get orbits(): { readonly middle: Point; readonly scale: number; readonly of: Orbits } | null {
+  get orbits(): Sky | null {
     const scale = this.#camera.zoom * this.#spread.sky;
     return this.#sky && { middle: this.#over({ x: 0, y: 0 }), scale, of: this.#sky.orbits };
   }
