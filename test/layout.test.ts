@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { firstLight } from "../web/song/example.ts";
 import { part } from "../web/sky/camera.ts";
+import { corners } from "../web/sky/corners.ts";
 import { Layout } from "../web/sky/layout.ts";
 import { orbits } from "../web/sky/orbits.ts";
 import { neighbours, seats } from "../web/sky/seats.ts";
@@ -350,14 +351,16 @@ Deno.test("everything still has a size and a place in a window too short or narr
   }
 });
 
+/** Windows with no room beside a ring, and how much of each the page takes. */
+const phones = {
+  upright: { width: 390, height: 664, top: 96, bottom: 238, under: 238, side: 0, lined: true },
+  tall: { width: 390, height: 844, top: 96, bottom: 238, under: 238, side: 0, lined: true },
+  small: { width: 375, height: 548, top: 96, bottom: 238, under: 238, side: 0, lined: true },
+  sideways: { width: 750, height: 340, top: 54, bottom: 14, under: 14, side: 210, lined: true },
+  zoomed: { width: 640, height: 400, top: 54, bottom: 14, under: 14, side: 210, lined: true },
+};
+
 Deno.test("on a phone, what's wired to a ring keeps clear of it, of the core and of each other", () => {
-  const phones = {
-    upright: { width: 390, height: 664, top: 96, bottom: 238, under: 238, side: 0, lined: true },
-    tall: { width: 390, height: 844, top: 96, bottom: 238, under: 238, side: 0, lined: true },
-    small: { width: 375, height: 548, top: 96, bottom: 238, under: 238, side: 0, lined: true },
-    sideways: { width: 750, height: 340, top: 54, bottom: 14, under: 14, side: 210, lined: true },
-    zoomed: { width: 640, height: 400, top: 54, bottom: 14, under: 14, side: 210, lined: true },
-  };
   for (const [name, window] of Object.entries(phones)) {
     const { layout, song, go } = settled(firstLight(), window);
     for (const at of song.things) {
@@ -393,4 +396,95 @@ Deno.test("how close you like to be to a ring is still how you see the next one,
   assert.ok(Math.abs(again.layout.ring(two!.id)!.r - 1.3 * usual) < 1);
   go(two!.id);
   assert.ok(Math.abs(layout.ring(two!.id)!.r - 1.3 * usual) < 1);
+});
+
+Deno.test("on a phone, a ring takes the room there is, shows all it has, and the core leaves it alone", () => {
+  for (const [name, window] of Object.entries(phones)) {
+    const { layout, song, go } = settled(firstLight(), window);
+    const across = window.width - 2 * window.side, down = window.height - window.top - window.bottom;
+    for (const { id } of song.things) {
+      go(id);
+      const ring = layout.ring(id)!, core = layout.ring(CORE)!;
+      assert.ok(2 * ring.r > 0.78 * Math.min(across, down), `${name}: it's only ${ring.r}`);
+      assert.ok(2 * ring.r < Math.min(across, down), `${name}: it's ${ring.r}, and doesn't fit`);
+      assert.equal(layout.detail(ring.r), 1, name);
+      assert.ok(
+        Math.hypot(core.x - ring.x, core.y - ring.y) > core.r + ring.r,
+        `${name}: the core covers it`,
+      );
+    }
+  }
+});
+
+Deno.test("on a phone, the whole sky is in the middle of the room there is when you aren't at a ring", () => {
+  // It's wider than it's tall here, so how big it can be is up to the height.
+  const window = { ...phones.upright, height: 420, under: 60 }, { layout } = settled(firstLight(), window);
+  const { middle, scale, of } = layout.orbits!, r = of.rim! * scale;
+  const room = { x: window.width / 2, y: (window.top + window.height - window.under) / 2 };
+  assert.ok(Math.hypot(middle.x - room.x, middle.y - room.y) < 1);
+  assert.ok(middle.y - r >= window.top && middle.y + r <= window.height - window.under);
+  const down = window.height - window.top - window.under;
+  assert.ok(2 * r > 0.6 * down, `it's ${2 * r} high, in ${down}`);
+});
+
+Deno.test("in the corners of a small window, seats keep their order, and are as big as leaves room for names", () => {
+  const ids = Array.from({ length: 8 }, (_, i) => thingId(`${i}`));
+  const seated = new Map(ids.map((id, i) => [id, { angle: (i + 0.5) / 8 * TAU, room: Infinity }]));
+  for (
+    const [across, down, size] of [[195, 165, 26], [195, 240, 40], [165, 187, 23], [187, 140, 25]] as const
+  ) {
+    const around = { r: Math.min(138, across - 30, down - 20), far: 90, across, down, taken: null };
+    const placed = corners(seated, () => 40, around), all = ids.map((id) => placed.get(id)!);
+    const where = `${across} by ${down}`, turns = all.map(({ x, y }) => (Math.atan2(x, -y) + TAU) % TAU);
+    assert.deepEqual(turns, turns.toSorted((a, b) => a - b), where);
+    for (const [i, one] of all.entries()) {
+      assert.ok(one.r >= size, `${where}: one is ${one.r}`);
+      const next = all[i % 2 ? i - 1 : i + 1]!;
+      const between = Math.hypot(one.x - next.x, one.y - next.y) - one.r - next.r;
+      assert.ok(between >= 20 - 1e-6, `${where}: only ${between} between two`);
+    }
+  }
+});
+
+Deno.test("a corner with less room gets fewer, and never more than it holds", () => {
+  const near = (count: number) =>
+    Array.from({ length: count }, (_, i) => ({ id: thingId(`${i}`), angle: (i + 0.5) / count * TAU }));
+  const counted = (count: number, holds: readonly number[]) => {
+    const counts = [0, 0, 0, 0];
+    for (const { angle } of seats(near(count), 200, holds).values()) {
+      counts[Math.floor((angle / TAU + 1) % 1 * 4)]!++;
+    }
+    return counts;
+  };
+  for (const holds of [[3, 3, 3, 1], [4, 4, 4, 2], [5, 2, 5, 2], [3, 3, 3, 0]]) {
+    for (let count = 1; count <= holds.reduce((sum, each) => sum + each); count++) {
+      counted(count, holds).forEach((each, i) => assert.ok(each <= holds[i]!, `${count} in ${holds}`));
+    }
+  }
+  assert.deepEqual(counted(8, [6, 6, 6, 2]), [3, 2, 2, 1]);
+});
+
+Deno.test("with room beside the ring, or nothing waiting there, the top left corner is as good as the others", () => {
+  const song = firstLight(), { layout, go } = settled(song, phones.sideways);
+  const round = song.things.find(({ id }) => {
+    go(id);
+    const ring = layout.ring(id)!, near = neighbours(song, id).map((each) => layout.ring(each)!);
+    const corner = (each: { x: number; y: number }) => Number(each.x > ring.x) + 2 * Number(each.y > ring.y);
+    return near.length === 4 && new Set(near.map(corner)).size === 4;
+  })!;
+  go(round.id);
+  const ring = layout.ring(round.id)!;
+  const tops = neighbours(song, round.id).map((each) => layout.ring(each)!).filter(({ y }) => y < ring.y);
+  const [one, two] = tops.map(({ x, y, r }) => ({ x: Math.abs(x - ring.x) + r, y: y - r }));
+  assert.ok(Math.abs(one!.x - two!.x) < 1 && Math.abs(one!.y - two!.y) < 1, JSON.stringify(tops));
+});
+
+Deno.test("whatever was kept about how close you like to be, a ring is there when you go to it", () => {
+  for (const kept of [-5, 0, 0.01, 1000, Infinity]) {
+    const { layout, song, go } = settled();
+    layout.closeness = kept;
+    go(song.things[0]!.id);
+    assert.ok(layout.arrived, `${kept}`);
+    assert.ok(layout.ring(song.things[0]!.id)!.r < 9 * layout.reach, `${kept}`);
+  }
 });

@@ -163,3 +163,18 @@ Deno.test("wherever you go, you arrive with nothing open, chosen or pointed at f
     desk.go(null);
   }
 });
+
+Deno.test("when you come back, you're as close to a ring as you were when you left", () => {
+  assert.equal(new TestDesk(song).layout.closeness, 1);
+  const before = new TestDesk(song, { near: section }),
+    size = (desk: TestDesk) => desk.layout.ring(section)!.r;
+  before.settle();
+  const usual = size(before);
+  before.layout.zoom(1.4, before.layout.centre);
+  before.settle();
+  before.leave();
+
+  const after = new TestDesk(song, { near: section }, before.shelf);
+  after.settle();
+  assert.ok(Math.abs(size(after) - size(before)) < 1 && size(after) > 1.3 * usual);
+});
