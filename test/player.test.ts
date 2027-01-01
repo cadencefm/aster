@@ -267,11 +267,12 @@ Deno.test("stopping while you hear one thing by itself stops for good, with the 
 });
 
 Deno.test("going somewhere in the song while nothing plays leaves what you were hearing by itself", async () => {
-  const { player, first } = await halfway();
+  const { song, player, first } = await halfway();
   player.alone(first, 0);
   player.pause();
   player.seek(32);
   about(player, "song", 32);
+  assert.equal(player.steps, plan(song, "song").steps);
   assert.equal(player.state, "stopped");
 });
 
@@ -293,6 +294,8 @@ Deno.test("if the song gets shorter than where you were, its place comes round",
   player.load(shorter);
   assert.ok(at > player.steps);
   about(player, "song", at % player.steps);
+  player.play(player.steps + 4);
+  about(player, "song", 4);
 });
 
 Deno.test("turning a sound while it plays is heard at once", async () => {
@@ -392,6 +395,7 @@ Deno.test("a browser can take a moment to start, and you can stop it before it h
   assert.equal(player.state, "stilled", "it has had long enough");
   assert.ok(player.goOn());
   assert.equal(player.state, "starting");
+  assert.equal(browser.waits.size, 1, "it gets a whole moment again");
   player.pause();
   browser.turn("running");
   assert.equal(player.state, "stopped");
@@ -454,6 +458,8 @@ Deno.test("if the browser closes the sound for good, pressing anything opens it 
     about(player, "song", at);
     assert.equal(player.state, "running");
     assert.ok(sounds(listen(1)), "you can hear it");
+    const { tempo } = firstLight();
+    about(player, "song", at + Math.round(rate / 128) * 128 / rate * tempo * 4 / 60);
   }
 });
 
@@ -553,6 +559,39 @@ Deno.test("if the sound takes long to load it says so, and the song waits until 
   assert.deepEqual(said, [], "it has nothing to say once you can hear it");
 });
 
+Deno.test("once you've stopped it, you don't hear about what would have gone wrong", async () => {
+  const player = open();
+  browser.starts = "suspended";
+  browser.willing = false;
+  browser.arrives = null;
+  player.load(firstLight());
+  player.play(20);
+  player.pause();
+  await turn();
+  browser.context!.turn("running");
+  browser.wait();
+  assert.equal(player.state, "stopped");
+});
+
+Deno.test("what you pressed when the sound couldn't load doesn't play later on", async () => {
+  const song = firstLight(), pad = song.things.find(({ kind }) => kind === "sound")!.id;
+  const hear = async (touched: boolean) => {
+    const player = open(() => {});
+    player.load(song);
+    browser.arrives = false;
+    const out = stripOf(song, pad, 0)!.id;
+    if (touched) {
+      player.touch({ sound: pad, piece: 0, pitches: [72], seconds: 2, force: 0.8, out, through: [] });
+    }
+    await turn();
+    browser.arrives = true;
+    player.play(0);
+    await turn();
+    return listen(1);
+  };
+  same(await hear(true), await hear(false));
+});
+
 Deno.test("if the browser closes the sound before it has loaded, pressing play again opens another", async () => {
   const player = open();
   browser.arrives = null;
@@ -601,9 +640,11 @@ Deno.test("what the engine said before you moved on doesn't pull you back", asyn
 });
 
 Deno.test("a song that doesn't loop stops when it ends, and goes back to the start", async () => {
-  const { player } = await halfway();
+  const player = open();
+  player.load(firstLight());
   player.loop = false;
-  player.seek(player.steps - 4);
+  player.play(player.steps - 4);
+  await turn();
   listen(1);
   assert.equal(player.state, "stopped");
   about(player, "song", 0);

@@ -100,11 +100,12 @@ Deno.test("a kick turned all the way down still pushes", () => {
   const strip = stripFor(ducked.song, kick)!;
   const ghost = changeStrip(ducked.song, strip.id, { level: 0 });
   let held = 0;
-  const { made } = play(ghost, "song", hit, 0.2, (engine) => {
+  const { made, engine } = play(ghost, "song", hit, 0.2, (engine) => {
     held = Math.max(held, engine.meters().pressed[1]!);
   });
   assert.equal(made.compressors[0], ducked.id);
   assert.ok(held > 3, `${held} dB`);
+  assert.ok(engine.meters().pressed.every((each) => each === 0), "it starts again once it's asked");
 });
 
 Deno.test("a compressor comes, goes and changes what it goes by without a click", () => {
