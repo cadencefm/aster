@@ -120,9 +120,9 @@ for (const [page, { links }] of pages) {
       continue;
     }
     lost.push(
-      `${
-        page.startsWith(out.href) ? from(out, new URL(page)) : from(root, new URL(page))
-      } links to ${link}, which isn't there.`,
+      `${page.startsWith(out.href) ? from(out, new URL(page)) : from(root, new URL(page))} links to ${
+        link.replace(out.href, "")
+      }, which isn't there.`,
     );
   }
 }
