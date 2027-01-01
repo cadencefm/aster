@@ -47,8 +47,10 @@ worked out from a song can be kept until there's a new one.
   and what they're made from, and `strips.ts` those of strips, rooms and echoes. All use the marks in
   `pen.ts`. `loudness.ts` is how brightly a line glows for how loud it is. `shaped.ts` turns a shape into a
   line round a ring, and a place in the ring back into a corner.
-- `web/book.ts` owns the current song, undo and saving. A gesture tries a change with `attempt`, then calls
-  `keep` or `drop`. `web/shelf.ts` is where songs are kept in the browser, each in a place of its own.
+- `web/book.ts` owns the current song, undo and saving. Whatever tries a change holds a draft of it, and only
+  that draft can keep it. When something else begins, the draft is over. The book also knows which songs are
+  only in this page, because the browser had no room or keeps nothing. `web/shelf.ts` is where songs are kept
+  in the browser, each in a place of its own, and `web/songs.ts` is the menu of them.
 - `web/desk.ts` is what the compass, the hands and the page can ask of each other.
 - `web/app.ts` joins them to the page.
 - `tools/serve.ts` is the server you work with, and `tools/build.ts` makes the files we publish. `browser/`
