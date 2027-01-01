@@ -129,7 +129,7 @@ Deno.test("a slice takes in what starts inside it, across the top too", () => {
 
 Deno.test("every chosen note shows its handles while there's room, and one always does", () => {
   const { song, id } = tune([0, 0], [1, 0], [8, 4]);
-  const phrase = get(song, id, "phrase"), all = strikes(song, id), span = spanOf(song, phrase);
+  const phrase = get(song, id, "phrase"), all = strikes(song, id), span = spanOf(song, phrase, null);
   const ring = (r: number) => ({ x: 0, y: 0, r });
   const chosen = choose(song, phrase, all);
   assert.equal(handled(ring(900), song, phrase, span, chosen).length, 3);

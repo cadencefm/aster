@@ -79,7 +79,7 @@ function carried(song: Song, thing: Thing): Span {
  * At the ring you're at, the range its notes are `written` in was settled when you came. What you write there
  * can be past the edge over another chord. So then it's enough to have room for each note once.
  */
-export function spanOf(song: Song, thing: Thing, written: Span | null = null): Span {
+export function spanOf(song: Song, thing: Thing, written: Span | null): Span {
   if (thing.kind === "chords") return { low: -3, high: 5 };
   if (thing.kind !== "phrase" && thing.kind !== "follow") return { low: 0, high: 1 };
   const all = strikes(song, thing.id), far = carried(song, thing);
@@ -94,7 +94,7 @@ export function spanOf(song: Song, thing: Thing, written: Span | null = null): S
 
 /** The range a ring's notes are written in, with room for all of them over every chord. */
 export function writtenIn(song: Song, thing: Thing): Span {
-  const { low, high } = spanOf(song, thing), far = carried(song, thing);
+  const { low, high } = spanOf(song, thing, null), far = carried(song, thing);
   return { low: low - far.low, high: high - far.high };
 }
 

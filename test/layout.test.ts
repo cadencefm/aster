@@ -7,6 +7,7 @@ import { orbits } from "../web/sky/orbits.ts";
 import { neighbours, seats } from "../web/sky/seats.ts";
 import { CORE, type Id, keepers, kept, limits, type Where } from "../web/song/model.ts";
 import { thingId, visitId } from "./ids.ts";
+import { phones } from "./windows.ts";
 
 const TAU = Math.PI * 2;
 
@@ -351,15 +352,6 @@ Deno.test("everything still has a size and a place in a window too short or narr
   }
 });
 
-/** Windows with no room beside a ring, and how much of each the page takes. */
-const phones = {
-  upright: { width: 390, height: 664, top: 96, bottom: 238, under: 238, side: 0, lined: true },
-  tall: { width: 390, height: 844, top: 96, bottom: 238, under: 238, side: 0, lined: true },
-  small: { width: 375, height: 548, top: 96, bottom: 238, under: 238, side: 0, lined: true },
-  sideways: { width: 750, height: 340, top: 54, bottom: 14, under: 14, side: 210, lined: true },
-  zoomed: { width: 640, height: 400, top: 54, bottom: 14, under: 14, side: 210, lined: true },
-};
-
 Deno.test("on a phone, what's wired to a ring keeps clear of it, of the core and of each other", () => {
   for (const [name, window] of Object.entries(phones)) {
     const { layout, song, go } = settled(firstLight(), window);
@@ -429,7 +421,7 @@ Deno.test("on a phone, the whole sky is in the middle of the room there is when 
 
 Deno.test("on a phone, the whole sky is as big as fits, and nothing in it is behind what's in the corners", () => {
   for (const [name, window] of Object.entries(phones)) {
-    const under = window.side ? 14 : 84, { layout, song } = settled(firstLight(), { ...window, under });
+    const { under } = window, { layout, song } = settled(firstLight(), window);
     const { scale, of } = layout.orbits!, size = 2 * of.rim! * scale;
     const room = Math.min(window.width, window.height - window.top - under);
     assert.ok(size > 0.75 * room, `${name}: it's ${size} in ${room}`);
@@ -443,12 +435,14 @@ Deno.test("on a phone, the whole sky is as big as fits, and nothing in it is beh
   }
 });
 
-Deno.test("on a phone, the room between the bars is bigger when you aren't at a ring", () => {
-  const { layout, song, go } = settled(firstLight(), { ...phones.upright, under: 84 });
-  const { top, bottom, height } = phones.upright;
-  assert.deepEqual(layout.room, { top, bottom: height - 84 });
-  go(song.things[0]!.id);
-  assert.deepEqual(layout.room, { top, bottom: height - bottom });
+Deno.test("on a phone, there's more room for the sky when you aren't at a ring", () => {
+  for (const window of [phones.upright, phones.sideways]) {
+    const { layout, song, go } = settled(firstLight(), window);
+    const { top, bottom, under, side, width, height } = window;
+    assert.deepEqual(layout.room, { left: 0, right: width, top, bottom: height - under });
+    go(song.things[0]!.id);
+    assert.deepEqual(layout.room, { left: side, right: width - side, top, bottom: height - bottom });
+  }
 });
 
 Deno.test("in the corners of a small window, seats keep their order, and are as big as leaves room for names", () => {

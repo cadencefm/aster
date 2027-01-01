@@ -21,11 +21,15 @@ body {
   background: #080c1a;
   /* Pinching is for the sky. If it made the page bigger, nothing in the sky could make it smaller again. */
   touch-action: pan-x pan-y;
-  /* A finger that holds still is about to do something, not choosing words to copy. Safari only knows this name. */
-  -webkit-user-select: none;
 }
-input {
-  -webkit-user-select: text;
+/* A finger that holds still is about to do something, not choosing words to copy. Safari only knows this name. */
+@media (pointer: coarse) {
+  body {
+    -webkit-user-select: none;
+  }
+  input {
+    -webkit-user-select: text;
+  }
 }
 canvas {
   position: fixed;
@@ -360,11 +364,16 @@ footer > * {
 #tools {
   display: contents;
 }
+/* There are as many of these as a section has visits. Two rows are enough to cover, with a little of the next. */
 #chips {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
   gap: 6px;
+  max-height: 88px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
 }
 #chips button {
   padding: 5px 13px;
@@ -615,7 +624,7 @@ footer > * {
 }
 
 /* No corners to spare beside the bar, so it's two lines tall and only as wide as it has to be. */
-@media (max-width: 920px) {
+@media (max-width: 920px), (max-height: 520px) and (min-width: 560px) and (max-width: 1000px) {
   #room,
   #whole {
     bottom: 132px;
@@ -629,6 +638,110 @@ footer > * {
   #holding {
     flex-direction: column;
     gap: 7px;
+  }
+}
+/* Where there isn't room for the corners, the dials are in a row. */
+@media (max-width: 780px), (max-height: 520px) and (min-width: 560px) and (max-width: 1000px) {
+  #compass {
+    display: flex;
+    flex-wrap: wrap;
+    align-content: end;
+    justify-content: center;
+    gap: 5px;
+    pointer-events: none;
+  }
+  #compass button {
+    pointer-events: auto;
+  }
+  #compass[data-lined] button {
+    position: static;
+    padding: 6px 11px;
+    font-size: 13px;
+  }
+  #tools {
+    display: flex;
+    flex-flow: row wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 4px 0;
+    min-width: 0;
+    max-width: 100%;
+    pointer-events: none;
+  }
+  #tools > * {
+    pointer-events: auto;
+  }
+  /* One row, and your finger moves it along. Only the ends can be in the middle, or the first would be cut off. */
+  #chips {
+    flex-wrap: nowrap;
+    justify-content: start;
+    max-width: 100%;
+  }
+  #chips button {
+    flex-shrink: 0;
+  }
+  #chips button:first-child {
+    margin-left: auto;
+  }
+  #chips button:last-child {
+    margin-right: auto;
+  }
+  #dials {
+    --face: 54px;
+    --apart: 60px;
+    --tall: 76px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .dial:is(.left, .right) {
+    --face: inherit;
+    position: relative;
+    inset: auto;
+    width: var(--apart);
+    height: var(--tall);
+    margin: 0;
+    font-size: 11px;
+  }
+  /* The more there are, the smaller they get, so they never cover the ring. */
+  #dials:has(:nth-child(6)) {
+    --face: 36px;
+    --apart: min(46px, (100vw - 16px) / 8);
+    --tall: 64px;
+  }
+  #dials:has(:nth-child(9)) {
+    --face: 28px;
+    --tall: 38px;
+  }
+  #dials:has(:nth-child(6)) .dial {
+    font-size: 9.5px;
+  }
+  #dials:has(:nth-child(6)) b {
+    font-size: 11px;
+  }
+  #dials:has(:nth-child(6)) small {
+    font-size: 8.5px;
+  }
+  #dials:has(:nth-child(9)) span {
+    top: var(--face);
+  }
+  #dials:has(:nth-child(9)) .dial:not(.held) span {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .dial.held span {
+    z-index: 1;
+    white-space: nowrap;
+  }
+  /* Past that they scroll, by their names, because a finger on a dial turns it. */
+  #dials:has(:nth-child(17)) {
+    max-height: 86px;
+    overflow: hidden auto;
+  }
+  #dials:has(:nth-child(17)) span {
+    touch-action: pan-y;
   }
 }
 /* On a phone, everything for a ring is under it, in reach of a thumb. */
@@ -661,13 +774,6 @@ footer > * {
     grid-template-columns: minmax(0, 1fr);
     gap: 7px;
     padding: 0 8px 8px;
-  }
-  #tools {
-    flex-flow: row wrap;
-    gap: 4px 0;
-  }
-  #chips {
-    margin: 0 8px;
   }
   #compass[data-lined] {
     order: 1;
@@ -710,9 +816,13 @@ footer > * {
   .does kbd {
     display: none;
   }
+  .does button {
+    padding: 7px 4px;
+    font-size: 13px;
+  }
 }
 /* On a phone on its side there's hardly any height, so what would be under a ring is beside it. */
-@media (max-height: 520px) and (min-width: 560px) {
+@media (max-height: 520px) and (min-width: 560px) and (max-width: 1000px) {
   #room {
     inset: 54px 210px 14px;
   }
@@ -773,57 +883,22 @@ footer > * {
     padding: 5px 4px;
     font-size: 12.5px;
   }
-}
-/* Where there isn't room for the corners, the dials are in a row. */
-@media (max-width: 780px), (max-height: 520px) and (min-width: 560px) {
-  #compass {
-    display: flex;
-    flex-wrap: wrap;
-    align-content: end;
-    justify-content: center;
-    gap: 5px;
-    pointer-events: none;
-  }
-  #compass button {
-    pointer-events: auto;
-  }
-  #compass[data-lined] button {
-    position: static;
-    padding: 6px 11px;
-    font-size: 13px;
-  }
-  #tools {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    pointer-events: none;
-  }
-  #tools > * {
-    pointer-events: auto;
-  }
   #dials {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-  }
-  .dial:is(.left, .right) {
-    --face: 54px;
-    position: relative;
-    inset: auto;
-    width: 64px;
-    height: 76px;
-    margin: 0;
-    font-size: 11px;
-  }
-}
-@media (max-height: 520px) and (min-width: 560px) {
-  .dial:is(.left, .right) {
     --face: 46px;
-    width: 50px;
-    height: 70px;
+    --apart: 50px;
+    --tall: 70px;
   }
-  .dial b {
+  #dials b {
     font-size: 12px;
+  }
+  #dials:has(:nth-child(5)) {
+    --face: 36px;
+    --tall: 60px;
+  }
+  #dials:has(:nth-child(9)) {
+    --face: 28px;
+    --apart: 33px;
+    --tall: 41px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

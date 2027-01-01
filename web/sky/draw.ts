@@ -63,7 +63,6 @@ import {
   type Point,
   type Ring,
   type Span,
-  spanOf,
   TAU,
 } from "./ring.ts";
 
@@ -305,11 +304,9 @@ export class Painter {
     const verb = VERBS[wire.verb];
     const here = layout.gathering(ends[0]) > layout.gathering(ends[1]) ? wire.from : wire.to;
     const crowded = saying(song).get(`${wire.verb} ${here}`)! > SAID;
-    if (verb && mine > 0.6 && share > 0.5 && (pointed || !crowded)) {
-      const at = along(path, 0.5), wide = this.#pen.wide(verb);
-      // On a short wire there's no room for words between the rings.
-      const room = between(Math.min(...this.#open(frame).map((ring) => clear(at, wide, ring))) / 3);
-      if (room) this.#pen.label(verb, at, room * (mine - 0.6) / 0.4 * Math.min(from.light, to.light));
+    // In a window as small as a phone, there's no room for words between the rings.
+    if (verb && !layout.lined && mine > 0.6 && share > 0.5 && (pointed || !crowded)) {
+      this.#pen.label(verb, along(path, 0.5), (mine - 0.6) / 0.4 * Math.min(from.light, to.light));
     }
   }
 
@@ -821,10 +818,11 @@ export class Painter {
   #names(frame: Frame, things: readonly Thing[]) {
     const { song, look, layout } = frame;
     const c = this.#c, middle = layout.orbits!.middle, inward = song.visits.length > 0;
-    const taken: { x: number; y: number; wide: number }[] = [];
+    /** Where there's a name already, and which ring it's for. */
+    const taken: { x: number; y: number; wide: number; of: Ring }[] = [];
     const core = layout.ring(CORE);
     const at = core && this.#beside(frame, core);
-    if (at) taken.push({ ...at, wide: CORE_WIDE });
+    if (core && at) taken.push({ ...at, wide: CORE_WIDE, of: core });
     // What you're pointing at always gets its name, and the others make way.
     const pointed = (thing: Thing) => Number(thing.id === look.hover);
     // What a ring keeps comes out on its far side, so its own name slides round underneath while that's still faint.
@@ -833,7 +831,7 @@ export class Painter {
       const keeper = layout.keeper(id), out = layout.ring(id)?.out ?? 0;
       if (keeper !== undefined) crowded.set(keeper, Math.max(crowded.get(keeper) ?? 0, out));
     }
-    const rings = this.#open(frame);
+    const rings = this.#open(frame), open = layout.room;
     c.save();
     c.textAlign = "center";
     c.textBaseline = "middle";
@@ -858,11 +856,17 @@ export class Painter {
       const close = rings.filter((each) => apart(each, ring) > 0 && apart(each, ring) < reach + each.r);
       // There it has what's left between the rings on either side. It says less when that isn't enough, and
       // nothing when there's only room for a letter or two.
-      let left = 6, right = this.#width - 6;
+      let left = ring.x < open.left ? 6 : open.left + 6;
+      let right = ring.x > open.right ? this.#width - 6 : open.right - 6;
       for (const each of close) {
         const across = Math.sqrt(Math.max(0, (each.r + 9) ** 2 - (ring.y + beyond - each.y) ** 2));
         if (across && each.x < ring.x) left = Math.max(left, each.x + across);
         else if (across) right = Math.min(right, each.x - across);
+      }
+      for (const each of taken) {
+        if (Math.abs(each.y - ring.y - beyond) > 13) continue;
+        if (each.of.x < ring.x) left = Math.max(left, each.x + each.wide / 2 + 6);
+        else right = Math.min(right, each.x - each.wide / 2 - 6);
       }
       const most = mix(150, between(right - left, 20, 150), layout.gathered), wide = Math.min(most, full);
       const inside = between(ring.x, left + wide / 2, right - wide / 2);
@@ -894,11 +898,11 @@ export class Painter {
       if (thing.kind === "section") spots.push(spot(0, Math.PI / 2), spot(0, -Math.PI / 2));
       const good = spots.filter((each, i) => i === 0 || own(each) && mine(each));
       const at = good.find((each) => room(each) > 0) ?? good.reduce((a, b) => room(b) > room(a) ? b : a);
-      // What a ring keeps is close together, so its names wait until each has room.
+      // In the open sky, what a ring keeps is close together, so its names wait until each has room.
       const roomy = layout.keeper(thing.id) === undefined ? 1 : between((ring.r - 12) / 6);
-      if (full > most && most < SCRAP) continue;
-      const fits = thing.id === look.hover ? 1 : mix(between(1 + room(at) / 2), 1, layout.gathered) * roomy;
-      if (light * fits > 0.5) taken.push(at);
+      if (full > most && most < SCRAP && !pointed(thing)) continue;
+      const fits = thing.id === look.hover ? 1 : mix(between(1 + room(at) / 2) * roomy, 1, layout.gathered);
+      if (light * fits > 0.5) taken.push({ ...at, of: ring });
       c.globalAlpha = light * fits;
       c.strokeStyle = sheer("#10162b", 0.8);
       if (full <= most) c.strokeText(thing.name, at.x, at.y);
@@ -1170,7 +1174,7 @@ export class Painter {
   #chords(frame: Frame, ring: Ring, thing: Chords, hex: string, open: number, head?: number) {
     const { song, look } = frame;
     const steps = chordSteps(thing);
-    const span = spanOf(song, thing);
+    const span = spanAt(look, song, thing);
     this.#clock(ring, steps, hex, open, false);
     // Too small to read, the chosen chord is all that matters.
     const others = look.near === thing.id && look.item !== null ? mix(0.3, 1, open) : 1;
@@ -1246,7 +1250,7 @@ export class Painter {
     });
     if (open > 0.4) this.#pen.rows(ring, drums, sheer("#dfe4f6", open * 0.7));
     this.#choosing(frame, ring, thing, thing.steps, hex, open);
-    const span = spanOf(song, thing), hits = strikes(song, thing.id);
+    const span = spanAt(frame.look, song, thing), hits = strikes(song, thing.id);
     const mark = this.#marks(frame, ring, thing, span, open);
     for (const hit of hits) {
       const at = on(ring, hit.at / thing.steps, outOfPiece(drums.length, hit.piece));

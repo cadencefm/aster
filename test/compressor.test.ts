@@ -9,7 +9,7 @@ import { heldAt, heldOut } from "../web/sky/ring.ts";
 import { kits } from "../web/song/patch.ts";
 import { Engine } from "../web/sound/engine.ts";
 import { orbits } from "../web/sky/orbits.ts";
-import { heldBack, ratioFor } from "../web/song/curves.ts";
+import { firmer, heldBack } from "../web/song/curves.ts";
 import { changeSettings } from "../web/song/settings.ts";
 import { begin, follow } from "./commands.ts";
 
@@ -51,7 +51,8 @@ Deno.test("things are held down more the further past the start they go, and not
     before = now;
   }
   // The ring's handle says how far down the loudest things are held.
-  assert.ok(Math.abs(ratioFor(15, -20) - 4) < 1e-9);
+  assert.ok(Math.abs(firmer({ over: -20, ratio: 1 }, 15) - 4) < 1e-9);
+  assert.ok(Math.abs(firmer({ over: -20, ratio: 2 }, 5) - 4) < 1e-9);
   assert.ok(Math.abs(heldAt(heldOut(15)) - 15) < 1e-9);
 });
 

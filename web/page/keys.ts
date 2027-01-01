@@ -102,6 +102,15 @@ export function listen({ doing, desk, fields, hands, dials, keyboard }: Asks): v
   /** The key that opened the choices, while it's still down. */
   let opener: string | null = null;
 
+  /** Put things back as they were before whatever you're in the middle of. Says whether you were. */
+  const stopped = (): boolean => {
+    const middle = [hands, dials].find(({ busy }) => busy);
+    if (middle) middle.cancel();
+    else if (choosing.open) choosing.close();
+    else return false;
+    return true;
+  };
+
   addEventListener("pointerdown", ({ target }) => {
     if (target instanceof HTMLSelectElement) pressed = target;
   }, true);
@@ -131,17 +140,13 @@ export function listen({ doing, desk, fields, hands, dials, keyboard }: Asks): v
       const wants = shortcut(event);
       if (!wants) return;
       event.preventDefault();
-      hands.cancel();
-      dials.cancel();
-      return choosing.open ? choosing.close() : doing.do(wants);
+      if (!stopped()) doing.do(wants);
+      return;
     }
     if (event.altKey || by("files").matches(":popover-open")) return;
     const way = wayOf(event.code), what = keys[event.code];
     if (event.key === "Escape") {
-      if (hands.busy) hands.cancel();
-      else if (dials.busy) dials.cancel();
-      else if (choosing.open) choosing.close();
-      else desk.out();
+      if (!stopped()) desk.out();
     } else if (hands.busy || event.repeat && !choosing.turns(way)) return;
     else if (what === "play") doing.do(what);
     else if (dials.busy) return;

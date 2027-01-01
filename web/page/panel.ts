@@ -63,6 +63,8 @@ export class Panel {
         each.ariaPressed = String(on);
         return each;
       }));
+      // With many visits, the one that's lit can be out of sight.
+      row.querySelector("[aria-pressed=true]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
     }
     row.querySelectorAll("button").forEach((each, i) => each.onclick = all[i]!.act);
   }

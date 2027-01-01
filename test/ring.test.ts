@@ -21,7 +21,7 @@ Deno.test("adding notes to a tune that follows chords leaves the ring's spacing 
   const bass = addPhrase(song, "bass");
   const heard = follow(bass.song, bass.id, chords.id);
   song = heard.song;
-  const span = () => spanOf(song, get(song, heard.id, "follow"));
+  const span = () => spanOf(song, get(song, heard.id, "follow"), null);
   const before = span();
   for (const degree of [0, 4, 7]) {
     song = addNote(song, bass.id, { at: degree, degree, length: 1, force: 0.7 }).song;

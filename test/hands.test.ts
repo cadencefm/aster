@@ -19,8 +19,9 @@ import {
 import { addEffect, characters } from "../web/song/effects.ts";
 import { firstLight } from "../web/song/example.ts";
 import { read } from "../web/song/file.ts";
-import { CORE, get, type Id, type Song, type Thing, type Where } from "../web/song/model.ts";
+import { CORE, get, type Id, limits, type Song, type Thing, type Where } from "../web/song/model.ts";
 import { isRecord } from "../web/song/records.ts";
+import { changeMove, changeSettings, type Turn, type Turnable } from "../web/song/settings.ts";
 import { cycle, strikes } from "../web/song/strikes.ts";
 import { addShape } from "../web/song/shaping.ts";
 import { TestDesk } from "./desk.ts";
@@ -122,7 +123,7 @@ function atMelody(bars = 1) {
     /** Where a note is written, or would be. */
     spot(at: number, degree: number): Point {
       const phrase = get(book.song, id, "phrase");
-      return hand.inside(at / cycle(book.song, phrase), outOf(spanOf(book.song, phrase), degree));
+      return hand.inside(at / cycle(book.song, phrase), outOf(spanOf(book.song, phrase, null), degree));
     },
   };
 }
@@ -436,6 +437,62 @@ Deno.test("take hold of any knob wherever you like, and if you put your hand bac
   }
 });
 
+Deno.test("a knob moves on from what it's set to, even when that's past what its ring can show", () => {
+  let base = firstLight();
+  const first = (kind: Thing["kind"]) => base.things.find((each) => each.kind === kind)!.id;
+  for (const kind of ["drive", "compressor"] as const) {
+    base = addEffect(base, [{ strip: first("strip") }], characters[kind][0]!).song;
+  }
+  const seconds = limits.seconds,
+    set = <K extends Turnable>(kind: K, to: Turn<K>) => ({
+      id: first(kind),
+      song: changeSettings(base, first(kind), kind, to),
+    });
+  const filter = first("filter"),
+    sweep = (octaves: number) => ({
+      id: filter,
+      song: changeMove(base, filter, "sweep", octaves),
+    });
+  const cases = [
+    ...seconds.flatMap((time) => [
+      set("envelope", { rise: time }),
+      set("envelope", { fall: time }),
+      set("envelope", { tail: time }),
+    ]),
+    set("envelope", { hold: 0.01 }),
+    ...limits.cutoff.map((cutoff) => set("filter", { cutoff })),
+    ...limits.sweep.map(sweep),
+    ...[0.001, 1].map((level) => set("drive", { level })),
+    ...[0.001, limits.level[1]].map((level) => set("strip", { level, side: 0.5 })),
+    ...limits.over.map((over) => set("compressor", { over })),
+    set("compressor", { over: limits.over[0], ratio: limits.squeeze[1] }),
+    ...limits.echo.map((steps) => set("echo", { steps })),
+    ...limits.room.map((seconds) => set("room", { seconds })),
+  ];
+  for (const { id, song } of cases) {
+    const { down, move, up, escape, inside, desk } = at(song, id), was = get(song, id);
+    const ring = desk.layout.ring(id)!, touched = new Set<string>();
+    for (let turn = 0.02; turn < 1; turn += 0.04) {
+      for (let out = 0.3; out < 1; out += 0.05) {
+        const from = inside(turn, out), past = { x: from.x + 1, y: from.y + 1 };
+        down(from);
+        move(past);
+        for (const name of differences(was, get(desk.book.song, id))) {
+          touched.add(name);
+          const [old, now] = [was, get(desk.book.song, id)].map((each) => number(each, name));
+          const near = Math.abs(now! - old!) < 0.3 || Math.abs(Math.log2(now! / old!)) < 0.3;
+          assert.ok(near, `the ${was.kind}'s ${name} went from ${old} to ${now}, at ${ring.r.toFixed()}`);
+        }
+        move(from);
+        assert.deepEqual(differences(was, get(desk.book.song, id)), []);
+        escape();
+        up(from);
+      }
+    }
+    assert.ok(touched.size > 0, `nothing to take hold of in a ${was.kind}`);
+  }
+});
+
 Deno.test("the rings for pitches stay where they are for as long as you're there, whatever you write", () => {
   // A bass that goes down with its chords, so what you write over one of them is lower over another.
   const phrase = addPhrase(emptySong(), "bass"), chords = addChords(phrase.song);
@@ -478,6 +535,13 @@ Deno.test("the rings for pitches stay where they are for as long as you're there
   const again = spanAt(look, book.song, thing());
   assert.ok(all.every(({ degree }) => degree >= again.low && degree <= again.high));
 });
+
+/** A number in something, by the names on the way to it. */
+function number(inside: unknown, name: string): number {
+  const found = name.split(".").reduce((at, each) => isRecord(at) ? at[each] : undefined, inside);
+  assert.ok(typeof found === "number", name);
+  return found;
+}
 
 /** Every number that isn't the same in two songs with the same things in them. */
 function differences(one: unknown, other: unknown, name = ""): string[] {

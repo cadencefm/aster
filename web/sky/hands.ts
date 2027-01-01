@@ -42,7 +42,7 @@ import { sendTo } from "../song/mixing.ts";
 import { drawTo, moveCorner, removeCorner, settle } from "../song/shape.ts";
 import { chordAt, chordSteps, cycle, type Strike, strikes } from "../song/strikes.ts";
 import { chordOn, noteOn, sampleOf } from "../song/byhand.ts";
-import { heldBack, ratioFor } from "../song/curves.ts";
+import { firmer, heldBack } from "../song/curves.ts";
 import { changeMove, changeSettings, type Turn } from "../song/settings.ts";
 import { lengthOf, spotAt, spots } from "../song/visits.ts";
 import { whyOf } from "../why.ts";
@@ -166,6 +166,15 @@ interface Knob {
   readonly set: (by: number, out: number) => Song;
 }
 
+/**
+ * What a knob is set to once it has gone from one place to another, when twice as much is always as far along.
+ * Some settings are past what a ring can show. They move on from where they really are, and not from its end.
+ */
+function moved(value: number, at: (place: number) => number, from: number, to: number): number {
+  const was = at(from), now = at(to);
+  return now === was ? value : was ? value * now / was : now;
+}
+
 /** Whether a ring's rim can be turned, to make a round longer or a wave faster. */
 function turnable(thing: Thing): boolean {
   return thing.kind === "phrase" || thing.kind === "chords" || thing.kind === "beat" ||
@@ -220,7 +229,7 @@ export class Hands {
     canvas.addEventListener("pointerdown", (event) => this.#down(event));
     canvas.addEventListener("pointermove", (event) => {
       if (!this.#grip) this.#aim = null;
-      if (this.#fingers.has(event.pointerId)) this.#fingers.set(event.pointerId, this.#at(event));
+      this.follow(event);
       if (this.#grip) return this.#regrip();
       const press = this.#pressed();
       if (!press) this.#hover(this.#at(event));
@@ -537,6 +546,11 @@ export class Hands {
     return true;
   }
 
+  /** Say when a finger moves. */
+  follow(event: PointerEvent): void {
+    if (this.#fingers.has(event.pointerId)) this.#fingers.set(event.pointerId, this.#at(event));
+  }
+
   lift(event: PointerEvent): void {
     this.#fingers.delete(event.pointerId);
     if (!this.#fingers.size) this.#grip = null;
@@ -546,7 +560,7 @@ export class Hands {
 
   /**
    * Whether this is the only finger down, on the sky or on a label that's part of it. A second one means you're
-   * moving the view, whatever the first was doing. Say when it lifts.
+   * moving the view, whatever the first was doing. Say when it moves and when it lifts.
    */
   onlyFinger(event: PointerEvent): boolean {
     if (event.pointerType !== "touch") return true;
@@ -726,12 +740,15 @@ export class Hands {
       case "filter":
         return this.#knobs(draft, ring, thing.id, at, this.#brightness(thing.id));
       case "drive": {
-        const flat = flatTurn(thing.push);
+        const flat = flatTurn(thing.push), from = ceilingOut(thing.level);
         return this.#knobs(draft, ring, thing.id, at, [{
           turn: flat,
-          out: ceilingOut(thing.level),
+          out: from,
           set: (by, out) =>
-            changeSettings(song, thing.id, "drive", { push: pushFor(flat + by), level: ceilingAt(out) }),
+            changeSettings(song, thing.id, "drive", {
+              push: pushFor(flat + by),
+              level: moved(thing.level, ceilingAt, from, out),
+            }),
         }]);
       }
       case "compressor": {
@@ -742,7 +759,7 @@ export class Hands {
           {
             turn: loudTurn(0),
             out: most,
-            set: (_, out) => change({ ratio: ratioFor(heldAt(out), thing.over) }),
+            set: (_, out) => change({ ratio: firmer(thing, heldAt(out) - heldAt(most)) }),
           },
         ]);
       }
@@ -766,11 +783,11 @@ export class Hands {
         return this.#knobs(draft, ring, thing.id, at, [{
           turn,
           out: againOut(thing.again),
-          set: (by, out) =>
-            changeSettings(song, thing.id, "echo", {
-              steps: between(Math.round((turn + by) * ECHO_TURN), 1, ECHO_TURN - 1),
-              again: againAt(out),
-            }),
+          set: (by, out) => {
+            const { steps } = thing, more = Math.round(by * ECHO_TURN);
+            const to = between(Math.round(steps + more), Math.min(1, steps), Math.max(ECHO_TURN - 1, steps));
+            return changeSettings(song, thing.id, "echo", { steps: more ? to : steps, again: againAt(out) });
+          },
         }]);
       }
       case "wave":
@@ -1223,7 +1240,7 @@ export class Hands {
     // It moves as far as your hand does, from wherever you took hold of it.
     const turned = winding(ring, from), { out } = where(ring, from);
     return {
-      move: (to) => draft.show(held.set(turned(to), held.out + where(ring, to).out - out)),
+      move: (to) => draft.show(held.set(turned(to), held.out + (where(ring, to).out - out))),
       end: () => {
         draft.keep();
         this.#desk.preview(sampleOf(this.#desk.book.song, id));
@@ -1233,15 +1250,15 @@ export class Hands {
 
   /** Its level and its side are one knob, and each send is another. */
   #strip({ id, level, side, sends }: Strip): Knob[] {
-    const { song } = this.#desk.book;
+    const { song } = this.#desk.book, from = faderOut(level);
     return [
       {
         turn: sideTurn(side),
-        out: faderOut(level),
+        out: from,
         set: (by, out) => {
           const to = sideFor(sideTurn(side) + by);
           return changeSettings(song, id, "strip", {
-            level: faderAt(out),
+            level: moved(level, faderAt, from, out),
             side: Math.abs(to) < 0.04 ? 0 : to,
           });
         },
@@ -1249,7 +1266,7 @@ export class Hands {
       ...sends.map(({ to, level }, i): Knob => ({
         turn: sendTurn(i, sends.length),
         out: faderOut(level),
-        set: (_, out) => sendTo(song, id, to, faderAt(out)),
+        set: (_, out) => sendTo(song, id, to, moved(level, faderAt, faderOut(level), out)),
       })),
     ];
   }
@@ -1258,24 +1275,28 @@ export class Hands {
   #life(id: Id): Knob[] {
     const song = this.#desk.book.song, envelope = get(song, id, "envelope"), life = lifeOf(envelope);
     const shape = (change: Turn<"envelope">) => changeSettings(song, id, "envelope", change);
+    const held = loudOut(envelope.hold);
+    const lasts = (stage: "rise" | "fall" | "tail", turn: number, by: number) => ({
+      [stage]: moved(envelope[stage], (at) => secondsFor(at, stage), turn, turn + by),
+    });
     return [
       {
         turn: life.top,
         out: loudOut(1),
-        set: (by) => shape({ rise: secondsFor(life.top + by, "rise") }),
+        set: (by) => shape(lasts("rise", life.top, by)),
       },
       {
         turn: life.held,
-        out: loudOut(envelope.hold),
+        out: held,
         set: (by, out) => {
-          const hold = loudAt(out);
-          return shape({ fall: secondsFor(life.held - life.top + by, "fall"), hold: hold < 0.02 ? 0 : hold });
+          const hold = moved(envelope.hold, loudAt, held, out), off = hold < 0.02 && hold !== envelope.hold;
+          return shape({ ...lasts("fall", life.held - life.top, by), hold: off ? 0 : hold });
         },
       },
       {
         turn: life.end,
         out: loudOut(0),
-        set: (by) => shape({ tail: secondsFor(life.end - life.off + by, "tail") }),
+        set: (by) => shape(lasts("tail", life.end - life.off, by)),
       },
     ];
   }
@@ -1286,13 +1307,16 @@ export class Hands {
     const bright: Knob = {
       turn: turn ?? brightTurn(filter),
       out: brightOut(cutoff),
-      set: (_, out) => changeSettings(song, id, "filter", { cutoff: brightAt(out) }),
+      set: (_, out) =>
+        changeSettings(song, id, "filter", { cutoff: moved(cutoff, brightAt, brightOut(cutoff), out) }),
     };
     if (!sweep || turn !== undefined) return [bright];
+    const opened = brightOut(cutoff * 2 ** sweep.octaves);
     return [bright, {
       turn: openest(song, filter),
-      out: brightOut(cutoff * 2 ** sweep.octaves),
-      set: (_, out) => changeMove(song, id, "sweep", Math.log2(brightAt(out) / cutoff)),
+      out: opened,
+      set: (_, out) =>
+        changeMove(song, id, "sweep", sweep.octaves + Math.log2(brightAt(out) / brightAt(opened))),
     }];
   }
 

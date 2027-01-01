@@ -58,7 +58,10 @@ export interface Look {
   sweep: { from: number; to: number; inner: number; outer: number } | null;
   /** Where on the rim you're pointing, in turns. */
   rim: number | null;
-  /** The range that ring's notes were written in when you came to it, so nothing you write there moves the others. */
+  /**
+   * The range that ring's notes were written in when you came to it. Nothing you write in it moves the others. It
+   * only grows when you take a note out of it altogether, so you can still see that note.
+   */
   written: { id: Id; range: Span } | null;
   /** The pitches it has room for while your hand is on it, whatever your hand does. */
   span: { id: Id; span: Span } | null;
