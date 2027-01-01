@@ -4,14 +4,12 @@ import { type Patch, type Stage, STAGES } from "../song/patch.ts";
 import { BLOCK } from "./block.ts";
 import type { Lifts } from "../song/shape.ts";
 import type { Tables } from "./tables.ts";
-import { AWAY, fromDb } from "../song/decibels.ts";
+import { FALL } from "../song/decibels.ts";
 
 /** Numbers a stage remembers between blocks. */
 const MEMORY = 4;
 /** Samples between updates of a filter's cutoff. It glides in between. */
 const CHUNK = 16;
-/** An envelope's fall and tail are the time to drop by 60 dB. */
-const DROP = Math.log(fromDb(AWAY));
 const SILENT = 1e-4;
 
 const still: Lifts = new Map();
@@ -182,8 +180,8 @@ export class Voice {
     let value = this.#memory[memory]!;
     let phase = this.#memory[memory + 1]!;
     const up = 1 / Math.max(1, stage.rise * this.#rate);
-    const down = 1 - Math.exp(-DROP / (stage.fall * this.#rate));
-    const away = 1 - Math.exp(-DROP / (stage.tail * this.#rate));
+    const down = 1 - Math.exp(-FALL / (stage.fall * this.#rate));
+    const away = 1 - Math.exp(-FALL / (stage.tail * this.#rate));
     const gate = this.#gate;
     for (let n = 0; n < count; n++) {
       if (n >= gate) phase = ENDING;

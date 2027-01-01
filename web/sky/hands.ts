@@ -45,6 +45,7 @@ import { changeStrip, sendTo } from "../song/mixing.ts";
 import { drawTo, moveCorner, removeCorner, settle } from "../song/shape.ts";
 import { chordAt, chordSteps, cycle, type Strike, strikes } from "../song/strikes.ts";
 import { chordOn, noteOn, sampleOf } from "../song/byhand.ts";
+import { heldBack, ratioFor } from "../song/curves.ts";
 import { lengthOf, spotAt, spots } from "../song/visits.ts";
 import {
   carried,
@@ -60,7 +61,6 @@ import {
   source,
   type Written,
 } from "./chosen.ts";
-import { heldBack, ratioFor } from "../sound/compressor.ts";
 import { offLine, placeAt } from "./beads.ts";
 import { join } from "./join.ts";
 import type { Look } from "./look.ts";

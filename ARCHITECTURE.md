@@ -29,16 +29,18 @@ worked out from a song can be kept until there's a new one.
   line and what it does to it, and `shaping.ts` wires it to what it moves. `effects.ts` puts parts and strips
   through effects, and says which bead is on which line. `mixing.ts` works out where every instrument comes
   out and what it sends, and `fader.ts` how far a level travels. `decibels.ts` turns levels into decibels and
-  back. `triggers.ts` says what sets off what while the song plays, from the core out to the sounds.
+  back, and `curves.ts` is what a drive and a compressor do to a level, for the sound and the rings alike.
+  `triggers.ts` says what sets off what while the song plays, from the core out to the sounds.
 - `web/sound/` turns a plan of notes into sound. It runs on the audio thread, where stopping to clear up
   memory can leave a gap in the sound, so anything that runs for every sample should reuse what it has. It
-  doesn't everywhere yet, and a drive leaves the most behind. `player.ts` is the page's end of it, and the
-  only place that knows what's playing, where the song is and what to go back to. `output.ts` is the browser's
-  way out for sound, and knows whether any is coming out. `messages.ts` is everything the page and the audio
-  thread can say to each other. The page sends the notes to play and when, and only `engine.ts` knows which
-  are sounding. It runs each part through its own effects and then its level, adds the parts up on the strip
-  their instrument comes out on, and sends strips on to returns and the main. `chain.ts` is what a part or a
-  strip goes through, one after another, and `drive.ts`, `compressor.ts` and `space.ts` are what can be in it.
+  doesn't everywhere yet. `player.ts` is the page's end of it, and the only place that knows what's playing,
+  where the song is and what to go back to. `output.ts` is the browser's way out for sound, and knows whether
+  any is coming out. `messages.ts` is everything the page and the audio thread can say to each other. The page
+  sends the notes to play and when, and only `engine.ts` knows which are sounding. It runs each part through
+  its own effects and then its level, adds the parts up on the strip their instrument comes out on, and sends
+  strips on to returns and the main. `chain.ts` is what a part or a strip goes through, one after another, and
+  `drive.ts`, `compressor.ts` and `space.ts` are what can be in it. `block.ts` is what they all work on and
+  promise each other, and how any setting gets where it's going without a jump.
 - `web/sky/` draws the song and reads your hands. `layout.ts` owns where everything is, how you're looking at
   it and which ring you're at. `orbits.ts` works out every ring's place from the song, in shells: the core,
   its sections, what they play, what makes the sound, then the strips and returns it comes out on, `paths.ts`

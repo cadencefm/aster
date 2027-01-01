@@ -1,9 +1,8 @@
 // The rings of sounds and what they're made from. Round is one note's life, or
 // one turn of it for a wave, and out is always more: louder, brighter, higher.
+import { flatten, heldBack } from "../song/curves.ts";
 import { faded } from "../song/fader.ts";
 import { dialOf } from "../song/shape.ts";
-import { heldBack } from "../sound/compressor.ts";
-import { flatten } from "../sound/drive.ts";
 import {
   clamp,
   type Compressor,

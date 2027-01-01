@@ -2,30 +2,12 @@
 // new harmonics, and some would fold back down as notes nobody played. So it runs
 // four times as fast as the sound around it, and works from the area under its
 // curve instead of single points on it.
+import { area, flatten } from "../song/curves.ts";
 import { clamp, type Drive, limits } from "../song/model.ts";
 import { faded } from "../song/fader.ts";
 import { dialOf } from "../song/shape.ts";
 import { type Around, BLOCK, type Running, Setting, type Sides } from "./block.ts";
 import { fromDb } from "../song/decibels.ts";
-
-/** As sharp as a corner gets. Straight off would have no curve to work from. */
-const SHARPEST = 0.98;
-
-/** What comes out for what goes in. The ceiling is at 1. */
-export function flatten(value: number, edge: number): number {
-  const knee = SHARPEST * edge, size = Math.abs(value);
-  if (size <= knee) return value;
-  return Math.sign(value) * (knee + (1 - knee) * Math.tanh((size - knee) / (1 - knee)));
-}
-
-/** The area under that curve, from 0. */
-function area(value: number, edge: number): number {
-  const knee = SHARPEST * edge, size = Math.abs(value);
-  if (size <= knee) return size * size / 2;
-  const over = (size - knee) / (1 - knee);
-  const bend = over - Math.LN2 + Math.log1p(Math.exp(-2 * over));
-  return knee * knee / 2 + knee * (size - knee) + (1 - knee) ** 2 * bend;
-}
 
 /**
  * Halves or doubles how many samples there are, and leaves out what only the

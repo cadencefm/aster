@@ -16,8 +16,8 @@ import type { Playing } from "../web/song/playing.ts";
 import { heldAt, heldOut } from "../web/sky/ring.ts";
 import { kits } from "../web/song/patch.ts";
 import { Engine } from "../web/sound/engine.ts";
-import { heldBack, ratioFor } from "../web/sound/compressor.ts";
 import { orbits } from "../web/sky/orbits.ts";
+import { heldBack, ratioFor } from "../web/song/curves.ts";
 import { begin, follow } from "./commands.ts";
 
 const RATE = 48000;

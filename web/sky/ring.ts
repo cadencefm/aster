@@ -4,7 +4,7 @@ import type { Filter, Material, Section, Song, Thing, Wave, WaveShape } from "..
 import { get } from "../song/model.ts";
 import { cycle, strikes } from "../song/strikes.ts";
 import { heardAt, swingOf, writtenAt } from "../song/swing.ts";
-import { AWAY, fromDb, upFrom } from "../song/decibels.ts";
+import { fromDb, upFrom } from "../song/decibels.ts";
 
 export const TAU = 2 * Math.PI;
 
@@ -174,19 +174,17 @@ export function lifeOf(envelope: Life): { top: number; held: number; off: number
   return { top, held, off, end: off + share(envelope.tail, "tail") };
 }
 
-const DROP = Math.log(fromDb(AWAY));
-
 /** The envelope's height at a turn round the ring. */
 export function heightAt(envelope: Life, turn: number): number {
   const { top, held, off, end } = lifeOf(envelope);
   if (turn < 0 || turn >= end) return 0;
   if (turn < top) return turn / top;
   if (turn < held) {
-    return envelope.hold + (1 - envelope.hold) * Math.exp(-DROP * ((turn - top) / (held - top)) ** 1.6);
+    return envelope.hold + (1 - envelope.hold) * Math.exp(-FALL * ((turn - top) / (held - top)) ** 1.6);
   }
   if (turn < off) return envelope.hold;
   const from = envelope.hold > 0.001 ? envelope.hold : 0;
-  return from * Math.exp(-DROP * (turn - off) / (end - off));
+  return from * Math.exp(-FALL * (turn - off) / (end - off));
 }
 
 /** Where a note of this age is on the ring, given how long it's held. */

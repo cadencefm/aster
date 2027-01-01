@@ -1,28 +1,12 @@
 // Turns things down when something gets loud: whatever goes through it, or another
-// sound it makes room for, like a kick. How far is one curve, so the ring shows
-// exactly what you hear.
+// sound it makes room for, like a kick.
+import { heldBack } from "../song/curves.ts";
 import { clamp, type Compressor, limits } from "../song/model.ts";
 import { type Around, type Running, Setting, type Sides } from "./block.ts";
-import { fromDb } from "../song/decibels.ts";
+import { fromDb, inDb } from "../song/decibels.ts";
 
-/** How gradually it starts, in dB either side of where it does. */
-const KNEE = 3;
 /** Less than this is nothing at all, in dB. */
 const NOTHING = 1e-6;
-const DB = 20 / Math.LN10;
-
-/** How far things are held down when what it goes by is this loud, both in dB. */
-export function heldBack(loud: number, { over, ratio }: Pick<Compressor, "over" | "ratio">): number {
-  const past = loud - over, slope = 1 - 1 / ratio;
-  if (past <= -KNEE) return 0;
-  return past >= KNEE ? slope * past : slope * (past + KNEE) ** 2 / (4 * KNEE);
-}
-
-/** How firm it has to be to hold the loudest things this far down. */
-export function ratioFor(held: number, over: number): number {
-  const most = Math.max(1, -over);
-  return 1 / Math.max(0.05, 1 - Math.min(held, most) / most);
-}
 
 /** One compressor at work. Both sides of a strip are held down together, so nothing moves to the side. */
 export class Compressed implements Running<Compressor> {
@@ -68,18 +52,17 @@ export class Compressed implements Running<Compressor> {
     const how = this.#how, curve = this.#curve, gain = this.#gain;
     curve.over = clamp(how.over + (around.lifts.get(how.id) ?? 0), ...limits.over);
     curve.ratio = how.ratio;
-    const least = fromDb(curve.over - KNEE);
     let held = this.#held, most = held, loudest = 0;
     for (let n = 0; n < count; n++) {
       let loud = 0;
       if (heard) { for (let i = 0; i < heard.length; i++) loud = Math.max(loud, Math.abs(heard[i]![n]!)); }
-      const goal = loud > least ? heldBack(Math.log(loud) * DB, curve) : 0;
+      const goal = heldBack(inDb(loud), curve);
       held = goal + (held - goal) * (goal > held ? this.#attack : this.#release);
       if (held > most) most = held;
       if (loud > loudest) loudest = loud;
       if (!sides) continue;
       gain.now += gain.step;
-      const share = Math.exp(-held / DB) * gain.now;
+      const share = fromDb(-held) * gain.now;
       for (let i = 0; i < sides.length; i++) sides[i]![n]! *= share;
     }
     this.#held = held < NOTHING ? 0 : held;
