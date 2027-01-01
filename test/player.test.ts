@@ -3,7 +3,7 @@ import { firstLight } from "../web/song/example.ts";
 import { removePart } from "../web/song/edit.ts";
 import { stripOf, strips } from "../web/song/mixing.ts";
 import { get, type Id, playedBy, type Song, speedOf, type Thing } from "../web/song/model.ts";
-import { plan } from "../web/song/plan.ts";
+import { liftsAt, plan } from "../web/song/plan.ts";
 import { type Playing } from "../web/song/playing.ts";
 import { drawTo } from "../web/song/shape.ts";
 import { addShape, setMove } from "../web/song/shaping.ts";
@@ -622,4 +622,30 @@ Deno.test("a song that doesn't loop stops when it ends, and goes back to the sta
   listen(0.1);
   assert.equal(player.state, "running");
   assert.ok(player.position < 2);
+});
+
+Deno.test("shapes stay where they finished once a song has ended, until you play it or go somewhere", async () => {
+  const made = addShape(firstLight(), { of: strips(firstLight())[0]!.id, dial: "level" }), player = open();
+  player.load(made.song);
+  player.loop = false;
+  player.play(player.steps - 4);
+  await turn();
+  const ended = () => {
+    player.play(player.steps - 4);
+    listen(1);
+    assert.equal(player.state, "stopped");
+    return [...player.lifts.values()];
+  };
+  const last = liftsAt(plan(made.song, "song"), player.steps - 0.001), left = ended();
+  assert.ok(last.size > 0 && Math.abs(left[0]! - [...last.values()][0]!) < 0.01, `left at ${left}`);
+  player.load({ ...made.song, name: "Another name" });
+  assert.deepEqual([...player.lifts.values()], left);
+  about(player, "song", 0);
+  const start = [...liftsAt(plan(made.song, "song"), 0).values()];
+  assert.notDeepEqual(start, left);
+  player.seek(0);
+  assert.deepEqual([...player.lifts.values()], start);
+  ended();
+  player.leave();
+  assert.deepEqual([...player.lifts.values()], start);
 });

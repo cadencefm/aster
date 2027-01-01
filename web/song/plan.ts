@@ -96,13 +96,19 @@ function ride(shape: Shape, from: number, to: number): Ride {
 
 /**
  * How far shapes have moved each thing from where it rests at a step, by the names of what they move. What
- * moves the same thing adds up. Anything that asks often can have the answer put in a map it already has.
+ * moves the same thing adds up. At the very end they're still where they finished, so what's dying away stays
+ * as they left it. Anything that asks often can have the answer put in a map it already has.
  */
-export function liftsAt(rides: readonly Ride[], step: number, into = new Map<string, number>()) {
+export function liftsAt(
+  { rides, steps }: Pick<Plan, "rides" | "steps">,
+  step: number,
+  into = new Map<string, number>(),
+): Map<string, number> {
+  const at = Math.min(step, steps - 1e-6);
   into.clear();
   for (const { from, to, shape, moves } of rides) {
-    if (step < from || step >= to) continue;
-    const height = levelAt(shape, (step - from) % shape.steps);
+    if (at < from || at >= to) continue;
+    const height = levelAt(shape, (at - from) % shape.steps);
     for (const { dial, by } of moves) into.set(dial, (into.get(dial) ?? 0) + by * height);
   }
   return into;

@@ -302,17 +302,17 @@ export class Engine {
           this.#retune(command.kits);
           break;
         case "follow":
-          this.#change(command.plan, command.ending);
+          this.#follow(command.plan, command.ending);
           break;
         case "loop":
           this.#loop = command.loop;
           break;
         case "move":
-          this.#go(command.to);
+          this.#move(command.to);
           break;
         case "play":
           this.#letGo();
-          this.#go(command.from);
+          this.#move(command.from);
           this.playing = true;
           break;
         case "pause":
@@ -320,7 +320,7 @@ export class Engine {
           this.#letGo();
           break;
         case "byHand":
-          this.#play(command.notes);
+          this.#byHand(command.notes);
           break;
         default:
           command satisfies never;
@@ -329,7 +329,7 @@ export class Engine {
   }
 
   /** Each thing you press goes its own way, so the last one rings out where it was. */
-  #play({ sound, piece, pitches, force, seconds, out, through }: ByHand): void {
+  #byHand({ sound, piece, pitches, force, seconds, out, through }: ByHand): void {
     for (const { voice, cue } of this.#notes) if (voice.active && !cue) voice.release();
     const patch = this.#kits[sound]?.[piece];
     if (!patch) return;
@@ -359,7 +359,7 @@ export class Engine {
     this.#kits = next;
   }
 
-  #change(plan: Plan, ending: Ending): void {
+  #follow(plan: Plan, ending: Ending): void {
     this.#around.step = this.#rate / plan.speed;
     this.#presses = plan.compressors.map((id) =>
       this.#presses.find((each) => each.id === id) ?? new Press(id)
@@ -374,7 +374,7 @@ export class Engine {
     const wanted = new Map(
       plan.tracks.flatMap(({ key, visits }) => visits.map((each) => [each, key] as const)),
     );
-    const kept = this.#follow(notes, wanted);
+    const kept = this.#carry(notes, wanted);
     const tracks = plan.tracks.map((track) => {
       const channel = kept.get(track.key) ?? new Channel(track.key, this.#rate);
       channel.key = track.key;
@@ -442,7 +442,7 @@ export class Engine {
    * The channel for each track. It goes with the notes sounding on it, so when one visit gets a mix of its
    * own, what you're hearing glides there and the other visits get another. The latest note decides.
    */
-  #follow(notes: readonly Note[], wanted: ReadonlyMap<string, string>): Map<string, Channel> {
+  #carry(notes: readonly Note[], wanted: ReadonlyMap<string, string>): Map<string, Channel> {
     const goes = new Map<Channel, string>();
     for (const { channel, visit } of notes.toSorted((a, b) => a.order - b.order)) {
       const to = wanted.get(visit);
@@ -486,7 +486,7 @@ export class Engine {
   }
 
   /** Move to a step, with everything from there on still to come. */
-  #go(step: number): void {
+  #move(step: number): void {
     this.position = step;
     this.#done = step - 1e-9;
     this.#cursor = this.#next();
@@ -574,7 +574,7 @@ export class Engine {
     if (this.position >= steps - perSample / 2) {
       if (!this.#loop) {
         this.playing = false;
-        this.#go(0);
+        this.#move(steps);
         this.#letGo();
         return most;
       }
@@ -597,7 +597,7 @@ export class Engine {
 
   /** Let every shape that's playing move what it moves. */
   #ride(): void {
-    liftsAt(this.#plan.rides, this.position, this.#lifts);
+    liftsAt(this.#plan, this.position, this.#lifts);
     for (const bus of this.#buses) bus.ride(this.#lifts);
   }
 

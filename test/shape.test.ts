@@ -22,6 +22,7 @@ import {
   playedBy,
   type Shape,
   type Song,
+  speedOf,
   type Target,
 } from "../web/song/model.ts";
 import { liftsAt, plan } from "../web/song/plan.ts";
@@ -202,7 +203,7 @@ Deno.test("a shape can bend a wave's pitch without a click", () => {
 
 Deno.test("what you see a shape move is what you hear it move", () => {
   const { song, filter } = held(), made = addShape(song, { of: filter });
-  const at = (step: number) => liftsAt(plan(made.song, "song").rides, step).get(filter);
+  const at = (step: number) => liftsAt(plan(made.song, "song"), step).get(filter);
   assert.deepEqual([0, 16, 32].map(at), [0, 1.5, 3]);
 });
 
@@ -271,10 +272,33 @@ Deno.test("a shape fades a strip smoothly, and two that move it add up", () => {
   near(20 * Math.log10(loudness(faded!, 1.95, 2.05) / loudness(plain!, 1.95, 2.05)), -12, 1);
   near(20 * Math.log10(loudness(faded!, 3.95, 4.05) / loudness(plain!, 3.95, 4.05)), -24, 1);
   const two = addShape(fading, level), both = setMove(two.song, two.id, level, 18);
-  near(liftsAt(plan(both, "song").rides, 32).get(dialOf(level))!, -6, 0.001);
+  near(liftsAt(plan(both, "song"), 32).get(dialOf(level))!, -6, 0.001);
   const step = (all: Float32Array) =>
     all.reduce((most, each, i) => Math.max(most, Math.abs(each - (all[i - 1] ?? 0))), 0);
   assert(step(faded!) <= step(plain!) * 1.01);
+});
+
+Deno.test("what a shape fades out at the end of a song stays faded while it dies away", () => {
+  const { song: sent, strip, room } = strung(), level: Target = { of: strip, dial: "level" };
+  // One long note that takes a while to go, and nowhere else for it to ring.
+  const dry = sendTo(sent, strip, room, 0), phrase = dry.things.find((each) => each.kind === "phrase")!;
+  const slow = dry.things.map((each) => each.kind === "envelope" ? { ...each, hold: 1, tail: 2 } : each);
+  const notes = [{ ...phrase.notes[0]!, length: phrase.steps }];
+  const song = put({ ...dry, things: slow }, { ...phrase, notes });
+  const made = addShape(song, level), shape = get(made.song, made.id, "shape");
+  const { steps } = plan(song, "song"), end = steps / speedOf(song);
+  // It's all the way down as the song ends, which is halfway round it.
+  const fall = { ...shape, steps: 2 * steps, corners: [{ at: 0, height: 0 }, { at: steps, height: 1 }] };
+  const faded = setMove(put(made.song, fall), made.id, level, -60);
+  const tail = (song: Song) => {
+    const engine = new Engine(48000), frames = Math.ceil((end + 1) * 48000 / 128) * 128;
+    const left = new Float32Array(frames), right = new Float32Array(frames);
+    engine.send(...begin(kits(song), plan(song, "song"), { loop: false }));
+    engine.render(left, right);
+    return loudness(left, end + 0.05, end + 0.15);
+  };
+  assert(tail(song) > 1e-4, "there's something to hear");
+  assert(tail(faded) < tail(song) / 100, `${tail(faded)} of ${tail(song)}`);
 });
 
 Deno.test("a shape can pan a strip, or bring in a send that's off", () => {
