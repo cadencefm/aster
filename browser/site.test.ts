@@ -1836,6 +1836,7 @@ Deno.test("help fits any window, and says how to do things with what you've got"
     await pressing(page)("#how");
     assert.doesNotMatch(await page.ask(words), /Space|Esc|Ctrl/, "there's no keyboard");
     assert.match(await page.ask(words), /See the whole sky\s+Press Back until/);
+    assert.match(await page.ask(words), /Play or pause\s+The button at the top/);
   });
 });
 
