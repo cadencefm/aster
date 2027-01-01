@@ -126,18 +126,22 @@ export function opens(): void {
 }
 
 /** Listen for a while. Unless you hold them up, messages arrive between one block of sound and the next. */
-export function listen(seconds: number, deliver = true): Float32Array {
-  const left = new Float32Array(Math.round(seconds * rate / 128) * 128), right = new Float32Array(128);
+export const listen = (seconds: number, deliver = true) => listenToBoth(seconds, deliver).left;
+
+/** The same, with what comes out on each side. */
+export function listenToBoth(seconds: number, deliver = true): { left: Float32Array; right: Float32Array } {
+  const long = Math.round(seconds * rate / 128) * 128;
+  const left = new Float32Array(long), right = new Float32Array(long);
   const { context, thread } = browser;
-  if (!thread || context?.state !== "running") return left;
+  if (!thread || context?.state !== "running") return { left, right };
   for (let at = 0; at < left.length; at += 128) {
     if (deliver) thread.audio.deliver();
     Object.assign(globalThis, { currentTime: context.currentTime });
-    thread.processor.process([], [[left.subarray(at, at + 128), right]]);
+    thread.processor.process([], [[left.subarray(at, at + 128), right.subarray(at, at + 128)]]);
     context.currentTime += 128 / rate;
     if (deliver) thread.page.deliver();
   }
   if (deliver) thread.audio.deliver();
-  return left;
+  return { left, right };
 }
 export const sounds = (heard: Float32Array) => heard.some((value) => Math.abs(value) > 0.01);

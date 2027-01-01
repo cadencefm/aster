@@ -23,6 +23,19 @@ export type Command =
   | { readonly do: "pause" }
   | { readonly do: "byHand"; readonly notes: ByHand };
 
+/** What an engine that has heard nothing yet needs to know, whether you're listening to it or recording it. */
+export const afresh = (
+  kits: Kits,
+  plan: Plan,
+  loop: boolean,
+  start: Extract<Command, { do: "play" | "move" }>,
+): Command[] => [
+  { do: "tune", kits },
+  { do: "follow", plan, ending: "ring" },
+  { do: "loop", loop },
+  start,
+];
+
 /** What the page sends: things to do together, in this order. Or that it has read the last report. */
 export type Message = { readonly number: number; readonly commands: readonly Command[] } | "read";
 

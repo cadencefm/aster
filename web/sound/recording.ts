@@ -4,6 +4,7 @@ import type { Kits } from "../song/patch.ts";
 import type { Plan } from "../song/plan.ts";
 import { BLOCK } from "./block.ts";
 import { Engine } from "./engine.ts";
+import { afresh } from "./messages.ts";
 import { Wav } from "./wav.ts";
 
 /** The same on every computer, so the same song always makes the same file. */
@@ -27,12 +28,7 @@ export function* record({ kits, plan, level }: ToRecord): Generator<Recorded, vo
   const engine = new Engine(RATE), wav = new Wav(RATE);
   const long = Math.round(plan.steps / plan.speed * RATE);
   wav.expect(long);
-  engine.send(
-    { do: "tune", kits },
-    { do: "follow", plan, ending: "ring" },
-    { do: "loop", loop: false },
-    { do: "play", from: 0 },
-  );
+  engine.send(...afresh(kits, plan, false, { do: "play", from: 0 }));
   // A second at a time. Any silence after the last of it is left out of the file.
   const left = new Float32Array(RATE), right = new Float32Array(RATE);
   let peak = 0;

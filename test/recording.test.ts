@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { firstLight } from "../web/song/example.ts";
+import { read } from "../web/song/file.ts";
 import { andThenEmpty, emptySong, visit } from "../web/song/edit.ts";
 import { type Song, speedOf } from "../web/song/model.ts";
 import { kits } from "../web/song/patch.ts";
 import { type Plan, plan } from "../web/song/plan.ts";
 import { Player } from "../web/sound/player.ts";
 import { record } from "../web/sound/recording.ts";
-import { listen, opens, rate, turn } from "./browser.ts";
+import { listenToBoth, opens, rate, turn } from "./browser.ts";
 import { same } from "./recordings.ts";
 
 /** Record all of a song, and read the file the way another program would. */
@@ -14,12 +15,12 @@ async function recorded(song: Song, level = 1, change: (plan: Plan) => Plan = (p
   const through: number[] = [];
   for (const news of record({ kits: kits(song), plan: change(plan(song, "song")), level })) {
     if ("through" in news) through.push(news.through);
-    else return { ...news, through, ...read(await news.file.arrayBuffer()) };
+    else return { ...news, through, ...opened(await news.file.arrayBuffer()) };
   }
   assert.fail("there's no file");
 }
 
-function read(file: ArrayBuffer) {
+function opened(file: ArrayBuffer) {
   const data = new DataView(file), word = (at: number) => new TextDecoder().decode(file.slice(at, at + 4));
   const long = (at: number) => data.getUint32(at, true), short = (at: number) => data.getUint16(at, true);
   assert.deepEqual([word(0), word(8), word(12), word(36)], ["RIFF", "WAVE", "fmt ", "data"]);
@@ -32,21 +33,37 @@ function read(file: ArrayBuffer) {
   return { left: all.filter((_, i) => i % 2 === 0), right: all.filter((_, i) => i % 2 === 1) };
 }
 
+const fivefold = read(await Deno.readTextFile(new URL("./fivefold.aster.json", import.meta.url)));
+const swung: Song = { ...fivefold, swing: 0.5, visits: fivefold.visits.slice(0, 2) };
+
 const loudest = (sound: Float64Array) => sound.reduce((most, value) => Math.max(most, Math.abs(value)), 0);
 
-Deno.test("a song saved as audio is exactly what you hear when you play it, to the end of its last tail", async () => {
+Deno.test("a song saved as audio is exactly what you hear on each side when you play it", async () => {
+  // One that swings and is heard in fives, as well as the usual one.
+  for (const song of [swung, firstLight()]) {
+    const { left, right } = await recorded(song);
+    opens();
+    const player = new Player(() => {}, (message) => assert.fail(message));
+    player.load(song);
+    player.loop = false;
+    player.play(0);
+    await turn();
+    const heard = listenToBoth(left.length / rate + 1);
+    // The file counts in steps this small, and has no minus nothing.
+    const stepped = (value: number) => Math.round(value * 2 ** 23) / 2 ** 23 + 0;
+    for (const [saved, played] of [[left, heard.left], [right, heard.right]] as const) {
+      same(saved, Float64Array.from(played.subarray(0, saved.length), stepped));
+      assert.ok(
+        played.subarray(saved.length).every((value) => stepped(value) === 0),
+        "there was more to hear",
+      );
+    }
+  }
+});
+
+Deno.test("a song saved as audio has the end of its last tail and no more, and says how far it's got", async () => {
   const song = firstLight(), { left, right, peak, through } = await recorded(song);
-  opens();
-  const player = new Player(() => {}, (message) => assert.fail(message));
-  player.load(song);
-  player.loop = false;
-  player.play(0);
-  await turn();
-  const heard = listen(left.length / rate + 1), end = plan(song, "song").steps / speedOf(song) * rate;
-  // The file counts in steps this small, and has no minus nothing.
-  const stepped = (value: number) => Math.round(value * 2 ** 23) / 2 ** 23 + 0;
-  same(left, Float64Array.from(heard.subarray(0, left.length), stepped));
-  assert.ok(heard.subarray(left.length).every((value) => stepped(value) === 0), "there was more to hear");
+  const end = plan(song, "song").steps / speedOf(song) * rate;
   assert.ok(left.length > end + rate / 2, "the last notes are cut short");
   assert.ok(left.at(-1) || right.at(-1), "it goes on after there's nothing to hear");
   assert.ok(loudest(left.slice(-rate)) < 0.001, "it stops while you can still hear it");
@@ -73,14 +90,20 @@ Deno.test("what you hear on one side is on that side of the file, and counts tow
 Deno.test("a song that's too loud says by how much, and is the same song when it's turned down to fit", async () => {
   const song = { ...firstLight(), level: 2 }, loud = await recorded(song);
   assert.ok(loud.peak > 1);
-  assert.ok(loudest(loud.left) <= 1, "the peaks are cut off");
   const fits = await recorded(song, 1 / loud.peak);
   assert.equal(fits.peak, loud.peak);
   assert.ok(Math.abs(Math.max(loudest(fits.left), loudest(fits.right)) - 1) < 1e-6);
-  // The last of its tail is further down too, so it reaches silence sooner.
-  loud.left.forEach((value, i) => {
-    if (Math.abs(value) < 0.999) assert.ok(Math.abs((fits.left[i] ?? 0) * loud.peak - value) < 1e-6);
-  });
+  for (const [cut, whole] of [[loud.left, fits.left], [loud.right, fits.right]] as const) {
+    let high = 0, low = 0;
+    // The last of its tail is further down too, so it reaches silence sooner.
+    cut.forEach((value, i) => {
+      const was = (whole[i] ?? 0) * loud.peak;
+      assert.ok(Math.abs(Math.max(-1, Math.min(1, was)) - value) < 1e-6, `${value} at ${i} was ${was}`);
+      if (was > 1) high++;
+      if (was < -1) low++;
+    });
+    assert.ok(high && low, "it has peaks to cut off both ways");
+  }
 });
 
 Deno.test("a song that stops for a while, or ends on silence, is as long in the file as it is in Aster", async () => {

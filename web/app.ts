@@ -24,6 +24,9 @@ import { Recordings } from "./page/recordings.ts";
 import { Songs } from "./page/songs.ts";
 import { by } from "./page/elements.ts";
 
+/** What stays on the screen until you've dealt with it. Where it's in front of the sky, the sky makes room. */
+const staying = ["unkept", "loud"];
+
 class App {
   readonly #sky = by("sky", HTMLCanvasElement);
   readonly #layout = new Layout(matchMedia("(prefers-reduced-motion: reduce)"));
@@ -102,9 +105,8 @@ class App {
       if (document.hidden) this.#desk.leave();
     });
     this.#resize();
-    // What stays on the screen above the sky takes some of its room.
     const sizes = new ResizeObserver(() => this.#stage());
-    for (const each of ["room", "whole", "unkept"]) sizes.observe(by(each));
+    for (const each of ["room", "whole", ...staying]) sizes.observe(by(each));
     book.restore();
   }
 
@@ -149,8 +151,11 @@ class App {
 
   /** Give the sky the room the page leaves for it. */
   #stage(): void {
-    const room = by("room").getBoundingClientRect(), notice = by("unkept");
-    const under = notice.hidden ? 0 : notice.getBoundingClientRect().bottom + 8;
+    const room = by("room").getBoundingClientRect();
+    // One in a corner leaves the middle clear.
+    const over = staying.map((each) => by(each).getBoundingClientRect())
+      .filter(({ left, right }) => left < innerWidth / 2 && right > innerWidth / 2);
+    const under = Math.max(0, ...over.map(({ bottom }) => bottom + 8));
     this.#layout.resize({
       width: innerWidth,
       height: innerHeight,
