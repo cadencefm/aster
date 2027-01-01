@@ -15,7 +15,10 @@ export interface Touch {
   readonly through: readonly Effect[];
 }
 
-/** What becomes of a note the song no longer has. It rings out, unless you're trying one thing after another. */
+/**
+ * What becomes of a note the song no longer has where you are. It's let go and rings out, the way it does at its
+ * end. When you're trying one thing after another it's cut, so each makes way for the next.
+ */
 export type Ending = "ring" | "cut";
 
 /** One thing for the engine to do. */
