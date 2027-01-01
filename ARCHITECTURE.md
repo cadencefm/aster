@@ -55,11 +55,11 @@ worked out from a song can be kept until there's a new one.
   what they offer inside a sound, `effects.ts` what they offer for effects, `mixer.ts` on a strip, `moving.ts`
   for what shapes move, and `fan.ts` where choices open. `controls.ts` lists what you can set on the ring
   you're at, `dials.ts` is the dials you set it with, and `settling.ts` knows when a scroll is over.
-  `amounts.ts` writes an amount the same way on a ring and on its dial. `beads.ts` says where a bead sits on
-  its line, for both the painter and your hands. `draw.ts` paints the sky, `voicing.ts` the rings of sounds
-  and what they're made from, and `strips.ts` those of strips, rooms and echoes. All use the marks in
-  `pen.ts`. `loudness.ts` takes how loud everything has been and lets it fall away smoothly, for every light
-  and meter. `shaped.ts` turns a shape into a line round a ring, and a place in the ring back into a corner.
+  `amounts.ts` writes an amount the same way wherever you see it. `beads.ts` says where a bead sits on its
+  line, for both the painter and your hands. `draw.ts` paints the sky, `voicing.ts` the rings of sounds and
+  what they're made from, and `strips.ts` those of strips, rooms and echoes. All use the marks in `pen.ts`.
+  `loudness.ts` takes how loud everything has been and lets it fall away smoothly, for every light and meter.
+  `shaped.ts` turns a shape into a line round a ring, and a place in the ring back into a corner.
 - `web/desk/` is what you're working on and where you are in it. It knows nothing about the page, so a test
   can sit at the same desk you do. `desk.ts` is what the sky and the page share: where you are, how you got
   there, and every way to change the song. `choosing.ts` is the choices that are open and the one you're
@@ -67,13 +67,15 @@ worked out from a song can be kept until there's a new one.
   straight away, or a choice. `words.ts` says where you are and how far a change would be heard. `book.ts`
   owns the current song, undo and saving. Something that changes all at once is a `change`. What you hold,
   turn or look through first is a draft, and only whoever began it can keep it. When something else begins,
-  the draft is over. What you see is either kept in this browser or the book says it isn't, because there was
-  no room or the browser keeps nothing. If another tab changes a song while yours isn't kept, yours goes on as
-  a song of its own. `shelf.ts` is where songs are kept in the browser, each in a place of its own.
+  the draft is over, and so is whatever your hand was doing with it. What you see is either kept in this
+  browser or the book says it isn't, because there was no room or the browser keeps nothing. If another tab
+  changes a song while yours isn't kept, yours goes on as a song of its own. `shelf.ts` is where songs are
+  kept in the browser, each in a place of its own.
 - `web/page/` is everything on the page that isn't in the sky, and `elements.ts` finds it. `bar.ts` is the bar
   along the top, `panel.ts` the one along the bottom, `points.ts` the labels for the four keys, `fields.ts`
-  what you type in, and `songs.ts` the menu of songs and what tells you when one isn't kept. `keys.ts` is what
-  each key does, and `frames.ts` knows when there's something to draw.
+  what you type in, and `songs.ts` the menu of songs and what tells you when one isn't kept. `doing.ts` is
+  everything you can do with a button or a key, and when you can. `keys.ts` is which key does what, and
+  `frames.ts` knows when there's something to draw.
 - `web/app.ts` puts a desk on the page, and draws both.
 - `tools/serve.ts` is the server you work with, and `tools/build.ts` makes the files we publish. `browser/`
   uses those files in a real Chrome.

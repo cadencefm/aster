@@ -12,7 +12,6 @@ import { button, by, entry } from "./elements.ts";
 const LOWEST = 54;
 
 export class Bar {
-  readonly #desk: Desk;
   readonly #player: Player;
   readonly #loudness: Loudness;
   readonly #bars = by("meter").querySelectorAll("i");
@@ -20,7 +19,6 @@ export class Bar {
   #names = "";
 
   constructor(desk: Desk, player: Player, loudness: Loudness) {
-    this.#desk = desk;
     this.#player = player;
     this.#loudness = loudness;
     button("loop").onclick = () => player.loop = !player.loop;
@@ -35,8 +33,6 @@ export class Bar {
   show(song: Song): void {
     by("title").textContent = song.name;
     document.title = `${song.name} · Aster`;
-    button("undo").disabled = !this.#desk.book.canUndo;
-    button("redo").disabled = !this.#desk.book.canRedo;
     button("loop").setAttribute("aria-pressed", String(this.#player.loop));
     button("play").setAttribute("aria-label", this.#player.going ? "Pause" : "Play");
     document.body.classList.toggle("playing", this.#player.going);

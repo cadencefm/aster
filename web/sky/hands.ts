@@ -136,8 +136,10 @@ interface Gesture {
 interface Press {
   readonly pointer: number;
   readonly gesture: Gesture;
-  /** The change it's trying. Among choices, the change is theirs. */
-  readonly draft: Draft | null;
+  /** The change it's trying. Once the song has changed some other way, the press is over. */
+  readonly draft: Draft;
+  /** Whether you're among choices. The change is theirs, and it outlasts the press. */
+  readonly choosing: boolean;
   /** What was chosen before it. */
   readonly before: Pick<Look, "chosen" | "item" | "bar">;
 }
@@ -222,17 +224,18 @@ export class Hands {
       if (!this.#grip) this.#aim = null;
       if (this.#fingers.has(event.pointerId)) this.#fingers.set(event.pointerId, this.#at(event));
       if (this.#grip) return this.#regrip();
-      if (event.pointerId === this.#press?.pointer) this.#press.gesture.move(this.#at(event));
-      else if (!this.#press) this.#hover(this.#at(event));
+      const press = this.#pressed();
+      if (!press) this.#hover(this.#at(event));
+      else if (event.pointerId === press.pointer) press.gesture.move(this.#at(event));
       desk.refresh();
     });
     canvas.addEventListener("pointerup", (event) => {
       this.#lift(event);
-      const press = this.#press;
+      const press = this.#pressed();
       if (event.pointerId !== press?.pointer) return;
       this.#press = null;
       press.gesture.end(this.#at(event));
-      this.#release(press.draft);
+      this.#release(press);
       // A finger that has lifted isn't pointing at anything.
       if (event.pointerType !== "touch") this.#hover(this.#at(event));
     });
@@ -255,14 +258,23 @@ export class Hands {
   }
 
   get busy(): boolean {
-    return this.#press !== null;
+    return this.#pressed() !== null;
+  }
+
+  /** What you're in the middle of. It was about the song as it was, so if that has changed there's nothing to finish. */
+  #pressed(): Press | null {
+    const press = this.#press;
+    if (!press || press.draft.open) return press;
+    this.#press = null;
+    this.#release(press);
+    return null;
   }
 
   cancel(): void {
-    const press = this.#press;
+    const press = this.#pressed();
     if (!press) return;
     this.#press = null;
-    this.#release(press.draft);
+    this.#release(press);
     Object.assign(this.#desk.look, press.before);
     press.gesture.cancel?.();
     this.#desk.refresh();
@@ -273,10 +285,10 @@ export class Hands {
     return { chosen, item, bar };
   }
 
-  #release(draft: Draft | null) {
+  #release({ draft, choosing }: Press) {
     const { look } = this.#desk;
     // A press that kept nothing leaves nothing behind.
-    draft?.drop();
+    if (!choosing) draft.drop();
     look.held =
       look.sweep =
       look.span =
@@ -341,11 +353,12 @@ export class Hands {
 
   /** Slide across the choices to try them, and let go on one to keep it. */
   choose(event: PointerEvent, opened = false): void {
-    const from = this.#at(event);
+    const { offer } = this.#desk.look, from = this.#at(event);
+    if (!offer) return;
     this.#canvas.setPointerCapture(event.pointerId);
     const before = this.#chosen();
     const gesture = !opened && this.#desk.layout.turns ? this.#spin(from) : this.#aimed(from, opened);
-    this.#press = { pointer: event.pointerId, draft: null, gesture, before };
+    this.#press = { pointer: event.pointerId, draft: offer.draft, choosing: true, gesture, before };
     this.#desk.refresh();
   }
 
@@ -487,9 +500,9 @@ export class Hands {
 
   // ---- Two fingers ------------------------------------------------------
 
-  #gripped(): Grip {
-    const [a, b] = [...this.#fingers.values()] as [Point, Point];
-    return {
+  #gripped(): Grip | null {
+    const [a, b, other] = this.#fingers.values();
+    return !a || !b || other ? null : {
       middle: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
       apart: Math.max(20, apart(a, b)),
       angle: Math.atan2(b.y - a.y, b.x - a.x),
@@ -499,9 +512,8 @@ export class Hands {
 
   /** Drag to look around, pinch to come closer and twist to spread things apart. */
   #regrip() {
-    const before = this.#grip!, { layout } = this.#desk;
-    if (this.#fingers.size !== 2) return;
-    const now = this.#gripped();
+    const before = this.#grip, now = this.#gripped(), { layout } = this.#desk;
+    if (!before || !now) return;
     const turned = Math.atan2(Math.sin(now.angle - before.angle), Math.cos(now.angle - before.angle));
     now.twist += turned;
     layout.pan({ x: now.middle.x - before.middle.x, y: now.middle.y - before.middle.y });
@@ -557,7 +569,7 @@ export class Hands {
       : found === look.near
       ? this.#inside(draft, layout.ring(found)!, found, at, event.shiftKey)
       : this.#carry(found, at);
-    this.#press = { pointer: event.pointerId, draft, gesture, before };
+    this.#press = { pointer: event.pointerId, draft, choosing: false, gesture, before };
     this.#desk.refresh();
   }
 

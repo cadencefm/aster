@@ -253,6 +253,7 @@ export class Player {
     this.#output.wake();
     if (this.#output.ready) this.#output.send({ do: "byHand", notes });
     else this.#waiting = notes;
+    this.#onChange();
   }
 
   #start(what: Playing, from: number): void {

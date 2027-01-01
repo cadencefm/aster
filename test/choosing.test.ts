@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
+import { MANY, ways } from "../web/sky/fan.ts";
+import { chordOn } from "../web/song/byhand.ts";
+import { addPhrase } from "../web/song/edit.ts";
+import { addEffect, characters } from "../web/song/effects.ts";
 import { firstLight } from "../web/song/example.ts";
-import { CORE, get, type Id, type Song } from "../web/song/model.ts";
+import { CORE, get, type Id, isEffect, limits, type Song, STEPS_PER_BAR } from "../web/song/model.ts";
+import { soonest } from "../web/song/plan.ts";
 import type { Playing } from "../web/song/playing.ts";
+import { spots } from "../web/song/visits.ts";
 import { browser, listen, opens, turn } from "./browser.ts";
 import { TestDesk } from "./desk.ts";
 
@@ -154,4 +160,156 @@ Deno.test("Play while you're trying something plays the song with it in", async 
   assert.equal(desk.player.what, "song");
   assert.ok(!desk.player.stopped);
   assert.equal(desk.book.song, tried);
+});
+
+Deno.test("moving to another choice stops the one you were hearing, and so does putting them away", async () => {
+  opens();
+  // One is something new, and the other brings in something that's in the song already.
+  const offers = [[first("phrase"), "right", [1, 0]], [first("section"), "left", [0]]] as const;
+  for (const [near, way, tries] of offers) {
+    const desk = new TestDesk(song, { near }), { choosing, player } = desk;
+    for (const leave of [() => choosing.consider(null), () => choosing.close()]) {
+      choosing.press(way);
+      for (const index of tries) {
+        choosing.consider(index);
+        assert.equal(
+          player.position,
+          0,
+          "each begins from its start, however much of the last one you heard",
+        );
+        await turn();
+        listen(1);
+        assert.ok(player.position > 1);
+      }
+      leave();
+      assert.ok(player.stopped);
+      choosing.close();
+    }
+  }
+});
+
+Deno.test("a choice that can't be played leaves you with the song as it was", () => {
+  const desk = new TestDesk(song, { near: first("wave") }), { choosing, look } = desk;
+  choosing.press("up");
+  const { offer } = look, [good] = offer!.choices, note = { at: 0, degree: 0, length: 1, force: 1 };
+  const full = {
+    ...song,
+    things: song.things.map((each) =>
+      each.kind === "phrase"
+        ? { ...each, steps: 1, notes: Array.from({ length: limits.notes }, () => note) }
+        : each.kind === "section"
+        ? { ...each, bars: limits.bars[1] }
+        : each
+    ),
+  };
+  look.offer = { ...offer!, choices: [good!, { ...good!, song: full }] };
+  choosing.consider(0);
+  assert.equal(desk.book.song, good!.song);
+  choosing.consider(1);
+  assert.equal(desk.book.song, song);
+  assert.match(desk.said.join(), /more than Aster can play/);
+  choosing.decide();
+  assert.ok(choosing.open, "there's nothing to keep, so you're still choosing");
+});
+
+Deno.test("keeping a choice puts you where it says", () => {
+  const places = [[first("chords"), 0], [first("phrase"), null], [first("section"), null], [
+    CORE,
+    0,
+  ]] as const;
+  const went = new Set<string>();
+  for (const [near, item] of places) {
+    for (const way of ways) {
+      const desk = new TestDesk(song, { near, item }), { choosing, look } = desk;
+      choosing.press(way);
+      if (!choosing.open) continue;
+      look.offer!.choices.forEach((choice, i) => {
+        const desk = new TestDesk(song, { near, item }), { choosing, look } = desk;
+        choosing.press(way);
+        choosing.consider(i);
+        const shown = desk.book.song;
+        choosing.decide();
+        assert.deepEqual(desk.book.song, shown, choice.label);
+        assert.equal(look.near, choice.goes ?? near, choice.label);
+        if (!choice.goes && choice.item !== undefined) assert.equal(look.item, choice.item, choice.label);
+        went.add(choice.goes ? "goes" : choice.item === undefined ? "stays" : "item");
+      });
+    }
+  }
+  assert.deepEqual([...went].sort(), ["goes", "item", "stays"]);
+});
+
+Deno.test("the keys start from the likely choice, and the one you're at faces you when they turn", () => {
+  const seen = { likely: 0, turning: 0 };
+  let many = song;
+  for (let i = 0; i < MANY; i++) many = addPhrase(many).song;
+  for (const id of [...song.things.map(({ id }) => id), CORE] as const) {
+    for (const way of ways) {
+      const desk = new TestDesk(many, { near: id, item: id === CORE ? 0 : null }), { choosing, look } = desk;
+      choosing.press(way);
+      if (!choosing.open) continue;
+      const { choices } = look.offer!, likely = choices.findIndex((each) => each.likely);
+      const on = way === "up" || way === "down" ? "right" : "down", { turns } = desk.layout;
+      if (turns) assert.equal(desk.layout.facing, Math.max(0, likely));
+      choosing.press(on);
+      const start = turns ? Math.max(0, likely) : likely < 0 ? Math.floor((choices.length - 1) / 2) : likely;
+      assert.equal(look.offer!.aim, start);
+      if (likely > 0) seen.likely++;
+      if (!turns) continue;
+      seen.turning++;
+      choosing.press(on);
+      assert.equal(look.offer!.aim, (start + 1) % choices.length);
+      assert.equal(desk.layout.facing, look.offer!.aim);
+    }
+  }
+  assert.ok(seen.likely && seen.turning, JSON.stringify(seen));
+
+  // Something many things go through offers to split off the one you came from, so that one faces you.
+  const strips = many.things.filter((each) => each.kind === "strip" && each.hears.length);
+  const shared = addEffect(many, strips.map(({ id }) => ({ strip: id })), characters.drive[0]!);
+  const desk = new TestDesk(shared.song, { near: strips[17]!.id });
+  desk.go(shared.id);
+  desk.choosing.press("left");
+  assert.ok(desk.layout.turns);
+  assert.equal(desk.look.offer!.choices[desk.layout.facing]!.label, strips[17]!.name);
+});
+
+Deno.test("what you hear begins where you are: the visit, the bar, or where the song is for a strip", () => {
+  opens();
+  const section = first("section"), at = spots(song).findLast((each) => each.section.id === section)!;
+  const there = new TestDesk(song, { near: section, visit: at.index });
+  there.listening.toggle();
+  assert.equal(there.player.place, at.start);
+
+  const { parts } = get(song, section, "section"), part = parts[0]!.id, what = { section, part };
+  for (const bar of [0, 1]) {
+    const desk = new TestDesk(song, { near: section, item: 0, bar });
+    desk.listening.alone()!.act();
+    assert.equal(desk.player.position, soonest(song, what, bar * STEPS_PER_BAR));
+  }
+
+  const strip = first("strip"), desk = new TestDesk(song, { near: strip });
+  desk.player.seek(at.start);
+  desk.listening.alone()!.act();
+  assert.deepEqual(desk.player.what, { thing: strip });
+  assert.equal(desk.player.position, soonest(song, { thing: strip }, at.start));
+});
+
+Deno.test("trying an effect on a strip plays the strip, and trying a chord plays the chord", async () => {
+  opens();
+  const strip = song.things.find((each) => each.kind === "strip" && each.hears.length)!.id;
+  const desk = new TestDesk(song, { near: strip }), { choosing, look } = desk;
+  choosing.press("up");
+  choosing.consider(0);
+  const { song: made, shows } = look.offer!.choices[0]!;
+  assert.ok(isEffect(get(made, shows)));
+  await turn();
+  assert.deepEqual(desk.player.what, { thing: strip });
+
+  const chords = first("chords"), other = new TestDesk(song, { near: chords, item: 0 });
+  other.choosing.press("right");
+  other.choosing.consider(1);
+  const { song: tried, item } = other.look.offer!.choices[1]!;
+  assert.deepEqual(other.heard, [chordOn(tried, chords, item!)]);
+  assert.ok(other.player.stopped);
 });

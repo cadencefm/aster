@@ -12,6 +12,7 @@ export class TestDesk extends Desk {
   readonly heard: readonly ByHand[];
   readonly said: readonly string[];
   readonly shelf: Shelf;
+  declare readonly player: Player;
 
   /** A desk with a song on it, somewhere in the sky. */
   constructor(song: Song, at: Partial<Look> = {}) {

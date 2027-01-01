@@ -29,7 +29,7 @@ import {
   type Wave,
 } from "../song/model.ts";
 import { changeMove, changeSettings, changeSong, type Turn } from "../song/settings.ts";
-import { decimal, loudness } from "./amounts.ts";
+import { counted, decimal, lasting, leaning, loudness, squeeze } from "./amounts.ts";
 import type { Look } from "./look.ts";
 
 export interface Control {
@@ -133,8 +133,7 @@ function ofStrip(song: Song, { id, level, side, sends }: Strip): Control[] {
       range: [-1, 1, 0.02],
       from: 0,
       value: side,
-      show: (value) =>
-        Math.abs(value) < 0.02 ? "middle" : `${percent(Math.abs(value))}% ${value < 0 ? "left" : "right"}`,
+      show: (value) => leaning(value) ?? "middle",
       set: (song, side) => changeSettings(song, id, "strip", { side }),
     },
     ...sends.map(({ to, level }) => ({
@@ -175,7 +174,7 @@ function ofCompressor({ id, over, ratio, attack, release, gain }: Compressor): C
       name: "Ratio",
       range: [...limits.squeeze, 0.1],
       value: ratio,
-      show: (v) => `${decimal(v)}:1`,
+      show: squeeze,
       set: set((ratio) => ({ ratio })),
     },
     time("Attack", attack, limits.attack, (attack) => ({ attack })),
@@ -195,7 +194,7 @@ function ofRoom({ id, seconds }: Room): Control[] {
     name: "Lasts",
     range: [0.3, 8, 0.1],
     value: seconds,
-    show: (value) => `${value.toFixed(1)} s`,
+    show: lasting,
     set: (song, seconds) => changeSettings(song, id, "room", { seconds }),
   }];
 }
@@ -206,7 +205,7 @@ function ofEcho({ id, steps, again }: Echo): Control[] {
       name: "Every",
       range: [1, 8, 1],
       value: steps,
-      show: (value) => `${value} ${value === 1 ? "step" : "steps"}`,
+      show: (value) => counted(value, "step"),
       set: (song, steps) => changeSettings(song, id, "echo", { steps }),
     },
     {
@@ -279,7 +278,7 @@ function ofWave({ id, cents, shake, bend }: Wave): Control[] {
     range: [-50, 50, 1],
     from: 0,
     value: cents,
-    show: (value) => `${Math.round(value)} cents`,
+    show: (value) => counted(Math.round(value), "cent"),
     set: (song, cents) => changeSettings(song, id, "wave", { cents }),
   }];
   if (shake) {
@@ -297,7 +296,7 @@ function ofWave({ id, cents, shake, bend }: Wave): Control[] {
       range: [-24, 48, 1],
       from: 0,
       value: bend.semitones,
-      show: (value) => `${value} semitones`,
+      show: (value) => counted(value, "semitone"),
       set: (song, semitones) => changeMove(song, id, "bend", semitones),
     });
   }

@@ -48,7 +48,7 @@ import {
 } from "./ring.ts";
 import { fromDb, inDb } from "../song/decibels.ts";
 import type { Sounding } from "../sound/messages.ts";
-import { decimal } from "./amounts.ts";
+import { counted, decimal, squeeze } from "./amounts.ts";
 
 interface Scene {
   readonly pen: Pen;
@@ -206,7 +206,7 @@ function sound(scene: Scene, thing: Sound) {
     hex,
     open,
     thing.name,
-    count > 1 ? `${count} layers` : first?.shape ?? "noise",
+    count > 1 ? counted(count, "layer") : first?.shape ?? "noise",
   );
   if (open > 0.6 && first) {
     across(pen, first, { x: ring.x, y: ring.y + ring.r * HUB * 0.62 }, 34, sheer(hex, 0.8));
@@ -231,7 +231,7 @@ function kit(scene: Scene, thing: Kit) {
     dots(scene, heard.filter(({ age }) => age < life.rise + life.fall), life, () => out);
   });
   if (open > 0.4) pen.rows(ring, thing.sounds.map((id) => get(song, id).name), sheer(INK, open * 0.74));
-  pen.hub(ring, hex, open, thing.name, `${count} ${count === 1 ? "drum" : "drums"}`);
+  pen.hub(ring, hex, open, thing.name, counted(count, "drum"));
 }
 
 function envelope(scene: Scene, thing: Envelope) {
@@ -368,7 +368,7 @@ function drive({ pen, moment, ring, hex, open }: Scene, { id, name, push, edge, 
     }
     pen.knob(ring, flatTurn(push), ceilingOut(level), "Goes flat", hex, alpha);
   }
-  pen.hub(ring, hex, open, name, push < 0.25 ? "not pushed" : `pushed ${decimal(push)} dB`);
+  pen.hub(ring, hex, open, name, push < 0.05 ? "not pushed" : `pushed ${decimal(push)} dB`);
 }
 
 /** Where a filter's own brightness is held, clear of the place it opens to. */
@@ -409,6 +409,6 @@ function compressor({ pen, song, moment, ring, hex, open }: Scene, thing: Compre
     hex,
     open,
     name,
-    by === undefined ? `${Math.round(ratio * 10) / 10} to 1` : `under ${get(song, by).name}`,
+    by === undefined ? squeeze(ratio) : `under ${get(song, by).name}`,
   );
 }

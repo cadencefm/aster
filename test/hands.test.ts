@@ -1,15 +1,20 @@
+import { Book } from "../web/desk/book.ts";
+import type { Way } from "../web/sky/fan.ts";
 import assert from "node:assert/strict";
 import { Hands } from "../web/sky/hands.ts";
+import { inside } from "../web/sky/look.ts";
 import { on, outOf, type Point, spanOf } from "../web/sky/ring.ts";
-import { addPhrase, emptySong, resize } from "../web/song/edit.ts";
+import { taking } from "../web/sky/taking.ts";
+import { addPhrase, emptySong, removeChord, removePart, removeVisit, resize } from "../web/song/edit.ts";
+import { firstLight } from "../web/song/example.ts";
 import { read } from "../web/song/file.ts";
-import { get, type Id, type Song } from "../web/song/model.ts";
+import { CORE, get, type Song, type Where } from "../web/song/model.ts";
 import { cycle } from "../web/song/strikes.ts";
 import { addShape } from "../web/song/shaping.ts";
 import { TestDesk } from "./desk.ts";
 
 /** A hand at a ring that fills the window. */
-function at(song: Song, id: Id) {
+function at(song: Song, id: Where) {
   const desk = new TestDesk(song, { near: id }), { look, layout, book, shelf } = desk;
   const canvas = Object.assign(new EventTarget(), {
     style: { cursor: "" },
@@ -33,8 +38,16 @@ function at(song: Song, id: Id) {
       }),
     );
   return {
+    desk,
     look,
     book,
+    /** Change the song in another tab, which this one hears about. */
+    elsewhere(change: (song: Song) => Song) {
+      const other = new Book(shelf, () => {}, assert.fail);
+      other.open(book.place);
+      assert.ok(other.change(change));
+      book.follow();
+    },
     /** What's in the browser, and not only on the screen. */
     kept: () => read(shelf.read(book.place)!),
     /** A place in the ring, by how far round and how far out it is. */
@@ -44,6 +57,13 @@ function at(song: Song, id: Id) {
     move: (at: Point) => fire("pointermove", at),
     up: (at: Point) => fire("pointerup", at),
     escape: () => hands.cancel(),
+    /** Tap the label for a key, which opens what it offers. */
+    tap(way: Way) {
+      desk.choosing.offer(way);
+      const where = { pointerId: 1, clientX: 640, clientY: 400, pointerType: "mouse", button: 0 };
+      hands.choose(Object.assign(new Event("pointerdown"), where) as PointerEvent, true);
+      fire("pointerup", { x: 640, y: 400 });
+    },
     scroll: (at: Point, deltaY: number, more = {}) => fire("wheel", at, 0, { deltaX: 0, deltaY, ...more }),
     /** Press on the first of these and go through the rest before letting go. */
     press(...way: Point[]) {
@@ -288,4 +308,46 @@ Deno.test("a shape you draw settles into a few corners that go where your hand d
   // A straight line needs no more than its two ends.
   assert.equal(corners.length, 2);
   assert(corners[1]!.height > corners[0]!.height + 0.4);
+});
+
+Deno.test("if another tab changes the song while you're pressing, what you pressed is over and you're still somewhere", () => {
+  const song = firstLight(), first = (kind: string) => song.things.find((each) => each.kind === kind)!.id;
+  const section = first("section"), chords = first("chords");
+  const { parts } = get(song, section, "section"), last = parts.at(-1)!;
+  const { chords: all } = get(song, chords, "chords");
+  const gone = [
+    [section, parts.length - 1, (song: Song) => removePart(song, section, last.id)],
+    [chords, all.length - 1, (song: Song) => removeChord(song, chords, all.length - 1)],
+    [CORE, song.visits.length - 1, (song: Song) => removeVisit(song, song.visits.length - 1)],
+  ] as const;
+  for (const [id, item, change] of gone) {
+    for (const end of ["up", "escape"] as const) {
+      for (const choosing of [false, true]) {
+        const hand = at(song, id), { look, desk, book } = hand, where = hand.inside(0.3, 0.7);
+        look.item = item;
+        if (choosing) desk.choosing.press("up");
+        hand.down(where);
+        hand.elsewhere(change);
+        const now = book.song;
+        hand.move(hand.inside(0.35, 0.7));
+        hand[end](hand.inside(0.35, 0.7));
+        assert.ok((look.item ?? 0) < inside(now, id), `${id}, ${end}`);
+        assert.equal(book.song, now, "and nothing you were doing is done to it");
+        assert.equal(look.near, id);
+        taking(desk);
+      }
+    }
+  }
+});
+
+Deno.test("a tap that opens choices leaves them there to try", () => {
+  const song = firstLight(), wave = song.things.find((each) => each.kind === "wave")!.id;
+  const { tap, desk, book } = at(song, wave);
+  tap("up");
+  assert.ok(desk.choosing.open);
+  const [choice] = desk.look.offer!.choices;
+  desk.choosing.consider(0);
+  assert.equal(book.song, choice!.song);
+  desk.choosing.decide();
+  assert.deepEqual(book.song, choice!.song);
 });

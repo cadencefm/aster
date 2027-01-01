@@ -696,18 +696,26 @@ Deno.test("no note stays lit once the sound has broken or the browser has closed
 
 Deno.test("what you pressed while the sound was loading plays once, and not in the next song", async () => {
   const song = firstLight(), notes = chordOn(song, song.things.find(({ kind }) => kind === "chords")!.id, 0);
-  const player = open(() => {});
-  player.load(song);
-  player.byHand(notes);
-  await turn();
-  assert.ok(sounds(listen(1)));
-  listen(5);
-  browser.thread!.broken();
-  player.load({ ...song, visits: [], things: [] });
-  player.play();
-  await turn();
-  assert.equal(player.state, "running");
-  assert.ok(!sounds(listen(1)), "the sound came back, and it isn't pressed again");
+  const play = async (player: Player) => {
+    player.play(0);
+    await turn();
+    assert.equal(player.state, "running");
+    return listen(1);
+  };
+  const fresh = open();
+  fresh.load(song);
+  const clean = await play(fresh);
+  for (const end of [() => browser.thread!.broken(), () => browser.turn("closed")]) {
+    const player = open(() => {});
+    player.load(song);
+    player.byHand(notes);
+    await turn();
+    assert.ok(sounds(listen(1)));
+    listen(5);
+    end();
+    const now = await play(player);
+    assert.ok(now.every((value, i) => Math.abs(value - clean[i]!) < 1e-6), "it isn't pressed again");
+  }
 
   const other = open();
   other.load(song);
@@ -716,6 +724,22 @@ Deno.test("what you pressed while the sound was loading plays once, and not in t
   other.load({ ...song });
   await turn();
   assert.ok(!sounds(listen(1)));
+});
+
+Deno.test("every time you press something, the page is told there's something to see", async () => {
+  const song = firstLight(), notes = chordOn(song, song.things.find(({ kind }) => kind === "chords")!.id, 0);
+  const player = open();
+  player.load(song);
+  for (let times = 0; times < 3; times++) {
+    const { told } = browser;
+    player.byHand(notes);
+    assert.ok(browser.told > told);
+    await turn();
+    listen(1);
+    assert.ok(player.ringing);
+    listen(10);
+    assert.ok(!player.ringing);
+  }
 });
 
 Deno.test("the next song can be the same one again, and what's still ringing isn't part of it", async () => {

@@ -120,10 +120,14 @@ export class Book {
     return this.#shelf.lasts;
   }
   get canUndo(): boolean {
-    return this.#past.length > 0;
+    return this.#past.length > 0 || this.#scrolled;
   }
   get canRedo(): boolean {
-    return this.#future.length > 0;
+    return this.#future.length > 0 && !this.#scrolled;
+  }
+  /** Whether there's a change that will be kept as soon as anything else happens. */
+  get #scrolled(): boolean {
+    return this.#trying?.left === "keep" && this.#trying.song !== this.#kept;
   }
 
   /** Begin trying something. If something else begins before you've kept it, `left` says what becomes of it. */
