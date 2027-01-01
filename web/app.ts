@@ -577,8 +577,6 @@ class App implements Desk {
     };
     by("files").addEventListener("beforetoggle", (event) => {
       if (event.newState === "open") this.#songs();
-      // Closing the menu keeps what you typed in it, however you closed it.
-      else if (by("files").contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
     });
     const wayOf = (event: Event) =>
       (event.target as Element).closest("button")?.dataset["way"] as Way | undefined;
@@ -605,12 +603,8 @@ class App implements Desk {
     name.onchange = () => {
       const { near } = this.look;
       if (near) this.keep((song) => near === CORE ? title(song, name.value) : rename(song, near, name.value));
-      this.refresh();
     };
-    song.onchange = () => {
-      this.keep((was) => title(was, song.value));
-      this.refresh();
-    };
+    song.onchange = () => this.keep((was) => title(was, song.value));
     const file = by<HTMLInputElement>("file");
     file.onchange = async () => {
       const chosen = file.files?.[0];
