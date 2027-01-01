@@ -568,19 +568,45 @@ Deno.test("undo while you're in the middle of something only puts that back, and
     await page.mouse("mouseReleased", dial.x, dial.y - 120);
     assert.equal(await page.ask(held), before, "a dial in your hand");
 
-    const label = await page.middle("[data-way=up]");
-    await page.mouse("mouseMoved", label.x, label.y);
-    await page.mouse("mousePressed", label.x, label.y);
-    await undo();
-    await page.mouse("mouseReleased", label.x, label.y);
-    await settle(page);
-    assert.equal(await page.ask(held), before, "a label under your hand");
-
     await page.wheel(dial.x, dial.y, -400);
     await page.until(`${shown} !== ${JSON.stringify(number)}`, "the scroll");
     await undo();
     await page.until(`${shown} === ${JSON.stringify(number)}`, "the scroll to be undone");
     assert.equal(await page.ask(held), before, "a scroll");
+
+    // A label you're pressing says something else once there's nothing here, and that isn't what you pressed.
+    const things = `(${song}?.things.length ?? 0)`;
+    const label = async (which: string) => {
+      const { x, y } = await page.middle(which);
+      await page.mouse("mouseMoved", x, y);
+      await page.mouse("mousePressed", x, y);
+      await undo();
+      await page.mouse("mouseReleased", x, y);
+      await settle(page);
+    };
+    await label("[data-way=up]:not([data-opens])");
+    assert.equal(await page.ask(things), 0, "a label that does something straight away");
+
+    await pressing(page)("#example");
+    await settle(page);
+    await toSection(page);
+    await settle(page);
+    const example = await page.ask(held);
+    await label("[data-opens]:not([hidden])");
+    assert.equal(await page.ask(held), example, "a label that opens choices");
+    assert.ok(await page.ask(things));
+  });
+});
+
+Deno.test("a label you've reached with Tab does what it says when you press Enter", async () => {
+  await visit(async (page) => {
+    await page.calm();
+    await melody(page);
+    await settle(page);
+    const things = `${song}.things.length`, before = await page.ask(things);
+    await page.ask("document.querySelector('[data-way=up]').focus()");
+    await page.key("Enter");
+    await page.until(`${things} > ${before}`, "chords for it");
   });
 });
 
@@ -1429,6 +1455,9 @@ Deno.test("the page leaves the room for the sky that the quick tests say it does
   });
 });
 
+/** Wider letters than most, for anyone whose computer or phone doesn't have the ones we chose. */
+const wide =
+  `void document.styleSheets[0].insertRule("* { font-family: Verdana, 'DejaVu Sans', sans-serif !important }")`;
 /** Everything that's cut off, or lands on the ring or on something else you can press. */
 const clashes = ({ centre: { x, y }, reach }: Layout) =>
   `(() => {
@@ -1462,7 +1491,8 @@ Deno.test("in a small window, nothing you can press is on the ring you're at or 
     await page.calm();
     await pressing(page)("#example");
     await settle(page);
-    for (const [name, window] of Object.entries(phones)) {
+    for (const [name, window] of [...Object.entries(phones), ["wide", phones.smallest] as const]) {
+      if (name === "wide") await page.ask(wide);
       const layout = new Layout({ matches: true });
       layout.resize(window);
       await page.size(window.width, window.height);
@@ -1535,7 +1565,8 @@ Deno.test("with as much on a ring as it can have, a small window still shows all
   await visit(async (page) => {
     await page.calm();
     await opening(page, write(made), "Full");
-    for (const [name, window] of Object.entries(phones)) {
+    for (const [name, window] of [...Object.entries(phones), ["wide", phones.smallest] as const]) {
+      if (name === "wide") await page.ask(wide);
       await page.size(window.width, window.height);
       await page.key("Escape");
       await settle(page);
