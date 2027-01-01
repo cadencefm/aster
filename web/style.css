@@ -649,12 +649,24 @@ footer > * {
     inset: 0 0 auto auto;
     grid-row: 4;
   }
+  #recording {
+    max-width: 380px;
+  }
   #loud {
     width: 250px;
   }
   #loud:not([hidden]) {
     display: grid;
     justify-items: start;
+  }
+}
+/* They'd meet in the middle here, so what Aster says goes in the other corner. */
+@media (min-width: 781px) and (min-height: 521px) and (max-width: 1260px), (min-width: 1001px) and (max-width:
+  1260px) {
+  #recording:not([hidden]) ~ #message,
+  #loud:not([hidden]) ~ #message {
+    justify-self: start;
+    max-width: calc(100% - 390px);
   }
 }
 

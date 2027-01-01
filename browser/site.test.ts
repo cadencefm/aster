@@ -390,7 +390,7 @@ Deno.test("what Aster says about saving audio stays clear of everything you can 
     const clear = async (notice: string) => {
       const covered = await page.ask(`(() => {
         const box = document.querySelector("${notice}").getBoundingClientRect();
-        const pressed = [...document.querySelectorAll("button, input, select")].filter((each) =>
+        const pressed = [...document.querySelectorAll("button, input, select, #message")].filter((each) =>
           each.checkVisibility() && !each.closest("${notice}, [popover]"));
         const under = pressed.filter((each) => {
           const { left, right, top, bottom } = each.getBoundingClientRect();
@@ -405,6 +405,9 @@ Deno.test("what Aster says about saving audio stays clear of everything you can 
       );
     };
     const around = async (notice: string) => {
+      // Whatever else it has to say meanwhile.
+      await page.ask(`document.querySelector("#message").textContent =
+        "The browser stopped the sound. Press play, and it goes on from here."`);
       for (const { width, height } of windows) {
         await page.size(width, height);
         await settle(page);
