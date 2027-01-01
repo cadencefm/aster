@@ -1,57 +1,49 @@
 import assert from "node:assert/strict";
 import { Book } from "../web/book.ts";
 import type { Desk } from "../web/desk.ts";
-import { Shelf } from "../web/shelf.ts";
+import { Pocket, Shelf } from "../web/shelf.ts";
 import { nothing } from "../web/sky/chosen.ts";
 import { Hands } from "../web/sky/hands.ts";
 import { Layout } from "../web/sky/layout.ts";
 import { blank } from "../web/sky/look.ts";
 import { on, outOf, type Point, spanOf } from "../web/sky/ring.ts";
 import { addPhrase, emptySong, resize } from "../web/song/edit.ts";
-import { get, type Song } from "../web/song/model.ts";
+import { read } from "../web/song/file.ts";
+import { find, get, type Id, type Song } from "../web/song/model.ts";
 import { cycle } from "../web/song/play.ts";
+import { addShape } from "../web/song/shaping.ts";
 
-/** A hand at an empty melody that fills the window. */
-function atMelody(bars = 1) {
+/** A hand at a ring that fills the window. */
+function at(song: Song, id: Id) {
   Object.assign(globalThis, { matchMedia: () => ({ matches: true }) });
-  const pocket = () => {
-    const kept = new Map<string, string>();
-    return {
-      get length() {
-        return kept.size;
-      },
-      key: (i: number) => [...kept.keys()][i] ?? null,
-      getItem: (key: string) => kept.get(key) ?? null,
-      setItem: (key: string, value: string) => void kept.set(key, value),
-      removeItem: (key: string) => void kept.delete(key),
-    };
-  };
-  const made = addPhrase(emptySong()), { id } = made, look = blank(), layout = new Layout();
-  const book = new Book(new Shelf(pocket(), pocket()), (song) => {
-    if (notes().length !== count) look.chosen = nothing;
-    count = notes().length;
-    layout.advance(song, null, 1);
-  }, assert.fail);
-  const notes = () => {
-    const thing = book.song.things.find((each) => each.id === id);
+  const shelf = new Shelf(new Pocket(), new Pocket()), look = blank(), layout = new Layout();
+  const written = (song: Song) => {
+    const thing = find(song, id);
     return thing?.kind === "phrase" ? thing.notes : [];
   };
   let count = 0;
-  book.keep(resize(made.song, id, bars * 16));
+  const book = new Book(shelf, (song) => {
+    if (written(song).length !== count) look.chosen = nothing;
+    count = written(song).length;
+    layout.advance(song, null, 1);
+  }, assert.fail);
+  book.change(() => song);
   const canvas = Object.assign(new EventTarget(), {
     style: { cursor: "" },
     setPointerCapture: () => {},
     getBoundingClientRect: () => ({ left: 0, top: 0 }),
   });
   const desk = {
-    ...{ book, look, layout, say: assert.fail, player: { playing: false } },
-    ...{
-      hear: () => {},
-      refresh: () => {},
-      keep: (change: (song: Song) => Song) => book.keep(change(book.song)),
-    },
+    book,
+    look,
+    layout,
+    say: assert.fail,
+    player: { playing: false },
+    hear: () => {},
+    refresh: () => {},
+    keep: (change: (song: Song) => Song) => book.change(change),
   };
-  new Hands(canvas as unknown as HTMLCanvasElement, desk as unknown as Desk);
+  const hands = new Hands(canvas as unknown as HTMLCanvasElement, desk as unknown as Desk);
   layout.resize({ width: 1280, height: 800, top: 64, bottom: 112 });
   layout.go(look.near = id);
   while (!layout.advance(book.song, null, 1));
@@ -67,15 +59,19 @@ function atMelody(bars = 1) {
         ...more,
       }),
     );
-  /** Where a note is written, or would be. */
-  const spot = (at: number, degree: number): Point => {
-    const phrase = get(book.song, id, "phrase");
-    return on(layout.ring(id)!, at / cycle(book.song, phrase), outOf(spanOf(book.song, phrase), degree));
-  };
   return {
     look,
-    notes: () => notes().map(({ at, degree, length }) => [at, degree, length]),
-    spot,
+    book,
+    /** What's in the browser, and not only on the screen. */
+    kept: () => read(shelf.read(book.place)!),
+    /** A place in the ring, by how far round and how far out it is. */
+    inside: (turn: number, out: number) => on(layout.ring(id)!, turn, out),
+    /** What a hand does, one thing at a time. */
+    down: (at: Point) => fire("pointerdown", at),
+    move: (at: Point) => fire("pointermove", at),
+    up: (at: Point) => fire("pointerup", at),
+    escape: () => hands.cancel(),
+    scroll: (at: Point, deltaY: number, more = {}) => fire("wheel", at, 0, { deltaX: 0, deltaY, ...more }),
     /** Press on the first of these and go through the rest before letting go. */
     press(...way: Point[]) {
       fire("pointerdown", way[0]!);
@@ -94,6 +90,42 @@ function atMelody(bars = 1) {
       return canvas.style.cursor;
     },
   };
+}
+
+/** A hand at an empty melody. */
+function atMelody(bars = 1) {
+  const { song, id } = addPhrase(emptySong()), hand = at(resize(song, id, bars * 16), id), { book } = hand;
+  const notes = (song = book.song) =>
+    get(song, id, "phrase").notes.map(({ at, degree, length }) => [at, degree, length]);
+  return {
+    ...hand,
+    notes,
+    force: (note: number) => get(book.song, id, "phrase").notes[note]!.force,
+    /** Where a note is written, or would be. */
+    spot(at: number, degree: number): Point {
+      const phrase = get(book.song, id, "phrase");
+      return hand.inside(at / cycle(book.song, phrase), outOf(spanOf(book.song, phrase), degree));
+    },
+  };
+}
+
+/** Make everything that waits go on waiting until you say, so a test decides what comes first. */
+function slowly() {
+  const { setTimeout: wait, clearTimeout: forget } = globalThis, waiting = new Map<number, () => void>();
+  let last = 0;
+  Object.assign(globalThis, {
+    setTimeout: (then: () => void) => (waiting.set(++last, then), last),
+    clearTimeout: (which: number) => waiting.delete(which),
+  });
+  const settle = () => {
+    for (const [which, then] of waiting) {
+      waiting.delete(which);
+      then();
+    }
+  };
+  return Object.assign(settle, {
+    over: () => Object.assign(globalThis, { setTimeout: wait, clearTimeout: forget }),
+  });
 }
 
 Deno.test("you can tap the same note over and over, each beginning where the last one ends", () => {
@@ -185,4 +217,102 @@ Deno.test("a click of a mouse wheel is a small step, and a trackpad pinch stays 
   }
   // A slow pinch is many events of a few pixels each.
   for (const pixels of [0.5, 2, 6, 12]) near(atMelody().closer(-pixels), Math.exp(pixels * 0.012));
+});
+
+Deno.test("Esc puts back a note you've dragged, even straight after you scrolled over it", () => {
+  const settle = slowly();
+  try {
+    const { press, spot, notes, scroll, force, down, move, escape, up, book } = atMelody();
+    press(spot(0, 2));
+    const before = force(0);
+    scroll(spot(0, 2), -100);
+    const louder = force(0);
+    assert.ok(louder > before);
+    down(spot(0, 2));
+    move(spot(3, 2));
+    // The scroll settles while the note is in your hand.
+    settle();
+    move(spot(6, 2));
+    assert.deepEqual(notes(), [[6, 2, 2]]);
+    escape();
+    up(spot(6, 2));
+    assert.deepEqual(notes(), [[0, 2, 2]]);
+    // How loud you'd made it was already yours, in a step of its own.
+    assert.equal(force(0), louder);
+    book.undo();
+    assert.equal(force(0), before);
+  } finally {
+    settle.over();
+  }
+});
+
+Deno.test("one scroll is one step back, and a scroll after undo is another change", () => {
+  const settle = slowly();
+  try {
+    const { press, spot, scroll, force, book, kept } = atMelody(), at = spot(0, 2);
+    press(at);
+    const before = force(0);
+    for (let i = 0; i < 4; i++) scroll(at, -20);
+    settle();
+    assert.deepEqual(kept(), book.song);
+    book.undo();
+    assert.equal(force(0), before);
+    scroll(at, -20);
+    book.undo();
+    assert.equal(force(0), before);
+    // It hasn't stopped turning yet.
+    scroll(at, -20);
+    const louder = force(0);
+    assert.ok(louder > before);
+    settle();
+    book.undo();
+    assert.equal(force(0), before);
+    book.redo();
+    assert.equal(force(0), louder);
+  } finally {
+    settle.over();
+  }
+});
+
+Deno.test("dragging a note out of the ring takes it out, and Esc on the way leaves it", () => {
+  for (const out of [0.02, 1.3]) {
+    const { press, inside, spot, notes, down, move, escape, up, kept } = atMelody();
+    press(spot(0, 2));
+    press(spot(4, 2));
+    down(spot(0, 2));
+    move(inside(0, out));
+    escape();
+    up(inside(0, out));
+    assert.deepEqual(notes(), [[0, 2, 2], [4, 2, 2]]);
+    press(spot(0, 2), inside(0, out));
+    assert.deepEqual(notes(kept()), [[4, 2, 2]]);
+  }
+});
+
+Deno.test("Esc while you write a note or drag one puts back what you had, and what you'd chosen", () => {
+  const { press, spot, notes, look, down, move, escape } = atMelody();
+  press(spot(0, 2));
+  press(spot(4, 2));
+  press(spot(4, 2));
+  assert.deepEqual(look.chosen.notes, [1]);
+  down(spot(4, 2));
+  for (const at of [3, 2, 1, 0]) move(spot(at, 2));
+  escape();
+  assert.deepEqual(notes(), [[0, 2, 2], [4, 2, 2]]);
+  assert.deepEqual(look.chosen.notes, [1]);
+  down(spot(10, 5));
+  move(spot(12, 5));
+  assert.equal(notes().length, 3);
+  escape();
+  assert.deepEqual(notes(), [[0, 2, 2], [4, 2, 2]]);
+  assert.deepEqual(look.chosen.notes, [1]);
+});
+
+Deno.test("a shape you draw settles into a few corners that go where your hand did", () => {
+  const { song, id } = addShape(emptySong()), { press, inside, kept } = at(song, id);
+  press(...Array.from({ length: 60 }, (_, i) => inside(i / 62, 0.5 + 0.3 * i / 60)));
+  const { corners } = get(kept(), id, "shape");
+  // A straight line needs no more than its two ends.
+  assert.equal(corners.length, 2);
+  assert(corners[1]!.height > corners[0]!.height + 0.4);
 });

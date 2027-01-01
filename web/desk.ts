@@ -37,8 +37,8 @@ export interface Desk {
   readonly came: Id | null;
   /** Go to a ring, or step back to the whole sky with null. */
   go(id: Id | null, inside?: { item?: number; visit?: number | null }): void;
-  /** Keep a change. A change that can't be made says why and leaves the song alone. */
-  keep(change: (song: Song) => Song): void;
+  /** Keep a change. A change that can't be made says why, leaves the song alone and gives false. */
+  keep(change: (song: Song) => Song): boolean;
   /** Make something and go to it. */
   make(change: (song: Song) => Made): void;
   /** Hear a sound, or the one a material plays through, whether or not anything is playing. */

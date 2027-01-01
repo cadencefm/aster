@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import type { Draft } from "../web/book.ts";
 import type { Desk } from "../web/desk.ts";
 import { compass } from "../web/sky/compass.ts";
 import { Painter } from "../web/sky/draw.ts";
@@ -61,11 +62,13 @@ Deno.test("a picture that fails part of the way through leaves nothing behind fo
 });
 
 Deno.test("everything can be drawn in a window of any size, with any choices open beside it", () => {
+  const still = { show: () => true, keep: () => true, drop: () => {} };
+  const draft: Draft = { from: song, song, open: true, ...still };
   for (const [width, height] of [[1280, 800], [1280, 290], [1280, 265], [1280, 120], [90, 200], [1, 1]]) {
     for (const at of [null, ...song.things.map(({ id }) => id)]) {
       const { layout, look, settle, draw } = looking(at, width, height);
       draw();
-      const desk = { book: { song, kept: song }, look, layout, player: { playing: false }, came: null };
+      const desk = { book: { song }, look, layout, player: { playing: false }, came: null };
       for (const [way, point] of Object.entries(compass(desk as unknown as Desk))) {
         if (!("choices" in point)) continue;
         let choices;
@@ -75,7 +78,7 @@ Deno.test("everything can be drawn in a window of any size, with any choices ope
           // There's nothing to choose from here, and it says so instead.
           continue;
         }
-        look.offer = { way: way as Way, asks: point.asks, choices, from: song, aim: null };
+        look.offer = { way: way as Way, asks: point.asks, choices, draft, aim: null };
         layout.open(way as Way, choices.length);
         settle();
         for (const { x, y, r } of layout.choices) {

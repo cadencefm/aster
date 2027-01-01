@@ -7,6 +7,12 @@ song's name at the top to see all your songs and go from one to another.
 does in any of them. For anything you'd miss, open the same menu and choose **Save to a file**. **Open a
 file** brings it back, on this computer or another one.
 
+**If there's no room left**, or your browser is set to keep nothing, Aster says so at the top and asks before
+the page closes. Save that song to a file, or remove one you're done with to make room.
+
+You can have the same song open in two tabs, and each follows the other. If one changes it while the other has
+something that isn't kept yet, you end up with both, as two songs.
+
 Undo goes back through everything you did, including starting a new song or removing one, until you close the
 page.
 

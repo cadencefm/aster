@@ -6,6 +6,7 @@ import { compass, strum, takeAway } from "./sky/compass.ts";
 import { choose, isWritten, leading, nothing, source } from "./sky/chosen.ts";
 import { controls } from "./sky/controls.ts";
 import { Dials } from "./sky/dials.ts";
+import { Settling } from "./sky/settling.ts";
 import { night, Painter } from "./sky/draw.ts";
 import { opposite, type Way } from "./sky/fan.ts";
 import { Hands } from "./sky/hands.ts";
@@ -15,10 +16,7 @@ import { blank, colour, kindName, type Look, nowhere, type Offer } from "./sky/l
 import { between, type Point } from "./sky/ring.ts";
 import { sample, sounding, voiceOf } from "./sky/workshop.ts";
 import { goingThrough } from "./song/effects.ts";
-import { alter, emptySong, heardAs, type Made, NEW } from "./song/edit.ts";
-import { firstLight } from "./song/example.ts";
-import { read, write } from "./song/file.ts";
-import { unused } from "./song/things.ts";
+import { alter, heardAs, type Made } from "./song/edit.ts";
 import {
   CORE,
   find,
@@ -57,6 +55,7 @@ import {
 } from "./song/play.ts";
 import { Player } from "./sound/player.ts";
 import { Fields } from "./fields.ts";
+import { Songs } from "./songs.ts";
 import { button, by } from "./page.ts";
 
 /** How many frames in a row can fail before you're told. */
@@ -107,25 +106,22 @@ class App implements Desk {
   readonly look: Look = blank();
   readonly layout = new Layout();
   readonly player = new Player(() => this.refresh(), (message) => this.say(message));
-  readonly #shelf = Shelf.ofBrowser();
   readonly book = new Book(
-    this.#shelf,
-    (song) => this.#changed(song),
+    Shelf.ofBrowser(),
+    (song, another) => this.#changed(song, another),
     (message) => this.say(message),
   );
   readonly #fields = new Fields(() => this.book.song, (change) => this.keep(change));
+  readonly #songs = new Songs(this.book, (message) => this.say(message));
   readonly #hands = new Hands(by<HTMLCanvasElement>("sky"), this);
   readonly #dials = new Dials(by("dials"), {
     free: () => !this.#hands.busy,
-    turn: (control, value) => this.book.attempt(control.set(this.book.kept, value)),
-    keep: () => this.book.keep(),
-    drop: () => this.book.drop(),
+    controls: () => controls(this.book.song, this.look),
+    begin: (left) => this.book.draft(left),
   });
   readonly #painter = new Painter(by<HTMLCanvasElement>("sky"));
   /** Whether there was nothing in the sky. */
   #bare = true;
-  /** Where the song you're looking at is kept. */
-  #place = this.book.place;
   /** The rings you came through, so you can go back the way you came. */
   #trail: { id: Id; visit: number | null }[] = [];
   /** The key that opened the choices, while it's still down. */
@@ -142,8 +138,8 @@ class App implements Desk {
   /** How many notes or hits the ring you're at had. If that changes, what you chose may have moved. */
   #count = 0;
   #hush: ReturnType<typeof setTimeout> | undefined;
-  /** Set while choices are still turning past. */
-  #spinning: ReturnType<typeof setTimeout> | undefined;
+  /** Choices turning past. You try the one that comes to rest. */
+  readonly #spinning = new Settling(120, () => this.#rest());
 
   start(): void {
     this.#page();
@@ -160,15 +156,15 @@ class App implements Desk {
     }
     addEventListener("storage", () => {
       this.book.follow();
-      this.#relist();
+      this.#songs.refresh();
+    });
+    addEventListener("visibilitychange", () => {
+      if (document.hidden) this.book.leave();
     });
     this.#resize();
+    // What stays on the screen above the sky takes some of its room.
+    new ResizeObserver(() => this.#stage()).observe(by("unkept"));
     this.book.restore();
-    if (!this.#shelf.lasts) {
-      this.say("This browser won't keep songs. Save yours to a file before you close the page.");
-    }
-    if (!this.book.song.things.length) this.look.spot = { x: 0, y: 0 };
-    this.refresh();
   }
 
   // ---- What the compass and the hands ask for -----------------------------
@@ -250,23 +246,23 @@ class App implements Desk {
     this.refresh();
   }
 
-  keep(change: (song: Song) => Song): void {
-    this.close();
+  keep(change: (song: Song) => Song): boolean {
     try {
-      this.book.keep(change(this.book.song));
+      return this.book.change(change);
     } catch (error) {
       this.say(error instanceof Error ? error.message : String(error));
+      return false;
     }
   }
 
   make(change: (song: Song) => Made): void {
     let made: Id | null = null;
-    this.keep((song) => {
+    const kept = this.keep((song) => {
       const result = change(song);
       made = result.id;
       return result.song;
     });
-    if (made) this.go(made);
+    if (kept) this.go(made);
   }
 
   hear(id: Id, pitches: readonly number[], force = 0.75, piece = 0): void {
@@ -292,11 +288,12 @@ class App implements Desk {
 
   /** Open what a key offers. Says whether there was anything to choose between. */
   #open(way: Way): boolean {
+    this.book.finish();
     const option = compass(this)[way];
     if (!option || !("choices" in option)) return false;
     try {
       const choices = option.choices();
-      this.look.offer = { way, asks: option.asks, choices, from: this.book.kept, aim: null };
+      this.look.offer = { way, asks: option.asks, choices, draft: this.book.draft(), aim: null };
       this.look.hover = null;
       this.layout.open(way, choices.length, Math.max(0, choices.findIndex((each) => each.likely)));
     } catch (error) {
@@ -312,9 +309,10 @@ class App implements Desk {
     this.#hushed();
     look.offer = { ...offer, aim: index };
     const choice = index === null ? undefined : offer.choices[index];
-    if (choice) this.book.attempt(choice.song);
-    else this.book.drop();
-    if (!choice) return;
+    const shown = offer.draft.show(choice?.song ?? offer.draft.from);
+    // One that can't be played leaves you with the song as it was, and not with the last one you tried.
+    if (!shown) offer.draft.show(offer.draft.from);
+    if (!choice || !shown) return;
     // What's playing already lets you hear it. Otherwise play it by itself.
     if (sounding(this, choice.shows)) return;
     if (isVoicing(find(choice.song, choice.shows)!)) return sample(this, choice.shows);
@@ -330,15 +328,12 @@ class App implements Desk {
     if (!this.look.offer) return;
     this.layout.turn(by, gliding);
     this.consider(null);
-    clearTimeout(this.#spinning);
-    this.#spinning = setTimeout(() => this.#rest(), 120);
+    this.#spinning.more();
     this.refresh();
   }
 
   /** Try the choice you've turned to. */
   #rest(): void {
-    clearTimeout(this.#spinning);
-    this.#spinning = undefined;
     const { facing } = this.layout;
     this.layout.face(facing);
     this.consider(facing);
@@ -346,26 +341,27 @@ class App implements Desk {
   }
 
   decide(): void {
-    if (this.#spinning !== undefined && this.look.offer?.aim === null) this.#rest();
+    if (this.#spinning.going && this.look.offer?.aim === null) this.#spinning.now();
     const { offer } = this.look, choice = offer?.choices[offer.aim ?? -1];
-    if (!choice) return;
+    // You can only keep what you've seen, and one that can't be played isn't shown.
+    if (!offer || !choice || offer.draft.song !== choice.song) return;
     this.#putAway();
-    this.book.keep(choice.song);
+    if (!offer.draft.keep()) return this.refresh();
     if (choice.goes) this.go(choice.goes);
     else if (choice.item !== undefined) this.look.item = choice.item;
     this.refresh();
   }
 
   close(): void {
-    if (!this.look.offer) return;
+    const { offer } = this.look;
+    if (!offer) return;
     this.#putAway();
-    this.book.drop();
+    offer.draft.drop();
     this.refresh();
   }
 
   #putAway(): void {
-    clearTimeout(this.#spinning);
-    this.#spinning = undefined;
+    this.#spinning.stop();
     this.#hushed();
     this.look.offer = null;
     this.layout.fold();
@@ -385,7 +381,7 @@ class App implements Desk {
     const { aim, choices } = offer, likely = choices.findIndex((each) => each.likely);
     if (way === opposite[offer.way]) return this.close();
     const { layout } = this, count = choices.length, on = way === "right" || way === "down" ? 1 : -1;
-    if (way === offer.way && this.#spinning !== undefined) this.decide();
+    if (way === offer.way && this.#spinning.going) this.decide();
     else if (aim === null && layout.turns) this.consider(layout.facing);
     else if (aim === null) this.consider(likely < 0 ? Math.floor((count - 1) / 2) : likely);
     else if (way === offer.way) this.decide();
@@ -399,7 +395,8 @@ class App implements Desk {
     const line = by("message");
     line.textContent = message;
     clearTimeout(this.#hush);
-    this.#hush = setTimeout(() => line.textContent = "", 5200);
+    // A long one takes longer to read.
+    this.#hush = setTimeout(() => line.textContent = "", Math.max(5200, 80 * message.length));
   }
 
   refresh(): void {
@@ -454,12 +451,11 @@ class App implements Desk {
     return thing?.kind === "section" ? !thing.parts.length : isWritten(thing) && !strikes(song, id).length;
   }
 
-  #changed(song: Song): void {
-    const { look, book } = this, { offer } = look;
-    if (book.place !== this.#place) this.#elsewhere();
+  #changed(song: Song, another: boolean): void {
+    const { look } = this, { offer } = look;
+    if (another) this.#elsewhere();
     // Choices are made from one song. If that changes some other way, they no longer apply.
-    const tried = offer?.choices[offer.aim ?? -1]?.song;
-    if (offer && (book.kept !== offer.from || song !== offer.from && song !== tried)) this.#putAway();
+    if (offer && !offer.draft.open) this.#putAway();
     if (look.near && !this.#there(look.near)) this.go(null);
     const near = look.near ? find(song, look.near) : undefined;
     // Notes are chosen by their place in the list, so adding or taking one away lets go of them.
@@ -483,13 +479,12 @@ class App implements Desk {
     this.#bare = bare;
     // With choices open you're trying one after another, so each makes way for the next.
     this.player.load(song, look.offer ? "cut" : "ring");
-    this.#relist();
+    this.#songs.refresh();
     this.refresh();
   }
 
   /** It's a different song now, so look at all of it from its start. */
   #elsewhere(): void {
-    this.#place = this.book.place;
     this.player.leave();
     this.#loudness.forget();
     this.#putAway();
@@ -572,30 +567,10 @@ class App implements Desk {
     button("take").onclick = () => takeAway(this);
     button("back").onclick = () => this.back();
     button("fit").onclick = () => this.#fit();
-    button("example").onclick = () => this.book.begin(firstLight());
     button("meter").onclick = () => {
       this.player.over = false;
       this.refresh();
     };
-    button("new").onclick = () => {
-      const names = new Set(this.book.songs.map(({ name }) => name ?? ""));
-      this.book.begin(emptySong(unused(names, NEW)));
-    };
-    button("first").onclick = () => this.book.begin(firstLight());
-    button("open").onclick = () => by("file").click();
-    button("save").onclick = () => this.#save();
-    button("discard").onclick = () => {
-      const { name } = this.book.song;
-      this.close();
-      this.book.remove();
-      this.#elsewhere();
-      this.say(`${name} is gone. Undo brings it back until you close this page.`);
-    };
-    by("files").addEventListener("beforetoggle", (event) => {
-      if (event.newState !== "open") return;
-      by("songs").replaceChildren();
-      this.#songs();
-    });
     const wayOf = (event: Event) =>
       (event.target as Element).closest("button")?.dataset["way"] as Way | undefined;
     by("compass").addEventListener("pointerdown", (event) => {
@@ -608,76 +583,6 @@ class App implements Desk {
       if (way && !this.look.offer) this.#point(way);
     });
     by("scale").append(...scales.map((name) => entry(name)));
-    const file = by<HTMLInputElement>("file");
-    file.onchange = async () => {
-      const chosen = file.files?.[0];
-      file.value = "";
-      if (!chosen) return;
-      try {
-        this.book.begin(read(await chosen.text()));
-      } catch (error) {
-        this.say(error instanceof Error ? error.message : String(error));
-      }
-    };
-  }
-
-  /** Songs can change while you're looking at the list of them. */
-  #relist(): void {
-    if (by("files").matches(":popover-open")) this.#songs();
-  }
-
-  /**
-   * List every song in this browser in the menu, with the one you changed last first. While you're looking,
-   * they keep their places, so the one you're about to press is still there when you do.
-   */
-  #songs(): void {
-    const { songs } = this.book, list = by("songs"), today = new Date().toDateString();
-    // One there was no room for isn't in the list, and you can still be done with it.
-    button("discard").hidden = !this.book.song.things.length &&
-      !songs.some(({ place }) => place === this.book.place);
-    list.hidden = !songs.length;
-    const listed = new Map(
-      Array.from(list.children, (each) => [(each as HTMLElement).dataset["place"]!, each]),
-    );
-    for (const { place, name, when } of songs.toReversed()) {
-      let each = listed.get(place);
-      if (!each) list.prepend(each = this.#listing(place));
-      listed.delete(place);
-      const changed = new Date(when);
-      const time = changed.toDateString() === today
-        ? changed.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
-        : changed.toLocaleDateString([], { day: "numeric", month: "short" });
-      each.querySelector("span")!.textContent = name ?? "A song Aster can't read";
-      each.querySelector("small")!.textContent = when ? time : "";
-      each.ariaCurrent = place === this.book.place ? "true" : null;
-    }
-    for (const gone of listed.values()) gone.remove();
-  }
-
-  /** A song in the menu, to go to when you press it. */
-  #listing(place: string): HTMLButtonElement {
-    const each = document.createElement("button");
-    each.type = "button";
-    each.dataset["place"] = place;
-    each.append(document.createElement("span"), document.createElement("small"));
-    each.onclick = () => {
-      by("files").hidePopover();
-      try {
-        this.book.open(place);
-      } catch (error) {
-        this.say(error instanceof Error ? error.message : String(error));
-      }
-    };
-    return each;
-  }
-
-  #save(): void {
-    const { song } = this.book;
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(new Blob([write(song)], { type: "application/json" }));
-    link.download = `${song.name.replaceAll(/[/\\:]/g, "-")}.aster.json`;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   }
 
   #point(way: Way): void {
@@ -786,10 +691,16 @@ class App implements Desk {
 
   #resize(): void {
     const density = Math.min(devicePixelRatio || 1, 2);
-    const top = document.querySelector("header")!.offsetHeight;
-    this.layout.resize({ width: innerWidth, height: innerHeight, top, bottom: 112 });
     this.#painter.resize(innerWidth, innerHeight, density);
     night(by<HTMLCanvasElement>("night"), innerWidth, innerHeight, density);
+    this.#stage();
+  }
+
+  /** Give the sky the room between what's above it and what's below. */
+  #stage(): void {
+    const notice = by("unkept"), under = notice.hidden ? 0 : notice.getBoundingClientRect().bottom + 8;
+    const top = Math.max(document.querySelector("header")!.offsetHeight, under);
+    this.layout.resize({ width: innerWidth, height: innerHeight, top, bottom: 112 });
     this.refresh();
   }
 
@@ -802,7 +713,7 @@ class App implements Desk {
     const { going } = player, stale = this.#stale;
     this.#stale = false;
     // Trying a choice leaves everything where it is.
-    const still = layout.advance(look.offer?.from ?? song, look.carried, seconds, look.visit);
+    const still = layout.advance(look.offer?.draft.from ?? song, look.carried, seconds, look.visit);
     by("sky").ariaBusy = String(!still);
     if (layout.near !== look.near) this.#arrive(layout.near);
     const { position } = player;
@@ -942,7 +853,7 @@ class App implements Desk {
       ? "Scroll to look around, pinch to come closer, Shift and scroll to spread things out. E puts it all back."
       : "Press a ring to go to it, or pinch towards it. Drag one onto another to join them. Press the sky to add something.";
     this.#chips(song);
-    this.#dials.show(controls(song, look), (of) => {
+    this.#dials.show((of) => {
       const changes = of ? find(song, of) : thing;
       return changes ? colour(song, changes) : "var(--warm)";
     });

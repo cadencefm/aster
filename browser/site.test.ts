@@ -127,6 +127,123 @@ Deno.test("a new song leaves the last one in the menu, and you can go back to it
   });
 });
 
+/** Keep what the page saves to files, where a test can read it. */
+const filing = `(() => {
+  const make = URL.createObjectURL;
+  window.filed = [];
+  URL.createObjectURL = (blob) => {
+    blob.text().then((text) => filed.push(text));
+    return make.call(URL, blob);
+  };
+})()`;
+/** Have no room for songs for as long as `window.full` is set. */
+const full = `(() => {
+  const set = Storage.prototype.setItem;
+  Storage.prototype.setItem = function (...what) {
+    if (window.full && this === localStorage) throw new DOMException("Full", "QuotaExceededError");
+    set.apply(this, what);
+  };
+})()`;
+/** Take hold of a dial, move this far up, and let go. */
+async function turn(page: Page, which: number, up: number) {
+  const { x, y } = await page.middle(`#dials .dial:nth-child(${which + 1}) svg`);
+  await page.mouse("mouseMoved", x, y);
+  await page.mouse("mousePressed", x, y);
+  await page.mouse("mouseMoved", x, y - up);
+  await page.mouse("mouseReleased", x, y - up);
+}
+/** Whether the browser would ask before it closed the page. */
+const asks = "!dispatchEvent(new Event('beforeunload', { cancelable: true }))";
+
+Deno.test("a song there's no room for says so until it's kept or in a file", async () => {
+  await visit(async (page) => {
+    const press = pressing(page), notice = "document.querySelector('#unkept')";
+    const tempo = (to: number) =>
+      page.ask(`(() => {
+        const field = document.querySelector("#tempo");
+        field.value = "${to}";
+        field.dispatchEvent(new Event("change"));
+      })()`);
+    await page.ask(filing);
+    await page.ask(full);
+    await page.key("w");
+    await page.until(`${song}?.things.length > 0`, "a melody");
+    assert.deepEqual(await page.ask(`[${notice}.hidden, ${asks}]`), [true, false]);
+
+    await page.ask("window.full = true");
+    await tempo(111);
+    await page.until(`!${notice}.hidden && ${asks}`, "a warning");
+    await page.key("x");
+    await page.until("document.querySelector('#message').textContent.startsWith('Removed')", "it to go");
+    assert.match(
+      await page.ask(`${notice}.textContent`),
+      /New song will be gone when you close this page. There's no room left/,
+    );
+    // What passes is under what stays, and doesn't cover it.
+    await press("#unkept button");
+    await page.until("filed.length", "a file");
+    assert.equal(await page.ask("JSON.parse(filed[0]).tempo"), 111);
+    assert.deepEqual(await page.ask(`[${notice}.hidden, ${asks}]`), [true, false]);
+
+    // It's only as safe as the file until you change it again.
+    await tempo(112);
+    await page.until(`!${notice}.hidden && ${asks}`, "the warning to come back");
+
+    // It's in the menu as you left it, so you can go to another song and come back.
+    const shown = "document.querySelector('#tempo').value";
+    await press("#menu");
+    await press("#first");
+    await page.until("document.title.startsWith('First light')", "the small song");
+    await press("#menu");
+    assert.match(await page.ask("document.querySelector('#songs').textContent"), /New songNot kept/);
+    await page.ask("[...document.querySelectorAll('#songs button')].at(-1).click()");
+    await page.until(
+      `document.title.startsWith("New song") && ${shown} === "112"`,
+      "the song as you left it",
+    );
+    await page.ask("window.full = false");
+    await tempo(113);
+    await page.until(`${notice}.hidden && ${song}.tempo === 113`, "it to be kept");
+    assert.equal(await page.ask(asks), false);
+  });
+});
+
+Deno.test("a song Aster can't open can still be saved to a file", async () => {
+  await visit(async (page) => {
+    const press = pressing(page), text = '{ "format": "aster", "version": 9000, "name": "From later" }';
+    await page.ask(filing);
+    await page.key("w");
+    await page.until(`${song}?.things.length > 0`, "a melody");
+    await page.ask(`localStorage.setItem("aster:song:later", ${JSON.stringify(text)})`);
+    await press("#menu");
+    await page.until(`${listed} === "New song,From later"`, "both songs");
+    await press("#songs button:last-child");
+    await page.until("filed.length", "a file");
+    assert.equal(await page.ask("filed[0]"), text);
+    assert.match(await page.ask("document.querySelector('#message').textContent"), /newer Aster/);
+    assert.equal(await page.ask("document.querySelector('#title').textContent"), "New song");
+  });
+});
+
+Deno.test("saving while you're trying a choice saves your song, without the choice", async () => {
+  await visit(async (page) => {
+    const press = pressing(page), asked = "document.querySelector('#reach').textContent";
+    await page.ask(filing);
+    await page.key("a");
+    await page.until(`${song}?.things.length > 0`, "some chords");
+    await settle(page);
+    await page.key("a");
+    await page.until("document.querySelector('#take').disabled", "chords to choose from");
+    const asking = await page.ask(asked);
+    await page.key("s");
+    await page.until(`${asked} !== ${JSON.stringify(asking)}`, "one of them to try");
+    await press("#menu");
+    await press("#save");
+    await page.until("filed.length", "a file");
+    assert.deepEqual(JSON.parse(await page.ask("filed[0]")), await page.ask(song));
+  });
+});
+
 Deno.test("whichever way you open a song, the one you had is still there", async () => {
   await visit(async (page) => {
     const press = pressing(page);
@@ -189,12 +306,150 @@ Deno.test("in a browser that won't keep songs, you can still make one and save i
       }`,
     });
     await page.reload();
-    await page.until(
-      "document.querySelector('#message').textContent.includes('Save yours to a file')",
-      "a warning",
-    );
+    await page.ask(filing);
     await page.key("w");
-    await page.until("document.querySelector('#welcome').hidden", "a melody");
+    const notice = "document.querySelector('#unkept')";
+    await page.until(`!${notice}.hidden && ${asks}`, "a warning");
+    assert.match(await page.ask(`${notice}.textContent`), /This browser won't keep it/);
+    await pressing(page)("#unkept button");
+    await page.until(`filed.length && ${notice}.hidden && !${asks}`, "a file");
+  });
+});
+
+Deno.test("on a small phone, what Aster has to tell you leaves room for what you can do", async () => {
+  await visit(async (page) => {
+    await page.ask(full);
+    await page.ask("window.full = true");
+    await page.key("w");
+    await page.until("!document.querySelector('#unkept').hidden", "a warning");
+    await settle(page);
+    const [says, up] = await page.ask(`["#unkept", "[data-way=up]"].map((each) => {
+      const { top, bottom } = document.querySelector(each).getBoundingClientRect();
+      return { top, bottom };
+    })`);
+    assert(says.bottom <= up.top, `it ends at ${says.bottom} and the first key is at ${up.top}`);
+  }, { width: 375, height: 667 });
+});
+
+Deno.test("what you've typed is kept when you press something else, and so is what you press", async () => {
+  await visit(async (page) => {
+    const press = pressing(page), { x, y } = await page.middle("#sky");
+    const notes = `${song}.things.find(({ kind }) => kind === "phrase").notes`;
+    await melody(page);
+    await settle(page);
+    await press("#name");
+    for (const letter of "Lead") await page.key(letter);
+    await page.press(x, y - 150);
+    await page.until(`${notes}.length === 1`, "a note");
+    assert.equal(await page.ask(`${song}.things.find(({ kind }) => kind === "phrase").name`), "Lead");
+
+    await press("#tempo");
+    await page.ask("document.querySelector('#tempo').select()");
+    for (const digit of "97") await page.key(digit);
+    await turn(page, 1, 60);
+    await page.until(`${song}.tempo === 97`, "the tempo");
+    await page.until(`${song}.things.find(({ kind }) => kind === "phrase").swing > 0`, "the dial");
+  });
+});
+
+Deno.test("a dial turns what you have, and not the choice you were trying", async () => {
+  await visit(async (page) => {
+    const dials = "document.querySelectorAll('#dials .dial').length";
+    const held = `JSON.stringify(${song})`, cents = `${song}.things.map(({ cents }) => cents ?? "").join("")`;
+    await melody(page);
+    await settle(page);
+    const { x, y } = await page.middle("#sky");
+    await page.press(x + 200, y + 176);
+    await page.until(`${dials} === 2`, "its sound, with a dial for each wave");
+    await settle(page);
+    await page.press(x + 148, y + 214);
+    await page.until(`${dials} === 1`, "one of those waves");
+    await settle(page);
+    const before = await page.ask(held);
+    /** Try another wave that shakes this one. That adds a dial for how far it shakes it. */
+    const shake = async () => {
+      await page.key("a");
+      await page.key("s");
+      await page.until(`${dials} === 2`, "something to shake it");
+    };
+    // That dial is only there for what you're trying, so they go together.
+    await shake();
+    await turn(page, 1, 60);
+    await page.until(`${dials} === 1`, "the choice to go");
+    await shake();
+    await page.ask("document.querySelector('#dials .dial:last-child input').focus()");
+    await page.key("ArrowUp");
+    await page.until(`${dials} === 1`, "the choice to go");
+    assert.equal(await page.ask(held), before);
+    assert.equal(await page.ask("document.querySelector('#message').textContent"), "");
+
+    await shake();
+    const [tuned, count] = await page.ask(`[${cents}, ${song}.things.length]`);
+    await turn(page, 0, 60);
+    await page.until(`${cents} !== ${JSON.stringify(tuned)}`, "the other dial to turn");
+    assert.equal(await page.ask(`${song}.things.length`), count);
+  });
+});
+
+Deno.test("a dial in your hand isn't the arrow keys' to turn, and a scroll is kept if you look away", async () => {
+  await visit(async (page) => {
+    const octave = `${song}.things.find(({ kind }) => kind === "phrase").octave`;
+    await melody(page);
+    await settle(page);
+    const { x, y } = await page.middle("#dials .dial svg"), before = await page.ask(octave);
+    await page.mouse("mousePressed", x, y);
+    await page.key("ArrowDown");
+    await page.mouse("mouseMoved", x, y - 120);
+    await page.mouse("mouseReleased", x, y - 120);
+    await page.until(`${octave} > ${before}`, "the dial to go on turning");
+    const turned = await page.ask(octave);
+    await page.key("ArrowDown");
+    await page.until(`${octave} === ${turned - 1}`, "the arrow key to turn it once you've let go");
+
+    const left = await page.ask(`(() => {
+      const dial = document.querySelector("#dials .dial");
+      dial.dispatchEvent(new WheelEvent("wheel", { deltaY: 1200, bubbles: true, cancelable: true }));
+      Object.defineProperty(document, "hidden", { value: true, configurable: true });
+      document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+      delete document.hidden;
+      return ${octave};
+    })()`);
+    assert(left < turned - 1, `it's ${left}`);
+  });
+});
+
+Deno.test("while music plays, each choice you try takes the place of the last, and the one you keep rings on", async () => {
+  await visit(async (page) => {
+    await page.ask(`(() => {
+      window.ends = [];
+      const send = MessagePort.prototype.postMessage;
+      MessagePort.prototype.postMessage = function (message, ...rest) {
+        for (const each of message?.commands ?? []) if (each.do === "follow") window.ends.push(each.ending);
+        return send.call(this, message, ...rest);
+      };
+    })()`);
+    await melody(page);
+    await settle(page);
+    const { x, y } = await page.middle("#sky");
+    await page.press(x, y - 150);
+    await page.press(x + 200, y + 176);
+    await settle(page);
+    await page.key(" ");
+    await page.until(playing, "it to play");
+    for (const last of ["Escape", "w"]) {
+      await page.key("w");
+      await page.ask("window.ends.length = 0");
+      await page.key("d");
+      await page.key("d");
+      await page.until(
+        "window.ends.length >= 2 && window.ends.every((each) => each === 'cut')",
+        "two choices",
+      );
+      await page.ask("window.ends.length = 0");
+      await page.key(last);
+      await page.until("window.ends.length > 0", "the last of them");
+      assert.equal(await page.ask("window.ends.at(-1)"), "ring", `after ${last}`);
+    }
   });
 });
 

@@ -1,15 +1,22 @@
 // Where your songs are kept in this browser. Each has a place of its own, so starting
 // or opening one never writes over another.
 
+import { read } from "./song/file.ts";
+
 /** Every place that starts like this holds one song, just as it would be in a file. */
 const PLACE = "aster:song", WHEN = "aster:when", HERE = "aster:here";
 
-export interface Kept {
+/** A song you have, as the menu lists it. */
+export interface Listed {
   readonly place: string;
   /** Null if Aster can't tell. */
   readonly name: string | null;
+  /** Why it can't be opened, if it can't. */
+  readonly wrong: string | null;
   /** When you last changed it, in milliseconds, or 0 if that isn't known. */
   readonly when: number;
+  /** Whether closing the page would lose it. */
+  readonly unkept: boolean;
 }
 
 type Store = Pick<Storage, "getItem" | "setItem" | "removeItem" | "key" | "length">;
@@ -34,6 +41,16 @@ export class Pocket implements Store {
   }
 }
 
+/** What a song is called, and what's wrong with it if anything is. */
+function look(text: string): Pick<Listed, "name" | "wrong"> {
+  try {
+    return { name: read(text).name, wrong: null };
+  } catch (error) {
+    const { name } = parsed(text);
+    return { name: typeof name === "string" ? name : null, wrong: (error as Error).message };
+  }
+}
+
 function parsed(text: string | null): Record<string, unknown> {
   try {
     const value: unknown = JSON.parse(text ?? "");
@@ -46,6 +63,11 @@ function parsed(text: string | null): Record<string, unknown> {
 export class Shelf {
   readonly #songs: Store;
   readonly #tab: Store;
+  /** What each song is called, for as long as it says the same, because reading a big one takes a moment. */
+  readonly #looked = new Map<
+    string,
+    { readonly text: string; readonly is: Pick<Listed, "name" | "wrong"> }
+  >();
   /** Whether songs are still here after you close the page. */
   readonly lasts: boolean;
 
@@ -72,11 +94,13 @@ export class Shelf {
     return keys.filter((key) => key.startsWith(PLACE)).toSorted((a, b) => when(b) - when(a));
   }
 
-  songs(): Kept[] {
+  songs(): Listed[] {
     const when = this.#when();
     return this.places().map((place) => {
-      const { name } = parsed(this.read(place));
-      return { place, name: typeof name === "string" ? name : null, when: when(place) };
+      const text = this.read(place)!;
+      let known = this.#looked.get(place);
+      if (known?.text !== text) this.#looked.set(place, known = { text, is: look(text) });
+      return { place, ...known.is, when: when(place), unkept: false };
     });
   }
 
@@ -90,7 +114,11 @@ export class Shelf {
     return this.#tab.getItem(HERE) ?? this.places()[0];
   }
   set here(place: string) {
-    this.#tab.setItem(HERE, place);
+    try {
+      this.#tab.setItem(HERE, place);
+    } catch {
+      // The song is safe. All that's lost is which one this tab comes back to.
+    }
   }
 
   /** A place no other tab could pick as well. */
@@ -102,14 +130,18 @@ export class Shelf {
     return this.#songs.getItem(place);
   }
 
+  /** The time now, or later if a song here says it's from later than that. Someone may have set the clock back. */
+  now(): number {
+    const [latest] = this.places();
+    return Math.max(Date.now(), latest === undefined ? 0 : this.#when()(latest) + 1);
+  }
+
   /** Put a song in its place, or leave nothing there. This fails if the browser has no more room. */
-  write(place: string, text: string | null): void {
+  write(place: string, text: string | null, when: number): void {
     if (text === null) return this.#songs.removeItem(place);
     this.#songs.setItem(place, text);
-    const when = this.#when(), places = this.places();
-    // This is the latest, whatever the clock says. Someone may have set it back.
-    const now = Math.max(Date.now(), when(places[0]!) + 1);
-    const all = { ...Object.fromEntries(places.map((each) => [each, when(each)])), [place]: now };
+    const before = this.#when();
+    const all = { ...Object.fromEntries(this.places().map((each) => [each, before(each)])), [place]: when };
     try {
       this.#songs.setItem(WHEN, JSON.stringify(all));
     } catch {
