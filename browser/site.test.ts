@@ -443,15 +443,17 @@ Deno.test("R names the ring you're at, and then the keys are for the sky again",
     );
     assert.equal(await page.ask(`${field}.value.includes("a") && ${field}.value !== "Melody"`), false);
 
-    // Moving the view until you're somewhere else is another way to finish.
+    // Moving the view until you're at the other melody is another way to finish.
     await page.key("r");
     await type("Low");
-    const { x, y } = await page.middle("#sky"), far = "document.querySelector('#holding').hidden";
-    for (let i = 0; i < 60 && !(await page.ask(far)); i++) {
-      await page.send("Input.dispatchMouseEvent", { type: "mouseWheel", x, y, deltaX: -60, deltaY: 0 });
+    const { x, y } = await page.middle("#sky"), typing = `document.activeElement === ${field}`;
+    for (let i = 0; i < 60 && await page.ask(typing); i++) {
+      await page.send("Input.dispatchMouseEvent", { type: "mouseWheel", x, y, deltaX: -25, deltaY: 0 });
       await page.ask("new Promise(requestAnimationFrame).then(() => 0)");
     }
-    await page.until(`${far} && ${tunes}.split(",").includes("Low")`, "the name to be kept");
+    await page.until(`${tunes} === "Melody,Low"`, "the name to be kept");
+    assert.equal(await page.ask("document.querySelector('#holding').hidden"), false);
+    assert.equal(await page.ask(`${field}.value`), "Melody");
   });
 });
 
