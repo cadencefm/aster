@@ -598,16 +598,23 @@ footer > * {
   opacity: 0;
   pointer-events: none;
 }
-#unkept:not([hidden]) {
+#unkept:not([hidden]),
+#recording:not([hidden]) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 4px 12px;
+  gap: 13px 12px;
 }
-#unkept button {
+#recording progress {
+  width: 120px;
+  height: 6px;
+  accent-color: #f3d9a4;
+}
+#unkept button,
+#recording button {
   pointer-events: auto;
-  margin: -4px -8px;
+  margin: -4px -4px;
   padding: 4px 11px;
   border-radius: 11px;
   background: #ffffff14;

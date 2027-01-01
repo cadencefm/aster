@@ -45,7 +45,9 @@ worked out from a song can be kept until there's a new one.
   its own effects and then its level, adds the parts up on the strip their instrument comes out on, and sends
   strips on to returns and the main. `chain.ts` is what a part or a strip goes through, one after another, and
   `drive.ts`, `compressor.ts` and `space.ts` are what can be in it. `block.ts` is what they all work on and
-  promise each other, and how any setting gets where it's going without a jump.
+  promise each other, and how any setting gets where it's going without a jump. `recording.ts` has the same
+  engine play a whole song into a file as fast as it can, `wav.ts` writes that file, and `recorder.ts` is the
+  thread it happens on, so the sky keeps moving.
 - `web/sky/` draws the song and reads your hands. `layout.ts` owns where everything is, how you're looking at
   it and which ring you're at. The page tells it how much room there is: in `style.css`, `#room` is what's
   left for the ring you're at and `#whole` for the whole sky. `orbits.ts` works out every ring's place from

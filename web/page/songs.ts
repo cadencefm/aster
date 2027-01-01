@@ -1,6 +1,7 @@
 // The menu of songs: starting one, going to another, and getting them in and out of files. While a
 // song is only in this page, it says so and has the browser ask before the page closes.
 import type { Book } from "../desk/book.ts";
+import { download } from "./download.ts";
 import { button, by } from "./elements.ts";
 import { emptySong, NEW } from "../song/edit.ts";
 import { firstLight } from "../song/example.ts";
@@ -9,14 +10,9 @@ import type { Song } from "../song/model.ts";
 import { unused } from "../song/things.ts";
 import { whyOf } from "../why.ts";
 
-/** Save some text to a file, named after the song in it. */
-function download(name: string, text: string): void {
-  const link = document.createElement("a");
-  link.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
-  link.download = `${name.replaceAll(/[/\\:]/g, "-")}.aster.json`;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-}
+/** Save a song to a file you can open again. */
+const save = (name: string, text: string) =>
+  download(name, "aster.json", new Blob([text], { type: "application/json" }));
 
 /** Have the browser ask before the page closes. */
 const ask = (event: Event) => event.preventDefault();
@@ -77,7 +73,7 @@ export class Songs {
 
   /** Nothing tells us if you then change your mind about where to save it, so this counts as done. */
   #save(song: Song): void {
-    download(song.name, write(song));
+    save(song.name, write(song));
     this.#book.filed(song);
     this.refresh();
   }
@@ -139,7 +135,7 @@ export class Songs {
         const text = wrong && this.#book.text(place);
         if (!text) return void this.#try(() => this.#book.open(place));
         // You can't open it here, and it's still yours.
-        download(name ?? "Song", text);
+        save(name ?? "Song", text);
         this.#say(`${wrong} It's saved to a file.`);
       };
     }

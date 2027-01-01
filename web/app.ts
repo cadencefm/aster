@@ -20,6 +20,7 @@ import { triggers } from "./song/triggers.ts";
 import { byItself, heads, isOnePart, visitAt } from "./song/playing.ts";
 import { Player } from "./sound/player.ts";
 import { Fields } from "./page/fields.ts";
+import { Recordings } from "./page/recordings.ts";
 import { Songs } from "./page/songs.ts";
 import { by } from "./page/elements.ts";
 
@@ -81,6 +82,7 @@ class App {
       keyboard: this.#keyboard,
     });
     pinches(this.#sky, this.#hands);
+    new Recordings(book, (message) => this.#say(message));
     addEventListener("resize", () => this.#resize());
     // If the browser stopped the music, it goes on when you come back or touch anything. A button does what it
     // says once you let go and it's clicked. If the music went on before that, Play would stop it again.

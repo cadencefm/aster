@@ -62,6 +62,7 @@
       <button type="button" id="first" popovertarget="files">Open First light</button>
       <button type="button" id="open" popovertarget="files">Open a file…</button>
       <button type="button" id="save" popovertarget="files">Save to a file</button>
+      <button type="button" id="audio">Save as audio</button>
       <button type="button" id="discard" popovertarget="files">Remove this song</button>
       <div id="songs" role="group" aria-label="Your songs"></div>
     </div>
@@ -99,6 +100,13 @@
     </footer>
     <div id="says">
       <p id="unkept" role="alert" hidden><span></span><button type="button">Save it to a file</button></p>
+      <p id="recording" hidden>
+        <span role="status"></span>
+        <progress id="through" aria-label="How far it's got" hidden></progress>
+        <button type="button" id="quieter" hidden>Turn it all down to fit</button>
+        <button type="button" id="cut" hidden>Cut off the peaks</button>
+        <button type="button" id="stop">Stop</button>
+      </p>
       <p id="message" role="status"></p>
     </div>
     <input id="file" type="file" accept=".json,application/json" hidden>

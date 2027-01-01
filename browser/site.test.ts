@@ -247,6 +247,100 @@ Deno.test("saving while you're trying a choice saves your song, without the choi
   });
 });
 
+/** Open a file with a song like this one in it, made by what you say about `song`. */
+const opening = (made: string) =>
+  `(() => {
+    const chosen = new DataTransfer(), file = document.querySelector("#file"), song = ${song};
+    chosen.items.add(new File([JSON.stringify(${made})], "song.aster.json"));
+    file.files = chosen.files;
+    file.dispatchEvent(new Event("change"));
+  })()`;
+/** Keep the files that are saved instead of saving them, and what they're called. */
+const keeping = `(() => {
+  const make = URL.createObjectURL;
+  window.kept = [];
+  let last;
+  URL.createObjectURL = (blob) => make.call(URL, last = blob);
+  HTMLAnchorElement.prototype.click = function () { kept.push({ name: this.download, blob: last }); };
+})()`;
+const notice = (id: string) => `document.querySelector("#recording ${id}")`;
+const recording = "!document.querySelector('#recording').hidden";
+
+Deno.test("a song saved as audio opens as sound, and you're asked first if it's too loud", async () => {
+  await visit(async (page) => {
+    const press = pressing(page),
+      save = async () => {
+        await press("#menu");
+        await press("#audio");
+      };
+    /** What another program makes of the last file. */
+    const heard = (count: number) =>
+      page.ask(`(async () => {
+        const { name, blob } = kept[${count - 1}];
+        const sound = await new OfflineAudioContext(2, 1, 48000).decodeAudioData(await blob.arrayBuffer());
+        const peak = Math.max(...[0, 1].map((side) =>
+          sound.getChannelData(side).reduce((most, value) => Math.max(most, Math.abs(value)), 0)));
+        return { name, peak, long: sound.duration, sides: sound.numberOfChannels };
+      })()`);
+    await page.ask(keeping);
+    await press("#example");
+    await page.until("document.title.startsWith('First light')", "the small song");
+    await save();
+    await page.until("kept.length === 1", "a file");
+    const first = await heard(1);
+    assert.deepEqual([first.name, first.sides], ["First light.wav", 2]);
+    assert.ok(first.long > 30 && first.long < 60 && first.peak > 0.1 && first.peak < 1);
+    assert.equal(await page.ask(recording), false);
+
+    await page.ask(opening(`{ ...song, name: "Loud", level: 2 }`));
+    await page.until("document.title.startsWith('Loud')", "a louder song");
+    await save();
+    await page.until(`${recording} && !${notice("#quieter")}.hidden`, "it to ask");
+    assert.match(await page.ask(`${notice("span")}.textContent`), /^Loud goes \d+(\.\d)? dB over what/);
+    assert.equal(await page.ask("kept.length"), 1);
+    await press("#quieter");
+    await page.until("kept.length === 2", "a quieter one");
+    const second = await heard(2);
+    assert.ok(Math.abs(second.peak - 1) < 1e-4, `it's as loud as ${second.peak}`);
+
+    await save();
+    await page.until(`${recording} && !${notice("#cut")}.hidden`, "it to ask again");
+    await press("#cut");
+    await page.until("kept.length === 3", "one with its peaks cut off");
+    assert.equal(await page.ask(recording), false);
+    await save();
+    await page.until(`${recording} && !${notice("#cut")}.hidden`, "it to ask once more");
+    await press("#stop");
+    assert.deepEqual(await page.ask(`[${recording}, kept.length]`), [false, 3]);
+  });
+});
+
+Deno.test("you can carry on while a long song is saved as audio, and stop it", async () => {
+  await visit(async (page) => {
+    const press = pressing(page);
+    await page.ask(keeping);
+    await press("#example");
+    await page.until("document.title.startsWith('First light')", "the small song");
+    // Long enough that it's nowhere near done by the end of this.
+    await page.ask(opening(`{ ...song, name: "Long", visits: Array.from({ length: 400 }, (_, i) =>
+      ({ ...song.visits[i % song.visits.length], id: "v" + i })) }`));
+    await page.until("document.title.startsWith('Long')", "a long song");
+    await press("#menu");
+    await press("#audio");
+    await page.until(`${notice("progress")}.value > 0`, "it to get somewhere");
+    assert.equal(await page.ask("document.querySelector('#audio').disabled"), true);
+    const before = await page.ask(`${notice("progress")}.value`);
+    await page.key("n");
+    await press("#play");
+    await page.until(playing, "it to play meanwhile");
+    await page.until(`${notice("progress")}.value > ${before}`, "it to get further");
+    await press("#stop");
+    assert.deepEqual(await page.ask(`[${recording}, kept.length]`), [false, 0]);
+    assert.equal(await page.ask("document.querySelector('#audio').disabled"), false);
+    assert.equal(await page.ask(playing), true);
+  });
+});
+
 Deno.test("whichever way you open a song, the one you had is still there", async () => {
   await visit(async (page) => {
     const press = pressing(page);
@@ -261,13 +355,7 @@ Deno.test("whichever way you open a song, the one you had is still there", async
       "the small song, from its start",
     );
 
-    await page.ask(`(() => {
-      const chosen = new DataTransfer(), file = document.querySelector("#file");
-      const text = JSON.stringify({ ...${song}, name: "From a file" });
-      chosen.items.add(new File([text], "song.aster.json"));
-      file.files = chosen.files;
-      file.dispatchEvent(new Event("change"));
-    })()`);
+    await page.ask(opening(`{ ...song, name: "From a file" }`));
     await page.until("document.title.startsWith('From a file')", "the song in the file");
     await press("#menu");
     assert.equal(await page.ask(listed), "From a file,First light,New song");
