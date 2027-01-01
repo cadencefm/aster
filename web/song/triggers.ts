@@ -12,10 +12,10 @@ import {
   type Section,
   type Song,
   soundOf,
-  STEPS_PER_BAR,
-  STEPS_PER_BEAT,
+  speedOf,
 } from "./model.ts";
-import { byItself, cycle, passages, type Playing, spots, strikes } from "./play.ts";
+import { byItself, type Playing } from "./playing.ts";
+import { cycle, passages, strikes } from "./strikes.ts";
 import { heardAt, swingOf } from "./swing.ts";
 
 /** One thing setting off another that it points at. */
@@ -35,7 +35,9 @@ export interface Trigger {
 }
 
 /** How long it takes to get from one ring to the next, in seconds, however far that is. */
-export const HOP = 0.32;
+const HOP = 0.32;
+/** The same in steps. */
+export const hopOf = (song: Song): number => HOP * speedOf(song);
 /** How long you can still tell where one landed, in hops. */
 export const LANDED = 0.6;
 /** The longest way out: to a section, a melody that follows chords, the melody itself and its sound. */
@@ -59,7 +61,7 @@ function attacksOf(song: Song, material: Material): readonly { at: number; force
 const still = (material: Material) => material.kind === "follow" ? 2 : material.kind === "shape" ? 0 : 1;
 
 /** How far through what's playing the music is, how long all of it is, and whether it starts over at the end. */
-export interface Round {
+interface Round {
   readonly position: number;
   readonly steps: number;
   readonly loop: boolean;
@@ -67,7 +69,7 @@ export interface Round {
 
 /** Everything on its way from one ring to the next right now. */
 export function triggers(song: Song, playing: Playing, { position, steps, loop }: Round): Trigger[] {
-  const found: Trigger[] = [], hop = HOP * song.tempo * STEPS_PER_BEAT / 60;
+  const found: Trigger[] = [], hop = hopOf(song);
   // Near the end of a loop, what's next is the beginning.
   for (const now of loop ? [position, position - steps] : [position]) {
     const add = (each: Omit<Trigger, "along">, heard: number, left: number) => {
@@ -136,13 +138,12 @@ export function triggers(song: Song, playing: Playing, { position, steps, loop }
       }
       return left;
     };
-    const { song: whole, section, materials } = byItself(song, playing);
+    const { section, visits, materials } = byItself(song, playing);
     if (section) inside(section, 0);
     for (const { material, through } of materials) play(material, 0, steps, through, null);
-    if (section || materials.length || !whole) continue;
-    for (const { index, start, section } of spots(song)) {
-      if (start > soon || start + section.bars * STEPS_PER_BAR < before) continue;
-      const left = inside(section, start, song.visits[index]);
+    for (const { index, start, steps, section, visit } of visits) {
+      if (start > soon || start + steps < before) continue;
+      const left = inside(section, start, visit);
       add(
         { from: null, to: section.id, visit: index, plays: null, section: null, force: 1, through: [] },
         start,

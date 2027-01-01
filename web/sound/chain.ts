@@ -1,49 +1,15 @@
 // What a sound goes through, one effect after another. Effects come in and go
 // gently, so you can put one on or take it off while you listen.
-import type { Effect, Id } from "../song/model.ts";
+import type { Effect } from "../song/model.ts";
 import { Compressed } from "./compressor.ts";
 import { Driven } from "./drive.ts";
 import { Repeats, Walls } from "./space.ts";
-import { BLOCK } from "./voice.ts";
-
-/** Whether every number is one a speaker could play. One that isn't stays in whatever it goes through, and spreads. */
-export function sane(strip: Float32Array, count: number, from = 0): boolean {
-  let sum = 0;
-  for (let n = from; n < from + count; n++) sum += strip[n]!;
-  return Number.isFinite(sum);
-}
-
-/** One side for a part, which hasn't been put anywhere yet, and two for a strip. */
-export type Sides = readonly Float32Array[];
-
-/** What effects can go by, besides what goes through them. */
-export interface Around {
-  readonly rate: number;
-  /** Samples in a step of the music. */
-  readonly step: number;
-  /** How far shapes have moved everything they move from where it rests. */
-  readonly lifts: ReadonlyMap<string, number>;
-  /** What a sound is playing right now, before anything else is done to it. */
-  hear(sound: Id): Sides | null;
-  /** Say how loud what a compressor goes by is, and how far it's holding things down, in dB. */
-  press(compressor: Id, loud: number, held: number): void;
-}
-
-/** An effect at work. It changes what it's given in place. */
-export interface Running {
-  run(sides: Sides, count: number, glide: number, around: Around): void;
-  /** Nothing is going through. For effects that go by something else, that could still be playing. */
-  wait?(count: number, around: Around): void;
-  /** Nothing has gone through for as long as its tail lasts. */
-  rest(): void;
-  /** How long it goes on after what went in, in samples. */
-  tail(around: Around): number;
-}
+import { type Around, BLOCK, type Running, sane, type Sides } from "./block.ts";
 
 /** How long an effect takes to come in or go, in seconds. */
 const FADES = 0.03;
 
-function start(effect: Effect, sides: number, rate: number): Running & { set(effect: Effect): void } {
+function start(effect: Effect, sides: number, rate: number): Running {
   switch (effect.kind) {
     case "drive":
       return new Driven(effect, sides);
@@ -58,7 +24,7 @@ function start(effect: Effect, sides: number, rate: number): Running & { set(eff
 
 class Link {
   effect: Effect;
-  readonly running: ReturnType<typeof start>;
+  readonly running: Running;
   /** How far it has faded in, and whether it's coming or going. */
   faded: number;
   wanted = 1;
@@ -83,6 +49,12 @@ export class Chain {
   constructor(sides: 1 | 2, rate: number) {
     this.#sides = sides;
     this.#rate = rate;
+  }
+
+  /** Whether this is what it goes through already, however each is set. */
+  goes(wanted: readonly Effect[]): boolean {
+    const now = this.#links.filter((each) => each.wanted);
+    return now.length === wanted.length && now.every(({ effect }, i) => same(effect, wanted[i]!));
   }
 
   /**
@@ -141,20 +113,21 @@ export class Chain {
     link.faded = faded;
   }
 
+  /** Time passes and nothing goes through, so there's nobody to hear an effect come or go. */
   wait(count: number, around: Around): void {
-    for (let i = 0; i < this.#links.length; i++) this.#links[i]!.running.wait?.(count, around);
+    for (let i = 0; i < this.#links.length; i++) {
+      const link = this.#links[i]!;
+      link.running.wait(count, around);
+      link.faded = link.wanted;
+    }
   }
 
   /** Forget everything that has gone through, tails and all. */
   clear(): void {
-    this.#links = this.#links.filter((each) => each.wanted)
-      .map(({ effect }) => new Link(effect, this.#sides, this.#rate, false));
-  }
-
-  rest(): void {
     for (let i = 0; i < this.#links.length; i++) {
-      this.#links[i]!.running.rest();
-      this.#links[i]!.faded = this.#links[i]!.wanted;
+      const link = this.#links[i]!;
+      link.running.clear();
+      link.faded = link.wanted;
     }
   }
 

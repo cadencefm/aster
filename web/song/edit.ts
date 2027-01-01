@@ -17,6 +17,8 @@ import {
   type Material,
   type Note,
   type Part,
+  type PartId,
+  partOf,
   partOn,
   type Phrase,
   playedBy,
@@ -26,16 +28,17 @@ import {
   type Song,
   STEPS_PER_BEAT,
   type Stretch,
+  type Thing,
   type Visit,
 } from "./model.ts";
-import { addSound, copySound, isPart, takeApart } from "./making.ts";
-import { removeStrip } from "./mixing.ts";
+import { addSound, copySound, isPart, neededBy, takeApart } from "./making.ts";
+import { needsStrip, removeStrip } from "./mixing.ts";
+import { entriesOf, keysOf } from "./records.ts";
 import { glass, halo, kit, round } from "./sounds.ts";
-import { usual } from "./play.ts";
+import { usual } from "./ways.ts";
 import { stretched } from "./shape.ts";
 import { add, copyIn, fresh, type Made, prune, put, unnumbered } from "./things.ts";
-
-export { type Made, rename, title } from "./things.ts";
+import { spotsOf } from "./visits.ts";
 
 /** What a song is called until someone names it. */
 export const NEW = "New song";
@@ -59,8 +62,9 @@ export function emptySong(name = NEW): Song {
 export function setOctave(song: Song, id: Id, octave: number): Song {
   const thing = find(song, id);
   if (thing?.kind !== "phrase" && thing?.kind !== "chords") return song;
-  return put(song, { ...thing, octave: Math.round(clamp(octave, ...limits.octave)) });
+  return put(song, { ...thing, octave: octaves(octave) });
 }
+const octaves = (octave: number) => Math.round(clamp(octave, ...limits.octave));
 
 /** A new material arrives with a sound, so nothing you make is silent by accident. */
 export function addPhrase(song: Song, role: "tune" | "bass" = "tune"): Made {
@@ -122,7 +126,7 @@ function replay(song: Song, from: Id, to: Id | null): Song {
     all.map((each) => each.plays === from ? { ...each, plays: to } : each);
   let next = song;
   song.visits.forEach(({ section, changes }, index) => {
-    for (const [part, { stretches }] of Object.entries(changes)) {
+    for (const [part, { stretches }] of entriesOf(changes)) {
       if (stretches) next = putStretches(next, { section, part, visit: index }, swap(stretches));
     }
   });
@@ -135,7 +139,7 @@ function replay(song: Song, from: Id, to: Id | null): Song {
 }
 
 export function another(song: Song, id: Id): Made {
-  const thing = find(song, id)!;
+  const thing = get(song, id);
   if (thing.kind === "follow") {
     const copy = another(song, thing.phrase);
     return follow(copy.song, copy.id, thing.chords);
@@ -191,7 +195,7 @@ export type Role = "tune" | "bass" | "chords" | "beat";
 
 /** The chords a section is built on: what it plays, or what something in it follows. */
 export function chordsIn(song: Song, section: Id): Chords | undefined {
-  const heard = get(song, section, "section").parts.flatMap(playedBy).map((id) => find(song, id)!);
+  const heard = get(song, section, "section").parts.flatMap(playedBy).map((id) => get(song, id));
   const own = heard.find((each) => each.kind === "chords");
   const followed = heard.find((each) => each.kind === "follow");
   return own ?? (followed && get(song, followed.chords, "chords"));
@@ -214,12 +218,12 @@ export function playOwn(song: Song, at: At, bar: number, of: Id): Made {
 /** A part of a section, everywhere the section plays or on one visit. */
 export interface At {
   readonly section: Id;
-  readonly part: Id;
+  readonly part: PartId;
   readonly visit?: number | undefined;
 }
 
 function heardAt(song: Song, { section, part, visit }: At): { bars: number; stretches: readonly Stretch[] } {
-  const { bars, parts } = get(song, section, "section"), written = parts.find((each) => each.id === part)!;
+  const into = get(song, section, "section"), written = partOf(into, part), { bars } = into;
   return { bars, stretches: partOn(written, visit === undefined ? undefined : song.visits[visit]).stretches };
 }
 
@@ -264,7 +268,7 @@ function putStretches(song: Song, at: At, stretches: readonly Stretch[]): Song {
   if (alike(stretches, heardAt(song, at).stretches)) return song;
   const empty = stretches.every(({ plays }) => plays === null), into = get(song, section, "section");
   if (visit !== undefined) {
-    const written = into.parts.find((each) => each.id === part)!.stretches;
+    const written = partOf(into, part).stretches;
     return changePart(
       song,
       section,
@@ -284,18 +288,19 @@ export function visit(song: Song, section: Id, index: number): Song {
   return { ...song, visits: song.visits.toSpliced(index, 0, { id, section, changes: {} }) };
 }
 
-/** Where the song goes after the last time it plays a section. */
-const after = (song: Song, section: Id) => song.visits.findLastIndex((each) => each.section === section) + 1;
+/** Which visit comes after the last one to a section. If the song never goes there, that's a new one at the end. */
+export const visitAfter = (song: Song, section: Id): number =>
+  (spotsOf(song, section).at(-1)?.index ?? song.visits.length - 1) + 1;
 
 /** A new section that begins with the same parts, for the song to move on to. */
 export function andThen(song: Song, section: Id): Made {
   const made = another(song, section);
-  return { song: visit(made.song, made.id, after(song, section)), id: made.id };
+  return { song: visit(made.song, made.id, visitAfter(song, section)), id: made.id };
 }
 
 /** A new section as long as this one with nothing in it yet, for the song to move on to. */
 export function andThenEmpty(song: Song, section: Id): Made {
-  return sectionAt(song, after(song, section), get(song, section, "section").bars);
+  return sectionAt(song, visitAfter(song, section), get(song, section, "section").bars);
 }
 
 export function moveVisit(song: Song, from: number, to: number): Song {
@@ -311,9 +316,14 @@ export function removeVisit(song: Song, index: number): Song {
  * Change a part everywhere its section plays, or on one visit. A visit only
  * keeps what differs, so a later change to the section still reaches it.
  */
-export function changePart(song: Song, section: Id, part: Id, change: Change, index?: number): Song {
+export function changePart(song: Song, section: Id, part: PartId, to: Change, index?: number): Song {
   const into = get(song, section, "section");
-  const written = into.parts.find((each) => each.id === part)!;
+  const change = {
+    ...to,
+    ...(to.level === undefined ? {} : { level: clamp(to.level, ...limits.level) }),
+    ...(to.octave === undefined ? {} : { octave: octaves(to.octave) }),
+  };
+  const written = partOf(into, part);
   if (index === undefined) {
     const parts = into.parts.map((each) => each.id === part ? { ...each, ...change } : each);
     return put(song, { ...into, parts });
@@ -321,7 +331,7 @@ export function changePart(song: Song, section: Id, part: Id, change: Change, in
   const at = song.visits[index]!;
   const wanted = { ...at.changes[part], ...change };
   const { stretches = written.stretches, through = written.through, ...rest } = wanted;
-  const keys = Object.keys(rest) as (keyof typeof rest)[];
+  const keys = keysOf(rest);
   const differs: Change = {
     ...Object.fromEntries(keys.filter((key) => rest[key] !== written[key]).map((key) => [key, rest[key]])),
     ...(alike(stretches, written.stretches) ? {} : { stretches }),
@@ -332,12 +342,12 @@ export function changePart(song: Song, section: Id, part: Id, change: Change, in
   return { ...song, visits: song.visits.with(index, { ...at, changes }) };
 }
 
-function forget(visit: Visit, part: Id): Visit {
+function forget(visit: Visit, part: PartId): Visit {
   const { [part]: _, ...changes } = visit.changes;
   return { ...visit, changes };
 }
 
-export function removePart(song: Song, section: Id, part: Id): Song {
+export function removePart(song: Song, section: Id, part: PartId): Song {
   const into = get(song, section, "section");
   const next = put(song, { ...into, parts: into.parts.filter((each) => each.id !== part) });
   return { ...next, visits: next.visits.map((each) => each.section === section ? forget(each, part) : each) };
@@ -358,10 +368,22 @@ function withoutEffect(song: Song, id: Id): Song {
   );
   // What a visit does differently can be the same again without it.
   return prune(song.visits.reduce((next, { section, changes }, index) =>
-    Object.entries(changes).reduce(
+    entriesOf(changes).reduce(
       (next, [part, change]) => changePart(next, section, part, off(change), index),
       next,
     ), all));
+}
+
+/** Why something has to stay, in words, or null if you can remove it. */
+export function mustStay(song: Song, thing: Thing): string | null {
+  if (thing.kind === "strip") return needsStrip(song, thing);
+  if (isPart(song, thing)) return neededBy(song, thing.id);
+  return thing.kind === "sound" || thing.kind === "kit" ? "Something still plays through this." : null;
+}
+
+/** The same for any one of its chords. */
+export function chordMustStay({ chords }: Chords): string | null {
+  return chords.length < 2 ? "There has to be one chord to play." : null;
 }
 
 export function remove(song: Song, id: Id): Song {
@@ -370,9 +392,8 @@ export function remove(song: Song, id: Id): Song {
   if (isPart(song, thing)) return takeApart(song, id);
   if (isEffect(thing)) return withoutEffect(song, id);
   if (thing.kind === "strip") return removeStrip(song, id);
-  if (thing.kind === "sound" || thing.kind === "kit") {
-    throw new Error("Something still plays through this.");
-  }
+  const why = mustStay(song, thing);
+  if (why !== null) throw new Error(why);
   let next = song;
   for (const each of song.things) {
     if (each.kind !== "follow") continue;
@@ -390,7 +411,7 @@ export function remove(song: Song, id: Id): Song {
 }
 
 export function resize(song: Song, id: Id, length: number): Song {
-  const thing = find(song, id)!;
+  const thing = get(song, id);
   const steps = Math.round(clamp(length, ...limits.steps));
   switch (thing.kind) {
     case "phrase":
@@ -453,7 +474,7 @@ export interface Moved {
   readonly notes: readonly number[];
 }
 
-export interface Shift {
+interface Shift {
   readonly steps?: number;
   /** Degrees for notes, drums for hits. */
   readonly up?: number;
@@ -543,19 +564,23 @@ export function again(song: Song, id: Id, notes: readonly number[], long?: numbe
     by = steps;
     steps *= 2;
   }
-  const row = (each: Note | Hit) => "degree" in each ? each.degree : each.piece;
-  const next = [...list], where: number[] = [];
-  for (const each of picked) {
-    const already = next.findIndex((other) => other.at === each.at + by && row(other) === row(each));
-    where.push(already < 0 ? next.push({ ...each, at: each.at + by }) - 1 : already);
-  }
-  if (next.length > limits.notes) throw new Error("There's no room for any more notes here.");
+  const row = (each: Note | Hit) => "degree" in each ? each.degree : each.piece, where: number[] = [];
+  const further = <T extends Note | Hit>(list: readonly T[]): T[] => {
+    const next = [...list];
+    for (const index of notes) {
+      const each = list[index]!,
+        already = next.findIndex((other) => other.at === each.at + by && row(other) === row(each));
+      where.push(already < 0 ? next.push({ ...each, at: each.at + by }) - 1 : already);
+    }
+    if (next.length > limits.notes) throw new Error("There's no room for any more notes here.");
+    return next;
+  };
   return {
     song: put(
       song,
       thing.kind === "phrase"
-        ? { ...thing, steps, notes: next as Note[] }
-        : { ...thing, steps, hits: next as Hit[] },
+        ? { ...thing, steps, notes: further(thing.notes) }
+        : { ...thing, steps, hits: further(thing.hits) },
     ),
     notes: where,
   };
@@ -563,7 +588,7 @@ export function again(song: Song, id: Id, notes: readonly number[], long?: numbe
 
 /** A new thing with only these notes or hits. It keeps their places, so the two still line up. */
 export function apartFrom(song: Song, id: Id, notes: readonly number[]): Made {
-  const made = another(song, id), thing = find(made.song, made.id)!;
+  const made = another(song, id), thing = get(made.song, made.id);
   const into = thing.kind === "follow" ? thing.phrase : made.id;
   const written = writing(made.song, into), list = written.kind === "phrase" ? written.notes : written.hits;
   const others = list.map((_, index) => index).filter((index) => !notes.includes(index));
@@ -618,10 +643,9 @@ export function splitChord(song: Song, id: Id, index: number): Song {
 }
 
 export function removeChord(song: Song, id: Id, index: number): Song {
-  const chords = get(song, id, "chords");
-  return chords.chords.length > 1
-    ? put(song, { ...chords, chords: chords.chords.toSpliced(index, 1) })
-    : song;
+  const chords = get(song, id, "chords"), why = chordMustStay(chords);
+  if (why !== null) throw new Error(why);
+  return put(song, { ...chords, chords: chords.chords.toSpliced(index, 1) });
 }
 
 /** Move the line between two chords. The round keeps its length. */
@@ -644,11 +668,11 @@ export function setHow(song: Song, id: Id, how: Follow["how"]): Song {
 export function ownSound(song: Song, sound: Id, user: Id): Made {
   const made = copySound(song, sound);
   const link = (id: Id) => id === sound ? made.id : id;
-  return { song: put(made.song, relinked(find(song, user)!, link)), id: made.id };
+  return { song: put(made.song, relinked(get(song, user), link)), id: made.id };
 }
 
 export function playThrough(song: Song, material: Id, sound: Id): Song {
-  const thing = find(song, material)!;
+  const thing = get(song, material);
   if (thing.kind === "follow") return playThrough(song, thing.phrase, sound);
   if (thing.kind !== "phrase" && thing.kind !== "chords" && thing.kind !== "beat") return song;
   return prune(put(song, { ...thing, sound }));

@@ -1,19 +1,17 @@
 // One sounding note. A voice runs its patch stage by stage, each into its own
-// strip of samples. Nothing here allocates once the voices exist.
+// strip of samples. Playing one allocates nothing.
 import { type Patch, type Stage, STAGES } from "../song/patch.ts";
+import { BLOCK } from "./block.ts";
+import type { Lifts } from "../song/shape.ts";
 import type { Tables } from "./tables.ts";
+import { FALL } from "../song/decibels.ts";
 
-export const BLOCK = 128;
 /** Numbers a stage remembers between blocks. */
 const MEMORY = 4;
 /** Samples between updates of a filter's cutoff. It glides in between. */
 const CHUNK = 16;
-/** An envelope's fall and tail are the time to drop by 60 dB. */
-const DROP = Math.log(1000);
 const SILENT = 1e-4;
 
-/** How far each thing a shape moves is from where it rests, by its id in the song. */
-export type Lifts = ReadonlyMap<string, number>;
 const still: Lifts = new Map();
 
 const strips = Array.from({ length: STAGES }, () => new Float32Array(BLOCK));
@@ -21,7 +19,7 @@ const strips = Array.from({ length: STAGES }, () => new Float32Array(BLOCK));
 const RISING = 0, FALLING = 1, ENDING = 2;
 
 /** How hard a note is played, as a gain. */
-export function touchGain(force: number): number {
+function touchGain(force: number): number {
   return force ** 1.4;
 }
 
@@ -52,6 +50,11 @@ export class Voice {
 
   get active(): boolean {
     return !this.#ended;
+  }
+
+  /** How long ago it began, and how long after that it lets go or did, in seconds. */
+  get life(): { readonly age: number; readonly held: number } {
+    return { age: this.#age / this.#rate, held: (this.#age + this.#gate) / this.#rate };
   }
 
   start(patch: Patch, pitch: number, force: number, gate: number): void {
@@ -177,8 +180,8 @@ export class Voice {
     let value = this.#memory[memory]!;
     let phase = this.#memory[memory + 1]!;
     const up = 1 / Math.max(1, stage.rise * this.#rate);
-    const down = 1 - Math.exp(-DROP / (stage.fall * this.#rate));
-    const away = 1 - Math.exp(-DROP / (stage.tail * this.#rate));
+    const down = 1 - Math.exp(-FALL / (stage.fall * this.#rate));
+    const away = 1 - Math.exp(-FALL / (stage.tail * this.#rate));
     const gate = this.#gate;
     for (let n = 0; n < count; n++) {
       if (n >= gate) phase = ENDING;

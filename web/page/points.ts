@@ -1,0 +1,73 @@
+// The four labels round the ring you're at, one for each key. They sit level with the ring, and
+// come and go with what there is to do.
+import type { Desk } from "../desk/desk.ts";
+import { compass } from "../sky/compass.ts";
+import { type Way, ways } from "../sky/fan.ts";
+import type { Hands } from "../sky/hands.ts";
+import { between, type Point } from "../sky/ring.ts";
+import { by, label } from "./elements.ts";
+
+/** How far a label sits from the edge of a ring, and from an empty spot. */
+const CLEAR = 52, AWAY = 74;
+/** The least room between a label and the edges of the window, and under the bar along the top. */
+const EDGE = 10, UNDER = 70;
+/** A label moved further than this to stay in the window isn't beside its ring any more. */
+const MOVED = 40;
+
+export class Points {
+  readonly #desk: Desk;
+  readonly #hands: Hands;
+  readonly #labels: readonly (readonly [Way, HTMLButtonElement])[];
+
+  constructor(desk: Desk, hands: Hands) {
+    const { choosing } = desk;
+    this.#desk = desk;
+    this.#hands = hands;
+    this.#labels = Array.from(by("compass").querySelectorAll("button"), (each) => {
+      const way = ways.find((way) => way === each.dataset["way"])!;
+      // The same press can go on to a choice, so you can open, listen and keep in one movement.
+      each.onpointerdown = (event) => {
+        if (event.button === 0 && choosing.offer(way) && choosing.open) hands.choose(event, true);
+      };
+      each.onclick = () => {
+        if (!choosing.open) choosing.press(way);
+      };
+      return [way, each] as const;
+    });
+  }
+
+  show(): void {
+    const { look, layout } = this.#desk;
+    const ready = !this.#hands.busy && !look.offer && (look.near === null || layout.arrived);
+    const points = ready ? compass(this.#desk) : {};
+    for (const [way, each] of this.#labels) {
+      const point = points[way];
+      each.hidden = !point;
+      if (!point) continue;
+      label(each, point.label);
+      each.toggleAttribute("data-opens", "choices" in point);
+      this.#put(each, way);
+    }
+  }
+
+  #put(each: HTMLButtonElement, way: Way): void {
+    const at = this.#beside(way), width = each.offsetWidth, half = each.offsetHeight / 2;
+    const left = at.x - (way === "left" ? width : way === "right" ? 0 : width / 2);
+    const x = between(left, EDGE, innerWidth - width - EDGE);
+    const y = between(at.y - half, UNDER, innerHeight - 2 * half - EDGE);
+    // Close in, a label whose place is out of the window would only cover the notes.
+    if (this.#desk.layout.moved && Math.hypot(x - left, y - at.y + half) > MOVED) each.hidden = true;
+    else each.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+  }
+
+  /** Where a label goes, level with the ring it belongs to. */
+  #beside(way: Way): Point {
+    const { look, layout } = this.#desk, ring = look.near ? layout.ring(look.near) : undefined;
+    const at = ring ?? (look.spot ? layout.toScreen(look.spot) : layout.centre);
+    const far = ring ? ring.r + CLEAR : AWAY;
+    return {
+      x: at.x + (way === "left" ? -far : way === "right" ? far : 0),
+      y: at.y + (way === "up" ? -far : way === "down" ? far : 0),
+    };
+  }
+}

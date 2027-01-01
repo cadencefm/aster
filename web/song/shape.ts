@@ -10,11 +10,11 @@ import {
   type Id,
   joined,
   limits,
+  oneOf,
   type Shape,
   type Song,
   type Strip,
   type Target,
-  type Thing,
   type Wave,
 } from "./model.ts";
 import { put } from "./things.ts";
@@ -38,11 +38,18 @@ export function dialOf({ of, dial }: Target): string {
   return typeof dial === "string" ? joined(of, dial) : joined(of, "to", dial.sends);
 }
 
-type Movable = Filter | Wave | Drive | Compressor | Strip;
+/** How far shapes have moved each thing they move from where it rests, by that name. */
+export type Lifts = ReadonlyMap<string, number>;
+
+export type Movable = Filter | Wave | Drive | Compressor | Strip;
 /** Whether a shape can move a thing. */
-export function movable(thing: Thing | undefined): thing is Movable {
-  return thing !== undefined && ["filter", "wave", "drive", "compressor", "strip"].includes(thing.kind);
-}
+export const movable = oneOf<Movable>({
+  filter: true,
+  wave: true,
+  drive: true,
+  compressor: true,
+  strip: true,
+});
 
 /** Everything about a thing that a shape can move, starting with what you'd reach for first. */
 export function dials(thing: Movable): Target[] {

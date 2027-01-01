@@ -1,16 +1,17 @@
 import assert from "node:assert/strict";
-import type { Desk } from "../web/desk.ts";
 import { compass } from "../web/sky/compass.ts";
 import { controls } from "../web/sky/controls.ts";
 import { join } from "../web/sky/join.ts";
 import { blank } from "../web/sky/look.ts";
 import { orbits } from "../web/sky/orbits.ts";
-import { addPhrase, emptySong, remove, rename } from "../web/song/edit.ts";
+import { addPhrase, emptySong, remove } from "../web/song/edit.ts";
 import { firstLight } from "../web/song/example.ts";
 import { read, write } from "../web/song/file.ts";
-import { CORE, type Id, type Song } from "../web/song/model.ts";
-import { plan } from "../web/song/play.ts";
+import { CORE, type Id, type Song, type Where } from "../web/song/model.ts";
+import { plan } from "../web/song/plan.ts";
 import { kits } from "../web/song/patch.ts";
+import { rename } from "../web/song/things.ts";
+import { TestDesk } from "./desk.ts";
 
 const LONG = "A long walk home through the quiet snow";
 
@@ -57,7 +58,7 @@ class Wanderer {
     }
   }
 
-  #look(song: Song, near: Id | null) {
+  #look(song: Song, near: Where | null) {
     const thing = song.things.find(({ id }) => id === near);
     const inside = near === CORE
       ? song.visits.length
@@ -91,21 +92,8 @@ class Wanderer {
     return this.#try(`turn ${dial.name} at ${near} to ${to}`, () => dial.set(song, to), song);
   }
 
-  #press(song: Song, near: Id | null): Song {
-    let now = song;
-    const keep = (change: (song: Song) => Song) => now = this.#try("  and keep it", () => change(now), now);
-    const desk = {
-      book: { song },
-      look: this.#look(song, near),
-      came: null,
-      player: { playing: false },
-      keep,
-      make: (change: (song: Song) => { song: Song }) => keep((song) => change(song).song),
-      go() {},
-      hear() {},
-      say() {},
-      refresh() {},
-    } as unknown as Desk;
+  #press(song: Song, near: Where | null): Song {
+    const desk = new TestDesk(song, this.#look(song, near));
     const option = this.#pick(Object.values(compass(desk)).filter((each) => each !== undefined));
     if (!option) return song;
     const what = `press ${option.label} at ${near}`;
@@ -118,7 +106,7 @@ class Wanderer {
     }
     this.did.push(what);
     option.act();
-    return now;
+    return desk.book.song;
   }
 }
 
@@ -137,7 +125,9 @@ function whole(song: Song): void {
   // Compared as text, because a list of every difference between two songs is no help to anyone.
   assert.ok(spelled(read(write(song))) === spelled(song), "it opens as a different song");
   plan(song, "song");
-  for (const { id, kind } of song.things) if (kind === "section" || kind === "shape") plan(song, id);
+  for (const { id, kind } of song.things) {
+    if (kind === "section" || kind === "shape") plan(song, { thing: id });
+  }
   kits(song);
   orbits(song);
 }

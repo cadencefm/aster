@@ -1,7 +1,7 @@
 // Where everything is right now, and where you're looking from. Going to a ring
 // only moves the camera. As a ring grows, what it's wired to drifts in to its
 // edge, and drifts home to its orbit again as you leave.
-import { CORE, type Id, isMaterial, type Song } from "../song/model.ts";
+import { CORE, find, isMaterial, type Song, type Where } from "../song/model.ts";
 import { alongOne, type Bead, beadsOn } from "../song/effects.ts";
 import { onLane, onLine } from "./beads.ts";
 import { between as distance, part, type View } from "./camera.ts";
@@ -40,7 +40,7 @@ interface Home {
   /** How big it is beside the ring you're at, in pixels. */
   seat: number;
   /** The ring that keeps it, if one does. */
-  within: Id | undefined;
+  within: Where | undefined;
   /** New things grow out of the place they were made. */
   grown: number;
 }
@@ -49,11 +49,11 @@ interface Home {
 interface Pull {
   hold: number;
   strength: number;
-  seats: Map<Id, Seat>;
+  seats: Map<Where, Seat>;
 }
 
 /** The camera rests on the whole sky or on a ring, until you move it yourself. */
-type Rest = { readonly on: Id | null };
+type Rest = { readonly on: Where | null };
 
 const FAINT = 0.16;
 /** How much of what's gathered round a ring still shows while you're choosing. */
@@ -63,10 +63,13 @@ const NOTICED = 0.3, COMING = 0.42, ARRIVED = 0.8;
 /** What a ring keeps starts to show at this size, and shows fully this much bigger. */
 const PEEKS = 6, SHOWS = 9;
 
+/** It can change while the page is open. */
+type Calm = { readonly matches: boolean };
+
 export class Layout {
   #camera: View = { x: 0, y: 0, zoom: 1 };
   #rest: Rest | null = { on: null };
-  #near: Id | null = null;
+  #near: Where | null = null;
   /** How close you like to be to a ring. 1 leaves room for what's around it. Going to one never crops it. */
   #closeness = 1;
   /** How you like to see the whole sky, if you've chosen. */
@@ -75,11 +78,11 @@ export class Layout {
   readonly #spread = { sky: 1, ring: 1 };
 
   /** Where things are heading. */
-  #places = new Map<Id, Point>();
-  readonly #homes = new Map<Id, Home>();
-  readonly #pulls = new Map<Id, Pull>();
+  #places = new Map<Where, Point>();
+  readonly #homes = new Map<Where, Home>();
+  readonly #pulls = new Map<Where, Pull>();
   /** How far a thing still has to glide after you let go of it. */
-  readonly #slips = new Map<Id, Point>();
+  readonly #slips = new Map<Where, Point>();
   /** The core waits in the corner while you're somewhere else in it. */
   #docked = 0;
   /**
@@ -90,16 +93,22 @@ export class Layout {
   #fan: { readonly way: Way; readonly out: number[]; turned: number; to: number } | null = null;
   /** How much room everything else makes for them. */
   #room = 0;
-  #shown = new Map<Id, Shown>();
+  #shown = new Map<Where, Shown>();
   #strung: readonly Bead[] = [];
   #hung: readonly Hung[] = [];
   #visit: number | null = null;
-  readonly #visiting = new Set<Id>();
-  #sky: { readonly song: Song; readonly orbits: Orbits; feels: ReadonlyMap<Id, Pick<Ring, "feel">> } | null =
-    null;
+  readonly #visiting = new Set<Where>();
+  #sky:
+    | { readonly song: Song; readonly orbits: Orbits; feels: ReadonlyMap<Where, Pick<Ring, "feel">> }
+    | null = null;
 
   #stage: Stage = { width: 800, height: 600, top: 64, bottom: 100 };
-  readonly #calm = matchMedia("(prefers-reduced-motion: reduce)");
+  readonly #calm: Calm;
+
+  /** `calm` says whether everything should be where it's going straight away, for anyone who doesn't want motion. */
+  constructor(calm: Calm) {
+    this.#calm = calm;
+  }
 
   resize(stage: Stage): void {
     this.#stage = stage;
@@ -127,7 +136,7 @@ export class Layout {
   }
 
   /** The ring you're at, or null when no ring is close enough. */
-  get near(): Id | null {
+  get near(): Where | null {
     return this.#near;
   }
   /** Whether you're close enough to a ring for it to have gathered everything it's wired to. */
@@ -135,11 +144,11 @@ export class Layout {
     return this.#near !== null && this.#fullness(this.#near) >= ARRIVED && this.gathering(this.#near) > 0.4;
   }
   /** How big a ring is, where 1 is how big it is when you go to it. */
-  #fullness(id: Id): number {
+  #fullness(id: Where): number {
     return (this.ring(id)?.r ?? 0) / this.reach;
   }
   /** How strongly a ring has gathered what it's wired to, from 0 to 1. */
-  gathering(id: Id): number {
+  gathering(id: Where): number {
     return this.#pulls.get(id)?.strength ?? 0;
   }
   /** How much of the sky has given way to the rings that have gathered things. */
@@ -151,7 +160,7 @@ export class Layout {
     return this.#docked;
   }
 
-  ring(id: Id): Shown | undefined {
+  ring(id: Where): Shown | undefined {
     return this.#shown.get(id);
   }
   /** Every effect on a line, where you see it. */
@@ -159,20 +168,20 @@ export class Layout {
     return this.#hung;
   }
   /** The ring that keeps this one to itself, if one does. */
-  keeper(id: Id): Id | undefined {
+  keeper(id: Where): Where | undefined {
     return this.#homes.get(id)?.within;
   }
   /** What you can see of a thing: the thing itself, or the ring it's still inside. */
-  cover(id: Id): Id {
+  cover(id: Where): Where {
     const keeper = this.keeper(id);
     return keeper === undefined || this.ring(id)?.out === 1 ? id : this.cover(keeper);
   }
   /** Whether a ring is close enough to write in. Further away it's something to go to. */
-  within(id: Id): boolean {
+  within(id: Where): boolean {
     return id === this.#near && (this.ring(id)?.r ?? 0) >= Math.min(130, this.reach * 0.95);
   }
   /** Whether a thing has left its own place to be beside the ring you're at. */
-  away(id: Id): boolean {
+  away(id: Where): boolean {
     if (id === CORE) return this.#docked > 0.5;
     return this.#visiting.has(id);
   }
@@ -183,12 +192,12 @@ export class Layout {
     return this.#sky && { middle: this.#over({ x: 0, y: 0 }), scale, of: this.#sky.orbits };
   }
   /** How much a ring has started to matter, from 0 to 1. */
-  holding(id: Id): number {
+  holding(id: Where): number {
     return this.#pulls.get(id)?.hold ?? 0;
   }
 
   /** How far a ring has left its own place to sit beside one you're at, from 0 to 1. */
-  drawn(id: Id): number {
+  drawn(id: Where): number {
     return Math.max(
       0,
       ...[...this.#pulls].map(([near, { hold, seats }]) => near !== id && seats.has(id) ? hold : 0),
@@ -279,7 +288,7 @@ export class Layout {
   // ---- Looking around ---------------------------------------------------
 
   /** Go to a ring, or step back to the whole sky with null. */
-  go(id: Id | null): void {
+  go(id: Where | null): void {
     // However you were looking just now is how you'll look next time, unless you were still on the way.
     if (!this.#rest) {
       if (this.arrived) this.#closeness = this.#fullness(this.#near!);
@@ -300,9 +309,9 @@ export class Layout {
    * Come closer or step back. The place under your hand stays there, unless
    * you're on your way to a ring. Then the ring comes to the middle instead.
    */
-  zoom(by: number, at: Point, onto: Id | null = null): void {
+  zoom(by: number, at: Point, onto: Where | null = null): void {
     const { zoom } = this.#camera, { centre, reach } = this;
-    const size = this.#homes.get(this.#near ?? "")?.size ?? sizes.section;
+    const size = (this.#near === null ? undefined : this.#homes.get(this.#near))?.size ?? sizes.section;
     const next = between(zoom * by, Math.min(0.15, this.#around().zoom), Math.max(zoom, 8 * reach / size));
     const grew = next / zoom;
     const ring = onto === null || grew <= 1 ? undefined : this.#home(onto);
@@ -366,11 +375,11 @@ export class Layout {
   }
 
   /** A ring in its own place, whether or not it's there right now. */
-  #home(id: Id): Ring | undefined {
+  #home(id: Where): Ring | undefined {
     const home = this.#homes.get(id);
     return home && { ...this.#over(home), r: home.size * home.grown * this.#camera.zoom };
   }
-  #outside(id: Id): boolean {
+  #outside(id: Where): boolean {
     const ring = this.#home(id), { width, height } = this.#stage;
     if (!ring) return false;
     const { x, y, r } = ring;
@@ -382,7 +391,7 @@ export class Layout {
    * from the middle. It's at its strongest anywhere in the middle and fades
    * towards the edge, so moving between two rings trades one for the other.
    */
-  #pullOf(id: Id): { hold: number; strength: number } {
+  #pullOf(id: Where): { hold: number; strength: number } {
     const ring = this.#home(id);
     // On the way somewhere, the rings you pass don't join in.
     if (!ring || this.#rest && this.#rest.on !== id) return { hold: 0, strength: 0 };
@@ -394,8 +403,8 @@ export class Layout {
   }
 
   /** The ring that matters most from here. */
-  #strongest(): Id | null {
-    let best: Id | null = null, most = 0.01;
+  #strongest(): Where | null {
+    let best: Where | null = null, most = 0.01;
     for (const id of this.#homes.keys()) {
       const { hold, strength } = this.#pullOf(id);
       if (hold + strength > most) [best, most] = [id, hold + strength];
@@ -408,7 +417,7 @@ export class Layout {
   /** Move everything one frame closer to where it belongs. Says whether it has arrived. */
   advance(
     song: Song,
-    carried: { id: Id; at: Point } | null,
+    carried: { id: Where; at: Point } | null,
     seconds: number,
     visit: number | null = null,
   ): boolean {
@@ -472,14 +481,13 @@ export class Layout {
       this.#sky = { song, orbits: orbits(song), feels: new Map(feels) };
     }
     const { places } = this.#sky.orbits;
-    const kinds = new Map(song.things.map((thing) => [thing.id, thing.kind]));
     for (const id of this.#homes.keys()) if (!places.has(id)) this.#homes.delete(id);
     this.#places = new Map();
     for (const [id, { x, y, r, within }] of places) {
       const keeper = within === undefined ? undefined : this.#places.get(within)!;
       const place = keeper ? { x: keeper.x + x, y: keeper.y + y } : times({ x, y }, sky);
       this.#places.set(id, place);
-      const kind = kinds.get(id), seat = kind ? besides[kind] : r;
+      const kind = find(song, id)?.kind, seat = kind ? besides[kind] : r;
       const home = this.#homes.get(id);
       if (!home) {
         this.#homes.set(id, { ...place, size: r, seat, within, grown: nearer(0.2, 1, 60) });
@@ -497,7 +505,7 @@ export class Layout {
   }
 
   /** Move a ring, and everything it keeps with it. */
-  #shift(id: Id, { x, y }: Point): void {
+  #shift(id: Where, { x, y }: Point): void {
     if (!x && !y) return;
     const home = this.#homes.get(id)!;
     home.x += x;
@@ -573,7 +581,12 @@ export class Layout {
     const homes = new Map([...this.#homes.keys()].map((id) => [id, this.#home(id)!]));
     const pulls = [...this.#pulls].filter(([id]) => homes.has(id));
     // What a ring keeps goes wherever that ring goes, until you come to it for itself.
-    const settle = (id: Id, rings: ReadonlyMap<Id, Ring>, except: Id | null, holds: number): Ring => {
+    const settle = (
+      id: Where,
+      rings: ReadonlyMap<Where, Ring>,
+      except: Where | null,
+      holds: number,
+    ): Ring => {
       const home = homes.get(id)!, { within } = this.#homes.get(id)!;
       const pulling = pulls.filter(([near]) => near !== except);
       if (within === undefined) return this.#beside(id, home, pulling, rings);
@@ -614,7 +627,7 @@ export class Layout {
 
   /** Put each bead on its line. An effect that's only on one line is the bead, until you go to it. */
   #string(): void {
-    const sky = this.orbits, only = this.#sky ? alongOne(this.#sky.song) : new Map<Id, Bead>();
+    const sky = this.orbits, only = this.#sky ? alongOne(this.#sky.song) : new Map<Where, Bead>();
     this.#hung = this.#strung.flatMap((bead): Hung[] => {
       const from = this.#shown.get(bead.from), to = this.#shown.get(bead.to);
       if (!from || !to || !sky) return [];
@@ -637,7 +650,7 @@ export class Layout {
   }
 
   /** Where a ring is once everything pulling on it has had its share. */
-  #beside(id: Id, home: Ring, pulls: [Id, Pull][], rings: ReadonlyMap<Id, Ring>): Ring {
+  #beside(id: Where, home: Ring, pulls: [Where, Pull][], rings: ReadonlyMap<Where, Ring>): Ring {
     const { ring: spread } = this.#spread, { seat: size, grown } = this.#homes.get(id)!;
     const { top, bottom, height } = this.#stage, { y: middle } = this.centre;
     return pulls.reduce((now, [near, { hold, strength, seats }]) => {

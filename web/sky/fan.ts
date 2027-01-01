@@ -2,7 +2,8 @@
 import type { Stage } from "./layout.ts";
 import { between, type Ring, TAU } from "./ring.ts";
 
-export type Way = "up" | "right" | "down" | "left";
+export const ways = ["up", "right", "down", "left"] as const;
+export type Way = (typeof ways)[number];
 export const opposite: Readonly<Record<Way, Way>> = { up: "down", right: "left", down: "up", left: "right" };
 
 /** How many rings you can still tell apart around another. More than this, and they turn like a wheel. */
@@ -18,7 +19,7 @@ const LEAST = 45;
 const NEAREST = 1.4, CLOSE = 14, SEEN = 6;
 
 /** A place for a choice. One that's out of sight round a wheel has no light. */
-export interface Seat extends Ring {
+interface Seat extends Ring {
   readonly light: number;
 }
 

@@ -2,13 +2,15 @@
 // and every gain between a note and the speakers is one the song set.
 import type { Id } from "../song/model.ts";
 import type { Kits, Patch } from "../song/patch.ts";
-import { dialOf } from "../song/shape.ts";
+import { dialOf, type Lifts } from "../song/shape.ts";
 import { aside, faded } from "../song/fader.ts";
-import { type Cue, type Lane, type LaneSend, liftsAt, type Plan, VOICES } from "../song/play.ts";
-import { type Around, Chain, sane, type Sides } from "./chain.ts";
-import type { Command, Ending, Levels, Touch } from "./messages.ts";
+import { type Cue, type Lane, type LaneSend, liftsAt, type Plan, VOICES } from "../song/plan.ts";
+import type { ByHand } from "../song/byhand.ts";
+import { type Around, BLOCK, sane, Setting, type Sides } from "./block.ts";
+import { Chain } from "./chain.ts";
+import type { Command, Ending, Levels, Sounding } from "./messages.ts";
 import { Tables } from "./tables.ts";
-import { BLOCK, Voice } from "./voice.ts";
+import { Voice } from "./voice.ts";
 
 /** How long after the last of a sound there's nothing left of it, in samples. */
 const SETTLES = 4 * BLOCK;
@@ -35,35 +37,14 @@ function firstFrom(cues: readonly Cue[], step: number): number {
 /** A gain nobody could hear anything through. */
 const SILENT = 1e-6;
 
-/** A gain on its way to where the song puts it, so it never jumps. */
-class Gain {
-  now = 0;
-  goal = 0;
-  /** How much further it goes each sample. */
-  step = 0;
-  #fresh = true;
-  set(goal: number): void {
-    this.goal = goal;
-    if (this.#fresh) this.now = goal;
-    this.#fresh = false;
-  }
-  /** Be there already. Only while nothing is going through. */
-  land(): void {
-    this.now = this.goal;
-  }
-  aim(glide: number, count: number): void {
-    this.step = (this.goal - this.now) * glide / count;
-  }
-}
-
 /** One part on its way in. Its notes come together, go through its effects and into a strip. */
 class Channel {
-  /** The track it's for. One the plan no longer has rings out with no name. */
+  /** The track it's for. What you play by hand has none, and nor does one the plan no longer has. Those ring out. */
   key: string;
   readonly strip = new Float32Array(BLOCK);
   readonly sides = [this.strip];
   readonly chain: Chain;
-  readonly level = new Gain();
+  readonly level = new Setting();
   out: Bus | null = null;
   /** What a note that made room for another was doing, fading while the new one starts. */
   rest = 0;
@@ -73,8 +54,9 @@ class Channel {
     this.key = key;
     this.chain = new Chain(1, rate);
   }
-  get settled(): boolean {
-    return this.quiet >= SETTLES;
+  /** Whether all that came in has rung out. */
+  settled(around: Around): boolean {
+    return this.quiet >= SETTLES + this.chain.tail(around);
   }
 }
 
@@ -98,6 +80,8 @@ class Note {
   began = 0;
   /** How many notes started before it. */
   order = 0;
+  /** Whether it's from a song you've left, so nothing in this one is what you're hearing. */
+  left = false;
   constructor(voice: Voice, channel: Channel) {
     this.voice = voice;
     this.channel = channel;
@@ -132,22 +116,23 @@ class Press {
 /** Some of a strip on its way to another. */
 interface Sent {
   readonly to: Bus;
-  readonly level: Gain;
+  readonly level: Setting;
   /** What the song asks for, until it stops asking. */
   wanted: LaneSend | undefined;
 }
 
 /** One strip at work. Everything that comes out on it adds up here. */
 class Bus {
-  readonly id: string;
+  /** The strip it is. One from a song you've left is none of this song's. */
+  id: Id | null;
   readonly left = new Float32Array(BLOCK);
   readonly right = new Float32Array(BLOCK);
   readonly sides = [this.left, this.right];
   readonly chain: Chain;
-  readonly toLeft = new Gain();
-  readonly toRight = new Gain();
+  readonly toLeft = new Setting();
+  readonly toRight = new Setting();
   /** How much of it is heard, besides what it sends. */
-  readonly direct = new Gain();
+  readonly direct = new Setting();
   /** What it sends, by the strip it goes to. One that's gone turns down to nothing first. */
   sends: Sent[] = [];
   readonly #level: string;
@@ -158,7 +143,7 @@ class Bus {
   /** The loudest it's been on each side since anyone asked. */
   peakLeft = 0;
   peakRight = 0;
-  constructor(id: string, rate: number) {
+  constructor(id: Id, rate: number) {
     this.id = id;
     this.chain = new Chain(2, rate);
     this.#level = dialOf({ of: id, dial: "level" });
@@ -176,7 +161,7 @@ class Bus {
     this.#turn(lane.level, lane.side);
   }
   /** Go wherever shapes have moved it to, `lifts` from where it rests. */
-  ride(lifts: ReadonlyMap<string, number>, silent: boolean): void {
+  ride(lifts: Lifts): void {
     const lane = this.#lane;
     if (!lane?.moved) return;
     this.#turn(
@@ -185,11 +170,14 @@ class Bus {
     );
     for (const { level, wanted } of this.sends) {
       if (wanted) level.set(faded(wanted.level, lifts.get(wanted.dial) ?? 0));
-      if (silent) level.land();
     }
-    if (!silent) return;
+  }
+  /** Nothing is coming through, so every level can be where it's going. */
+  land(): void {
     this.toLeft.land();
     this.toRight.land();
+    this.direct.land();
+    for (const { level } of this.sends) level.land();
   }
   #turn(level: number, side: number): void {
     const angle = (side + 1) * Math.PI / 4;
@@ -198,7 +186,7 @@ class Bus {
   }
 
   /** Add a part that comes out here, at the level it's asked for. */
-  add(strip: Float32Array, level: Gain, count: number): void {
+  add(strip: Float32Array, level: Setting, count: number): void {
     const { left, right } = this;
     for (let n = 0; n < count; n++) {
       level.now += level.step;
@@ -210,9 +198,21 @@ class Bus {
   }
 }
 
+/** Each before any it sends to, or has only just stopped sending to. */
+function inOrder(buses: readonly Bus[]): Bus[] {
+  const sorted: Bus[] = [], left = new Set(buses);
+  const add = (bus: Bus) => {
+    if (!left.delete(bus)) return;
+    for (const { to } of bus.sends) add(to);
+    sorted.unshift(bus);
+  };
+  buses.forEach(add);
+  return sorted;
+}
+
 const still: Plan = {
   steps: 16,
-  tempo: 120,
+  speed: 8,
   level: 0.8,
   lanes: [],
   tracks: [],
@@ -233,14 +233,16 @@ export class Engine {
   readonly #notes: readonly Note[];
   #plan = still;
   #kits: Kits = {};
-  /** What you play by hand goes this way. */
-  readonly #hand: Channel;
   /** The channel for each of the plan's tracks. */
   #tracks: readonly Channel[] = [];
-  /** All of those, and any for a track the plan no longer has, until it has rung out. */
-  #channels: readonly Channel[];
-  /** Each comes before any it sends to. Those the plan no longer has come first, until they've rung out. */
-  #buses: Bus[] = [];
+  /** All of those, the one you last played by hand, and any others until they've rung out. */
+  #channels: readonly Channel[] = [];
+  /** Where what you last played by hand went, and the sound you played. */
+  #hand: { readonly sound: Id; readonly channel: Channel } | null = null;
+  /** The strip for each of the plan's lanes. */
+  #strips: readonly Bus[] = [];
+  /** All of those, and any the plan no longer has until they've rung out. Each comes before any it sends to. */
+  #buses: readonly Bus[] = [];
   #loop = true;
   /** The next note to start. */
   #cursor = 0;
@@ -250,7 +252,9 @@ export class Engine {
   #started = 0;
   /** How far each thing a shape moves is from where it rests. */
   readonly #lifts = new Map<string, number>();
-  readonly #level = new Gain();
+  /** Whether those stay as they were when the music stopped, so what's dying away does too. */
+  #held = false;
+  readonly #level = new Setting();
   #ears: Ear[] = [];
   #presses: Press[] = [];
   /** The last thing you heard, and what was cut short, fading while whatever is next starts. */
@@ -261,17 +265,15 @@ export class Engine {
 
   constructor(rate: number) {
     this.#rate = rate;
-    const tables = new Tables(rate);
-    this.#hand = new Channel("", rate);
-    this.#hand.level.set(1);
-    this.#channels = [this.#hand];
+    // Nothing goes there. It's only for voices that haven't had a note yet.
+    const tables = new Tables(rate), nowhere = new Channel("", rate);
     this.#notes = Array.from(
       { length: VOICES },
-      (_, i) => new Note(new Voice(rate, tables, 7919 * (i + 1)), this.#hand),
+      (_, i) => new Note(new Voice(rate, tables, 7919 * (i + 1)), nowhere),
     );
     this.#around = {
       rate,
-      step: rate * 60 / (still.tempo * 4),
+      step: rate / still.speed,
       lifts: this.#lifts,
       hear: (sound) => {
         const ear = this.#ears.find((each) => each.by === sound);
@@ -287,19 +289,20 @@ export class Engine {
     this.#restFade = Math.exp(-1 / (rate * 0.002));
   }
 
-  get voices(): number {
-    return this.#notes.reduce((sum, { voice }) => sum + (voice.active ? 1 : 0), 0);
+  /** Every note of this song you can hear, however it was played. */
+  sounding(): Sounding[] {
+    return this.#notes.flatMap(({ left, voice: { patch, life } }) =>
+      patch && !left ? [{ sound: patch.of, ...life }] : []
+    );
   }
 
   /** How loud everything has been since the last call. The next one writes over this. */
   meters(): Levels {
     const { left, right } = this.#loudest, { loud, pressed } = this.#levels;
-    // Strips the plan no longer has come before the rest.
-    const gone = this.#buses.length - this.#plan.lanes.length;
-    for (let i = gone; i < this.#buses.length; i++) {
-      const bus = this.#buses[i]!, at = 2 * (i - gone);
-      loud[at] = bus.peakLeft;
-      loud[at + 1] = bus.peakRight;
+    for (let i = 0; i < this.#strips.length; i++) {
+      const bus = this.#strips[i]!;
+      loud[2 * i] = bus.peakLeft;
+      loud[2 * i + 1] = bus.peakRight;
       bus.peakLeft = bus.peakRight = 0;
     }
     for (let i = 0; i < this.#presses.length; i++) {
@@ -320,25 +323,28 @@ export class Engine {
           this.#retune(command.kits);
           break;
         case "follow":
-          this.#change(command.plan, command.ending);
+          this.#follow(command.plan, command.ending);
+          break;
+        case "leave":
+          this.#leave();
           break;
         case "loop":
           this.#loop = command.loop;
           break;
         case "move":
-          this.#go(command.to);
+          this.#move(command.to);
           break;
         case "play":
           this.#letGo();
-          this.#go(command.from);
+          this.#move(command.from);
           this.playing = true;
+          this.#held = false;
           break;
         case "pause":
-          this.playing = false;
-          this.#letGo();
+          this.#stop();
           break;
-        case "touch":
-          this.#play(command.touch);
+        case "byHand":
+          this.#byHand(command.notes);
           break;
         default:
           command satisfies never;
@@ -346,13 +352,44 @@ export class Engine {
     }
   }
 
-  #play({ sound, piece, pitches, force, seconds, out, through }: Touch): void {
-    const hand = this.#hand, patch = this.#kits[sound]?.[piece];
-    hand.chain.through(through, hand.settled);
-    hand.out = this.#buses.findLast((each) => each.id === out) ?? null;
-    for (const { voice, channel } of this.#notes) if (voice.active && channel === hand) voice.release();
+  /**
+   * Play something by hand, with everything where the page shows it. The same sound goes the same way as last
+   * time, so its effects have heard what you played before. Anything else leaves that to ring out where it was.
+   */
+  #byHand({ sound, piece, pitches, force, seconds, out, through }: ByHand): void {
+    for (const { voice, cue } of this.#notes) if (voice.active && !cue) voice.release();
+    const patch = this.#kits[sound]?.[piece];
     if (!patch) return;
-    for (const pitch of pitches) this.#start(patch, { pitch, force }, seconds * this.#rate, hand);
+    this.#held = false;
+    const bus = this.#strips.find((each) => each.id === out) ?? null, last = this.#hand;
+    const again = last?.sound === sound && last.channel.out === bus && last.channel.chain.goes(through);
+    const channel = again ? last.channel : new Channel("", this.#rate);
+    channel.level.set(1);
+    channel.chain.through(through, channel.settled(this.#around));
+    channel.out = bus;
+    this.#hand = { sound, channel };
+    if (!again) this.#channels = [...this.#channels.filter((each) => each.key || this.#needs(each)), channel];
+    for (const pitch of pitches) this.#start(patch, { pitch, force }, seconds * this.#rate, channel);
+  }
+
+  /** Whether there's more to come of a channel that isn't for any track. */
+  #needs(channel: Channel): boolean {
+    return channel === this.#hand?.channel || !channel.settled(this.#around);
+  }
+
+  /** What's sounding rings out as it was. All it shares with the next song is that one's level and speed. */
+  #leave(): void {
+    const { level, speed } = this.#plan;
+    this.#stop();
+    this.#hand = null;
+    this.#follow({ ...still, level, speed }, "ring");
+    this.#kits = {};
+    for (const bus of this.#buses) bus.id = null;
+    for (const note of this.#notes) {
+      note.left = true;
+      note.visit = "";
+      note.cue = null;
+    }
   }
 
   /** Notes already sounding move to the new version of their sound. */
@@ -373,8 +410,8 @@ export class Engine {
     this.#kits = next;
   }
 
-  #change(plan: Plan, ending: Ending): void {
-    this.#around.step = this.#rate * 60 / (plan.tempo * 4);
+  #follow(plan: Plan, ending: Ending): void {
+    this.#around.step = this.#rate / plan.speed;
     this.#presses = plan.compressors.map((id) =>
       this.#presses.find((each) => each.id === id) ?? new Press(id)
     );
@@ -383,27 +420,26 @@ export class Engine {
       ear.hears = wanted.hears;
       return ear;
     });
-    const buses = this.#route(plan.lanes), before = this.#channels, hand = this.#hand;
-    if (hand.out) hand.out = buses.find((each) => each.id === hand.out!.id) ?? hand.out;
-    const notes = this.#notes.filter(({ voice, channel }) => voice.active && channel !== hand);
+    const buses = this.#route(plan.lanes), before = this.#channels;
+    const notes = this.#notes.filter(({ voice, cue }) => voice.active && cue);
     const wanted = new Map(
       plan.tracks.flatMap(({ key, visits }) => visits.map((each) => [each, key] as const)),
     );
-    const kept = this.#follow(notes, wanted);
+    const kept = this.#carry(notes, wanted);
     const tracks = plan.tracks.map((track) => {
       const channel = kept.get(track.key) ?? new Channel(track.key, this.#rate);
       channel.key = track.key;
       channel.level.set(track.level);
-      channel.chain.through(track.through, channel.settled);
+      channel.chain.through(track.through, channel.settled(this.#around));
       channel.out = track.out === null ? null : buses[track.out]!;
       return channel;
     });
     // One that's gone keeps its gains until the last of its notes has rung out.
-    const used = new Set([hand, ...tracks]), gone = before.filter((each) => !used.has(each) && !each.settled);
+    const gone = before.filter((each) => !tracks.includes(each) && this.#needs(each));
     for (const channel of gone) channel.key = "";
     this.#tracks = tracks;
-    this.#channels = [...used, ...gone];
-    const tempo = plan.tempo !== this.#plan.tempo;
+    this.#channels = [...tracks, ...gone];
+    const newSpeed = plan.speed !== this.#plan.speed;
     this.#plan = plan;
     this.#levels = levelsOf(plan);
     // In a shorter song the place comes round. Less than a sample past the end is only rounding, and it's about
@@ -415,14 +451,14 @@ export class Engine {
     const places = this.#places(notes, plan);
     for (const note of notes) {
       const place = places.get(note);
-      if (place) this.#settle(note, place, tempo);
+      if (place) this.#settle(note, place, newSpeed);
       // You're trying one thing after another. What the song still has goes on.
       else if (ending === "cut") this.#end(note);
       else note.voice.release();
     }
     if (ending === "ring") return;
     if (!this.playing) return this.#silence();
-    for (const note of this.#notes) if (note.voice.active && note.channel === hand) this.#end(note);
+    for (const note of this.#notes) if (note.voice.active && !note.cue) this.#end(note);
   }
 
   /**
@@ -457,7 +493,7 @@ export class Engine {
    * The channel for each track. It goes with the notes sounding on it, so when one visit gets a mix of its
    * own, what you're hearing glides there and the other visits get another. The latest note decides.
    */
-  #follow(notes: readonly Note[], wanted: ReadonlyMap<string, string>): Map<string, Channel> {
+  #carry(notes: readonly Note[], wanted: ReadonlyMap<string, string>): Map<string, Channel> {
     const goes = new Map<Channel, string>();
     for (const { channel, visit } of notes.toSorted((a, b) => a.order - b.order)) {
       const to = wanted.get(visit);
@@ -488,28 +524,28 @@ export class Engine {
       }
       for (const [to, send] of wanted) {
         if (kept.some((send) => send.to === to)) continue;
-        const level = new Gain();
         // A strip that's already sounding turns it up from nothing.
-        if (!bus.settled(around)) level.set(0);
+        const level = new Setting(bus.settled(around) ? undefined : 0);
         level.set(send.level);
         kept.push({ to, level, wanted: send });
       }
       bus.sends = kept;
     });
     const gone = before.filter((each) => !buses.includes(each) && !each.settled(around));
-    this.#buses = [...gone, ...buses];
+    this.#strips = buses;
+    this.#buses = inOrder([...buses, ...gone]);
     return buses;
   }
 
   /** Move to a step, with everything from there on still to come. */
-  #go(step: number): void {
+  #move(step: number): void {
     this.position = step;
     this.#done = step - 1e-9;
     this.#cursor = this.#next();
   }
   /** Go on with a note as a new plan has it. If that changes when it ends, hold it for as long as is left. */
-  #settle(note: Note, { cue, began }: Place, tempo: boolean): void {
-    const moved = tempo || began !== note.began || cue.length !== note.cue!.length;
+  #settle(note: Note, { cue, began }: Place, newSpeed: boolean): void {
+    const moved = newSpeed || began !== note.began || cue.length !== note.cue!.length;
     note.cue = cue;
     note.began = began;
     if (moved) note.voice.hold((began + cue.length - this.position) * this.#around.step);
@@ -526,6 +562,13 @@ export class Engine {
     return firstFrom(this.#plan.cues, this.#done);
   }
 
+  /** Stop playing, and let what's sounding ring out. */
+  #stop(): void {
+    if (this.playing) this.#held = true;
+    this.playing = false;
+    this.#letGo();
+  }
+
   #letGo(): void {
     for (const { voice } of this.#notes) if (voice.active) voice.release();
   }
@@ -535,11 +578,13 @@ export class Engine {
     for (const { voice } of this.#notes) voice.stop();
     for (const channel of this.#channels) {
       channel.chain.clear();
+      channel.level.land();
       channel.rest = 0;
       channel.quiet = Infinity;
     }
     for (const bus of this.#buses) {
       bus.chain.clear();
+      bus.land();
       bus.quiet = Infinity;
     }
     this.#rest.left = this.#last.left;
@@ -565,10 +610,12 @@ export class Engine {
       this.#end(note);
     }
     note.voice.start(patch, pitch, force, gate);
+    channel.quiet = 0;
     note.channel = channel;
     note.visit = visit;
     note.cue = cue;
     note.began = cue?.at ?? 0;
+    note.left = false;
     note.order = this.#started++;
   }
 
@@ -583,13 +630,12 @@ export class Engine {
   /** Start what is due now, and say how far to render before the next change. */
   #until(most: number): number {
     if (!this.playing || this.#plan.steps <= 0) return most;
-    const perSample = this.#plan.tempo * 4 / 60 / this.#rate;
+    const perSample = 1 / this.#around.step;
     const { cues, tracks, steps } = this.#plan;
     if (this.position >= steps - perSample / 2) {
       if (!this.#loop) {
-        this.playing = false;
-        this.#go(0);
-        this.#letGo();
+        this.#stop();
+        this.#move(0);
         return most;
       }
       this.#comeRound(steps);
@@ -609,10 +655,17 @@ export class Engine {
     return count;
   }
 
-  /** Let every shape that's playing move what it moves. */
+  /** Let every shape that's playing move what it moves. A strip that's gone stays as it was. */
   #ride(): void {
-    liftsAt(this.#plan.rides, this.position, this.#lifts);
-    for (const bus of this.#buses) bus.ride(this.#lifts, bus.settled(this.#around));
+    if (this.#held) this.#held = this.#ringing();
+    if (!this.#held) liftsAt(this.#plan, this.position, this.#lifts);
+    for (const bus of this.#strips) bus.ride(this.#lifts);
+  }
+
+  #ringing(): boolean {
+    const around = this.#around;
+    return this.#channels.some((each) => !each.settled(around)) ||
+      this.#buses.some((each) => !each.settled(around));
   }
 
   #mix(left: Float32Array, right: Float32Array, from: number, count: number): void {
@@ -642,12 +695,12 @@ export class Engine {
     }
     for (const channel of this.#channels) {
       const { level, strip } = channel;
-      level.aim(glide, count);
-      if (channel.settled) {
-        level.now += level.step * count;
+      if (channel.settled(around)) {
+        level.land();
         channel.chain.wait(count, around);
         continue;
       }
+      level.aim(glide, count);
       for (let n = 0; n < count; n++) {
         strip[n]! += channel.rest;
         channel.rest *= this.#restFade;
@@ -656,10 +709,7 @@ export class Engine {
       channel.out?.add(strip, level, count);
       strip.fill(0, 0, count);
       channel.quiet += count;
-      if (channel.settled) {
-        channel.rest = 0;
-        channel.chain.rest();
-      }
+      if (channel.settled(around)) channel.rest = 0;
     }
     for (const bus of this.#buses) this.#pass(bus, left, right, from, count, glide, around);
     this.#level.set(this.#plan.level);
@@ -696,18 +746,15 @@ export class Engine {
     around: Around,
   ): void {
     const { toLeft, toRight, direct, sends } = bus, a = bus.left, b = bus.right;
+    if (bus.settled(around)) {
+      bus.chain.wait(count, around);
+      bus.land();
+      return;
+    }
     toLeft.aim(glide, count);
     toRight.aim(glide, count);
     direct.aim(glide, count);
     for (const { level } of sends) level.aim(glide, count);
-    if (bus.settled(around)) {
-      bus.chain.wait(count, around);
-      toLeft.now += toLeft.step * count;
-      toRight.now += toRight.step * count;
-      direct.now += direct.step * count;
-      for (const { level } of sends) level.now += level.step * count;
-      return;
-    }
     bus.chain.run(bus.sides, count, glide, around);
     for (let n = 0; n < count; n++) {
       a[n]! *= toLeft.now += toLeft.step;
@@ -743,6 +790,5 @@ export class Engine {
     a.fill(0, 0, count);
     b.fill(0, 0, count);
     bus.quiet += count;
-    if (bus.settled(around)) bus.chain.rest();
   }
 }

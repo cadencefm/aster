@@ -1,6 +1,7 @@
 // The compass points at what you can do next with what you're holding. It starts
 // with three ways to begin, and every thing you make adds a direction.
-import type { Desk, Option } from "../desk.ts";
+import type { Desk } from "../desk/desk.ts";
+import type { Option } from "../desk/option.ts";
 import {
   addBeat,
   addChord,
@@ -22,16 +23,12 @@ import {
   moveVisit,
   playFrom,
   playOwn,
-  remove,
-  removeChord,
-  removePart,
-  removeVisit,
   type Role,
   setHow,
   shift,
   splitChord,
-  takeOut,
   visit,
+  visitAfter,
 } from "../song/edit.ts";
 import {
   type Chords,
@@ -39,8 +36,6 @@ import {
   find,
   get,
   type Id,
-  isEffect,
-  isMaking,
   isMaterial,
   isPlayed,
   type Material,
@@ -53,16 +48,17 @@ import {
   type Song,
   soundOf,
   stretchAt,
-  users,
 } from "../song/model.ts";
-import { chordName, chordNumeral, chordTones, pitch } from "../song/pitch.ts";
+import { chordName, chordNumeral } from "../song/pitch.ts";
 import { type Turn, turned } from "../song/shape.ts";
 import { couldMove, wireTo } from "../song/shaping.ts";
-import { carried, type Chosen, isWritten, nothing, source, type Written } from "./chosen.ts";
+import { spotsOf } from "../song/visits.ts";
+import { type Chosen, chosenAfter, isWritten, source, type Written } from "./chosen.ts";
 import { type Compass, nearest, rings } from "./choices.ts";
 import { effect, putIt, waysThrough } from "./effects.ts";
 import { mixer } from "./mixer.ts";
 import { moving } from "./moving.ts";
+import { taking } from "./taking.ts";
 import { workshop } from "./workshop.ts";
 
 export function compass(desk: Desk): Compass {
@@ -209,13 +205,13 @@ function picked(desk: Desk, thing: Written, chosen: Chosen): Compass {
   const long = slice && slice.long <= steps ? slice.long : undefined;
   const next = again(song, id, notes, long);
   if (next) {
-    const longer = source(next.song, get(next.song, thing.id, thing.kind) as Written).steps > steps;
+    const longer = source(next.song, get(next.song, thing.id, isWritten)).steps > steps;
     points.right = {
       label: longer ? "Again, twice as long" : "Again",
       act: () => {
         if (!desk.keep(() => next.song)) return;
         // Hold the copy, so you can keep going round.
-        const on = longer ? undefined : long, copy = carried(song, thing, chosen, next, on ?? 0);
+        const on = longer ? undefined : long, copy = chosenAfter(song, thing, chosen, next, on ?? 0);
         desk.look.chosen = on === undefined ? { ...copy, slice: null } : copy;
       },
     };
@@ -228,7 +224,7 @@ function material(desk: Desk, thing: Material): Compass {
   if (isWritten(thing) && chosen.notes.length) return picked(desk, thing, chosen);
   const points: Compass = { down: intoSection(desk, thing) };
   if (thing.kind === "chords" && item !== null && thing.chords[item]) {
-    const chord = thing.chords[item];
+    const chord = thing.chords[item], out = taking(desk);
     return {
       up: {
         label: chord.seventh ? "Three notes" : "Add the seventh",
@@ -236,11 +232,7 @@ function material(desk: Desk, thing: Material): Compass {
       },
       left: { label: "Split in two", act: () => desk.keep((song) => splitChord(song, thing.id, item)) },
       right: nextChord(desk, thing, item),
-      ...(thing.chords.length > 1
-        ? {
-          down: { label: "Take it out", act: () => desk.keep((song) => removeChord(song, thing.id, item)) },
-        }
-        : {}),
+      ...(out && "act" in out ? { down: { ...out, label: "Take it out" } } : {}),
     };
   }
   switch (thing.kind) {
@@ -337,19 +329,13 @@ function material(desk: Desk, thing: Material): Compass {
   return points;
 }
 
-/** Play one chord by itself. */
-export function strum(desk: Desk, chords: Id, item: number): void {
-  const { song } = desk.book, thing = get(song, chords, "chords");
-  desk.hear(chords, chordTones(thing.chords[item]!).map((tone) => pitch(song, tone, thing.octave)), 0.7);
-}
-
 /** What a part could play from a bar onwards. */
 function fromHere(desk: Desk, thing: Section, part: Part, bar: number): Option {
   const { song } = desk.book, at = { section: thing.id, part: part.id, visit: desk.look.visit ?? undefined };
   const { plays: now } = part.stretches[stretchAt(part, bar)]!;
   /** What it's heard through. For a shape, that's whatever it moves. */
   const through = (id: Id): Id[] => {
-    const each = find(song, id) as Material;
+    const each = get(song, id, isMaterial);
     return each.kind === "shape" ? each.moves.map(({ of }) => of) : [soundOf(song, each)];
   };
   const already = new Set(playedBy(part).flatMap(through));
@@ -364,7 +350,7 @@ function fromHere(desk: Desk, thing: Section, part: Part, bar: number): Option {
   const own = (id: Id) => () => {
     const made = playOwn(song, at, bar, id);
     return {
-      label: `One like ${find(song, id)!.name}`,
+      label: `One like ${get(song, id).name}`,
       song: made.song,
       shows: made.id,
       goes: made.id,
@@ -395,14 +381,14 @@ function section(desk: Desk, thing: Section): Compass {
     const change = (what: Parameters<typeof changePart>[3]) => () =>
       desk.keep((song) => changePart(song, thing.id, part.id, what, at ?? undefined));
     const { plays } = now.stretches[stretchAt(now, bar)]!;
-    const heard = playedBy(now).map((id) => find(song, id)!).filter(isPlayed);
+    const heard = playedBy(now).map((id) => get(song, id)).filter(isPlayed);
     const pitched = heard.some(({ kind }) => kind !== "beat");
     const octaves = [["An octave up", now.octave + 1], ["An octave down", now.octave - 1]] as const;
     const here = { section: thing.id, part: part.id, ...(at === null ? {} : { visit: at }) };
     return {
       up: fromHere(desk, thing, now, bar),
       left: { label: now.silent ? "Let it play" : "Silence it", act: change({ silent: !now.silent }) },
-      ...(plays ? { right: { label: `Open ${find(song, plays)!.name}`, act: () => desk.go(plays) } } : {}),
+      ...(plays ? { right: { label: `Open ${get(song, plays).name}`, act: () => desk.go(plays) } } : {}),
       ...(heard[0]
         ? {
           down: {
@@ -428,13 +414,12 @@ function section(desk: Desk, thing: Section): Compass {
     !holds(song, thing, each.id) &&
     !song.things.some((other) => other.kind === "follow" && other.phrase === each.id)
   );
-  const last = song.visits.findLastIndex((each) => each.section === thing.id);
+  const heard = spotsOf(song, thing.id), next = visitAfter(song, thing.id);
   const points: Compass = {
     up: {
-      label: song.visits.some((each) => each.section === thing.id) ? "Play it again" : "Add it to the song",
+      label: heard.length ? "Play it again" : "Add it to the song",
       act: () => {
-        desk.keep((song) => visit(song, thing.id, last < 0 ? song.visits.length : last + 1));
-        desk.go(thing.id, { visit: last < 0 ? desk.book.song.visits.length - 1 : last + 1 });
+        if (desk.keep((song) => visit(song, thing.id, next))) desk.go(thing.id, { visit: next });
       },
     },
     right: {
@@ -458,7 +443,7 @@ function section(desk: Desk, thing: Section): Compass {
           },
         ]),
     },
-    down: { label: "Go to the core", act: () => desk.go(CORE, { item: at ?? Math.max(0, last) }) },
+    down: { label: "Go to the core", act: () => desk.go(CORE, { item: at ?? heard.at(-1)?.index ?? 0 }) },
   };
   const bring = (ids: readonly Id[]) => ids.reduce((next, id) => bringIn(next, thing.id, id), song);
   const over = chordsIn(song, thing.id)?.name;
@@ -511,39 +496,4 @@ function core(desk: Desk): Compass {
     ...(at > 0 ? { left: { label: "Earlier", act: shift(at - 1) } } : {}),
     ...(at < song.visits.length - 1 ? { right: { label: "Later", act: shift(at + 1) } } : {}),
   };
-}
-
-/** Take away what you're holding: the chosen thing inside a ring, or the ring itself. */
-export function takeAway(desk: Desk): void {
-  const { look } = desk, { song } = desk.book;
-  if (look.near === null) return;
-  const { item } = look;
-  if (look.near === CORE) {
-    if (item === null) return;
-    desk.keep((song) => removeVisit(song, item));
-    look.item = desk.book.song.visits.length ? Math.min(item, desk.book.song.visits.length - 1) : null;
-    if (look.item === null) desk.go(null);
-    return;
-  }
-  const thing = find(song, look.near)!;
-  if (isWritten(thing) && look.chosen.notes.length) {
-    desk.keep((song) => takeOut(song, source(song, thing).id, look.chosen.notes));
-    look.chosen = nothing;
-  } else if (thing.kind === "chords" && item !== null) {
-    desk.keep((song) => removeChord(song, thing.id, item));
-    look.item = null;
-  } else if (thing.kind === "section" && item !== null) {
-    desk.keep((song) => removePart(song, thing.id, thing.parts[item]!.id));
-    look.item = null;
-  } else {
-    const before = song.things.length;
-    desk.keep((song) => remove(song, thing.id));
-    if (desk.book.song === song) return;
-    // Without a wave or a filter you're still working on the sound it was in.
-    desk.go(isMaking(thing) || isEffect(thing) ? users(song, thing.id)[0] ?? null : null);
-    const others = before - desk.book.song.things.length - 1;
-    desk.say(
-      `Removed ${thing.name}${others > 0 ? ` and ${others} that needed it` : ""}. Undo brings it back.`,
-    );
-  }
 }

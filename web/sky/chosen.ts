@@ -1,8 +1,18 @@
 // The notes or hits you've chosen in a ring, and the handles they show. The
 // hands and the painter both read this, so a handle is always where you see it.
 import type { Moved } from "../song/edit.ts";
-import { type Beat, type Follow, get, type Phrase, type Song, type Thing } from "../song/model.ts";
-import { cycle, type Strike, strikes } from "../song/play.ts";
+import {
+  type Beat,
+  find,
+  type Follow,
+  get,
+  type Id,
+  oneOf,
+  type Phrase,
+  type Song,
+  type Thing,
+} from "../song/model.ts";
+import { cycle, type Strike, strikes } from "../song/strikes.ts";
 import { apart, between, on, outOf, outOfPiece, type Point, type Ring, type Span } from "./ring.ts";
 
 /** A ring you write single notes or hits in. */
@@ -19,8 +29,18 @@ export interface Chosen {
 
 export const nothing: Chosen = { notes: [], lead: null, slice: null };
 
-export function isWritten(thing: Thing | undefined): thing is Written {
-  return thing?.kind === "phrase" || thing?.kind === "follow" || thing?.kind === "beat";
+export const isWritten = oneOf<Written>({ phrase: true, follow: true, beat: true });
+
+/** How many notes or hits are written in a thing. */
+function written(song: Song, thing: Thing | undefined): number {
+  if (!isWritten(thing)) return 0;
+  const from = source(song, thing);
+  return (from.kind === "beat" ? from.hits : from.notes).length;
+}
+
+/** Notes are chosen by their place in the list, so once one is added or taken away you've let go of them. */
+export function stillChosen(chosen: Chosen, id: Id, song: Song, before: Song): Chosen {
+  return written(song, find(song, id)) === written(before, find(before, id)) ? chosen : nothing;
 }
 
 /** What you're really writing in. A follow writes in its melody. */
@@ -79,7 +99,7 @@ export function leading(song: Song, thing: Written, { lead }: Chosen): Strike | 
 }
 
 /** What you've chosen once its notes have moved or been played again, this many steps later. */
-export function carried(
+export function chosenAfter(
   song: Song,
   thing: Written,
   chosen: Chosen,
@@ -87,7 +107,7 @@ export function carried(
   later: number,
 ): Chosen {
   const lead = leading(song, thing, chosen), { slice } = chosen;
-  const now = get(next, thing.id, thing.kind) as Written, steps = cycle(next, now);
+  const now = get(next, thing.id, isWritten), steps = cycle(next, now);
   const to = (at: number) => (((at + later) % steps) + steps) % steps;
   return {
     notes,

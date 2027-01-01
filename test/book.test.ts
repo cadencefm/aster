@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
-import { Book } from "../web/book.ts";
-import { Pocket, Shelf } from "../web/shelf.ts";
-import { addPhrase, emptySong, NEW, rename, title } from "../web/song/edit.ts";
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
+import { Book } from "../web/desk/book.ts";
+import { Pocket, Shelf } from "../web/desk/shelf.ts";
+import { addPhrase, emptySong, NEW } from "../web/song/edit.ts";
 import { firstLight } from "../web/song/example.ts";
 import { read, write } from "../web/song/file.ts";
-import { limits, type Song } from "../web/song/model.ts";
-import { unused } from "../web/song/things.ts";
+import { limits, once, type Song } from "../web/song/model.ts";
+import { rename, title, unused } from "../web/song/things.ts";
+import { partId, thingId } from "./ids.ts";
 
 /** Somewhere to keep things, as a browser has. It can be full. */
 class Drawer extends Pocket {
@@ -213,14 +216,14 @@ Deno.test("a pull that would ask for more notes than can be played stops, and no
   const part = { level: 1, through: [], octave: 0, silent: false };
   const parts = Array.from({ length: limits.parts }, (_, i) => ({
     ...part,
-    id: `part${i}`,
+    id: partId(`part${i}`),
     stretches: [{ from: 0, plays: tune.id }],
   }));
   const full = (bars: number): Song => ({
     ...kept,
     things: [
       ...kept.things.map((each) => each === tune ? { ...tune, steps: 1, notes } : each),
-      { kind: "section", id: "section1", name: "Verse", bars, parts },
+      { kind: "section", id: thingId("section1"), name: "Verse", bars, parts },
     ],
   });
   book.change(() => full(1));
@@ -263,7 +266,7 @@ Deno.test("a song there was no room for is kept as soon as there is, whichever y
   book.filed(first);
   assert.equal(book.unkept, undefined);
   book.undo();
-  assert.equal(book.song, first);
+  assert.deepEqual(book.song, first);
   add(book, "Second");
   assert.equal(book.unkept, book.song);
   const second = book.song;
@@ -451,24 +454,28 @@ Deno.test("a song in a file is safe for as long as it's just as it is there", ()
   }
 });
 
-Deno.test("the page hears about every song you see, and whether it's another one", () => {
-  const heard: [string, boolean][] = [], shelf = new Shelf(new Drawer(), new Drawer());
-  const book = new Book(shelf, ({ name }, another) => heard.push([name, another]), assert.fail);
+Deno.test("the page hears about every song you see, and what it was before unless it's another one", () => {
+  const heard: [string, number | null][] = [], shelf = new Shelf(new Drawer(), new Drawer());
+  const book = new Book(
+    shelf,
+    ({ name }, before) => heard.push([name, before && names(before).length]),
+    assert.fail,
+  );
   const hears = (what: () => void) => {
     heard.length = 0;
     what();
     return heard.at(-1);
   };
-  assert.deepEqual(hears(() => book.restore()), ["New song", true]);
-  assert.deepEqual(hears(() => add(book, "First")), ["New song", false]);
-  assert.deepEqual(hears(() => book.begin(emptySong("Another"))), ["Another", true]);
-  assert.deepEqual(hears(() => add(book, "Second")), ["Another", false]);
-  assert.deepEqual(hears(() => book.undo()), ["Another", false]);
-  assert.deepEqual(hears(() => book.undo()), ["New song", true]);
-  assert.deepEqual(hears(() => book.redo()), ["Another", true]);
-  assert.deepEqual(hears(() => book.open(shelf.places()[1]!)), ["New song", true]);
-  assert.deepEqual(hears(() => book.remove()), ["New song", true]);
-  assert.deepEqual(hears(() => book.undo()), ["New song", false]);
+  assert.deepEqual(hears(() => book.restore()), ["New song", null]);
+  assert.deepEqual(hears(() => add(book, "First")), ["New song", 0]);
+  assert.deepEqual(hears(() => book.begin(emptySong("Another"))), ["Another", null]);
+  assert.deepEqual(hears(() => add(book, "Second")), ["Another", 0]);
+  assert.deepEqual(hears(() => book.undo()), ["Another", 1]);
+  assert.deepEqual(hears(() => book.undo()), ["New song", null]);
+  assert.deepEqual(hears(() => book.redo()), ["Another", null]);
+  assert.deepEqual(hears(() => book.open(shelf.places()[1]!)), ["New song", null]);
+  assert.deepEqual(hears(() => book.remove()), ["New song", null]);
+  assert.deepEqual(hears(() => book.undo()), ["New song", 0]);
 });
 
 Deno.test("a song there was no room for still says so once a newer Aster has its place", () => {
@@ -837,4 +844,38 @@ Deno.test("whatever two tabs do, everything you kept is in the browser or an und
     }
     assert.equal(kept.size, 0, `two tabs lost ${kept.size} of what was kept, from seed ${seed}`);
   }
+});
+
+Deno.test("undo remembers every song, and not all that was worked out from them", async () => {
+  setFlagsFromString("--expose-gc");
+  const tidy = runInNewContext("gc") as () => void;
+  const notes = once((_: Song) => ({ list: [] })), made: WeakRef<object>[] = [];
+  const pockets = [new Pocket(), new Pocket()] as const;
+  const book = new Book(new Shelf(...pockets), (song) => made.push(new WeakRef(notes(song))), assert.fail);
+  for (let i = 0; i < 20; i++) add(book, `m${i}`);
+  // What you've only just made is never tidied away.
+  await new Promise((done) => setTimeout(done));
+  tidy();
+  const left = made.filter((each) => each.deref()).length;
+  assert(left <= 1, `${left} are still here`);
+  for (let i = 0; i < 20; i++) book.undo();
+  assert.deepEqual(names(book.song), []);
+});
+
+Deno.test("a scroll you haven't finished can be undone, and there's nothing left to redo", () => {
+  const { book } = new Browser().tab();
+  add(book, "First");
+  add(book, "Second");
+  book.undo();
+  book.undo();
+  assert.deepEqual([book.canUndo, book.canRedo], [false, true]);
+  const before = book.song, draft = book.draft("keep");
+  assert.deepEqual([book.canUndo, book.canRedo], [false, true], "it hasn't done anything yet");
+  draft.show({ ...before, tempo: 91 });
+  assert.deepEqual([book.canUndo, book.canRedo], [true, false]);
+  book.undo();
+  assert.deepEqual(book.song, before);
+  const dropped = book.draft();
+  dropped.show({ ...before, tempo: 92 });
+  assert.equal(book.canUndo, false, "what you're only trying goes back by itself");
 });

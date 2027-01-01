@@ -1,9 +1,10 @@
 // Turning music into places on a ring and back. Drawing and touch share these,
 // so what you see is what you can hold.
 import type { Filter, Material, Section, Song, Thing, Wave, WaveShape } from "../song/model.ts";
-import { get } from "../song/model.ts";
-import { cycle, strikes } from "../song/play.ts";
+import { get, limits } from "../song/model.ts";
+import { cycle, strikes } from "../song/strikes.ts";
 import { heardAt, swingOf, writtenAt } from "../song/swing.ts";
+import { fromDb, upFrom } from "../song/decibels.ts";
 
 export const TAU = 2 * Math.PI;
 
@@ -110,7 +111,7 @@ export function band(count: number, index: number): { inner: number; outer: numb
   return { inner: outer - height * 0.86, outer };
 }
 
-export function bandAt(count: number, out: number): number | undefined {
+function bandAt(count: number, out: number): number | undefined {
   for (let i = 0; i < count; i++) {
     const { inner, outer } = band(count, i);
     if (out >= inner - 0.01 && out <= outer + 0.02) return i;
@@ -158,7 +159,7 @@ export function secondsFor(turn: number, kind: keyof typeof shares): number {
   return low * (high / low) ** between((turn / most - 0.06) / 0.94);
 }
 
-export interface Life {
+interface Life {
   readonly rise: number;
   readonly fall: number;
   readonly hold: number;
@@ -173,19 +174,17 @@ export function lifeOf(envelope: Life): { top: number; held: number; off: number
   return { top, held, off, end: off + share(envelope.tail, "tail") };
 }
 
-const DROP = Math.log(1000);
-
 /** The envelope's height at a turn round the ring. */
 export function heightAt(envelope: Life, turn: number): number {
   const { top, held, off, end } = lifeOf(envelope);
   if (turn < 0 || turn >= end) return 0;
   if (turn < top) return turn / top;
   if (turn < held) {
-    return envelope.hold + (1 - envelope.hold) * Math.exp(-DROP * ((turn - top) / (held - top)) ** 1.6);
+    return envelope.hold + (1 - envelope.hold) * Math.exp(-FALL * ((turn - top) / (held - top)) ** 1.6);
   }
   if (turn < off) return envelope.hold;
   const from = envelope.hold > 0.001 ? envelope.hold : 0;
-  return from * Math.exp(-DROP * (turn - off) / (end - off));
+  return from * Math.exp(-FALL * (turn - off) / (end - off));
 }
 
 /** Where a note of this age is on the ring, given how long it's held. */
@@ -231,15 +230,19 @@ export const swingOut = (value: number) => LEVEL + SWING * value;
 export const LEVEL_OUT = LEVEL;
 const REACH = 0.3, SOFTEST = 30;
 /** How far out a drive's ceiling is, by how loud it is. */
-export const ceilingOut = (level: number) =>
-  LEVEL + REACH * between(1 + Math.log10(Math.max(1e-6, level)) * 20 / SOFTEST, 0.08);
+export const ceilingOut = (level: number) => LEVEL + REACH * Math.max(0.08, upFrom(SOFTEST, level));
 export const ceilingAt = (out: number) => {
   const height = between((out - LEVEL) / REACH);
-  return height <= 0.08 ? 0 : 10 ** ((height - 1) * SOFTEST / 20);
+  return height <= 0.08 ? 0 : fromDb((height - 1) * SOFTEST);
 };
+/** It begins just past the top and ends just before it. */
+const FIRST = 0.03, LAST = 0.97;
+/** How far back from its loud end somewhere is, from 0 to 1. */
+const backAt = (turn: number) => between((LAST - turn) / (LAST - FIRST));
+const [, MOST_PUSH] = limits.push;
 /** Where on the way round a drive starts to go flat. The harder it's pushed, the sooner. */
-export const flatTurn = (push: number) => 0.97 - 0.94 * push / 48;
-export const pushFor = (turn: number) => between((0.97 - turn) / 0.94) * 48;
+export const flatTurn = (push: number) => mix(LAST, FIRST, push / MOST_PUSH);
+export const pushFor = (turn: number) => backAt(turn) * MOST_PUSH;
 
 // A compressor's ring goes from quiet to loud too, and how far out it is says how
 // much gets through. Whatever it holds down bends in from the rim.
@@ -247,8 +250,10 @@ export const THROUGH_OUT = 0.88;
 const HELD_OUT = 0.44, MOST_HELD = 40;
 export const heldOut = (held: number) => mix(THROUGH_OUT, HELD_OUT, between(held / MOST_HELD));
 export const heldAt = (out: number) => between((THROUGH_OUT - out) / (THROUGH_OUT - HELD_OUT)) * MOST_HELD;
+const [QUIETEST_START] = limits.over;
 /** Where on the way round something this loud is, in dB. */
-export const loudTurn = (loud: number) => flatTurn(between(-loud / 48) * 48);
+export const loudTurn = (loud: number) => mix(LAST, FIRST, between(loud / QUIETEST_START));
+export const loudFor = (turn: number) => mix(0, QUIETEST_START, backAt(turn));
 
 export function shapeAt(shape: WaveShape, turn: number): number {
   const t = turn - Math.floor(turn);

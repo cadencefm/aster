@@ -1,9 +1,8 @@
 // The rings of sounds and what they're made from. Round is one note's life, or
 // one turn of it for a wave, and out is always more: louder, brighter, higher.
+import { flatten, heldBack } from "../song/curves.ts";
 import { faded } from "../song/fader.ts";
 import { dialOf } from "../song/shape.ts";
-import { heldBack } from "../sound/compressor.ts";
-import { flatten } from "../sound/drive.ts";
 import {
   clamp,
   type Compressor,
@@ -20,7 +19,6 @@ import {
   type Sound,
   type Wave,
 } from "../song/model.ts";
-import { notesThrough, type Sounding } from "../song/play.ts";
 import { colour, type Look, type Moment } from "./look.ts";
 import { INK, LIVE, type Pen, sheer } from "./pen.ts";
 import {
@@ -34,6 +32,7 @@ import {
   LEVEL_OUT,
   lifeOf,
   lifeTurn,
+  loudFor,
   loudOut,
   loudTurn,
   mix,
@@ -41,13 +40,15 @@ import {
   openest,
   outOfPiece,
   type Point,
-  pushFor,
   type Ring,
   shapeAt,
   swingOut,
   THROUGH_OUT,
   waveAt,
 } from "./ring.ts";
+import { fromDb, inDb } from "../song/decibels.ts";
+import type { Sounding } from "../sound/messages.ts";
+import { counted, decimal, squeeze } from "./amounts.ts";
 
 interface Scene {
   readonly pen: Pen;
@@ -132,9 +133,8 @@ function trace(
 }
 
 /** Every note going through a sound, or through every sound that uses a thing. */
-function notes({ song, moment }: Scene, thing: Sound | Making): Sounding[] {
-  if (!moment.playing) return [];
-  return runsIn(song, thing.id).flatMap((id) => notesThrough(song, moment.struck, id));
+function notes({ song, moment }: Scene, thing: Sound | Making): readonly Sounding[] {
+  return runsIn(song, thing.id).flatMap((id) => moment.sounding.get(id) ?? []);
 }
 
 function dots(
@@ -143,9 +143,9 @@ function dots(
   life: Envelope,
   out: (turn: number) => number,
 ) {
-  for (const { age, gate } of notes) {
-    if (age > gate + life.tail) continue;
-    const turn = lifeTurn(life, age, gate), p = on(ring, turn, out(turn));
+  for (const { age, held } of notes) {
+    if (age > held + life.tail) continue;
+    const turn = lifeTurn(life, age, held), p = on(ring, turn, out(turn));
     pen.glow(p, mix(6, 18, open), LIVE, 0.8);
     pen.disc(p, mix(1.8, 4.5, open), LIVE);
   }
@@ -206,7 +206,7 @@ function sound(scene: Scene, thing: Sound) {
     hex,
     open,
     thing.name,
-    count > 1 ? `${count} layers` : first?.shape ?? "noise",
+    count > 1 ? counted(count, "layer") : first?.shape ?? "noise",
   );
   if (open > 0.6 && first) {
     across(pen, first, { x: ring.x, y: ring.y + ring.r * HUB * 0.62 }, 34, sheer(hex, 0.8));
@@ -227,13 +227,11 @@ function kit(scene: Scene, thing: Kit) {
     c.closePath();
     c.fillStyle = sheer(hex, mix(0.75, 0.5, open));
     c.fill();
-    if (moment.playing) {
-      const heard = notesThrough(song, moment.struck, id);
-      dots(scene, heard.filter(({ age }) => age < life.rise + life.fall), life, () => out);
-    }
+    const heard = moment.sounding.get(id) ?? [];
+    dots(scene, heard.filter(({ age }) => age < life.rise + life.fall), life, () => out);
   });
-  if (open > 0.4) pen.rows(ring, thing.sounds.map((id) => find(song, id)!.name), sheer(INK, open * 0.74));
-  pen.hub(ring, hex, open, thing.name, `${count} ${count === 1 ? "drum" : "drums"}`);
+  if (open > 0.4) pen.rows(ring, thing.sounds.map((id) => get(song, id).name), sheer(INK, open * 0.74));
+  pen.hub(ring, hex, open, thing.name, counted(count, "drum"));
 }
 
 function envelope(scene: Scene, thing: Envelope) {
@@ -248,12 +246,11 @@ function wave(scene: Scene, thing: Wave) {
   const { pen, song, look, ring, hex, open } = scene, { c } = pen;
   pen.circle(ring, swingOut(0) * ring.r, sheer(hex, mix(0.3, 0.2, open)));
   // The louder its notes are right now, the more it lights up.
-  const loud = !scene.moment.playing ? 0 : Math.max(
+  const loud = Math.max(
     0,
-    ...runsIn(song, thing.id).flatMap((id) => {
-      const life = get(song, get(song, id, "sound").loudness, "envelope");
-      return notesThrough(song, scene.moment.struck, id).filter(({ age, gate }) => age <= gate + life.tail)
-        .map(({ age, gate }) => heightAt(life, lifeTurn(life, age, gate)));
+    ...notes(scene, thing).map(({ sound, age, held }) => {
+      const life = get(song, get(song, sound, "sound").loudness, "envelope");
+      return heightAt(life, lifeTurn(life, age, held));
     }),
   );
   c.beginPath();
@@ -271,7 +268,7 @@ function wave(scene: Scene, thing: Wave) {
 }
 
 /** How fast a wave goes, against the note that plays it. */
-export function times(ratio: number): string {
+function times(ratio: number): string {
   if (ratio === 1) return "at the note";
   const shown = Number(ratio.toFixed(2));
   return ratio < 1 ? `${shown} of the note` : `${shown} times the note`;
@@ -353,8 +350,7 @@ function drive({ pen, moment, ring, hex, open }: Scene, { id, name, push, edge, 
   const waves = open > 0.3 ? WAVES : 7, slices = waves * 24;
   // The wave is as it's pushed right now. The knob stays where you put it.
   const now = clamp(push + (moment.lifts.get(id) ?? 0), ...limits.push);
-  const pushed = (turn: number) =>
-    10 ** ((now - QUIET * (1 - turn)) / 20) * Math.sin(turn * waves * 2 * Math.PI);
+  const pushed = (turn: number) => fromDb(now - QUIET * (1 - turn)) * Math.sin(turn * waves * 2 * Math.PI);
   c.beginPath();
   trace(pen, ring, 0, 1, (turn) => LEVEL_OUT + top * flatten(pushed(turn), edge), slices);
   trace(pen, ring, 1, 0, () => LEVEL_OUT, slices);
@@ -372,7 +368,7 @@ function drive({ pen, moment, ring, hex, open }: Scene, { id, name, push, edge, 
     }
     pen.knob(ring, flatTurn(push), ceilingOut(level), "Goes flat", hex, alpha);
   }
-  pen.hub(ring, hex, open, name, push < 0.25 ? "not pushed" : `pushed ${Math.round(push)} dB`);
+  pen.hub(ring, hex, open, name, push < 0.05 ? "not pushed" : `pushed ${decimal(push)} dB`);
 }
 
 /** Where a filter's own brightness is held, clear of the place it opens to. */
@@ -384,8 +380,8 @@ function compressor({ pen, song, moment, ring, hex, open }: Scene, thing: Compre
   const { c } = pen, { name, over, ratio, by } = thing;
   // The curve starts wherever a shape has moved it to. The knobs stay where you put them.
   const start = clamp(over + (moment.lifts.get(thing.id) ?? 0), ...limits.over);
-  const outAt = (turn: number) => heldOut(heldBack(-pushFor(turn), { over: start, ratio }));
-  const from = loudTurn(-48), to = loudTurn(0), slices = open > 0.3 ? SLICES : 40;
+  const outAt = (turn: number) => heldOut(heldBack(loudFor(turn), { over: start, ratio }));
+  const from = loudTurn(limits.over[0]), to = loudTurn(0), slices = open > 0.3 ? SLICES : 40;
   c.beginPath();
   trace(pen, ring, from, to, outAt, slices);
   trace(pen, ring, to, from, () => THROUGH_OUT, slices);
@@ -399,7 +395,7 @@ function compressor({ pen, song, moment, ring, hex, open }: Scene, thing: Compre
   const press = moment.presses.get(thing.id);
   if (press && press.loud > 0.004) {
     // It takes a moment to catch up, so the light leaves the curve and comes back to it.
-    const at = on(ring, loudTurn(20 * Math.log10(press.loud)), heldOut(press.held));
+    const at = on(ring, loudTurn(inDb(press.loud)), heldOut(press.held));
     pen.glow(at, mix(8, 26, open), hex, 0.7);
     pen.disc(at, mix(1.8, 5, open), LIVE);
   }
@@ -413,6 +409,6 @@ function compressor({ pen, song, moment, ring, hex, open }: Scene, thing: Compre
     hex,
     open,
     name,
-    by === undefined ? `${Math.round(ratio * 10) / 10} to 1` : `under ${find(song, by)!.name}`,
+    by === undefined ? squeeze(ratio) : `under ${get(song, by).name}`,
   );
 }

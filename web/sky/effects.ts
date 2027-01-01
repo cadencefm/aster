@@ -1,5 +1,6 @@
 // What the keys offer for putting things through effects.
-import type { Choice, Desk, Option } from "../desk.ts";
+import type { Desk } from "../desk/desk.ts";
+import type { Choice, Option } from "../desk/option.ts";
 import {
   addEffect,
   characters,
@@ -18,10 +19,10 @@ import { strips } from "../song/mixing.ts";
 import {
   type Compressor,
   type Effect,
-  find,
+  get,
   type Id,
   isPlayed,
-  shapesParts,
+  isShaper,
   type Song,
   type Thing,
   users,
@@ -37,16 +38,14 @@ const PUSHERS = 4;
  * one that makes room for another sound, or any that's already in the song.
  */
 export function waysThrough(song: Song, all: readonly Route[]): (() => Choice)[] {
-  const already = song.things.filter(shapesParts);
+  const already = song.things.filter(isShaper);
   const fresh = (label: string, like: Fresh) => () => {
     const made = addEffect(song, all, like);
     return { label, song: made.song, shows: made.id };
   };
   return [
     ...[...characters.drive, ...characters.compressor].map((like) => fresh(like.name, like)),
-    ...pushers(song, all).slice(0, PUSHERS).map((id) =>
-      fresh(`Duck under ${find(song, id)!.name}`, duck(id))
-    ),
+    ...pushers(song, all).slice(0, PUSHERS).map((id) => fresh(`Duck under ${get(song, id).name}`, duck(id))),
     ...already.flatMap((each) => {
       const next = () => putThrough(song, each.id, all);
       return next() === song ? [] : [() => ({ label: `${each.name}, shared`, song: next(), shows: each.id })];
@@ -87,7 +86,7 @@ export function effect(desk: Desk, thing: Effect): Compass {
               using.map((user) => () => {
                 const made = ownEffect(song, id, user);
                 return {
-                  label: find(song, user)!.name,
+                  label: get(song, user).name,
                   song: made.song,
                   shows: made.id,
                   goes: made.id,
@@ -101,7 +100,7 @@ export function effect(desk: Desk, thing: Effect): Compass {
     ...(to
       ? {
         down: {
-          label: `${to === desk.came ? "Back to" : "To"} ${find(song, to)!.name}`,
+          label: `${to === desk.came ? "Back to" : "To"} ${get(song, to).name}`,
           act: () => desk.go(to),
         },
       }
@@ -122,7 +121,7 @@ function pushing(song: Song, { id, by }: Compressor): Option | undefined {
           ? []
           : [() => ({ label: "What goes through it", song: pushedBy(song, id, null), shows: id })]),
         ...others.map((each) => () => ({
-          label: find(song, each)!.name,
+          label: get(song, each).name,
           song: pushedBy(song, id, each),
           shows: id,
         })),
@@ -134,7 +133,7 @@ function pushing(song: Song, { id, by }: Compressor): Option | undefined {
 function more(song: Song, id: Id): Option | undefined {
   const onStrips = strips(song).some(({ through }) => through.includes(id));
   const already = new Set(goingThrough(song, id));
-  const inSection = (id: Id) => users(song, id).some((user) => find(song, user)!.kind === "section");
+  const inSection = (id: Id) => users(song, id).some((user) => get(song, user).kind === "section");
   const others: readonly Thing[] = onStrips
     ? strips(song).filter(({ through }) => !through.includes(id))
     : song.things.filter((each) => isPlayed(each) && !already.has(each.id) && inSection(each.id));

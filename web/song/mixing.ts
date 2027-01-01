@@ -9,6 +9,7 @@ import {
   isPlayed,
   limits,
   once,
+  type Played,
   type Song,
   soundOf,
   type Strip,
@@ -67,16 +68,23 @@ export function returns(song: Song): readonly Strip[] {
   return strips(song).filter((strip) => !strip.hears.length);
 }
 
+/** A melody, a beat or some chords, and the first drum of its kit to come out on a strip. Any other sound is one. */
+export interface Out {
+  readonly of: Played;
+  readonly piece: number;
+}
+
 /** Every melody, beat or set of chords that comes out on a strip. A return has whatever is on its way there. */
-export function heardOn(song: Song, id: Id): Id[] {
-  const { hears } = get(song, id, "strip"), on = onlyThrough(song, id);
-  const sounds = new Set(
-    hears.length ? hears : strips(song).filter((each) => on.has(each.id)).flatMap((each) => each.hears),
-  );
-  return song.things.filter(isPlayed).filter((thing) => {
-    const sound = find(song, soundOf(song, thing))!;
-    return sounds.has(sound.id) || sound.kind === "kit" && sound.sounds.some((drum) => sounds.has(drum));
-  }).map(({ id }) => id);
+export const heardOn = (song: Song, id: Id): Id[] => outOn(song, id).map(({ of }) => of.id);
+
+/** The same, with which part of each. */
+export function outOn(song: Song, id: Id): Out[] {
+  const on = onlyThrough(song, id);
+  return song.things.filter(isPlayed).flatMap((of) => {
+    const sound = get(song, soundOf(song, of)), pieces = sound.kind === "kit" ? sound.sounds : [sound.id];
+    const piece = pieces.findIndex((_, piece) => on.has(stripOf(song, sound.id, piece)?.id ?? id));
+    return piece < 0 ? [] : [{ of, piece }];
+  });
 }
 
 /**
@@ -88,15 +96,6 @@ export function onlyThrough(song: Song, id: Id): ReadonlySet<Id> {
   // Each comes before any it sends to, so going backwards meets those first.
   for (const each of strips(song).toReversed()) if (each.sends.some(({ to }) => on.has(to))) on.add(each.id);
   return on;
-}
-
-export function changeStrip(
-  song: Song,
-  id: Id,
-  change: Partial<Pick<Strip, "level" | "side">>,
-): Song {
-  const next = { ...get(song, id, "strip"), ...change };
-  return put(song, { ...next, level: clamp(next.level, ...limits.level), side: clamp(next.side, -1, 1) });
 }
 
 /**
@@ -132,16 +131,20 @@ export function sendersTo(song: Song, id: Id): readonly Strip[] {
   return strips(song).filter(({ sends }) => sends.some(({ to }) => to === id));
 }
 
-/** Whether a strip can go. Whatever plays still has to come out somewhere, as a drum does with the rest of its kit. */
-export function canRemove(song: Song, strip: Strip): boolean {
+/**
+ * Why a strip has to stay, in words, or null if everything would still come out somewhere. A drum comes out with
+ * the rest of its kit.
+ */
+export function needsStrip(song: Song, strip: Strip): string | null {
   const left = { ...song, things: song.things.filter((each) => each.id !== strip.id) };
-  return song.things.every((each) => !("sound" in each) || comesOut(left, each.sound));
+  const needed = song.things.some((each) => "sound" in each && !comesOut(left, each.sound));
+  return needed ? `${strip.name} has to come out somewhere.` : null;
 }
 
-/** Take a strip away. A drum comes out with the rest of its kit again, and nothing sends to a return. */
+/** Take away a strip nothing needs. A drum comes out with the rest of its kit again, and nothing sends to a return. */
 export function removeStrip(song: Song, id: Id): Song {
-  const strip = get(song, id, "strip");
-  if (!canRemove(song, strip)) throw new Error(`${strip.name} has to come out somewhere.`);
+  const why = needsStrip(song, get(song, id, "strip"));
+  if (why !== null) throw new Error(why);
   const left = sendersTo(song, id).reduce((next, from) => stopSending(next, from.id, id), song);
   return prune({ ...left, things: left.things.filter((each) => each.id !== id) });
 }
@@ -153,6 +156,6 @@ export function comeOutAlone(song: Song, sound: Id): Made {
   if (from.hears.length === 1 && from.hears[0] === sound) return { song, id: from.id };
   const { level, side, through, sends } = from;
   const without = put(song, { ...from, hears: from.hears.filter((id) => id !== sound) });
-  const made = addStrip(without, { level, side, through, sends, hears: [sound] }, find(song, sound)!.name);
+  const made = addStrip(without, { level, side, through, sends, hears: [sound] }, get(song, sound).name);
   return { song: moveCopies(made.song, new Map([[from.id, made.id]])), id: made.id };
 }

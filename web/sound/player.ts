@@ -1,33 +1,38 @@
 // The page's side of the sound. It holds what should be playing, so the audio
 // can start late, stall or reconnect without losing the song.
 import { emptySong } from "../song/edit.ts";
-import { isVoicing, type Song, type Thing } from "../song/model.ts";
+import { type Id, isVoicing, type Song, type Thing } from "../song/model.ts";
 import { type Kits, kits } from "../song/patch.ts";
-import { byItself, has, liftsAt, plan, type Playing, within } from "../song/play.ts";
-import type { Command, Ending, Report, Touch } from "./messages.ts";
+import { type Alone, byItself, has, type Playing, within } from "../song/playing.ts";
+import { liftsAt, plan } from "../song/plan.ts";
+import type { ByHand } from "../song/byhand.ts";
+import type { Lifts } from "../song/shape.ts";
+import type { Command, Ending, Heard, Loud, Pressed, Report, Sounding } from "./messages.ts";
 import { Output } from "./output.ts";
 
 /**
  * What became of pressing play. It's `starting` until there's something to hear. It's `stilled` when the browser
  * has stopped it, for a call or because the computer slept, or won't start it. The place waits until it goes on.
  */
-export type State = "stopped" | Output["state"];
+type State = "stopped" | Output["state"];
+
+const silent: Loud = { left: 0, right: 0 };
+const none: { readonly all: readonly Sounding[]; readonly time: number } = { all: [], time: 0 };
+const nothing = () => ({ main: silent, strips: new Map<Id, Loud>(), presses: new Map<Id, Pressed>() });
+
+const louder = (a: Loud, b: Loud): Loud => ({
+  left: Math.max(a.left, b.left),
+  right: Math.max(a.right, b.right),
+});
 
 export class Player {
-  /** Peaks since the page last looked. `over` stays lit until you press it. */
-  left = 0;
-  right = 0;
-  over = false;
-  /** How loud each strip has been since the page last took it, left and right. */
-  readonly loud = new Map<string, { left: number; right: number }>();
-  /** The same for what each compressor goes by, and how far down it has held things, in dB. */
-  readonly pressed = new Map<string, { loud: number; held: number }>();
   readonly #onChange: () => void;
   readonly #onError: (message: string) => void;
   readonly #output = new Output({
     arrived: () => this.#all(),
     reported: (report) => this.#hear(report),
     changed: () => this.#onChange(),
+    gone: () => this.#notes = none,
     refused: () => {
       if (!this.#wanted) return;
       this.pause();
@@ -37,11 +42,17 @@ export class Player {
       if (this.#wanted) this.#onError("The sound is still loading.");
     },
     failed: (why) => {
-      this.#touched = null;
+      this.#waiting = null;
       this.pause();
       this.#onError(why);
     },
   });
+  /** How loud everything has been since the page last took it. */
+  #since = nothing();
+  /** The notes the engine had sounding at a time, by the output's clock. */
+  #notes = none;
+  /** The last message the engine had read by then. */
+  #read = 0;
   #song = emptySong();
   #what: Playing = "song";
   #plan = plan(this.#song, this.#what);
@@ -52,7 +63,7 @@ export class Player {
   #wanted = false;
   #loop = true;
   /** What you last played by hand, if the engine hasn't arrived to play it. */
-  #touched: Touch | null = null;
+  #waiting: ByHand | null = null;
   /** Where the song waits while you hear something by itself. */
   #place = 0;
   /**
@@ -63,7 +74,7 @@ export class Player {
   /** Where it was at a time, by the output's clock. */
   #position = 0;
   #time = 0;
-  /** The message that last said what to play or where. Until the engine has heard that, it's somewhere else. */
+  /** The message that last said what to play or where. Until the engine has read that, it's somewhere else. */
   #told = 0;
 
   constructor(onChange: () => void, onError: (message: string) => void) {
@@ -89,6 +100,11 @@ export class Player {
 
   get state(): State {
     return this.#wanted ? this.#output.state : "stopped";
+  }
+
+  /** Whether you haven't pressed play since you last stopped it. The browser can keep quiet and it's still playing. */
+  get stopped(): boolean {
+    return !this.#wanted;
   }
 
   /** Whether you can hear it, or are about to. */
@@ -128,18 +144,37 @@ export class Player {
     return this.#plan.steps;
   }
 
-  /** Where what you're hearing has got to. */
+  /** Where what you're hearing has got to. Once it has ended, it's back at the start, where it would play from. */
   get position(): number {
-    const { steps, tempo } = this.#plan;
+    const { steps, speed } = this.#plan;
     if (!this.#wanted || !steps) return this.#position;
-    const ran = Math.max(0, this.#output.now - this.#time) * tempo * 4 / 60;
-    const at = this.#position + ran;
-    return this.#loop ? at % steps : Math.min(at, steps);
+    const at = this.#position + Math.max(0, this.#output.now - this.#time) * speed;
+    if (this.#loop) return at % steps;
+    return at < steps ? at : 0;
+  }
+
+  /** Every note you can hear right now, by the sound it goes through. */
+  get sounding(): ReadonlyMap<Id, readonly Sounding[]> {
+    const { all, time } = this.#notes, since = Math.max(0, this.#output.now - time);
+    return Map.groupBy(all.map((note) => ({ ...note, age: note.age + since })), ({ sound }) => sound);
+  }
+
+  /** Whether any note is sounding, or the engine still has something to hear that could start one. */
+  get ringing(): boolean {
+    return this.#output.state === "running" &&
+      (this.#notes.all.length > 0 || this.#read < this.#output.sent);
+  }
+
+  /** How loud everything has been since the last time you took it. */
+  take(): Heard {
+    const since = this.#since;
+    this.#since = nothing();
+    return since;
   }
 
   /** How far shapes have moved things there, by the names of what they move. */
-  get lifts(): ReadonlyMap<string, number> {
-    return liftsAt(this.#plan.rides, this.position);
+  get lifts(): Lifts {
+    return liftsAt(this.#plan, this.position);
   }
 
   /** Play the song. To hear anything else, use `alone`, which remembers the way back. */
@@ -149,7 +184,7 @@ export class Player {
   }
 
   /** Hear one thing by itself, and remember what was playing if this is part of it. */
-  alone(what: Playing, from: number): void {
+  alone(what: Alone, from: number): void {
     const at = this.#what === "song" ? null : this.position;
     const last = this.#wanted ? [{ what: this.#what, at }] : [];
     this.#before = [...this.#before, ...last].filter((each) => within(this.#song, what, each.what));
@@ -176,15 +211,17 @@ export class Player {
   /** Stop, and be at the start of whatever song comes next. */
   leave(): void {
     this.home();
-    this.#move(0);
+    this.#waiting = null;
+    this.#sounds = [];
+    this.#kits = {};
+    this.#go(0, { do: "leave" });
     this.#onChange();
   }
 
   pause(): void {
     const at = this.position;
     this.#stopped();
-    this.#output.send({ do: "pause" });
-    this.#move(at);
+    this.#go(at, { do: "pause" });
     this.#onChange();
   }
 
@@ -195,27 +232,28 @@ export class Player {
       return;
     }
     this.home();
-    this.#move(step);
+    this.#go(step);
     this.#onChange();
   }
 
   /** If the browser stopped it, go on from there because you pressed play. Says whether it had. */
-  goOn(): boolean {
+  resume(): boolean {
     if (this.state !== "stilled") return false;
     this.#output.ask();
     return true;
   }
 
   /** The same, if it will. That can take a press, so try again whenever there is one. */
-  carryOn(): void {
+  tryResume(): void {
     if (this.state === "stilled") this.#output.wake();
   }
 
   /** Play something by hand. If the engine hasn't come yet, the last thing you pressed plays when it does. */
-  touch(touch: Touch): void {
+  byHand(notes: ByHand): void {
     this.#output.wake();
-    if (this.#output.ready) this.#output.send({ do: "touch", touch });
-    else this.#touched = touch;
+    if (this.#output.ready) this.#output.send({ do: "byHand", notes });
+    else this.#waiting = notes;
+    this.#onChange();
   }
 
   #start(what: Playing, from: number): void {
@@ -223,11 +261,8 @@ export class Player {
     this.#what = what;
     this.#plan = plan(this.#song, what);
     this.#wanted = true;
-    this.#move(this.steps ? from % this.steps : 0);
-    this.#told = this.#output.send(
-      { do: "follow", plan: this.#plan, ending: "ring" },
-      { do: "play", from: this.#position },
-    );
+    const at = this.steps ? from % this.steps : 0;
+    this.#told = this.#go(at, { do: "follow", plan: this.#plan, ending: "ring" }, { do: "play", from: at });
     this.#output.ask();
   }
 
@@ -239,49 +274,53 @@ export class Player {
   /** Send the engine what you're hearing as it is now. The place stays, or comes round if it's shorter. */
   #follow(at: number, ending: Ending, first: readonly Command[] = []): void {
     this.#plan = plan(this.#song, this.#what);
-    this.#told = this.#output.send(...first, { do: "follow", plan: this.#plan, ending });
-    this.#move(this.steps ? at % this.steps : 0);
+    this.#told = this.#go(
+      this.steps ? at % this.steps : 0,
+      ...first,
+      { do: "follow", plan: this.#plan, ending },
+    );
   }
 
-  /** Be at a step. While it plays the engine gets there by itself, and otherwise it has to be told. */
-  #move(step: number): void {
+  /**
+   * Be at a step, and have the engine be there too once it has done these. While it plays it gets there by
+   * itself. Says which message that was.
+   */
+  #go(step: number, ...first: readonly Command[]): number {
     this.#position = step;
     this.#time = this.#output.now;
-    if (!this.#wanted) this.#output.send({ do: "move", to: step });
+    return this.#output.send(...first, ...(this.#wanted ? [] : [{ do: "move", to: step } as const]));
   }
 
   /** Everything a new engine needs to know. */
   #all(): Command[] {
-    const touch = this.#touched;
-    this.#touched = null;
+    const notes = this.#waiting;
+    this.#waiting = null;
     return [
       { do: "tune", kits: this.#kits },
       { do: "follow", plan: this.#plan, ending: "ring" },
       { do: "loop", loop: this.#loop },
       this.#wanted ? { do: "play", from: this.position } : { do: "move", to: this.position },
-      ...(touch ? [{ do: "touch", touch } as const] : []),
+      ...(notes ? [{ do: "byHand", notes } as const] : []),
     ];
   }
 
   #hear(report: Report): void {
-    this.left = Math.max(this.left, report.left);
-    this.right = Math.max(this.right, report.right);
-    if (report.left > 1 || report.right > 1) this.over = true;
+    const { main, strips, presses } = this.#since;
+    this.#since = { main: louder(main, report), strips, presses };
     report.strips.forEach((id, i) => {
-      const { left, right } = this.loud.get(id) ?? { left: 0, right: 0 };
-      this.loud.set(id, {
-        left: Math.max(left, report.loud[2 * i]!),
-        right: Math.max(right, report.loud[2 * i + 1]!),
-      });
+      const now = { left: report.loud[2 * i]!, right: report.loud[2 * i + 1]! };
+      strips.set(id, louder(strips.get(id) ?? silent, now));
     });
     report.compressors.forEach((id, i) => {
-      const { loud, held } = this.pressed.get(id) ?? { loud: 0, held: 0 };
-      this.pressed.set(id, {
+      const { loud, held } = presses.get(id) ?? { loud: 0, held: 0 };
+      presses.set(id, {
         loud: Math.max(loud, report.pressed[2 * i]!),
         held: Math.max(held, report.pressed[2 * i + 1]!),
       });
     });
-    if (!this.#wanted || report.heard < this.#told) return;
+    this.#notes = { all: report.sounding, time: report.time };
+    this.#read = report.read;
+    if (!this.#wanted || report.read < this.#told) return;
     this.#position = report.position;
     this.#time = report.time;
     if (report.playing) return;

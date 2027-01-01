@@ -1,0 +1,44 @@
+// The desk without a page. It remembers what you heard by hand and what it told you.
+import assert from "node:assert/strict";
+import { Desk } from "../web/desk/desk.ts";
+import { Pocket, Shelf } from "../web/desk/shelf.ts";
+import { Layout } from "../web/sky/layout.ts";
+import type { Look } from "../web/sky/look.ts";
+import type { ByHand } from "../web/song/byhand.ts";
+import type { Song } from "../web/song/model.ts";
+import { Player } from "../web/sound/player.ts";
+
+export class TestDesk extends Desk {
+  readonly heard: readonly ByHand[];
+  readonly said: readonly string[];
+  readonly shelf: Shelf;
+  declare readonly player: Player;
+
+  /** A desk with a song on it, somewhere in the sky. */
+  constructor(song: Song, at: Partial<Look> = {}) {
+    const heard: ByHand[] = [], said: string[] = [], shelf = new Shelf(new Pocket(), new Pocket());
+    const player = new class extends Player {
+      override byHand(notes: ByHand): void {
+        heard.push(notes);
+      }
+    }(() => {}, assert.fail);
+    super(shelf, new Layout({ matches: true }), player, {
+      leaving() {},
+      changed() {},
+      say: (message) => message && said.push(message),
+      refresh() {},
+    });
+    this.heard = heard;
+    this.said = said;
+    this.shelf = shelf;
+    this.book.change(() => song);
+    if (at.near) this.go(at.near);
+    Object.assign(this.look, at);
+  }
+  /** Let everything get where it's going, in a window of an ordinary size. */
+  settle(): void {
+    const { look, layout, book } = this;
+    layout.resize({ width: 1280, height: 800, top: 64, bottom: 112 });
+    while (!layout.advance(look.offer?.draft.from ?? book.song, look.carried, 0.05, look.visit));
+  }
+}

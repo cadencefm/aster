@@ -5,7 +5,13 @@
 export const STEPS_PER_BEAT = 4;
 export const STEPS_PER_BAR = 16;
 
-export type Id = string;
+/** What an id is for. It's only a string when Aster runs, but here one kind can't pass for another. */
+declare const names: unique symbol;
+/** One of the things in a song. */
+export type Id = string & { readonly [names]: "thing" };
+/** A part, in its section. */
+export type PartId = string & { readonly [names]: "part" };
+export type VisitId = string & { readonly [names]: "visit" };
 
 interface Named {
   readonly id: Id;
@@ -212,7 +218,10 @@ export interface Compressor extends Named {
   readonly by?: Id;
 }
 /** What a part or a strip can go through. A part only goes through what shapes it. */
-export type Effect = Drive | Room | Echo | Compressor;
+/** An effect that shapes what goes through it, so a part can go through it. */
+export type Shaper = Drive | Compressor;
+/** The others add something after it, so a part is sent to those. */
+export type Effect = Shaper | Room | Echo;
 
 /** How much of a strip goes to another, as well as on its way out. */
 export interface Send {
@@ -257,7 +266,7 @@ export interface Mix {
 }
 
 export interface Part extends Mix {
-  readonly id: Id;
+  readonly id: PartId;
   /**
    * In order, with the first from the very start. A section can be shorter than its
    * parts, so making it longer again brings back what was there.
@@ -281,9 +290,9 @@ export interface Change extends Partial<Mix> {
 }
 
 export interface Visit {
-  readonly id: Id;
+  readonly id: VisitId;
   readonly section: Id;
-  readonly changes: Readonly<Record<Id, Change>>;
+  readonly changes: Readonly<Record<PartId, Change>>;
 }
 
 /** What has notes or hits, and a sound to play them through. */
@@ -292,7 +301,9 @@ export type Played = Phrase | Chords | Follow | Beat;
 export type Material = Played | Shape;
 /** What sounds are made from. */
 export type Making = Wave | Noise | Envelope | Filter;
-export type Thing = Material | Section | Sound | Kit | Making | Effect | Strip;
+export type Instrument = Sound | Kit;
+export type Voicing = Instrument | Making;
+export type Thing = Material | Section | Voicing | Effect | Strip;
 export type Kind = Thing["kind"];
 
 export type Scale = "major" | "minor" | "dorian" | "lydian" | "mixolydian";
@@ -360,6 +371,9 @@ export function clamp(value: number, low: number, high: number): number {
   return Math.min(high, Math.max(low, value));
 }
 
+/** How many steps go by in a second. */
+export const speedOf = ({ tempo }: Pick<Song, "tempo">): number => tempo * STEPS_PER_BEAT / 60;
+
 /** A song never changes, so what's worked out from one, or from part of one, is kept with it. */
 export function once<From extends object, T>(work: (from: From) => T): (from: From) => T {
   const known = new WeakMap<From, { readonly found: T }>();
@@ -375,69 +389,63 @@ export function once<From extends object, T>(work: (from: From) => T): (from: Fr
 /** Between ids that are joined into one name. An id can't have it, so no two names come out the same. */
 const BETWEEN = "/";
 export const joined = (...ids: readonly string[]): string => ids.join(BETWEEN);
-export const joinable = (id: Id): boolean => !id.includes(BETWEEN);
+export const joinable = (id: string): boolean => !id.includes(BETWEEN);
 
 const byId = once((things: readonly Thing[]) => new Map(things.map((thing) => [thing.id, thing])));
 
-/** The middle of the sky, where the whole song comes together. It holds the visits, so it isn't one of the things. */
+/** The song itself, when you're at all of it. It holds the visits, so it isn't one of the things. */
 export const CORE = "core";
+/** Anywhere you can go. */
+export type Where = Id | typeof CORE;
 
-export function find(song: Pick<Song, "things">, id: Id): Thing | undefined {
-  return byId(song.things).get(id);
+/** The thing there, if there is one. The song itself isn't a thing, and you can be at nothing at all. */
+export function find(song: Pick<Song, "things">, at: Where | null | undefined): Thing | undefined {
+  return at === null || at === undefined || at === CORE ? undefined : byId(song.things).get(at);
 }
 
-/** Look up a reference that a valid song always resolves. */
-export function get<K extends Kind>(
-  song: Pick<Song, "things">,
-  id: Id,
-  kind: K,
-): Extract<Thing, { kind: K }> {
+/** Whether something is one of these kinds. */
+type Is<T extends Thing> = (thing: Thing | undefined) => thing is T;
+/** Every kind has to be written out, and nothing else can be, so a new one can't be forgotten. */
+type Each<T extends Thing> = Readonly<Record<T["kind"], true>>;
+export const oneOf = <T extends Thing>(kinds: Each<T>) => (thing: Thing | undefined): thing is T =>
+  thing !== undefined && Object.hasOwn(kinds, thing.kind);
+
+const played: Each<Played> = { phrase: true, chords: true, follow: true, beat: true };
+const making: Each<Making> = { wave: true, noise: true, envelope: true, filter: true };
+const instrument: Each<Instrument> = { sound: true, kit: true };
+const shaper: Each<Shaper> = { drive: true, compressor: true };
+export const isPlayed = oneOf<Played>(played);
+export const isMaterial = oneOf<Material>({ ...played, shape: true });
+export const isMaking = oneOf<Making>(making);
+export const isInstrument = oneOf<Instrument>(instrument);
+/** An instrument, or something one is made from. */
+export const isVoicing = oneOf<Voicing>({ ...making, ...instrument });
+export const isShaper = oneOf<Shaper>(shaper);
+export const isEffect = oneOf<Effect>({ ...shaper, room: true, echo: true });
+
+/** Look up something a valid song always has. Say what it has to be, and you can't get anything else. */
+export function get(song: Pick<Song, "things">, id: Id): Thing;
+export function get<K extends Kind>(song: Pick<Song, "things">, id: Id, kind: K): Extract<Thing, { kind: K }>;
+export function get<T extends Thing>(song: Pick<Song, "things">, id: Id, is: Is<T>): T;
+export function get(song: Pick<Song, "things">, id: Id, what?: Kind | Is<Thing>): Thing {
   const thing = find(song, id);
-  if (thing?.kind !== kind) throw new Error(`${id} is not a ${kind} in this song.`);
-  return thing as Extract<Thing, { kind: K }>;
+  const right = typeof what === "function" ? what(thing) : what === undefined || thing?.kind === what;
+  if (!thing || !right) throw new Error(`${id} isn't the right kind of thing in this song.`);
+  return thing;
 }
 
-export function isPlayed(thing: Thing): thing is Played {
-  return thing.kind === "phrase" || thing.kind === "chords" || thing.kind === "follow" ||
-    thing.kind === "beat";
-}
-export function isMaterial(thing: Thing): thing is Material {
-  return isPlayed(thing) || thing.kind === "shape";
-}
-
-export function isMaking(thing: Thing): thing is Making {
-  return thing.kind === "wave" || thing.kind === "noise" || thing.kind === "envelope" ||
-    thing.kind === "filter";
-}
-/** Every kind of effect, and whether it shapes what goes through it or adds something after it. */
-const effects = {
-  drive: "shapes",
-  compressor: "shapes",
-  room: "adds",
-  echo: "adds",
-} as const satisfies Record<Effect["kind"], "shapes" | "adds">;
-type Shaping = { [K in Effect["kind"]]: (typeof effects)[K] extends "shapes" ? K : never }[Effect["kind"]];
-
-export const effectKinds = Object.keys(effects) as Effect["kind"][];
-/** The ones a part can go through. A part's sound is sent to the others. */
-export const shapingKinds = effectKinds.filter((kind) => effects[kind] === "shapes") as Shaping[];
-
-export function isEffect(thing: Thing): thing is Effect {
-  return (effectKinds as string[]).includes(thing.kind);
-}
-/** Whether an effect shapes what goes through it, instead of adding something after it. */
-export function shapesParts(thing: Thing): thing is Extract<Effect, { kind: Shaping }> {
-  return (shapingKinds as string[]).includes(thing.kind);
-}
 /** Whether there's a strip for all of a sound, or for every drum of a kit. */
 export function comesOut(song: Song, sound: Id): boolean {
   const heard = (id: Id) => song.things.some((each) => each.kind === "strip" && each.hears.includes(id));
   const thing = find(song, sound);
   return heard(sound) || thing?.kind === "kit" && thing.sounds.every(heard);
 }
-/** Whether a thing is a sound or a kit, or something they're made from. */
-export function isVoicing(thing: Thing): thing is Sound | Kit | Making {
-  return thing.kind === "sound" || thing.kind === "kit" || isMaking(thing);
+
+/** A part that a section has. */
+export function partOf({ name, parts }: Section, id: PartId): Part {
+  const part = parts.find((each) => each.id === id);
+  if (!part) throw new Error(`${name} doesn't have the part ${id}.`);
+  return part;
 }
 
 export function sections(song: Song): Section[] {
@@ -649,7 +657,7 @@ const movers = once((song: Song): ReadonlyMap<Id, Shape[]> => {
 
 /** The compressors that go by a sound or a kit. */
 export function pushedOf(song: Song, id: Id): Compressor[] {
-  return song.things.filter((each) => each.kind === "compressor" && each.by === id) as Compressor[];
+  return song.things.filter((each) => each.kind === "compressor").filter(({ by }) => by === id);
 }
 
 /** The closest sounds a thing is part of, by whatever way it gets there. */
@@ -663,7 +671,7 @@ export function runsIn(song: Song, id: Id): Id[] {
   const found = new Set(soundsOf(song, id));
   // A set visits what's added to it on the way, so this reaches everything.
   for (const each of found) {
-    for (const user of users(song, each)) if (find(song, user)!.kind === "sound") found.add(user);
+    for (const user of users(song, each)) if (get(song, user).kind === "sound") found.add(user);
   }
   return [...found];
 }
@@ -682,7 +690,7 @@ export const keepers = once((song: Song): ReadonlyMap<Id, Id> => {
     if (already) return already;
     const uses = [...users(song, id), ...pushedOf(song, id).map((each) => each.id)];
     const [first = [], ...others] = uses.map((user) => {
-      const { kind } = find(song, user)!;
+      const { kind } = get(song, user);
       return kind === "sound" || kind === "kit" ? [user, ...through(user)] : through(user);
     });
     const all = first.filter((each) => others.every((other) => other.includes(each)));

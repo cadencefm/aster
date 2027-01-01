@@ -1,17 +1,20 @@
 // The browser's way out for sound, with the engine running in it. Browsers stop it for a call, close it, or
 // won't open it until there's a press, and the engine takes a moment to come. This is what knows.
+import { whyOf } from "../why.ts";
 import type { Command, Message, Report } from "./messages.ts";
 
 /** How long a browser gets to start the sound before we say it hasn't. Most take a few hundredths of a second. */
 const MOMENT = 1000;
 
 /** What it tells whoever is using it. */
-export interface Listener {
+interface Listener {
   /** A new engine has come, and knows nothing. This is what to tell it. */
   readonly arrived: () => readonly Command[];
   readonly reported: (report: Report) => void;
   /** Its state has changed. */
   readonly changed: () => void;
+  /** The engine has gone, and everything it was playing with it. */
+  readonly gone: () => void;
   /** You asked for sound, and the browser said no. */
   readonly refused: () => void;
   /** You asked a while ago, and the engine still hasn't come. */
@@ -59,6 +62,11 @@ export class Output {
     return this.ready ? this.#way!.context.currentTime + this.#way!.ahead : this.#ran;
   }
 
+  /** The last message sent. */
+  get sent(): number {
+    return this.#sent;
+  }
+
   /** Get some sound out, because someone pressed something to hear it. */
   ask(): void {
     const way = this.#open(), { context } = way;
@@ -101,11 +109,10 @@ export class Output {
     context.onstatechange = () => {
       if (this.#way !== way) return;
       this.#stilled = context.state !== "running";
+      if (context.state === "closed") this.#listener.gone();
       this.#listener.changed();
     };
-    this.#fetch(way).catch((error) =>
-      this.#fail(way, `Sound couldn't start. ${error instanceof Error ? error.message : error}`)
-    );
+    this.#fetch(way).catch((error) => this.#fail(way, `Sound couldn't start. ${whyOf(error)}`));
     return way;
   }
 
@@ -116,7 +123,9 @@ export class Output {
     const node = new AudioWorkletNode(context, "aster", { numberOfInputs: 0, outputChannelCount: [2] });
     node.port.onmessage = ({ data }: MessageEvent<Report>) => {
       node.port.postMessage("read" satisfies Message);
-      if (this.#way === way) this.#listener.reported({ ...data, time: data.time + way.ahead });
+      if (this.#way === way && context.state !== "closed") {
+        this.#listener.reported({ ...data, time: data.time + way.ahead });
+      }
     };
     node.onprocessorerror = () =>
       this.#fail(
@@ -135,6 +144,7 @@ export class Output {
     if (this.#way !== way) return;
     this.#ran = this.now;
     this.#way = null;
+    this.#listener.gone();
     this.#listener.failed(why);
     if (way.context.state !== "closed") way.context.close().catch(() => {});
   }

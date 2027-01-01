@@ -7,7 +7,6 @@ import {
   alongOne,
   beads,
   beadsOn,
-  changeEffect,
   goingThrough,
   ownEffect,
   putThrough,
@@ -40,16 +39,19 @@ import {
   keepers,
   limits,
   type Part,
+  type PartId,
   type Song,
 } from "../web/song/model.ts";
 import { type Kits, kits, type Stage } from "../web/song/patch.ts";
-import { type Plan, plan } from "../web/song/play.ts";
+import { type Plan, plan } from "../web/song/plan.ts";
+import { changeSettings } from "../web/song/settings.ts";
 import { Driven } from "../web/sound/drive.ts";
 import { Engine } from "../web/sound/engine.ts";
 import { begin, follow } from "./commands.ts";
+import { partId, thingId } from "./ids.ts";
 
 const rate = 48000, block = 128;
-const warm: Drive = { kind: "drive", id: "d", name: "Warm", push: 22, edge: 0.35, level: 0.26 };
+const warm: Drive = { kind: "drive", id: thingId("d"), name: "Warm", push: 22, edge: 0.35, level: 0.26 };
 
 /** A tune and a beat in one section, heard twice. */
 function start(): { song: Song; tune: Id; beat: Id; section: Id } {
@@ -91,7 +93,7 @@ Deno.test("two parts can share a drive, so changing it changes both, and one sec
   assert.deepEqual(goingThrough(shared, made.id).toSorted(), [tune, beat].toSorted());
   assert.equal(beads(shared).length, 4);
   const own = ownEffect(shared, made.id, later.id),
-    pushed = changeEffect(own.song, own.id, "drive", { push: 40 });
+    pushed = changeSettings(own.song, own.id, "drive", { push: 40 });
   assert.equal(get(pushed, made.id, "drive").push, get(shared, made.id, "drive").push);
   assert.ok(get(pushed, later.id, "section").parts.every((part) => part.through[0] === own.id));
   assert.ok(get(pushed, section, "section").parts.every((part) => part.through[0] === made.id));
@@ -115,16 +117,18 @@ Deno.test("a melody brought into another section goes through what it already do
     next = addSection(made.song);
   const brought = bringIn(next.song, next.id, tune);
   assert.deepEqual(get(brought, next.id, "section").parts[0]!.through, [made.id]);
-  assert.deepEqual(plan(made.song, tune).tracks[0]!.through, plan(brought, made.id).tracks[0]!.through);
+  assert.deepEqual(
+    plan(made.song, { thing: tune }).tracks[0]!.through,
+    plan(brought, { thing: made.id }).tracks[0]!.through,
+  );
 });
 
 Deno.test("a drive on one line sits on it, and a shared one has a place of its own", () => {
-  Object.assign(globalThis, { matchMedia: () => ({ matches: true }) });
   const { song, tune, beat, section } = start(), made = addEffect(song, wherePlayed(song, tune));
   const shared = putThrough(made.song, made.id, wherePlayed(made.song, beat));
   assert.ok(alongOne(made.song).has(made.id) && !alongOne(shared).has(made.id));
   assert.equal(keepers(made.song).get(made.id), section);
-  const layout = new Layout();
+  const layout = new Layout({ matches: true });
   layout.resize({ width: 1200, height: 900, top: 64, bottom: 112 });
   const go = (song: Song, id: Id | null) => {
     while (!layout.advance(song, null, 1));
@@ -193,6 +197,15 @@ Deno.test("quiet things go through a drive unchanged, only louder, and silence s
   assert.ok(driven([warm], () => 0, 4096).every((each) => each === 0));
 });
 
+Deno.test("a hard drive leaves everything under its ceiling alone, and a soft one never does", () => {
+  const [soft, hard] = [0, 1].map((edge) =>
+    driven([{ ...warm, push: 0, edge, level: 1 }], sine(100, 0.9), rate / 10)
+  );
+  const top = (samples: Float32Array) => Math.max(...samples.subarray(rate / 20));
+  assert.ok(Math.abs(top(hard!) - 0.9) < 0.01, `${top(hard!)}`);
+  assert.ok(top(soft!) < 0.75, `${top(soft!)}`);
+});
+
 Deno.test("the order of two drives is something you can hear", () => {
   const soft = { ...warm, edge: 0, push: 20, level: 0.9 }, hard = { ...warm, edge: 1, push: 12, level: 0.3 };
   const [a, b] = [[soft, hard], [hard, soft]].map((each) =>
@@ -217,11 +230,11 @@ function render(engine: Engine, frames: number): Float32Array {
 /** A plain note that stays as loud for as long as it's held. */
 const held: Kits = {
   s: [{
-    of: "s",
+    of: thingId("s"),
     rings: false,
     stages: [
       { kind: "envelope", rise: 0.05, fall: 1, hold: 1, tail: 0.1 },
-      { kind: "wave", of: "w", shape: "sine", ratio: 1, cents: 0, level: 0.3 },
+      { kind: "wave", of: thingId("w"), shape: "sine", ratio: 1, cents: 0, level: 0.3 },
       { kind: "level", hears: [1], by: 0, level: 1 },
     ],
   }],
@@ -231,13 +244,13 @@ function drones(onStrip: boolean): void {
   // One long low note, so anything sudden is a click.
   const drone = (all: readonly Drive[]) => ({
     steps: 256,
-    tempo: 120,
+    speed: 8,
     level: 1,
     rides: [],
     compressors: [],
     ears: [],
     lanes: [{
-      id: "out",
+      id: thingId("out"),
       level: 1,
       side: 0,
       through: onStrip ? all : [],
@@ -245,14 +258,14 @@ function drones(onStrip: boolean): void {
       sends: [],
       moved: false,
     }],
-    tracks: [{ key: "a", visits: ["a"], sound: "s", out: 0, level: 1, through: onStrip ? [] : all }],
+    tracks: [{ key: "a", visits: ["a"], sound: thingId("s"), out: 0, level: 1, through: onStrip ? [] : all }],
     cues: [{ at: 0, length: 250, pitch: 40, force: 0.7, piece: 0, track: 0, visit: 0 }],
   });
   const engine = new Engine(rate);
   engine.send(...begin(held, drone([])));
   render(engine, 24064);
-  const soft = { ...warm, id: "a", push: 6, edge: 0, level: 0.5 };
-  const flat = { ...warm, id: "b", push: 9, edge: 0, level: 0.6 };
+  const soft = { ...warm, id: thingId("a"), push: 6, edge: 0, level: 0.5 };
+  const flat = { ...warm, id: thingId("b"), push: 9, edge: 0, level: 0.6 };
   const steepest = (samples: Float32Array) => {
     let most = 0;
     for (let i = 2; i < samples.length; i++) {
@@ -275,15 +288,20 @@ function drones(onStrip: boolean): void {
 /** Two long notes, each on a strip of its own. What the first goes through is up to you. */
 function pair(through: readonly Effect[], onStrip: boolean): Plan {
   const lane = { level: 1, side: 0, direct: true, sends: [], moved: false };
-  const track = { sound: "s", level: 1 }, cue = { at: 0, length: 250, force: 0.7, piece: 0, visit: 0 };
+  const track = { sound: thingId("s"), level: 1 },
+    cue = { at: 0, length: 250, force: 0.7, piece: 0, visit: 0 };
   return {
     steps: 256,
-    tempo: 120,
+    speed: 8,
     level: 1,
     rides: [],
     compressors: [],
     ears: [],
-    lanes: [{ ...lane, id: "one", through: onStrip ? through : [] }, { ...lane, id: "two", through: [] }],
+    lanes: [{ ...lane, id: thingId("one"), through: onStrip ? through : [] }, {
+      ...lane,
+      id: thingId("two"),
+      through: [],
+    }],
     tracks: [
       { ...track, key: "a", visits: ["a"], out: 0, through: onStrip ? [] : through },
       { ...track, key: "b", visits: ["b"], out: 1, through: [] },
@@ -293,15 +311,15 @@ function pair(through: readonly Effect[], onStrip: boolean): Plan {
 }
 
 Deno.test("another song can use the same id for another effect", () => {
-  const room = { kind: "room", id: "fx", name: "Walls", seconds: 1 } as const;
-  const play = (id: string) => {
+  const room = { kind: "room", id: thingId("fx"), name: "Walls", seconds: 1 } as const;
+  const play = (id: Id) => {
     const engine = new Engine(rate);
     engine.send(...begin(held, pair([{ ...warm, id }], true)));
     render(engine, 9600);
     engine.send(follow(pair([room], true)));
     return render(engine, 9600);
   };
-  assert.deepEqual(play("fx"), play("another"));
+  assert.deepEqual(play(thingId("fx")), play(thingId("another")));
 });
 
 Deno.test("a bad number costs one part a moment, and nothing else notices", () => {
@@ -339,7 +357,16 @@ Deno.test("a bad number costs one part a moment, and nothing else notices", () =
 Deno.test("sound turned up past what numbers can hold is never heard, and the rest plays on", () => {
   const plain = pair([], true), [one, two] = plain.lanes, huge = 1e42;
   const squeeze = (gain: number): Effect => (
-    { kind: "compressor", id: "loud", name: "Loud", over: 0, ratio: 1, attack: 0.01, release: 0.1, gain }
+    {
+      kind: "compressor",
+      id: thingId("loud"),
+      name: "Loud",
+      over: 0,
+      ratio: 1,
+      attack: 0.01,
+      release: 0.1,
+      gain,
+    }
   );
   // Turned up on its own strip, for everything, or by what it's sent to, where a drive would remember it.
   const ways: ((side: number, up: boolean) => Plan)[] = [
@@ -350,7 +377,7 @@ Deno.test("sound turned up past what numbers can hold is never heard, and the re
       lanes: [
         { ...one!, side, direct: false, sends: [{ to: 2, level: 1, dial: "s" }] },
         two!,
-        { ...two!, id: "back", through: [squeeze(up ? 900 : 0), warm] },
+        { ...two!, id: thingId("back"), through: [squeeze(up ? 900 : 0), warm] },
       ],
     }),
   ];
@@ -387,8 +414,10 @@ Deno.test("by itself, something goes through what it does in the first part that
   const made = addEffect(song, [at!]), whole = get(made.song, section, "section");
   const part = whole.parts.find(({ through }) => through.length)!;
   const through = (parts: readonly Part[]) =>
-    plan(put(made.song, { ...whole, parts }), tune).tracks.map(({ through }) => through.map(({ id }) => id));
-  const plainly = { ...part, id: "plainly", through: [] };
+    plan(put(made.song, { ...whole, parts }), { thing: tune }).tracks.map(({ through }) =>
+      through.map(({ id }) => id)
+    );
+  const plainly = { ...part, id: partId("plainly"), through: [] };
   assert.deepEqual(through([part, plainly]), [[made.id]]);
   assert.deepEqual(through([plainly, part]), [[]]);
 });
@@ -402,13 +431,13 @@ Deno.test("two parts through one drive never mix inside it, and what stops is si
   const { song, tune, beat, section } = start(), [a, b] = [tune, beat].map((id) => wherePlayed(song, id));
   const both = [...a!, ...b!], one = addEffect(song, both);
   const [first, second] = get(song, section, "section").parts;
-  const only = (part: Id) => changePart(one.song, section, part, { silent: true });
+  const only = (part: PartId) => changePart(one.song, section, part, { silent: true });
   const together = render(sounding(one.song), 48128);
   const apart = [render(sounding(only(first!.id)), 48128), render(sounding(only(second!.id)), 48128)];
   together.forEach((each, i) => assert.ok(Math.abs(each - apart[0]![i]! - apart[1]![i]!) < 1e-5));
 
   const light = firstLight(), walls = light.things.find((each) => each.kind === "room")!;
-  const quick = changeEffect(light, walls.id, "room", { seconds: 0.3 });
+  const quick = changeSettings(light, walls.id, "room", { seconds: 0.3 });
   const drums = quick.things.find((each) => each.kind === "beat")!;
   const engine = sounding(addEffect(quick, wherePlayed(quick, drums.id)).song);
   render(engine, 96000);

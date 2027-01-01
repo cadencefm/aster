@@ -1,11 +1,24 @@
 // What you're looking at and holding. None of this is part of the song.
-import type { Draft } from "../book.ts";
-import { find, get, type Id, once, type Song, type Thing } from "../song/model.ts";
+import type { Draft } from "../desk/book.ts";
+import type { Choice } from "../desk/option.ts";
+import {
+  CORE,
+  find,
+  get,
+  type Id,
+  once,
+  type PartId,
+  type Song,
+  type Thing,
+  type Where,
+} from "../song/model.ts";
 import type { Bead } from "../song/effects.ts";
 import { heardOn, strips } from "../song/mixing.ts";
 import type { Trigger } from "../song/triggers.ts";
-import type { Choice } from "../desk.ts";
-import { type Chosen, nothing } from "./chosen.ts";
+import type { Lifts } from "../song/shape.ts";
+import type { Spot } from "../song/visits.ts";
+import type { Loud, Pressed, Sounding } from "../sound/messages.ts";
+import { type Chosen, nothing, stillChosen } from "./chosen.ts";
 import type { Way } from "./fan.ts";
 import type { Point, Slot, Span } from "./ring.ts";
 
@@ -22,7 +35,7 @@ export interface Offer {
 
 export interface Look {
   /** The ring you're at, or null for the whole sky. The layout decides it from the view. */
-  near: Id | null;
+  near: Where | null;
   /** A chord, a part or a visit chosen inside that ring. */
   item: number | null;
   /** The bar you pressed in the chosen part. */
@@ -31,10 +44,10 @@ export interface Look {
   visit: number | null;
   /** An empty spot you pressed, waiting for you to choose what goes there. */
   spot: Point | null;
-  hover: Id | null;
+  hover: Where | null;
   carried: { id: Id; at: Point } | null;
   /** What letting go of the carried thing here would do. */
-  join: { onto: Id; verb: string; slot?: Slot } | null;
+  join: { onto: Where; verb: string; slot?: Slot } | null;
   /** An effect you're pulling along its line or off it, and what letting go here would do. */
   pulled: { bead: Bead; at: Point; verb: string | null } | null;
   /** Notes or hits chosen inside that ring. */
@@ -70,39 +83,53 @@ export function blank(): Look {
   };
 }
 
+/** How many things you can choose one of in a ring: its chords, its parts or the song's visits. */
+export function inside(song: Song, near: Where | null): number {
+  if (near === CORE) return song.visits.length;
+  const thing = find(song, near);
+  return thing?.kind === "chords" ? thing.chords.length : thing?.kind === "section" ? thing.parts.length : 0;
+}
+
+/** Let go of whatever a change to the song took away, or moved from where you chose it. */
+export function keepUp(look: Look, song: Song, before: Song): void {
+  const near = find(song, look.near);
+  if (near) look.chosen = stillChosen(look.chosen, near.id, song, before);
+  if (look.item !== null && look.item >= inside(song, look.near)) look.item = null;
+  if (near?.kind === "section") look.bar = Math.min(look.bar, near.bars - 1);
+  if (look.visit !== null && song.visits[look.visit]?.section !== look.near) look.visit = null;
+  // An empty sky offers you a start. Once there's something in it again, that's out of the way.
+  if (!song.things.length) look.spot ??= { x: 0, y: 0 };
+  else if (!before.things.length && !look.offer) look.spot = null;
+}
+
 /** No playheads, for when nothing is playing. */
 export const nowhere: ReadonlyMap<Id, number> = new Map();
 
 export interface Moment {
   readonly playing: boolean;
-  /** The song is going round, or everything in the sky until there is one. */
-  readonly whole: boolean;
-  readonly position: number;
+  /** How far round it is, if that's the song, or everything in the sky until there is one. */
+  readonly turn: number | null;
+  /** The visit the song has got to. */
+  readonly spot: Spot | undefined;
   /** The parts you hear, when that's not a whole section. */
-  readonly parts: ReadonlySet<Id> | null;
+  readonly parts: ReadonlySet<PartId> | null;
   readonly heads: ReadonlyMap<Id, number>;
   /** The same, without chords that are only being followed. Nobody hears those. */
   readonly struck: ReadonlyMap<Id, number>;
   /** What's on its way from one ring to the next. */
   readonly triggers: readonly Trigger[];
+  /** Every note you can hear, by the sound it goes through. That can go on after the music stops. */
+  readonly sounding: ReadonlyMap<Id, readonly Sounding[]>;
   /** How far shapes have moved each thing from where it rests. */
-  readonly lifts: ReadonlyMap<string, number>;
+  readonly lifts: Lifts;
   /** How loud each strip is. */
   readonly loud: ReadonlyMap<Id, Loud>;
   /** What each compressor is doing. */
   readonly presses: ReadonlyMap<Id, Pressed>;
+  /** How loud all of it is. */
+  readonly main: number;
   /** How loud all of it was, round the song, the last time it came by. */
-  readonly heard: Float32Array;
-}
-
-/** How loud what a compressor goes by is, and how far down it's holding things, in dB. */
-export interface Pressed {
-  readonly loud: number;
-  readonly held: number;
-}
-export interface Loud {
-  readonly left: number;
-  readonly right: number;
+  readonly round: Float32Array;
 }
 
 const hues = {
@@ -147,7 +174,7 @@ export function colour(song: Song, thing: Thing): string {
   if (thing.kind === "strip") {
     // An instrument is the colour of the first thing you hear it play, and a return is the colour of what it does.
     const from = thing.hears.length ? first(song).get(thing.id) : thing.through[0];
-    if (from) return colour(song, find(song, from)!);
+    if (from) return colour(song, get(song, from));
   }
   switch (thing.kind) {
     case "wave":

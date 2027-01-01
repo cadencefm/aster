@@ -1,10 +1,11 @@
 // The song on the desk. Whatever tries a change holds a draft of it, and keeps at most one step of
 // history. What you keep is saved in this browser straight away.
 import type { Listed, Shelf } from "./shelf.ts";
-import { emptySong, isNamed } from "./song/edit.ts";
-import { read, write } from "./song/file.ts";
-import type { Song } from "./song/model.ts";
-import { playable } from "./song/play.ts";
+import { emptySong, isNamed } from "../song/edit.ts";
+import { read, write } from "../song/file.ts";
+import type { Song } from "../song/model.ts";
+import { playable } from "../song/plan.ts";
+import { whyOf } from "../why.ts";
 
 const DEEPEST = 200;
 
@@ -37,6 +38,9 @@ export interface Draft {
   drop(): void;
 }
 
+/** Hears about every song you see, and what it was before. That's nothing when it's another song and not a change. */
+type Listener = (song: Song, before: Song | null) => void;
+
 /** What's kept of a song. There's nothing to keep of an empty sky you haven't changed or named. */
 function textOf(song: Song): string | null {
   const text = write(song);
@@ -66,20 +70,17 @@ export class Book {
   readonly #filed = new Set<string>();
   #past: Step[] = [];
   #future: Step[] = [];
-  readonly #onChange: (song: Song, another: boolean) => void;
+  /** The song the page last heard about. */
+  #told: Song;
+  readonly #onChange: Listener;
   readonly #onError: (message: string) => void;
 
-  /** `onChange` hears about every song you see, and whether it's another one and not a change to the last. */
-  constructor(
-    shelf: Shelf,
-    onChange: (song: Song, another: boolean) => void,
-    onError: (message: string) => void,
-  ) {
+  constructor(shelf: Shelf, onChange: Listener, onError: (message: string) => void) {
     this.#shelf = shelf;
     this.#onChange = onChange;
     this.#onError = onError;
     this.#place = shelf.fresh();
-    this.#kept = emptySong();
+    this.#told = this.#kept = emptySong();
   }
 
   /** Pick up where this tab left off. A song that can't be read stays where it is, and you start another. */
@@ -88,7 +89,7 @@ export class Book {
     try {
       if (here !== undefined) this.#enter(here);
     } catch (error) {
-      this.#onError(error instanceof Error ? error.message : String(error));
+      this.#onError(whyOf(error));
     }
     this.#tell(true);
   }
@@ -119,10 +120,14 @@ export class Book {
     return this.#shelf.lasts;
   }
   get canUndo(): boolean {
-    return this.#past.length > 0;
+    return this.#past.length > 0 || this.#scrolled;
   }
   get canRedo(): boolean {
-    return this.#future.length > 0;
+    return this.#future.length > 0 && !this.#scrolled;
+  }
+  /** Whether there's a change that will be kept as soon as anything else happens. */
+  get #scrolled(): boolean {
+    return this.#trying?.left === "keep" && this.#trying.song !== this.#kept;
   }
 
   /** Begin trying something. If something else begins before you've kept it, `left` says what becomes of it. */
@@ -229,7 +234,9 @@ export class Book {
   }
 
   #tell(another = false): void {
-    this.#onChange(this.song, another);
+    const before = this.#told;
+    this.#told = this.song;
+    this.#onChange(this.song, another ? null : before);
   }
 
   /** Make this the song, unless it can't be kept. Either way, nothing is being tried any more. */
@@ -305,8 +312,9 @@ export class Book {
     return fits;
   }
 
+  /** A song keeps whatever is worked out from it. That's far bigger than the song, and a copy leaves it behind. */
   #here(): Step {
-    return { place: this.#place, song: this.#kept };
+    return { place: this.#place, song: { ...this.#kept } };
   }
 
   #push(step: Step): void {

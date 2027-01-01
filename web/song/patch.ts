@@ -105,7 +105,7 @@ export function stagesOf(song: Pick<Song, "things">, id: Id): readonly Stage[] |
     if (already !== undefined) return already;
     const thing = get(song, id, "sound"), loudness = envelope(thing.loudness);
     let hears = thing.hears.map(({ of, level }) => {
-      const { kind } = find(song, of)!;
+      const { kind } = get(song, of);
       return kind === "noise" ? add({ kind, level }) : kind === "sound" ? sound(of, level) : wave(of, level);
     });
     for (const each of thing.through) {

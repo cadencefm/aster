@@ -18,12 +18,14 @@ import {
   type Drive,
   find,
   get,
+  type Id,
   playedBy,
   type Shape,
   type Song,
+  speedOf,
   type Target,
 } from "../web/song/model.ts";
-import { liftsAt, plan } from "../web/song/play.ts";
+import { liftsAt, plan } from "../web/song/plan.ts";
 import {
   dialOf,
   dials,
@@ -35,11 +37,10 @@ import {
   turned,
 } from "../web/song/shape.ts";
 import { addShape, couldBeMovedBy, couldMove, outlet, setMove, wireTo } from "../web/song/shaping.ts";
-import { addEffect, addReturn, changeEffect, characters } from "../web/song/effects.ts";
+import { addEffect, addReturn, characters } from "../web/song/effects.ts";
 import { join } from "../web/sky/join.ts";
 import { put } from "../web/song/things.ts";
 import {
-  changeStrip,
   comeOutAlone,
   removeStrip,
   returns,
@@ -49,15 +50,18 @@ import {
   strips,
 } from "../web/song/mixing.ts";
 import { kits } from "../web/song/patch.ts";
+import { changeSettings } from "../web/song/settings.ts";
 import { Engine } from "../web/sound/engine.ts";
 import { same } from "./recordings.ts";
-import { begin } from "./commands.ts";
+import { sampleOf } from "../web/song/byhand.ts";
+import type { Command } from "../web/sound/messages.ts";
+import { begin, follow } from "./commands.ts";
 
 const near = (a: number, b: number, off: number) =>
   assert(Math.abs(a - b) <= off, `${a} is not within ${off} of ${b}`);
 
 /** One long low note a bar, bright at its source, through a filter that's nearly shut. */
-function held(): { song: Song; section: string; filter: string; wave: string; sound: string } {
+function held(): { song: Song; section: Id; filter: Id; wave: Id; sound: Id } {
   const made = addPhrase(emptySong(), "bass"), phrase = get(made.song, made.id, "phrase");
   const sound = get(made.song, phrase.sound, "sound"), filter = sound.through.at(-1)!;
   const first = sound.hears[0]!.of;
@@ -201,7 +205,7 @@ Deno.test("a shape can bend a wave's pitch without a click", () => {
 
 Deno.test("what you see a shape move is what you hear it move", () => {
   const { song, filter } = held(), made = addShape(song, { of: filter });
-  const at = (step: number) => liftsAt(plan(made.song, "song").rides, step).get(filter);
+  const at = (step: number) => liftsAt(plan(made.song, "song"), step).get(filter);
   assert.deepEqual([0, 16, 32].map(at), [0, 1.5, 3]);
 });
 
@@ -249,7 +253,12 @@ function strung() {
   const dry = strip.sends.reduce((next, { to }) => stopSending(next, strip.id, to), song);
   const { song: made, id: room } = addReturn(dry, characters.room[0]!);
   const sent = sendTo(made, strip.id, room, 0.25);
-  return { song: changeStrip(sent, strip.id, { level: 0.5, side: 0 }), section, strip: strip.id, room };
+  return {
+    song: changeSettings(sent, strip.id, "strip", { level: 0.5, side: 0 }),
+    section,
+    strip: strip.id,
+    room,
+  };
 }
 const loudness = (all: Float32Array, from: number, to: number) => {
   const part = all.subarray(from * 48000, to * 48000);
@@ -265,10 +274,62 @@ Deno.test("a shape fades a strip smoothly, and two that move it add up", () => {
   near(20 * Math.log10(loudness(faded!, 1.95, 2.05) / loudness(plain!, 1.95, 2.05)), -12, 1);
   near(20 * Math.log10(loudness(faded!, 3.95, 4.05) / loudness(plain!, 3.95, 4.05)), -24, 1);
   const two = addShape(fading, level), both = setMove(two.song, two.id, level, 18);
-  near(liftsAt(plan(both, "song").rides, 32).get(dialOf(level))!, -6, 0.001);
+  near(liftsAt(plan(both, "song"), 32).get(dialOf(level))!, -6, 0.001);
   const step = (all: Float32Array) =>
     all.reduce((most, each, i) => Math.max(most, Math.abs(each - (all[i - 1] ?? 0))), 0);
   assert(step(faded!) <= step(plain!) * 1.01);
+});
+
+/** One long note that fades out at the end of its song, with or without a shape that has it all the way down by then. */
+function fading() {
+  const { song: sent, strip, room } = strung(), level: Target = { of: strip, dial: "level" };
+  // One long note that takes a while to go, and nowhere else for it to ring.
+  const dry = sendTo(sent, strip, room, 0), phrase = dry.things.find((each) => each.kind === "phrase")!;
+  const slow = dry.things.map((each) => each.kind === "envelope" ? { ...each, hold: 1, tail: 2 } : each);
+  const notes = [{ ...phrase.notes[0]!, length: phrase.steps }];
+  const song = put({ ...dry, things: slow }, { ...phrase, notes });
+  const made = addShape(song, level), shape = get(made.song, made.id, "shape");
+  const { steps } = plan(song, "song"), end = steps / speedOf(song);
+  // It's all the way down as the song ends, which is halfway round it.
+  const fall = { ...shape, steps: 2 * steps, corners: [{ at: 0, height: 0 }, { at: steps, height: 1 }] };
+  return { song, faded: setMove(put(made.song, fall), made.id, level, -60), strip, steps, end };
+}
+/** How loud it is for a moment, `after` seconds into a song and then doing these. */
+function then(song: Song, after: number, ...commands: Command[]): number {
+  const engine = new Engine(48000),
+    [left, right] = [after, 0.3].map((seconds) => new Float32Array(seconds * 48000));
+  engine.send(...begin(kits(song), plan(song, "song"), { loop: false }));
+  engine.render(left!, left!.slice());
+  engine.send(...commands);
+  engine.render(right!, right!.slice());
+  return loudness(right!, 0.05, 0.15);
+}
+
+Deno.test("what a shape fades out at the end of a song stays faded while it dies away", () => {
+  const { song, faded, end, strip, steps } = fading(), plans = plan(faded, "song");
+  const without = { ...plans, lanes: [], tracks: [], cues: [], rides: [] };
+  const cases: [string, number, ...Command[]][] = [
+    ["it ends", end],
+    ["it ends, and then you change something", end + 0.01, follow({ ...plans }), { do: "move", to: 0 }],
+    ["you stop it", end - 0.1, { do: "pause" }],
+    ["you stop it and go somewhere else", end - 0.1, { do: "pause" }, { do: "move", to: steps / 2 }],
+    ["you stop it just after it ends", end + 0.01, { do: "pause" }, { do: "move", to: 0 }],
+    ["another song opens", end - 0.1, { do: "leave" }, follow(plan(song, "song")), { do: "move", to: 0 }],
+    ["you take its strip away", end - 0.1, follow(without)],
+  ];
+  for (const [what, after, ...commands] of cases) {
+    const [loud, quiet] = [song, faded].map((each) => then(each, after, ...commands));
+    assert(loud! > 1e-4, `there's something to hear when ${what}`);
+    assert(quiet! < loud! / 50, `${quiet} of ${loud} when ${what}`);
+  }
+  // Play it again straight away, and it's as loud as if it had never faded.
+  const play: Command = { do: "play", from: 0 };
+  const [plain, again] = [song, faded].map((each) => then(each, end + 0.01, play));
+  assert(again! > 0.9 * plain!, `${again} of ${plain}`);
+  // What you press is as loud as it is where you are.
+  const press: Command = { do: "byHand", notes: sampleOf(faded, strip)! };
+  const [start, over] = [then(faded, 0, { do: "pause" }, press), then(faded, end + 5, press)];
+  assert(start > 1e-3 && Math.abs(20 * Math.log10(over / start)) < 1, `${over}, not ${start}`);
 });
 
 Deno.test("a shape can pan a strip, or bring in a send that's off", () => {
@@ -333,7 +394,7 @@ Deno.test("a new fade goes in wherever you hear the strip, and turns what's loud
 Deno.test("a shape can push a drive that a strip goes through, and stops when the drive goes", () => {
   const { song, strip, room } = strung(), quiet = sendTo(song, strip, room, 0);
   const { song: driven, id: drive } = addEffect(quiet, [{ strip }], characters.drive[0]!);
-  const plain = changeEffect(driven, drive, "drive", { push: 0, edge: 0, level: 1 });
+  const plain = changeSettings(driven, drive, "drive", { push: 0, edge: 0, level: 1 });
   const made = addShape(plain, { of: drive }), pushed = setMove(made.song, made.id, { of: drive }, 30);
   const [before, after] = [plain, pushed].map((each) => hear(each, 5));
   near(loudness(after!, 0, 0.1) / loudness(before!, 0, 0.1), 1, 0.2);
@@ -354,7 +415,7 @@ Deno.test("a shape can push a drive that a strip goes through, and stops when th
 Deno.test("a shape can loosen a compressor, and only what it moves", () => {
   const { song, strip, room } = strung(), quiet = sendTo(song, strip, room, 0);
   const made = addEffect(quiet, [{ strip }], characters.compressor.find(({ name }) => name === "Squash")!);
-  const firm = changeEffect(made.song, made.id, "compressor", { over: -40, gain: 0 });
+  const firm = changeSettings(made.song, made.id, "compressor", { over: -40, gain: 0 });
   const loose = addShape(firm, { of: made.id }), moved = setMove(loose.song, loose.id, { of: made.id }, 40);
   const [held, eased, free] = [firm, moved, quiet].map((each) => hear(each, 5));
   assert(loudness(held!, 3.95, 4.05) < loudness(free!, 3.95, 4.05) / 4);
@@ -364,12 +425,13 @@ Deno.test("a shape can loosen a compressor, and only what it moves", () => {
 
 Deno.test("a shape by itself is heard on everything that goes through what it moves", () => {
   const { song, section } = held(), part = get(song, section, "section").parts[0]!.id;
-  const [note] = plan(song, section).cues, strip = strips(song).find(({ hears }) => hears.length)!.id;
+  const [note] = plan(song, { thing: section }).cues,
+    strip = strips(song).find(({ hears }) => hears.length)!.id;
   for (const route of [{ section, part }, { strip }]) {
     for (const like of [characters.drive[0]!, characters.compressor[0]!]) {
       const { song: through, id } = addEffect(song, [route], like);
       for (const target of dials(get(through, id, like.kind) as Drive | Compressor)) {
-        const shaped = addShape(through, target), { cues, rides } = plan(shaped.song, shaped.id);
+        const shaped = addShape(through, target), { cues, rides } = plan(shaped.song, { thing: shaped.id });
         assert.equal(rides.length, 1);
         assert.equal(
           cues[0]?.pitch,
@@ -394,7 +456,7 @@ Deno.test("a shape by itself is heard through the effect it moves, wherever else
     const { song: driven, id } = addEffect(whole, [at], characters.drive[0]!);
     const shaped = addShape(driven, dials(get(driven, id, "drive"))[0]!);
     assert.deepEqual(
-      plan(shaped.song, shaped.id).tracks.map(({ through }) => through.map((each) => each.id)),
+      plan(shaped.song, { thing: shaped.id }).tracks.map(({ through }) => through.map((each) => each.id)),
       [[id]],
     );
   }

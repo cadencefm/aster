@@ -7,11 +7,14 @@ import {
   comesOut,
   CORE,
   type Dial,
-  effectKinds,
   find,
   get,
   type Hit,
   type Id,
+  isEffect,
+  isInstrument,
+  isMaterial,
+  isShaper,
   isVoicing,
   joinable,
   type Kind,
@@ -20,19 +23,26 @@ import {
   type Making,
   type Move,
   needs,
+  type Noise,
   type Note,
+  oneOf,
   type Part,
+  type PartId,
   playedBy,
   type Send,
-  shapingKinds,
   type Song,
+  type Sound,
   type Stretch,
   type Thing,
   type Visit,
+  type VisitId,
+  type Wave,
 } from "./model.ts";
 import { STAGES, stagesOf } from "./patch.ts";
-import { playable } from "./play.ts";
+import { playable } from "./plan.ts";
 import { scales } from "./pitch.ts";
+import { isRecord, keysOf, mapped } from "./records.ts";
+import { turns } from "./settings.ts";
 
 const format = "aster";
 /** Goes up when songs saved before a change can't be read after it. One without a number is the first. */
@@ -57,10 +67,8 @@ class Entry {
     return typeof this.#value === "string";
   }
   at(key: string): Entry {
-    if (typeof this.#value !== "object" || this.#value === null) this.fail("a group of settings");
-    const inside = Object.hasOwn(this.#value, key)
-      ? (this.#value as Record<string, unknown>)[key]
-      : undefined;
+    if (!isRecord(this.#value)) this.fail("a group of settings");
+    const inside = Object.hasOwn(this.#value, key) ? this.#value[key] : undefined;
     return new Entry(inside, this.#where ? `${this.#where} › ${key}` : key);
   }
   number([low, high]: Range): number {
@@ -93,7 +101,7 @@ class Entry {
     return this.#value.map((value, index) => read(new Entry(value, `${this.#where} ${index + 1}`), index));
   }
   record<T>(read: (entry: Entry, key: string) => T): Record<string, T> {
-    if (typeof this.#value !== "object" || this.#value === null) this.fail("a group of settings");
+    if (!isRecord(this.#value)) this.fail("a group of settings");
     return Object.fromEntries(Object.keys(this.#value).map((key) => [key, read(this.at(key), key)]));
   }
 }
@@ -114,7 +122,7 @@ function note(entry: Entry, steps: number): Note {
 function dialFrom(entry: Entry): Dial {
   return entry.isText
     ? entry.choice<"level" | "side">(["level", "side"])
-    : { sends: entry.at("sends").text(limits.name) };
+    : { sends: name(entry.at("sends")) };
 }
 
 function hit(entry: Entry, steps: number): Hit {
@@ -133,15 +141,18 @@ function chord(entry: Entry): Chord {
   };
 }
 
-const name = (entry: Entry) => entry.text(limits.name);
-/** What Aster calls the core and the whole song, where something else would have its id. */
-const ours: readonly string[] = [CORE, "song"];
-
-function id(entry: Entry): Id {
+/** What something else is called. `connect` checks that it leads to the right kind of thing. */
+const name = (entry: Entry) => entry.text(limits.name) as Id;
+/** What something is called itself. */
+function id<T extends Id | PartId | VisitId>(entry: Entry): T {
   const value = entry.text(limits.name);
-  if (ours.includes(value)) entry.fail("something else, because Aster uses that word");
-  return joinable(value) ? value : entry.fail("something without a slash in it");
+  if (value === CORE) entry.fail("something else, because Aster uses that word");
+  return joinable(value) ? value as T : entry.fail("something without a slash in it");
 }
+
+/** Everything you can turn on a thing, each within how far it goes. */
+const turned = <K extends string>(entry: Entry, goes: Readonly<Record<K, Range>>) =>
+  mapped(goes, (range: Range, name) => entry.at(name).number(range));
 
 function making(entry: Entry, kind: Making["kind"], named: { id: Id; name: string }): Making {
   switch (kind) {
@@ -153,8 +164,7 @@ function making(entry: Entry, kind: Making["kind"], named: { id: Id; name: strin
         kind,
         ...named,
         shape: entry.at("shape").choice(["sine", "triangle", "saw", "square"]),
-        ratio: entry.at("ratio").number(limits.ratio),
-        cents: entry.at("cents").number(limits.cents),
+        ...turned(entry, turns.wave),
         ...(bend.missing ? {} : {
           bend: { by: name(bend.at("by")), semitones: bend.at("semitones").number(limits.bend) },
         }),
@@ -170,24 +180,14 @@ function making(entry: Entry, kind: Making["kind"], named: { id: Id; name: strin
     case "noise":
       return { kind, ...named };
     case "envelope":
-      return {
-        kind,
-        ...named,
-        rise: entry.at("rise").number(limits.seconds),
-        fall: entry.at("fall").number(limits.seconds),
-        hold: entry.at("hold").number(unit),
-        tail: entry.at("tail").number(limits.seconds),
-      };
+      return { kind, ...named, ...turned(entry, turns.envelope) };
     case "filter": {
       const sweep = entry.at("sweep");
       return {
         kind,
         ...named,
         pass: entry.at("pass").choice(["low", "high", "band"]),
-        cutoff: entry.at("cutoff").number(limits.cutoff),
-        peak: entry.at("peak").number(unit),
-        track: entry.at("track").number(unit),
-        touch: entry.at("touch").number(limits.touch),
+        ...turned(entry, turns.filter),
         ...(sweep.missing ? {} : {
           sweep: { by: name(sweep.at("by")), octaves: sweep.at("octaves").number(limits.sweep) },
         }),
@@ -199,7 +199,7 @@ function making(entry: Entry, kind: Making["kind"], named: { id: Id; name: strin
 function row(entry: Entry): Stretch[] {
   const stretches = entry.list(limits.bars[1], (each): Stretch => ({
     from: each.at("from").whole([0, limits.bars[1] - 1]),
-    plays: each.at("plays").orNothing((plays) => plays.text(limits.name)),
+    plays: each.at("plays").orNothing(name),
   }));
   if (stretches[0]?.from !== 0 || stretches.some(({ from }, i) => i && from <= stretches[i - 1]!.from)) {
     entry.fail("in order, starting from 0");
@@ -247,10 +247,10 @@ const kinds: Readonly<Record<Kind, true>> = {
 
 function thing(entry: Entry): Thing {
   const named = {
-    id: id(entry.at("id")),
+    id: id<Id>(entry.at("id")),
     name: entry.at("name").text(limits.name),
   };
-  const kind = entry.at("kind").choice(Object.keys(kinds) as Kind[]);
+  const kind = entry.at("kind").choice(keysOf(kinds));
   switch (kind) {
     case "phrase": {
       const steps = entry.at("steps").whole(limits.steps);
@@ -261,7 +261,7 @@ function thing(entry: Entry): Thing {
         octave: entry.at("octave").whole(limits.octave),
         ...swing(entry),
         notes: entry.at("notes").list(limits.notes, (each) => note(each, steps)),
-        sound: entry.at("sound").text(limits.name),
+        sound: name(entry.at("sound")),
       };
     }
     case "chords": {
@@ -273,15 +273,15 @@ function thing(entry: Entry): Thing {
         ...named,
         octave: entry.at("octave").whole(limits.octave),
         chords,
-        sound: entry.at("sound").text(limits.name),
+        sound: name(entry.at("sound")),
       };
     }
     case "follow":
       return {
         kind,
         ...named,
-        phrase: entry.at("phrase").text(limits.name),
-        chords: entry.at("chords").text(limits.name),
+        phrase: name(entry.at("phrase")),
+        chords: name(entry.at("chords")),
         how: entry.at("how").choice(["move", "bend"]),
       };
     case "beat": {
@@ -292,7 +292,7 @@ function thing(entry: Entry): Thing {
         steps,
         ...swing(entry),
         hits: entry.at("hits").list(limits.notes, (each) => hit(each, steps)),
-        sound: entry.at("sound").text(limits.name),
+        sound: name(entry.at("sound")),
       };
     }
     case "shape": {
@@ -344,39 +344,27 @@ function thing(entry: Entry): Thing {
       return {
         kind,
         ...named,
-        push: entry.at("push").number(limits.push),
-        edge: entry.at("edge").number(unit),
-        level: entry.at("level").number(unit),
+        ...turned(entry, turns.drive),
       };
     case "compressor": {
       const by = entry.at("by");
       return {
         kind,
         ...named,
-        over: entry.at("over").number(limits.over),
-        ratio: entry.at("ratio").number(limits.squeeze),
-        attack: entry.at("attack").number(limits.attack),
-        release: entry.at("release").number(limits.release),
-        gain: entry.at("gain").number(limits.gain),
+        ...turned(entry, turns.compressor),
         ...(by.missing ? {} : { by: name(by) }),
       };
     }
     case "room":
-      return { kind, ...named, seconds: entry.at("seconds").number(limits.room) };
+      return { kind, ...named, ...turned(entry, turns.room) };
     case "echo":
-      return {
-        kind,
-        ...named,
-        steps: entry.at("steps").number(limits.echo),
-        again: entry.at("again").number(limits.again),
-      };
+      return { kind, ...named, ...turned(entry, turns.echo) };
     case "strip":
       return {
         kind,
         ...named,
         hears: entry.at("hears").list(limits.hears, name),
-        level: entry.at("level").number(limits.level),
-        side: entry.at("side").number([-1, 1]),
+        ...turned(entry, turns.strip),
         through: way(entry.at("through")),
         sends: entry.at("sends").list(limits.sends, (each): Send => ({
           to: name(each.at("to")),
@@ -414,7 +402,7 @@ function change(entry: Entry): Change {
   };
 }
 
-function unique(ids: Id[], what: string): void {
+function unique(ids: readonly string[], what: string): void {
   if (new Set(ids).size !== ids.length) {
     throw new Error(`This file can't be opened: two ${what} share an id.`);
   }
@@ -452,7 +440,7 @@ export function read(text: string): Song {
     things: entry.at("things").list(limits.things, thing),
     visits: entry.at("visits").list(limits.visits, (each): Visit => ({
       id: id(each.at("id")),
-      section: each.at("section").text(limits.name),
+      section: name(each.at("section")),
       changes: each.at("changes").record(change),
     })),
   };
@@ -460,38 +448,44 @@ export function read(text: string): Song {
   return song;
 }
 
+/** What a sound can hear. */
+const isLayer = oneOf<Wave | Noise | Sound>({ wave: true, noise: true, sound: true });
+
 /** Every reference has to lead to the right kind of thing. */
 function connect(song: Song): void {
-  const kinds = new Map(song.things.map((each) => [each.id, each.kind]));
-  const want = (id: Id, options: readonly string[], from: string) => {
-    if (!options.includes(kinds.get(id) ?? "")) {
-      throw new Error(`This file can't be opened: ${from} is missing its ${options[0]}.`);
-    }
+  const want = (
+    id: Id,
+    what: Kind,
+    from: string,
+    is: (thing: Thing) => boolean = ({ kind }) => kind === what,
+  ) => {
+    const thing = find(song, id);
+    if (!thing || !is(thing)) throw new Error(`This file can't be opened: ${from} is missing its ${what}.`);
   };
   const complete = (all: readonly Change[], from: string) => {
-    for (const id of all.flatMap(playedBy)) want(id, ["phrase", "chords", "follow", "beat", "shape"], from);
+    for (const id of all.flatMap(playedBy)) want(id, "phrase", from, isMaterial);
     for (const { through = [] } of all) {
       unique([...through], "effects on a part");
-      for (const id of through) want(id, shapingKinds, from);
+      for (const id of through) want(id, "drive", from, isShaper);
     }
   };
   unique(song.things.map((each) => each.id), "things");
   unique(song.visits.map((each) => each.id), "visits");
   for (const each of song.things) {
     const envelope = (id: Id | undefined) => {
-      if (id !== undefined) want(id, ["envelope"], each.name);
+      if (id !== undefined) want(id, "envelope", each.name);
     };
     switch (each.kind) {
       case "phrase":
       case "chords":
-        want(each.sound, ["sound"], each.name);
+        want(each.sound, "sound", each.name);
         break;
       case "beat":
-        want(each.sound, ["kit"], each.name);
+        want(each.sound, "kit", each.name);
         break;
       case "follow":
-        want(each.phrase, ["phrase"], each.name);
-        want(each.chords, ["chords"], each.name);
+        want(each.phrase, "phrase", each.name);
+        want(each.chords, "chords", each.name);
         break;
       case "section":
         unique(each.parts.map((part) => part.id), "parts");
@@ -500,7 +494,6 @@ function connect(song: Song): void {
       case "shape":
         unique(each.moves.map(dialOf), "things a shape moves");
         for (const move of each.moves) {
-          want(move.of, ["filter", "wave", "drive", "compressor", "strip"], each.name);
           const thing = find(song, move.of);
           if (!movable(thing) || !dials(thing).some((dial) => dialOf(dial) === dialOf(move))) {
             throw new Error(`This file can't be opened: ${each.name} moves something that isn't there.`);
@@ -509,17 +502,17 @@ function connect(song: Song): void {
         break;
       case "kit":
         unique([...each.sounds], "drums");
-        for (const sound of each.sounds) want(sound, ["sound"], each.name);
+        for (const sound of each.sounds) want(sound, "sound", each.name);
         break;
       case "sound":
         unique(each.hears.map((layer) => layer.of), "layers");
         unique([...each.through], "filters");
-        for (const layer of each.hears) want(layer.of, ["wave", "noise", "sound"], each.name);
-        for (const filter of each.through) want(filter, ["filter"], each.name);
+        for (const layer of each.hears) want(layer.of, "wave", each.name, isLayer);
+        for (const filter of each.through) want(filter, "filter", each.name);
         envelope(each.loudness);
         break;
       case "wave":
-        if (each.shake) want(each.shake.by, ["wave"], each.name);
+        if (each.shake) want(each.shake.by, "wave", each.name);
         envelope(each.shake?.fades);
         envelope(each.bend?.by);
         break;
@@ -527,14 +520,14 @@ function connect(song: Song): void {
         envelope(each.sweep?.by);
         break;
       case "compressor":
-        if (each.by !== undefined) want(each.by, ["sound", "kit"], each.name);
+        if (each.by !== undefined) want(each.by, "sound", each.name, isInstrument);
         break;
       case "strip":
         unique([...each.through], "effects on a strip");
         unique(each.sends.map(({ to }) => to), "sends from a strip");
-        for (const id of each.hears) want(id, ["sound", "kit"], each.name);
-        for (const id of each.through) want(id, effectKinds, each.name);
-        for (const { to } of each.sends) want(to, ["strip"], each.name);
+        for (const id of each.hears) want(id, "sound", each.name, isInstrument);
+        for (const id of each.through) want(id, "drive", each.name, isEffect);
+        for (const { to } of each.sends) want(to, "strip", each.name);
         break;
       case "noise":
       case "envelope":
@@ -548,7 +541,7 @@ function connect(song: Song): void {
     }
   }
   for (const each of song.visits) {
-    want(each.section, ["section"], "the song");
+    want(each.section, "section", "the song");
     const { parts } = get(song, each.section, "section");
     if (Object.keys(each.changes).some((id) => !parts.some((part) => part.id === id))) {
       throw new Error("This file can't be opened: a visit changes a part its section doesn't have.");
@@ -569,12 +562,12 @@ function mixed(song: Song): void {
   for (const each of song.things) {
     if ("sound" in each && !comesOut(song, each.sound)) {
       throw new Error(
-        `This file can't be opened: ${find(song, each.sound)!.name} doesn't come out anywhere.`,
+        `This file can't be opened: ${get(song, each.sound).name} doesn't come out anywhere.`,
       );
     }
   }
   refuseCircles(all.map(({ id }) => id), (id) => get(song, id, "strip").sends.map(({ to }) => to), (id) => {
-    throw new Error(`This file can't be opened: ${find(song, id)!.name} sends to itself.`);
+    throw new Error(`This file can't be opened: ${get(song, id).name} sends to itself.`);
   });
 }
 
@@ -595,7 +588,7 @@ function refuseCircles(all: readonly Id[], leads: (id: Id) => readonly Id[], rou
 /** Every sound has to have an order to run in, and room to run. */
 function runs(song: Song): void {
   refuseCircles(song.things.filter(isVoicing).map(({ id }) => id), (id) => needs(song, id), (id) => {
-    throw new Error(`This file can't be opened: ${find(song, id)!.name} is made from itself.`);
+    throw new Error(`This file can't be opened: ${get(song, id).name} is made from itself.`);
   });
   for (const each of song.things) {
     // A wave nothing plays yet still has a picture, which runs what shakes it.

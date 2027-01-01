@@ -18,7 +18,6 @@ import {
   playFrom,
   remove,
   removePart,
-  rename,
   resize,
   setHit,
   setHow,
@@ -30,7 +29,9 @@ import { read, write } from "../web/song/file.ts";
 import {
   find,
   get,
+  type Id,
   isMaterial,
+  type Kind,
   limits,
   type Material,
   type Played,
@@ -38,17 +39,23 @@ import {
   type Shape,
   type Song,
   soundOf,
+  speedOf,
+  STEPS_PER_BEAT,
   type Thing,
 } from "../web/song/model.ts";
 import { stripOf } from "../web/song/mixing.ts";
 import { chordName, chordNumeral, chordTones, noteName, pitch } from "../web/song/pitch.ts";
-import { busiest, cycle, heads, heardIn, plan, strikes, VOICES } from "../web/song/play.ts";
+import { busiest, type Plan, plan, VOICES } from "../web/song/plan.ts";
+import { cycle, strikes } from "../web/song/strikes.ts";
+import { heads, type Playing, visitAt } from "../web/song/playing.ts";
+import { heardIn } from "../web/song/ways.ts";
 import { addShape } from "../web/song/shaping.ts";
-import { addEffect } from "../web/song/effects.ts";
-import { put } from "../web/song/things.ts";
+import { addEffect, characters } from "../web/song/effects.ts";
+import { put, rename } from "../web/song/things.ts";
+import { partId, thingId, visitId } from "./ids.ts";
 
 /** A four-note tune over two chords, in a section heard twice. */
-function small(): { song: Song; tune: string; chords: string; section: string } {
+function small(): { song: Song; tune: Id; chords: Id; section: Id } {
   let made = addPhrase(emptySong());
   const tune = made.id;
   let song = made.song;
@@ -160,7 +167,7 @@ Deno.test("one visit can have its own mix, and what it leaves alone still comes 
   assert.deepEqual(tracks.map(({ level }) => level), [2, 0.1]);
   assert.ok(cues.every((cue) => cue.track === (cue.at < 64 ? 0 : 1)));
   assert.deepEqual(read(write(loud)), loud);
-  assert.deepEqual(plan(loud, section).tracks.length, 1);
+  assert.deepEqual(plan(loud, { thing: section }).tracks.length, 1);
   assert.deepEqual(changePart(quiet, section, part.id, { level: part.level }, 1), song);
 });
 
@@ -259,11 +266,61 @@ Deno.test("a damaged file says what's wrong with it", () => {
   assert.throws(damage((song) => song.visits[0].changes.gone = { silent: true }), /doesn't have/);
 });
 
-Deno.test("nothing in a file can be taken for the whole song", () => {
-  const { song, tune } = small(), text = write(song);
-  for (const id of ["core", "song"]) {
-    assert.throws(() => read(text.replaceAll(`"${tune}"`, `"${id}"`)), /Aster uses that word/);
+Deno.test("a file where something leads to the wrong kind of thing isn't opened, and says what it's for", () => {
+  const made = firstLight(), strips = made.things.filter((each) => each.kind === "strip");
+  const song = Object.values(characters).reduce(
+    (all, [like], i) => addEffect(all, [{ strip: strips[i % strips.length]!.id }], like!).song,
+    made,
+  );
+  const of = (kind: Kind) => song.things.find((each) => each.kind === kind)!.id;
+  const shaped = addShape(song, { of: of("filter") });
+  const wrong: [Kind, unknown][] = [
+    ["section", { parts: [{ ...get(song, of("section"), "section").parts[0], through: [of("room")] }] }],
+    ["compressor", { by: of("wave") }],
+    ["sound", { hears: [{ of: of("filter"), level: 1 }] }],
+    ["sound", { through: [of("wave")] }],
+    ["sound", { loudness: of("wave") }],
+    ["kit", { sounds: [of("kit")] }],
+    ["beat", { sound: of("sound") }],
+    ["phrase", { sound: of("kit") }],
+    ["strip", { hears: [of("phrase")] }],
+    ["strip", { through: [of("sound")] }],
+    ["strip", { sends: [{ to: of("room"), level: 1 }] }],
+    ["shape", { moves: [{ of: of("sound"), by: 1 }] }],
+    ["shape", { moves: [{ of: of("filter"), dial: "side", by: 1 }] }],
+  ];
+  assert.doesNotThrow(() => read(write(shaped.song)));
+  for (const [kind, has] of wrong) {
+    const data = JSON.parse(write(shaped.song)), what = JSON.stringify(has);
+    Object.assign(data.things.find((each: { kind: string }) => each.kind === kind), has);
+    assert.throws(
+      () => read(JSON.stringify(data)),
+      /is missing its|something that isn't there/,
+      `${kind} ${what}`,
+    );
   }
+});
+
+Deno.test("at 120 beats a minute, a second is two beats long", () => {
+  assert.equal(speedOf({ tempo: 120 }), 2 * STEPS_PER_BEAT);
+});
+
+Deno.test("until there's something in a section, you hear everything and the song isn't at any of them", () => {
+  const { song, tune, section } = small(), bare = put(song, { ...get(song, section, "section"), parts: [] });
+  assert.ok(song.visits.length);
+  assert.equal(visitAt(song, "song", 0)?.section.id, section);
+  assert.equal(visitAt(bare, "song", 0), undefined);
+  assert.ok(heads(bare, "song", 0).struck.has(tune));
+});
+
+Deno.test("nothing in a file can be taken for the core or the whole song", () => {
+  const { song, tune } = small(),
+    called = (id: string) => read(write(song).replaceAll(`"${tune}"`, `"${id}"`));
+  assert.throws(() => called("core"), /Aster uses that word/);
+  const notes = ({ cues }: Plan) => cues.length,
+    by = (song: Song, id: Id) => notes(plan(song, { thing: id }));
+  assert.equal(by(called("song"), thingId("song")), by(song, tune));
+  assert.notEqual(by(song, tune), notes(plan(song, "song")));
 });
 
 Deno.test("no two things can end up with the same name once their ids are joined", () => {
@@ -283,15 +340,18 @@ Deno.test("when more notes begin together than can sound, the loudest of them do
   );
   const first = { at: 0, degree: 0, length: 1, force: 0.01 };
   const busy = put(song, { ...thing, notes: [first, ...notes] });
-  const { cues } = plan(busy, tune), together = cues.filter(({ at }) => at === 4);
+  const { cues } = plan(busy, { thing: tune }), together = cues.filter(({ at }) => at === 4);
   assert.equal(together.length, VOICES);
   assert.ok(together.every(({ force }) => force > 0.36), "the quietest make room");
   assert.equal(cues.length, VOICES + 1, "a quiet note by itself is still heard");
 
   // What a part is turned down to counts as well.
   const whole = get(busy, section, "section"), part = whole.parts[0]!;
-  const two = put(busy, { ...whole, parts: [{ ...part, level: 0.1 }, { ...part, id: "loud", level: 1 }] });
-  const both = plan(two, section), loud = both.cues.filter(({ at }) => at === 4);
+  const two = put(busy, {
+    ...whole,
+    parts: [{ ...part, level: 0.1 }, { ...part, id: partId("loud"), level: 1 }],
+  });
+  const both = plan(two, { thing: section }), loud = both.cues.filter(({ at }) => at === 4);
   assert.equal(loud.length, VOICES);
   assert.ok(loud.every(({ track }) => both.tracks[track]!.level === 1));
 });
@@ -314,38 +374,46 @@ Deno.test("a song is never counted as having fewer notes than it turns out to ha
       ...some(2, (i) => {
         const steps = 1 + any(40);
         const notes = some(any(20), () => ({ at: any(steps), degree: 0, length: 1, force: 0.5 }));
-        return { ...phrase, id: `tune${i}`, steps, notes };
+        return { ...phrase, id: thingId(`tune${i}`), steps, notes };
       }),
       {
         ...harmony,
-        id: "chords1",
+        id: thingId("chords1"),
         chords: some(1 + any(4), () => ({ steps: 1 + any(20), root: 0, seventh: any(2) > 0 })),
       },
       {
         ...beat,
-        id: "beat1",
+        id: thingId("beat1"),
         hits: some(any(20), () => ({ at: any(beat.steps), piece: any(3), force: 0.5 })),
       },
-      { ...lane, id: "over1", phrase: "tune0", chords: "chords1" },
+      { ...lane, id: thingId("over1"), phrase: thingId("tune0"), chords: thingId("chords1") },
       get(base, shape.id, "shape"),
     ];
     const stretches = () =>
       some(1 + any(2), (i) => ({ from: i * 2, plays: any(4) ? materials[any(materials.length)]!.id : null }));
     const parts = some(
       1 + any(3),
-      (i) => ({ ...whole.parts[0]!, id: `part${i}`, stretches: stretches(), silent: any(4) === 0 }),
+      (i) => ({ ...whole.parts[0]!, id: partId(`part${i}`), stretches: stretches(), silent: any(4) === 0 }),
     );
     const change = () =>
       any(2) ? { part0: any(2) ? { stretches: stretches() } : { silent: any(2) > 0 } } : {};
-    const sections = some(1 + any(2), (i) => ({ ...whole, id: `section${i}`, bars: 1 + any(5), parts }));
+    const sections = some(
+      1 + any(2),
+      (i) => ({ ...whole, id: thingId(`section${i}`), bars: 1 + any(5), parts }),
+    );
     const visits = some(
       any(4),
-      (i) => ({ id: `visit${i}`, section: `section${any(sections.length)}`, changes: change() }),
+      (i) => ({
+        id: visitId(`visit${i}`),
+        section: thingId(`section${any(sections.length)}`),
+        changes: change(),
+      }),
     );
     const next: Song = { ...base, things: [...rest, ...materials, ...sections], visits };
-    for (const playing of ["song", ...materials.map(({ id }) => id), ...sections.map(({ id }) => id)]) {
+    const alone = [...materials, ...sections].map(({ id }) => ({ thing: id }));
+    for (const playing of ["song", ...alone] satisfies Playing[]) {
       const { cues, rides } = plan(next, playing), count = cues.length + rides.length;
-      assert.ok(busiest(next) >= count, `${playing} has ${count}, and ${busiest(next)} were counted`);
+      assert.ok(busiest(next) >= count, `${count} to play, and ${busiest(next)} were counted`);
     }
   }
 });
@@ -357,24 +425,27 @@ Deno.test("a long song still opens when its melodies would take all night to com
   const notes = Array.from({ length: 24 }, (_, at) => ({ at: at * 4, degree: 0, length: 1, force: 0.5 }));
   const tunes = Array.from(
     { length: 16 },
-    (_, i) => ({ ...thing, id: `tune${i}0`, steps: 97 + 2 * i, notes }),
+    (_, i) => ({ ...thing, id: thingId(`tune${i}0`), steps: 97 + 2 * i, notes }),
   );
   const parts = tunes.map(({ id }, i) => ({
     ...whole.parts[0]!,
-    id: `part${i}`,
+    id: partId(`part${i}`),
     stretches: [{ from: 0, plays: id }],
   }));
   const made = addShape(song), shape = get(made.song, made.id, "shape");
   const corners = [{ at: 0, height: 0 }, { at: 0.5, height: 1 }];
-  const shapes = parts.map((_, i): Shape => ({ ...shape, id: `quick${i}`, steps: 1, corners }));
+  const shapes = parts.map((_, i): Shape => ({ ...shape, id: thingId(`quick${i}`), steps: 1, corners }));
   const things = [...song.things.filter(({ id }) => id !== section), ...tunes, { ...whole, bars: 32, parts }];
-  const visits = Array.from({ length: 8 }, (_, i) => ({ id: `visit${i}`, section, changes: {} }));
+  const visits = Array.from({ length: 8 }, (_, i) => ({ id: visitId(`visit${i}`), section, changes: {} }));
   const long: Song = { ...song, things, visits };
   assert.ok(plan(long, "song").cues.length > 10_000);
   assert.deepEqual(read(write(long)), long);
   // A shape is one thing to follow, however often it comes round.
   const moving = shapes.map(({ id }, i) => ({ ...parts[i]!, stretches: [{ from: 0, plays: id }] }));
-  const often = Array.from({ length: limits.visits }, (_, i) => ({ id: `visit${i}`, section, changes: {} }));
+  const often = Array.from(
+    { length: limits.visits },
+    (_, i) => ({ id: visitId(`visit${i}`), section, changes: {} }),
+  );
   const swept: Song = {
     ...song,
     things: [...song.things.filter(({ id }) => id !== section), ...shapes, {
@@ -395,12 +466,15 @@ Deno.test("a file that asks for more effects than can run isn't opened", () => {
   );
   const [part] = get(made, section, "section").parts;
   assert.equal(part!.through.length, limits.through);
-  const full = Array.from({ length: limits.parts }, (_, i) => ({ ...part!, id: `part${i}` }));
+  const full = Array.from({ length: limits.parts }, (_, i) => ({ ...part!, id: partId(`part${i}`) }));
   const sections = (count: number): Song => ({
     ...made,
     things: [
       ...made.things.map((each) => each.id === section ? { ...whole, parts: full } : each),
-      ...Array.from({ length: count - 1 }, (_, i) => ({ ...whole, id: `section${i}0`, parts: full })),
+      ...Array.from(
+        { length: count - 1 },
+        (_, i) => ({ ...whole, id: thingId(`section${i}0`), parts: full }),
+      ),
     ],
   });
   const each = limits.through * limits.parts, most = Math.floor(limits.running / each);
@@ -411,7 +485,7 @@ Deno.test("a file that asks for more effects than can run isn't opened", () => {
   );
   // A visit with its own mix has its own.
   const visits = Array.from({ length: most }, (_, i) => ({
-    id: `visit${i}0`,
+    id: visitId(`visit${i}0`),
     section,
     changes: Object.fromEntries(full.map(({ id }) => [id, { level: 0.5 }])),
   }));
@@ -429,17 +503,17 @@ Deno.test("a small file that asks for more notes than can be played isn't opened
   const swap = (to: Thing) => (each: Thing) => each.id === to.id ? to : each;
   const notes = many(limits.notes, () => ({ at: 0, degree: 0, length: 1, force: 0.5 }));
   const busy = { ...get(song, tune, "phrase"), steps: 1, notes }, things = song.things.map(swap(busy));
-  const parts = many(limits.parts, (i) => ({ ...into.parts[0]!, id: `part${i}` }));
+  const parts = many(limits.parts, (i) => ({ ...into.parts[0]!, id: partId(`part${i}`) }));
   const long = swap({ ...into, bars: limits.bars[1], parts });
   const too = /more in it than Aster can play/;
 
   // A song that goes on and on, and one section that does before the song has it.
-  const visits = many(limits.visits, (i) => ({ ...song.visits[0]!, id: `visit${i}` }));
+  const visits = many(limits.visits, (i) => ({ ...song.visits[0]!, id: visitId(`visit${i}`) }));
   assert.throws(opens({ things: song.things.map(long), visits }), too);
   assert.throws(opens({ things: things.map(long), visits: [] }), too);
   // With no sections yet, everything in the sky goes round together.
   const sky = things.filter(({ kind }) => kind !== "section");
-  const tunes = many(20, (i) => ({ ...busy, id: `tune${i}` }));
+  const tunes = many(20, (i) => ({ ...busy, id: thingId(`tune${i}`) }));
   assert.throws(opens({ things: [...sky, ...tunes], visits: [] }), too);
   // A melody over chords of another length takes a long time to come round.
   const over = sky.map((each): Thing =>
@@ -450,7 +524,7 @@ Deno.test("a small file that asks for more notes than can be played isn't opened
       : each
   );
   const made = follow(song, tune, chords), one = get(made.song, made.id, "follow");
-  const follows = many(20, (i) => ({ ...one, id: `over${i}` }));
+  const follows = many(20, (i) => ({ ...one, id: thingId(`over${i}`) }));
   assert.throws(opens({ things: [...over, ...follows], visits: [] }), too);
 
   // One melody can have all the notes there's room for.
@@ -537,7 +611,7 @@ Deno.test("a melody over some chords is named after those chords", () => {
 
 Deno.test("a part by itself plays as it does in its section, with whatever moves it", () => {
   const song = firstLight(), section = get(song, song.visits[0]!.section, "section"), [part] = section.parts;
-  const all = plan(song, section.id), one = plan(song, { section: section.id, part: part!.id });
+  const all = plan(song, { thing: section.id }), one = plan(song, { section: section.id, part: part!.id });
   const { key } = one.tracks[0]!,
     from = (made: typeof all) =>
       made.cues.filter(({ track }) => made.tracks[track]!.key === key).map(({ track: _, ...cue }) => cue);

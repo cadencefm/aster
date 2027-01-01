@@ -3,19 +3,23 @@ import { addBeat, addChords, addPhrase, emptySong, follow, setHit } from "../web
 import { addEffect, wherePlayed } from "../web/song/effects.ts";
 import { firstLight } from "../web/song/example.ts";
 import { read } from "../web/song/file.ts";
-import { isMaterial, needs, type Song } from "../web/song/model.ts";
-import { heads, plan, spots } from "../web/song/play.ts";
-import { HOP, LANDED, type Trigger, triggers } from "../web/song/triggers.ts";
+import { isMaterial, needs, type Song, STEPS_PER_BEAT } from "../web/song/model.ts";
+import { heads } from "../web/song/playing.ts";
+import { plan } from "../web/song/plan.ts";
+import { LANDED, type Trigger, triggers } from "../web/song/triggers.ts";
+import { spots } from "../web/song/visits.ts";
 
 const fivefold = read(Deno.readTextFileSync(new URL("fivefold.aster.json", import.meta.url)));
 /** A melody or beat by its name. Its sound can have the same one. */
 const named = (song: Song, name: string) =>
   song.things.find((thing) => isMaterial(thing) && thing.name === name)!.id;
-const hop = (song: Song) => HOP * song.tempo * 4 / 60;
 const about = (a: number, b: number) => Math.abs(a - b) < 1e-6;
 /** The lights on a wire at one moment. */
 const on = (all: readonly Trigger[], from: string | null, to: string) =>
   all.filter((each) => each.from === from && each.to === to);
+
+/** It takes a third of a second to get from one ring to the next, whatever the tempo. This is that in steps. */
+const hop = ({ tempo }: Song) => 0.32 * (tempo / 60) * STEPS_PER_BEAT;
 
 Deno.test("everything only sets off what it points at, so lights always go outwards", () => {
   for (const song of [firstLight(), fivefold]) {
@@ -79,11 +83,11 @@ Deno.test("one wave goes from the core to the sound, each landing as the next on
 Deno.test("chords that are only followed are read, and set nothing off", () => {
   const tune = addPhrase(emptySong()), chords = addChords(tune.song);
   const { song, id } = follow(chords.song, tune.id, chords.id);
-  const [voice] = needs(song, chords.id), { steps } = plan(song, id);
+  const [voice] = needs(song, chords.id), { steps } = plan(song, { thing: id });
   let read = 0;
   for (let step = 0; step < steps; step += 0.5) {
-    const now = triggers(song, id, { position: step, steps, loop: true }),
-      { all, struck } = heads(song, id, step);
+    const now = triggers(song, { thing: id }, { position: step, steps, loop: true }),
+      { all, struck } = heads(song, { thing: id }, step);
     read += on(now, id, chords.id).length;
     assert.deepEqual(on(now, chords.id, voice!), []);
     assert.ok(all.has(chords.id) && !struck.has(chords.id));
@@ -93,14 +97,14 @@ Deno.test("chords that are only followed are read, and set nothing off", () => {
 
 Deno.test("near the end of a loop, the beginning is already on its way", () => {
   const made = addBeat(emptySong()), song = setHit(made.song, made.id, 0, 0, true), { id } = made;
-  const { steps } = plan(song, id), now = steps - hop(song) / 2, kit = needs(song, id)[0]!;
+  const { steps } = plan(song, { thing: id }), now = steps - hop(song) / 2, kit = needs(song, id)[0]!;
   assert.ok(
-    on(triggers(song, id, { position: now, steps, loop: true }), id, kit).some(({ along }) =>
+    on(triggers(song, { thing: id }, { position: now, steps, loop: true }), id, kit).some(({ along }) =>
       about(along, 0.5)
     ),
   );
   assert.deepEqual(
-    on(triggers(song, id, { position: now, steps, loop: false }), id, kit),
+    on(triggers(song, { thing: id }, { position: now, steps, loop: false }), id, kit),
     [],
     "nothing comes next without a loop",
   );

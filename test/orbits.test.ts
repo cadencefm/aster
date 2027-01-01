@@ -14,11 +14,22 @@ import {
 import { read } from "../web/song/file.ts";
 import { addEffect, wherePlayed } from "../web/song/effects.ts";
 import { addShape } from "../web/song/shaping.ts";
-import { CORE, get, isPlayed, playedBy, sections, type Song, users } from "../web/song/model.ts";
+import {
+  CORE,
+  get,
+  type Id,
+  isPlayed,
+  playedBy,
+  sections,
+  type Song,
+  users,
+  type Where,
+} from "../web/song/model.ts";
 import { offLine, onLine, placeAt } from "../web/sky/beads.ts";
 import { apartBy, clearOf, orbits } from "../web/sky/orbits.ts";
 import type { Point } from "../web/sky/ring.ts";
 import { neighbours } from "../web/sky/seats.ts";
+import { partId, thingId } from "./ids.ts";
 
 const TAU = Math.PI * 2;
 const songs = [
@@ -28,7 +39,7 @@ const songs = [
 /** A song after each step of writing it. */
 function growing(): Song[] {
   const steps: Song[] = [];
-  const keep = <T extends { song: Song; id: string }>(made: T): T => (steps.push(made.song), made);
+  const keep = <T extends { song: Song; id: Id }>(made: T): T => (steps.push(made.song), made);
   const tune = keep(addPhrase(emptySong()));
   const chords = keep(addChords(tune.song));
   const sung = keep(follow(chords.song, tune.id, chords.id));
@@ -66,7 +77,7 @@ Deno.test("no two rings touch, and what plays in a section is further out than i
   for (const song of [...songs, ...growing()]) {
     const { places } = orbits(song);
     // A ring's place is beside whatever keeps it, so follow that out into the sky.
-    const at = (id: string): Point => {
+    const at = (id: Where): Point => {
       const { x, y, within } = places.get(id)!, keeper = within ? at(within) : { x: 0, y: 0 };
       return { x: keeper.x + x, y: keeper.y + y };
     };
@@ -76,7 +87,7 @@ Deno.test("no two rings touch, and what plays in a section is further out than i
         assert.ok(Math.hypot(a.at.x - b.at.x, a.at.y - b.at.y) > a.r + b.r, `${a.id} and ${b.id}`);
       }
     });
-    const out = (id: string) => Math.hypot(at(id).x, at(id).y);
+    const out = (id: Where) => Math.hypot(at(id).x, at(id).y);
     for (const section of sections(song)) {
       for (const id of section.parts.flatMap(playedBy)) assert.ok(out(id) > out(section.id));
     }
@@ -174,13 +185,19 @@ Deno.test("a sound meets the bead nearest where it starts first, and a bead you 
   const section = { x: 100, y: 300, r: 80 }, plays = { x: 420, y: 120, r: 40 }, of = 3;
   // Notes start at the section that asks for them, and sound starts at the instrument.
   const asked = {
-    effect: "drive",
-    from: "beat",
-    to: "section",
-    all: [{ section: "section", part: "a" }],
+    effect: thingId("drive"),
+    from: thingId("beat"),
+    to: thingId("section"),
+    all: [{ section: thingId("section"), part: partId("a") }],
     of,
   };
-  const sounding = { effect: "drive", from: "kit", to: "strip", all: [{ strip: "strip" }], of };
+  const sounding = {
+    effect: thingId("drive"),
+    from: thingId("kit"),
+    to: thingId("strip"),
+    all: [{ strip: thingId("strip") }],
+    of,
+  };
   for (const [ends, start] of [[asked, section], [sounding, plays]] as const) {
     const beads = [0, 1, 2].map((place) => onLine({ ...ends, place }, plays, section));
     const far = beads.map(({ x, y }) => Math.hypot(x - start.x, y - start.y));

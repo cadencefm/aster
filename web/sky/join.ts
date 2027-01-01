@@ -13,9 +13,10 @@ import {
   isMaking,
   isMaterial,
   isPlayed,
-  shapesParts,
+  isShaper,
   type Song,
   type Thing,
+  type Where,
 } from "../song/model.ts";
 import type { Slot } from "./ring.ts";
 
@@ -28,16 +29,16 @@ const VERBS = {
   strip: "fades",
 } as const;
 
-export interface Join {
+interface Join {
   /** Shown over the target before you let go. */
   readonly verb: string;
-  readonly run: (song: Song) => { song: Song; to: Id };
+  readonly run: (song: Song) => { song: Song; to: Where };
 }
 
 export function join(
   song: Song,
   carried: Id,
-  onto: Id,
+  onto: Where,
   slot: Slot | null = null,
   visited: number | null = null,
 ): Join | null {
@@ -98,7 +99,7 @@ export function join(
   const [shape, moved] = thing.kind === "shape" ? [thing, target] : [target, thing];
   if (shape.kind === "shape") {
     // On a whole sound, it's how bright it is that moves.
-    const onto = moved.kind === "sound" ? find(song, moved.through.at(-1) ?? "") : moved;
+    const onto = moved.kind === "sound" ? find(song, moved.through.at(-1)) : moved;
     if (!movable(onto)) return null;
     const verb = `${shape.name} ${VERBS[onto.kind]} ${moved.name}`;
     return fits(song, verb, shape.id, (song) => wireTo(song, shape.id, dials(onto)[0]!));
@@ -144,7 +145,7 @@ function through(song: Song, thing: Thing, target: Thing, slot: Slot | null, vis
       (song) => pushedBy(song, effect.id, other.id),
     );
   }
-  if (!shapesParts(effect)) return send(song, effect.id, other, target.id);
+  if (!isShaper(effect)) return send(song, effect.id, other, target.id);
   if (other.kind === "strip") {
     const verb = `Put all of ${other.name} through ${effect.name}`;
     return fits(song, verb, target.id, (song) => putThrough(song, effect.id, [{ strip: other.id }]));
