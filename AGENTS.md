@@ -35,9 +35,14 @@ sounds in this sky. Read it before adding either, and add what you learn.
 - When you split one thing into several, or share one between several, ask what else it was carrying. An
   effect remembers what it has heard, so each copy of one starts from nothing.
 - See a new test fail before you trust it, and read why it failed. Break what it guards, watch it fail, then
-  put it back. A mistake in the test looks just like the one you're hunting until you read it.
+  put it back. A mistake in the test looks just like the one you're hunting until you read it. If you break
+  something and nobody would notice, ask whether you need it before you write a test for it.
+- When a test has to wait, have it ask Aster. The view knows when it's at rest, and the engine knows what's
+  sounding. A test that guesses passes here and fails on a slower computer.
 - Music doesn't wait for a good moment. Make your change just as a note starts, as the song comes round and as
   it ends, because that's where things go missing. Trying it somewhere in the middle proves very little.
+- Ask what the computer running a test doesn't have that somebody's would: a mouse, our letters, more than two
+  cores. Without our letters words come out wider, so give a line the room it may need.
 - Measure before you pick a limit, somewhere as slow as it has to work. A guess that's fine on your computer
   can fail on someone else's.
 - Git is for history. Name code and tests for what they do in Aster, not for the fix, step, issue or review
