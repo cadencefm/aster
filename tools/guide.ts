@@ -110,8 +110,13 @@ relink(await Deno.readTextFile(new URL("README.md", root)), "README.md", (wanted
   if (here !== undefined) readme.push(new URL(here.replace(/\.md$/, ".html") + part, out).href);
   return wanted;
 });
+/** Aster's own page is beside the guide, and has links into it. */
+const app = (await Deno.readTextFile(new URL("web/index.html", root))).matchAll(/ href="(docs\/[^"]*)"/g);
+const inApp = Array.from(app, ([, to]) => new URL(to!, dist).href);
+if (!inApp.length) lost.push("web/index.html has no link to the guide.");
 const count = pages.size, shown = new Set<string>();
 pages.set(new URL("README.md", root).href, { ids: new Set(), links: readme });
+pages.set(new URL("web/index.html", root).href, { ids: new Set(), links: inApp });
 for (const [page, { links }] of pages) {
   for (const link of new Set(links)) {
     const to = new URL(link.replaceAll("&amp;", "&"), page), { hash } = to;
