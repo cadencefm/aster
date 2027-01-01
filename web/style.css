@@ -555,21 +555,44 @@ footer > * {
   background: #11172ccc;
   color: var(--soft);
 }
-#message {
+/* What Aster tells you, with what stays above what passes. */
+#says {
   position: fixed;
-  left: 50%;
-  top: 74px;
-  transform: translateX(-50%);
+  inset: 74px 12px auto;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+#says p {
   margin: 0;
   padding: 9px 16px;
   border-radius: 14px;
   background: #1c2136f5;
   border: 1px solid #f3d9a466;
+}
+#message {
+  pointer-events: auto;
   transition: opacity 0.25s;
 }
 #message:empty {
   opacity: 0;
   pointer-events: none;
+}
+#unkept:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 12px;
+}
+#unkept button {
+  pointer-events: auto;
+  margin: -4px -8px;
+  padding: 4px 11px;
+  border-radius: 11px;
+  background: #ffffff14;
+  color: #f3d9a4;
 }
 
 @media (max-width: 920px) {
@@ -586,6 +609,9 @@ footer > * {
 }
 /* No corners to spare, so they line up above the bar. */
 @media (max-width: 780px) {
+  #says {
+    top: 116px;
+  }
   header {
     height: 108px;
     grid-template-columns: 1fr auto;

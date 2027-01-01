@@ -1,6 +1,6 @@
 // The song on the desk. Whatever tries a change holds a draft of it, and keeps at most one step of
 // history. What you keep is saved in this browser straight away.
-import type { Kept, Shelf } from "./shelf.ts";
+import type { Shelf } from "./shelf.ts";
 import { emptySong, isNamed } from "./song/edit.ts";
 import { read, write } from "./song/file.ts";
 import { limits, type Song } from "./song/model.ts";
@@ -12,8 +12,20 @@ const DEEPEST = 200;
 interface Step {
   readonly place: string;
   readonly song: Song;
-  /** What was in that place. */
-  readonly seen: string | null;
+}
+
+/** A song, just as it's kept. An empty sky has no text, because there's nothing of it to keep. */
+interface Written {
+  readonly song: Song;
+  readonly text: string | null;
+}
+
+/** A song the browser wouldn't keep. */
+interface Loose extends Written {
+  /** What was in its place. Anything else there now is newer, and this can't go over it. */
+  readonly over: Written | undefined;
+  /** Whether you've saved it to a file, so it's safe there. */
+  readonly filed: boolean;
 }
 
 /** A change you're trying. Only what began it can keep it, and it's over once something else begins. */
@@ -42,8 +54,10 @@ export class Book {
   /** What's being tried, and what becomes of it if something else begins first. */
   #trying: { song: Song; readonly left: "keep" | "drop" } | null = null;
   #place: string;
-  /** What was in this place when we last looked. If it's something else, another tab put it there. */
-  #seen: string | null = null;
+  /** What was in each place when we last looked. If it's something else, another tab put it there. */
+  readonly #seen = new Map<string, Written>();
+  /** The latest of each song that's only in this page, by the place it would be kept. */
+  readonly #loose = new Map<string, Loose>();
   #past: Step[] = [];
   #future: Step[] = [];
   readonly #onChange: (song: Song) => void;
@@ -76,9 +90,10 @@ export class Book {
   get place(): string {
     return this.#place;
   }
-  /** Every song in this browser, with the one you changed last first. */
-  get songs(): readonly Kept[] {
-    return this.#shelf.songs();
+  /** A song you'd lose if you closed the page: this one, or one you've been at since you opened it. */
+  get unkept(): Song | undefined {
+    const here = this.#loose.get(this.#place);
+    return [...here ? [here] : [], ...this.#loose.values()].find(({ filed }) => !filed)?.song;
   }
   get canUndo(): boolean {
     return this.#past.length > 0;
@@ -124,6 +139,13 @@ export class Book {
     this.#keep(to(this.#kept));
   }
 
+  /** You've saved this song to a file, so it's safe whatever becomes of this page. */
+  filed(song: Song): void {
+    for (const [place, each] of this.#loose) {
+      if (each.song === song) this.#loose.set(place, { ...each, filed: true });
+    }
+  }
+
   /** Take this song out of the browser. That leaves an empty sky, and undo brings the song back. */
   remove(): void {
     this.finish();
@@ -143,7 +165,6 @@ export class Book {
     if (already !== undefined) return this.open(already);
     this.#remember();
     this.#place = this.#shelf.fresh();
-    this.#seen = null;
     this.#settle(song);
     this.#onChange(this.#kept);
   }
@@ -168,7 +189,9 @@ export class Book {
 
   /** Follow what another tab did to this song. If you're in the middle of changing it, that waits. */
   follow(): void {
-    if (this.song !== this.#kept || !this.#meet()) return;
+    // It may have made room as well.
+    const gathered = this.#gather();
+    if (this.song !== this.#kept || !this.#meet() && !gathered) return;
     this.#trying = null;
     this.#onChange(this.#kept);
   }
@@ -203,7 +226,7 @@ export class Book {
   /** Make what another tab left here the latest step, so nothing either of you did is lost. */
   #meet(): boolean {
     const text = this.#shelf.read(this.#place);
-    if (text === this.#seen) return false;
+    if (!this.#moved(this.#place)) return false;
     let song: Song;
     try {
       song = text === null ? emptySong() : read(text);
@@ -217,14 +240,21 @@ export class Book {
       const moved = (step: Step) => step.place === this.#place ? { ...step, place } : step;
       this.#past = this.#past.map(moved);
       this.#future = this.#future.map(moved);
+      const loose = this.#loose.get(this.#place);
+      if (loose) this.#loose.set(place, { ...loose, over: undefined });
+      this.#loose.delete(this.#place);
       this.#place = place;
-      this.#seen = null;
       return false;
     }
     this.#push(this.#here());
     this.#kept = song;
-    this.#seen = text;
+    this.#seen.set(this.#place, { song, text });
     return true;
+  }
+
+  /** Whether another tab has changed what's in a place since we looked. */
+  #moved(place: string): boolean {
+    return this.#shelf.read(place) !== (this.#seen.get(place)?.text ?? null);
   }
 
   /** One pull can turn a few notes into millions, so that stops before anything tries to play them. */
@@ -235,7 +265,7 @@ export class Book {
   }
 
   #here(): Step {
-    return { place: this.#place, song: this.#kept, seen: this.#seen };
+    return { place: this.#place, song: this.#kept };
   }
 
   #push(step: Step): void {
@@ -252,7 +282,7 @@ export class Book {
   #enter(place: string): void {
     const text = this.#shelf.read(place);
     this.#kept = text === null ? emptySong() : read(text);
-    this.#seen = text;
+    this.#seen.set(place, { song: this.#kept, text });
     this.#place = this.#shelf.here = place;
   }
 
@@ -270,24 +300,48 @@ export class Book {
   }
 
   /** Go back to a different song, as it was or as another tab has left it since. */
-  #return({ place, song, seen }: Step): void {
+  #return({ place, song }: Step): void {
     this.#place = place;
     this.#kept = song;
-    this.#seen = seen;
     this.#meet();
-    if (this.#place === place) this.#shelf.here = place;
-    // A newer Aster has that place, so this is a song of its own now.
-    else this.#settle(song);
+    // What's in its place may be a later one that you've just undone. If a newer Aster has that
+    // place, this is a song of its own now.
+    if (this.#seen.get(this.#place)?.song === this.#kept) this.#shelf.here = place;
+    else this.#settle(this.#kept);
   }
 
+  /** Keep this as the song, in the browser if it will have it and in this page if it won't. */
   #settle(song: Song, text = textOf(song)): void {
+    const place = this.#place;
     this.#kept = song;
-    try {
-      this.#shelf.write(this.#place, text);
-      this.#shelf.here = this.#place;
-      this.#seen = text;
-    } catch {
-      this.#onError("This browser couldn't save the song. Save it to a file before you close the page.");
+    if (!this.#put(place, { song, text })) {
+      this.#loose.set(place, { song, text, over: this.#seen.get(place), filed: false });
+    } else {
+      this.#loose.delete(place);
+      this.#gather();
     }
+  }
+
+  /** Put a song in its place. Gives whether it will still be there once you've closed the page. */
+  #put(place: string, { song, text }: Written): boolean {
+    try {
+      this.#shelf.write(place, text);
+      this.#seen.set(place, { song, text });
+      if (place === this.#place) this.#shelf.here = place;
+      return this.#shelf.lasts || text === null;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Keep whatever there was no room for before, if there is now. Gives whether any of it was. */
+  #gather(): boolean {
+    let any = false;
+    for (const [place, each] of this.#loose) {
+      if (this.#seen.get(place) !== each.over || this.#moved(place) || !this.#put(place, each)) continue;
+      this.#loose.delete(place);
+      any = true;
+    }
+    return any;
   }
 }

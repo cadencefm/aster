@@ -15,10 +15,7 @@ import { blank, colour, kindName, type Look, nowhere, type Offer } from "./sky/l
 import { between, type Point } from "./sky/ring.ts";
 import { sample, sounding, voiceOf } from "./sky/workshop.ts";
 import { goingThrough } from "./song/effects.ts";
-import { alter, emptySong, heardAs, type Made, NEW } from "./song/edit.ts";
-import { firstLight } from "./song/example.ts";
-import { read, write } from "./song/file.ts";
-import { unused } from "./song/things.ts";
+import { alter, heardAs, type Made } from "./song/edit.ts";
 import {
   CORE,
   find,
@@ -57,6 +54,7 @@ import {
 } from "./song/play.ts";
 import { Player } from "./sound/player.ts";
 import { Fields } from "./fields.ts";
+import { Songs } from "./songs.ts";
 import { button, by } from "./page.ts";
 
 /** How many frames in a row can fail before you're told. */
@@ -114,6 +112,10 @@ class App implements Desk {
     (message) => this.say(message),
   );
   readonly #fields = new Fields(() => this.book.song, (change) => this.keep(change));
+  readonly #songs = new Songs(this.book, this.#shelf, {
+    say: (message) => this.say(message),
+    removed: () => this.#elsewhere(),
+  });
   readonly #hands = new Hands(by<HTMLCanvasElement>("sky"), this);
   readonly #dials = new Dials(by("dials"), {
     free: () => !this.#hands.busy,
@@ -158,7 +160,7 @@ class App implements Desk {
     }
     addEventListener("storage", () => {
       this.book.follow();
-      this.#relist();
+      this.#songs.refresh();
     });
     this.#resize();
     this.book.restore();
@@ -397,7 +399,8 @@ class App implements Desk {
     const line = by("message");
     line.textContent = message;
     clearTimeout(this.#hush);
-    this.#hush = setTimeout(() => line.textContent = "", 5200);
+    // A long one takes longer to read.
+    this.#hush = setTimeout(() => line.textContent = "", Math.max(5200, 80 * message.length));
   }
 
   refresh(): void {
@@ -480,7 +483,7 @@ class App implements Desk {
     this.#bare = bare;
     // With choices open you're trying one after another, so each makes way for the next.
     this.player.load(song, look.offer ? "cut" : "ring");
-    this.#relist();
+    this.#songs.refresh();
     this.refresh();
   }
 
@@ -569,29 +572,10 @@ class App implements Desk {
     button("take").onclick = () => takeAway(this);
     button("back").onclick = () => this.back();
     button("fit").onclick = () => this.#fit();
-    button("example").onclick = () => this.book.begin(firstLight());
     button("meter").onclick = () => {
       this.player.over = false;
       this.refresh();
     };
-    button("new").onclick = () => {
-      const names = new Set(this.book.songs.map(({ name }) => name ?? ""));
-      this.book.begin(emptySong(unused(names, NEW)));
-    };
-    button("first").onclick = () => this.book.begin(firstLight());
-    button("open").onclick = () => by("file").click();
-    button("save").onclick = () => this.#save();
-    button("discard").onclick = () => {
-      const { name } = this.book.song;
-      this.book.remove();
-      this.#elsewhere();
-      this.say(`${name} is gone. Undo brings it back until you close this page.`);
-    };
-    by("files").addEventListener("beforetoggle", (event) => {
-      if (event.newState !== "open") return;
-      by("songs").replaceChildren();
-      this.#songs();
-    });
     const wayOf = (event: Event) =>
       (event.target as Element).closest("button")?.dataset["way"] as Way | undefined;
     by("compass").addEventListener("pointerdown", (event) => {
@@ -604,78 +588,6 @@ class App implements Desk {
       if (way && !this.look.offer) this.#point(way);
     });
     by("scale").append(...scales.map((name) => entry(name)));
-    const file = by<HTMLInputElement>("file");
-    file.onchange = async () => {
-      const chosen = file.files?.[0];
-      file.value = "";
-      if (!chosen) return;
-      try {
-        this.book.begin(read(await chosen.text()));
-      } catch (error) {
-        this.say(error instanceof Error ? error.message : String(error));
-      }
-    };
-  }
-
-  /** Songs can change while you're looking at the list of them. */
-  #relist(): void {
-    if (by("files").matches(":popover-open")) this.#songs();
-  }
-
-  /**
-   * List every song in this browser in the menu, with the one you changed last first. While you're looking,
-   * they keep their places, so the one you're about to press is still there when you do.
-   */
-  #songs(): void {
-    const { songs } = this.book, list = by("songs"), today = new Date().toDateString();
-    // One there was no room for isn't in the list, and you can still be done with it.
-    button("discard").hidden = !this.book.song.things.length &&
-      !songs.some(({ place }) => place === this.book.place);
-    list.hidden = !songs.length;
-    const listed = new Map(
-      Array.from(list.children, (each) => [(each as HTMLElement).dataset["place"]!, each]),
-    );
-    for (const { place, name, when } of songs.toReversed()) {
-      let each = listed.get(place);
-      if (!each) list.prepend(each = this.#listing(place));
-      listed.delete(place);
-      const changed = new Date(when);
-      const time = changed.toDateString() === today
-        ? changed.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
-        : changed.toLocaleDateString([], { day: "numeric", month: "short" });
-      each.querySelector("span")!.textContent = name ?? "A song Aster can't read";
-      each.querySelector("small")!.textContent = when ? time : "";
-      each.ariaCurrent = place === this.book.place ? "true" : null;
-    }
-    for (const gone of listed.values()) gone.remove();
-  }
-
-  /** A song in the menu, to go to when you press it. */
-  #listing(place: string): HTMLButtonElement {
-    const each = document.createElement("button");
-    each.type = "button";
-    each.dataset["place"] = place;
-    each.append(document.createElement("span"), document.createElement("small"));
-    each.onclick = () => {
-      by("files").hidePopover();
-      try {
-        this.book.open(place);
-      } catch (error) {
-        this.say(error instanceof Error ? error.message : String(error));
-      }
-    };
-    return each;
-  }
-
-  #save(): void {
-    // What you're only trying isn't yours yet.
-    this.book.finish();
-    const { song } = this.book;
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(new Blob([write(song)], { type: "application/json" }));
-    link.download = `${song.name.replaceAll(/[/\\:]/g, "-")}.aster.json`;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   }
 
   #point(way: Way): void {

@@ -1,6 +1,8 @@
 // Where your songs are kept in this browser. Each has a place of its own, so starting
 // or opening one never writes over another.
 
+import { read } from "./song/file.ts";
+
 /** Every place that starts like this holds one song, just as it would be in a file. */
 const PLACE = "aster:song", WHEN = "aster:when", HERE = "aster:here";
 
@@ -8,6 +10,8 @@ export interface Kept {
   readonly place: string;
   /** Null if Aster can't tell. */
   readonly name: string | null;
+  /** Why it can't be opened, if it can't. */
+  readonly wrong: string | null;
   /** When you last changed it, in milliseconds, or 0 if that isn't known. */
   readonly when: number;
 }
@@ -34,6 +38,16 @@ export class Pocket implements Store {
   }
 }
 
+/** What a song is called, and what's wrong with it if anything is. */
+function look(text: string): Pick<Kept, "name" | "wrong"> {
+  try {
+    return { name: read(text).name, wrong: null };
+  } catch (error) {
+    const { name } = parsed(text);
+    return { name: typeof name === "string" ? name : null, wrong: (error as Error).message };
+  }
+}
+
 function parsed(text: string | null): Record<string, unknown> {
   try {
     const value: unknown = JSON.parse(text ?? "");
@@ -46,6 +60,8 @@ function parsed(text: string | null): Record<string, unknown> {
 export class Shelf {
   readonly #songs: Store;
   readonly #tab: Store;
+  /** What each place had in it when we last looked, because reading a big song takes a moment. */
+  readonly #looked = new Map<string, { readonly text: string; readonly is: Pick<Kept, "name" | "wrong"> }>();
   /** Whether songs are still here after you close the page. */
   readonly lasts: boolean;
 
@@ -75,8 +91,10 @@ export class Shelf {
   songs(): Kept[] {
     const when = this.#when();
     return this.places().map((place) => {
-      const { name } = parsed(this.read(place));
-      return { place, name: typeof name === "string" ? name : null, when: when(place) };
+      const text = this.read(place)!;
+      let known = this.#looked.get(place);
+      if (known?.text !== text) this.#looked.set(place, known = { text, is: look(text) });
+      return { place, ...known.is, when: when(place) };
     });
   }
 
@@ -90,7 +108,11 @@ export class Shelf {
     return this.#tab.getItem(HERE) ?? this.places()[0];
   }
   set here(place: string) {
-    this.#tab.setItem(HERE, place);
+    try {
+      this.#tab.setItem(HERE, place);
+    } catch {
+      // The song is safe. All that's lost is which one this tab comes back to.
+    }
   }
 
   /** A place no other tab could pick as well. */

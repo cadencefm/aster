@@ -123,6 +123,97 @@ Deno.test("a new song leaves the last one in the menu, and you can go back to it
   });
 });
 
+/** Keep what the page saves to files, where a test can read it. */
+const filing = `(() => {
+  const make = URL.createObjectURL;
+  window.filed = [];
+  URL.createObjectURL = (blob) => {
+    blob.text().then((text) => filed.push(text));
+    return make.call(URL, blob);
+  };
+})()`;
+/** Whether the browser would ask before it closed the page. */
+const asks = "!dispatchEvent(new Event('beforeunload', { cancelable: true }))";
+
+Deno.test("a song there's no room for says so until it's kept or in a file", async () => {
+  await visit(async (page) => {
+    const press = pressing(page), notice = "document.querySelector('#unkept')";
+    const tempo = (to: number) =>
+      page.ask(`(() => {
+        const field = document.querySelector("#tempo");
+        field.value = "${to}";
+        field.dispatchEvent(new Event("change"));
+      })()`);
+    await page.ask(filing);
+    await page.ask(`(() => {
+      const set = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (...what) {
+        if (window.full && this === localStorage) throw new DOMException("Full", "QuotaExceededError");
+        set.apply(this, what);
+      };
+    })()`);
+    await page.key("w");
+    await page.until(`${song}?.things.length > 0`, "a melody");
+    assert.deepEqual(await page.ask(`[${notice}.hidden, ${asks}]`), [true, false]);
+
+    await page.ask("window.full = true");
+    await tempo(111);
+    await page.until(`!${notice}.hidden && ${asks}`, "a warning");
+    await page.key("x");
+    await page.until("document.querySelector('#message').textContent.startsWith('Removed')", "it to go");
+    assert.match(await page.ask(`${notice}.textContent`), /no room in this browser for New song/);
+    // What passes is under what stays, and doesn't cover it.
+    await press("#unkept button");
+    await page.until("filed.length", "a file");
+    assert.equal(await page.ask("JSON.parse(filed[0]).tempo"), 111);
+    assert.deepEqual(await page.ask(`[${notice}.hidden, ${asks}]`), [true, false]);
+
+    // It's only as safe as the file until you change it again.
+    await tempo(112);
+    await page.until(`!${notice}.hidden && ${asks}`, "the warning to come back");
+    await page.ask("window.full = false");
+    await tempo(113);
+    await page.until(`${notice}.hidden && ${song}.tempo === 113`, "it to be kept");
+    assert.equal(await page.ask(asks), false);
+  });
+});
+
+Deno.test("a song Aster can't open can still be saved to a file", async () => {
+  await visit(async (page) => {
+    const press = pressing(page), text = '{ "format": "aster", "version": 9000, "name": "From later" }';
+    await page.ask(filing);
+    await page.key("w");
+    await page.until(`${song}?.things.length > 0`, "a melody");
+    await page.ask(`localStorage.setItem("aster:song:later", ${JSON.stringify(text)})`);
+    await press("#menu");
+    await page.until(`${listed} === "New song,From later"`, "both songs");
+    await press("#songs button:last-child");
+    await page.until("filed.length", "a file");
+    assert.equal(await page.ask("filed[0]"), text);
+    assert.match(await page.ask("document.querySelector('#message').textContent"), /newer Aster/);
+    assert.equal(await page.ask("document.querySelector('#title').textContent"), "New song");
+  });
+});
+
+Deno.test("saving while you're trying a choice saves your song, without the choice", async () => {
+  await visit(async (page) => {
+    const press = pressing(page), asked = "document.querySelector('#reach').textContent";
+    await page.ask(filing);
+    await page.key("a");
+    await page.until(`${song}?.things.length > 0`, "some chords");
+    await settle();
+    await page.key("a");
+    await page.until("document.querySelector('#take').disabled", "chords to choose from");
+    const asking = await page.ask(asked);
+    await page.key("s");
+    await page.until(`${asked} !== ${JSON.stringify(asking)}`, "one of them to try");
+    await press("#menu");
+    await press("#save");
+    await page.until("filed.length", "a file");
+    assert.deepEqual(JSON.parse(await page.ask("filed[0]")), await page.ask(song));
+  });
+});
+
 Deno.test("whichever way you open a song, the one you had is still there", async () => {
   await visit(async (page) => {
     const press = pressing(page);
