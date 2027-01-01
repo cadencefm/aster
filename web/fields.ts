@@ -51,6 +51,12 @@ export class Fields {
         this.over(id);
       };
     }
+    // Once you press something else you've finished typing. That counts before what you press begins.
+    addEventListener("pointerdown", ({ target }) => {
+      const field = document.activeElement,
+        label = field && field.id in this.#fields && field.closest("label");
+      if (label && !(target instanceof Node && label.contains(target))) (field as HTMLElement).blur();
+    }, true);
   }
 
   /** Show what the song says now, and the name of where you are. */

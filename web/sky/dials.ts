@@ -3,6 +3,7 @@
 import type { Draft } from "../book.ts";
 import type { Id } from "../song/model.ts";
 import type { Control } from "./controls.ts";
+import { SCROLL_RESTS, Settling } from "./settling.ts";
 
 /** How far round a dial goes, and where it begins, in degrees clockwise from the right. The gap is at the bottom. */
 const ROUND = 270, BEGINS = 135;
@@ -16,8 +17,6 @@ const RIM = 16;
 const SLIDE = 220, SCROLL = 2400, CLICK = 100;
 /** How much further your hand goes for the same change while you hold Shift. */
 const FINER = 5;
-/** A scroll that has rested this long is over. */
-const RESTS = 250;
 
 export interface Moon {
   readonly side: "left" | "right";
@@ -65,15 +64,22 @@ export function said(text: string): [number: string, unit: string] {
 export interface Turning {
   /** Whether a hand is free to turn one. */
   free(): boolean;
+  /** Every dial there is for the ring you're at, as the song is now. */
+  controls(): readonly Control[];
   /** Begin trying what it does. `left` says what becomes of that if something else begins first. */
   begin(left: "keep" | "drop"): Draft;
 }
 
-interface Grip {
+/** A dial you've begun to turn, as it was before. */
+interface Turn {
+  readonly index: number;
+  readonly control: Control;
+  readonly draft: Draft;
+}
+
+interface Grip extends Turn {
   /** The pointer that's holding it, or null while it's being scrolled. */
   readonly pointer: number | null;
-  readonly index: number;
-  readonly draft: Draft;
   /** Whether you have it by the rim. */
   readonly rim: boolean;
   /** Where your hand has brought it, between the steps it stops at. */
@@ -100,9 +106,10 @@ export class Dials {
   #grip: Grip | null = null;
   /** The last one you scrolled, so slow clicks still add up to a step. */
   #scrolled: Grip | null = null;
-  #resting: ReturnType<typeof setTimeout> | undefined;
-  /** What the arrow keys are trying. */
-  #keyed: Draft | null = null;
+  /** One scroll is many small events, and only one change. */
+  readonly #scrolling = new Settling(SCROLL_RESTS, () => this.#let());
+  /** The one the arrow keys are turning. */
+  #keyed: Turn | null = null;
 
   constructor(row: HTMLElement, turning: Turning) {
     this.#row = row;
@@ -117,13 +124,8 @@ export class Dials {
     });
     row.addEventListener("wheel", (event) => this.#scroll(event), { passive: false });
     // The arrow keys move whichever one you turned last.
-    row.addEventListener("input", (event) => {
-      const input = event.target as HTMLInputElement, control = this.#controls[this.#index(input)];
-      if (!control) return;
-      if (!this.#keyed?.open) this.#keyed = turning.begin("keep");
-      this.#keyed.show(control.set(this.#keyed.from, input.valueAsNumber));
-    });
-    row.addEventListener("change", () => this.#keyed?.keep());
+    row.addEventListener("input", (event) => this.#key(event.target as HTMLInputElement));
+    row.addEventListener("change", () => this.#keyed?.draft.keep());
   }
 
   get busy(): boolean {
@@ -138,9 +140,9 @@ export class Dials {
     draft.drop();
   }
 
-  /** Show these, each in the colour of what it changes. */
-  show(controls: readonly Control[], hue: (of: Id | undefined) => string): void {
-    this.#controls = controls;
+  /** Show what there is, each in the colour of what it changes. */
+  show(hue: (of: Id | undefined) => string): void {
+    const controls = this.#controls = this.#turning.controls();
     const key = controls.map(({ name, range }) => `${name} ${range}`).join();
     if (this.#row.dataset["key"] !== key) {
       this.#row.dataset["key"] = key;
@@ -173,16 +175,40 @@ export class Dials {
     return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
   }
 
+  /** Begin turning one. If what you saw was only a choice you were trying, that's over, and the dial may be too. */
+  #begin(index: number, left: "keep" | "drop"): Turn | null {
+    const draft = this.#turning.begin(left), control = this.#turning.controls()[index];
+    if (control && control.name === this.#controls[index]?.name) return { index, control, draft };
+    draft.drop();
+    return null;
+  }
+
+  #key(input: HTMLInputElement): void {
+    const index = this.#index(input);
+    if (!this.#controls[index]) return;
+    if (this.#grip?.pointer === null) this.#let();
+    const turning = this.#keyed?.draft.open && this.#keyed.index === index;
+    if (!turning && !this.#grip && this.#turning.free()) {
+      const seen = this.#turning.controls()[index]?.value;
+      this.#keyed = this.#begin(index, "keep");
+      // The key moved on from what you saw. If that was only a choice, there's nothing here to move on from.
+      if (this.#keyed?.control.value !== seen) this.#keyed?.draft.drop();
+    }
+    // A hand that's turning one has it to itself.
+    if (this.#grip || !this.#keyed?.draft.open) input.value = String(this.#turning.controls()[index]?.value);
+    else this.#keyed.draft.show(this.#keyed.control.set(this.#keyed.draft.from, input.valueAsNumber));
+  }
+
   #grab(event: PointerEvent): void {
-    const index = this.#index(event.target), control = this.#controls[index];
-    if (!control || event.button !== 0 || !this.#turning.free()) return;
+    const index = this.#index(event.target);
+    if (!this.#controls[index] || event.button !== 0 || !this.#turning.free()) return;
     event.preventDefault();
     if (this.#grip?.pointer === null) this.#let();
-    if (this.#grip) return;
-    const { clientX: x, clientY: y } = event, middle = this.#middle(index);
+    const turn = this.#grip ? null : this.#begin(index, "drop");
+    if (!turn) return;
+    const { clientX: x, clientY: y } = event, middle = this.#middle(index), { value } = turn.control;
     const rim = Math.hypot(x - middle.x, y - middle.y) > RIM;
-    const draft = this.#turning.begin("drop"), { value } = control;
-    this.#grip = { pointer: event.pointerId, index, draft, rim, value, set: value, x, y };
+    this.#grip = { ...turn, pointer: event.pointerId, rim, value, set: value, x, y };
     this.#row.setPointerCapture(event.pointerId);
     this.#row.children[index]!.classList.add("held");
     this.#row.children[index]!.querySelector("input")!.focus({ preventScroll: true });
@@ -204,38 +230,39 @@ export class Dials {
   }
 
   #scroll(event: WheelEvent): void {
-    const index = this.#index(event.target), control = this.#controls[index];
-    if (!control) return;
+    const index = this.#index(event.target);
+    if (!this.#controls[index]) return;
     event.preventDefault();
     if (this.#grip && this.#grip.pointer !== null || !this.#turning.free()) return;
     if (this.#grip && (this.#grip.index !== index || !this.#grip.draft.open)) this.#let();
-    const last = this.#scrolled, { value: set } = control;
-    const value = last?.index === index && last.set === set ? last.value : set;
-    this.#grip ??= {
-      ...{ pointer: null, index, draft: this.#turning.begin("keep") },
-      ...{ rim: false, value, set, x: 0, y: 0 },
-    };
-    this.#scrolled = this.#grip;
-    clearTimeout(this.#resting);
-    // One scroll is many small events. Keep them as one change once it settles.
-    this.#resting = setTimeout(() => this.#let(), RESTS);
+    const grip = this.#grip ??= this.#scrollFrom(index);
+    if (!grip) return;
+    this.#scrolled = grip;
+    this.#scrolling.more();
     // Holding Shift turns a mouse's wheel sideways, so take whichever way it moved.
-    const [low, high, step] = control.range, moved = -(event.deltaY || event.deltaX);
+    const [low, high, step] = grip.control.range, moved = -(event.deltaY || event.deltaX);
     const by = moved * Math.max(1 / SCROLL, step / (high - low) / CLICK);
-    this.#by(this.#grip, event.shiftKey ? by / FINER : by);
+    this.#by(grip, event.shiftKey ? by / FINER : by);
+  }
+
+  #scrollFrom(index: number): Grip | null {
+    const turn = this.#begin(index, "keep"), last = this.#scrolled;
+    if (!turn) return null;
+    const { value: set } = turn.control, value = last?.index === index && last.set === set ? last.value : set;
+    return { ...turn, pointer: null, rim: false, value, set, x: 0, y: 0 };
   }
 
   /** Move by a share of the whole way round. */
   #by(grip: Grip, share: number): void {
-    const control = this.#controls[grip.index];
-    if (!control) return;
-    const [low, high, step] = control.range;
+    // Another tab changed the song before you'd moved it, so this isn't the dial you took hold of.
+    if (!grip.draft.open) return this.#release();
+    const { control, draft } = grip, [low, high, step] = control.range;
     grip.value = Math.min(high, Math.max(low, grip.value + share * (high - low)));
     // Whole steps from the low end, without the dust that adding small numbers leaves.
     const value = Math.min(high, Number((low + Math.round((grip.value - low) / step) * step).toFixed(6)));
     if (value === grip.set) return;
     grip.set = value;
-    grip.draft.show(control.set(grip.draft.from, value));
+    draft.show(control.set(draft.from, value));
   }
 
   #let(): void {
@@ -245,7 +272,7 @@ export class Dials {
   }
 
   #release(): void {
-    clearTimeout(this.#resting);
+    this.#scrolling.stop();
     const { pointer, index } = this.#grip!;
     this.#grip = null;
     this.#row.children[index]?.classList.remove("held");

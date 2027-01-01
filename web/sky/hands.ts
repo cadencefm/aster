@@ -63,6 +63,7 @@ import {
 import { heldBack, ratioFor } from "../sound/compressor.ts";
 import { offLine, placeAt } from "./beads.ts";
 import { join } from "./join.ts";
+import type { Look } from "./look.ts";
 import type { Hung } from "./layout.ts";
 import {
   apart,
@@ -101,6 +102,7 @@ import {
   timesFrom,
   where,
 } from "./ring.ts";
+import { SCROLL_RESTS, Settling } from "./settling.ts";
 import { cornerOf } from "./shaped.ts";
 import {
   againAt,
@@ -127,8 +129,18 @@ interface Grip {
 interface Gesture {
   move(at: Point): void;
   end(at: Point): void;
-  /** Tidy up what's on screen. The song has already gone back. */
+  /** Put away what it opened. The song, and what you'd chosen, have already gone back. */
   cancel?(): void;
+}
+
+/** What one hand is doing in the sky. */
+interface Press {
+  readonly pointer: number;
+  readonly gesture: Gesture;
+  /** The change it's trying. Among choices, the change is theirs. */
+  readonly draft: Draft | null;
+  /** What was chosen before it. */
+  readonly before: Pick<Look, "chosen" | "item" | "bar">;
 }
 
 /** Far enough that you meant to drag. */
@@ -181,20 +193,25 @@ const playsAt = ({ parts }: Section, { part, bar }: Slot): Id | null =>
 export class Hands {
   readonly #desk: Desk;
   readonly #canvas: HTMLCanvasElement;
-  #gesture: Gesture | null = null;
-  #pointer = -1;
+  #press: Press | null = null;
   /** Fingers on the glass. Two of them move the view and leave the song alone. */
   readonly #fingers = new Map<number, Point>();
   #grip: Grip | null = null;
   /** The length you last drew. The next note starts with it. */
   #length = 2;
-  /** What this press is trying. */
-  #draft: Draft | null = null;
-  /** What the wheel is doing until it rests, so one scroll never changes its mind. Loudness is a draft. */
-  #scroll: "view" | "there" | Draft | null = null;
+  /** What the wheel is doing until it rests, so one scroll never changes its mind. */
+  #scroll:
+    | { readonly does: "view" | "nothing" }
+    | { readonly does: "loudness"; readonly draft: Draft }
+    | null = null;
   /** What you're pinching towards, and how far you've pinched. It lasts until the pointer moves or the fingers lift. */
   #aim: { readonly onto: Id | null; by: number } | null = null;
-  #settling: ReturnType<typeof setTimeout> | undefined;
+  readonly #scrolling = new Settling(SCROLL_RESTS, () => {
+    const scroll = this.#scroll;
+    this.#scroll = null;
+    // One scroll is many small events, and only one change.
+    if (scroll?.does === "loudness") scroll.draft.keep();
+  });
   /** The choice your pointer is on, so a hand that rests there leaves the keys alone. */
   #pointed: { readonly of: readonly Choice[]; readonly at: number | null } | null = null;
 
@@ -206,18 +223,17 @@ export class Hands {
       if (!this.#grip) this.#aim = null;
       if (this.#fingers.has(event.pointerId)) this.#fingers.set(event.pointerId, this.#at(event));
       if (this.#grip) return this.#regrip();
-      if (event.pointerId === this.#pointer) this.#gesture?.move(this.#at(event));
-      else if (!this.#gesture) this.#hover(this.#at(event));
+      if (event.pointerId === this.#press?.pointer) this.#press.gesture.move(this.#at(event));
+      else if (!this.#press) this.#hover(this.#at(event));
       desk.refresh();
     });
     canvas.addEventListener("pointerup", (event) => {
       this.#lift(event);
-      if (event.pointerId !== this.#pointer) return;
-      const gesture = this.#gesture;
-      this.#gesture = null;
-      this.#pointer = -1;
-      gesture?.end(this.#at(event));
-      this.#release();
+      const press = this.#press;
+      if (event.pointerId !== press?.pointer) return;
+      this.#press = null;
+      press.gesture.end(this.#at(event));
+      this.#release(press.draft);
       // A finger that has lifted isn't pointing at anything.
       if (event.pointerType !== "touch") this.#hover(this.#at(event));
     });
@@ -226,7 +242,7 @@ export class Hands {
       this.cancel();
     });
     canvas.addEventListener("pointerleave", () => {
-      if (this.#gesture) return;
+      if (this.#press) return;
       desk.look.hover = desk.look.rim = null;
       if (desk.look.offer) this.#consider(null);
       desk.refresh();
@@ -240,24 +256,27 @@ export class Hands {
   }
 
   get busy(): boolean {
-    return this.#gesture !== null;
+    return this.#press !== null;
   }
 
   cancel(): void {
-    const gesture = this.#gesture;
-    if (!gesture) return;
-    this.#gesture = null;
-    this.#pointer = -1;
-    this.#draft?.drop();
-    gesture.cancel?.();
-    this.#release();
+    const press = this.#press;
+    if (!press) return;
+    this.#press = null;
+    this.#release(press.draft);
+    Object.assign(this.#desk.look, press.before);
+    press.gesture.cancel?.();
   }
 
-  #release() {
+  #chosen(): Press["before"] {
+    const { chosen, item, bar } = this.#desk.look;
+    return { chosen, item, bar };
+  }
+
+  #release(draft: Draft | null) {
     const { look } = this.#desk;
     // A press that kept nothing leaves nothing behind.
-    this.#draft?.drop();
-    this.#draft = null;
+    draft?.drop();
     look.held =
       look.sweep =
       look.span =
@@ -323,18 +342,21 @@ export class Hands {
   /** Slide across the choices to try them, and let go on one to keep it. */
   choose(event: PointerEvent, opened = false): void {
     const from = this.#at(event);
-    this.#pointer = event.pointerId;
     this.#canvas.setPointerCapture(event.pointerId);
-    if (!opened && this.#desk.layout.turns) {
-      this.#gesture = this.#spin(from);
-      return this.#desk.refresh();
-    }
+    const before = this.#chosen();
+    const gesture = !opened && this.#desk.layout.turns ? this.#spin(from) : this.#aimed(from, opened);
+    this.#press = { pointer: event.pointerId, draft: null, gesture, before };
+    this.#desk.refresh();
+  }
+
+  /** Try each choice you pass over. Letting go on one keeps it. */
+  #aimed(from: Point, opened: boolean): Gesture {
     // Letting go anywhere else puts them away, unless that press opened them or began on one.
     const stays = opened || this.#desk.layout.choiceAt(from) !== null;
     // A tap that opens them leaves them open, even when one comes out right under it.
     let meant = !opened;
     if (meant) this.#consider(from);
-    this.#gesture = {
+    return {
       move: (at) => {
         meant ||= apart(from, at) > SLOP;
         if (meant) this.#consider(at);
@@ -346,7 +368,6 @@ export class Hands {
       },
       cancel: () => this.#desk.consider(null),
     };
-    this.#desk.refresh();
   }
 
   /** Drag choices past, or flick them. A press without a drag keeps the one it's on. */
@@ -523,20 +544,20 @@ export class Hands {
       }
       if (this.#fingers.size > 1) return;
     }
-    if (event.button !== 0 || this.#gesture) return;
+    if (event.button !== 0 || this.#press) return;
     if (this.#desk.look.offer) return this.choose(event);
-    const draft = this.#draft = this.#desk.book.draft(), at = this.#at(event);
-    const { look, layout } = this.#desk;
-    this.#pointer = event.pointerId;
+    const { look, layout, book } = this.#desk, before = this.#chosen();
+    const draft = book.draft(), at = this.#at(event);
     this.#canvas.setPointerCapture(event.pointerId);
     const found = this.#under(at), hung = found === null || found === look.near ? null : this.#beadAt(at);
-    this.#gesture = found === null
+    const gesture = found === null
       ? this.#sky(at)
       : hung
       ? this.#pull(hung, at)
       : found === look.near
       ? this.#inside(draft, layout.ring(found)!, found, at, event.shiftKey)
       : this.#carry(found, at);
+    this.#press = { pointer: event.pointerId, draft, gesture, before };
     this.#desk.refresh();
   }
 
@@ -582,12 +603,12 @@ export class Hands {
         else if (plan) {
           const { run } = plan;
           let to: Id = id;
-          this.#desk.keep((song) => {
+          const kept = this.#desk.keep((song) => {
             const made = run(song);
             to = made.to;
             return made.song;
           });
-          this.#desk.go(to);
+          if (kept) this.#desk.go(to);
         }
       },
     };
@@ -639,14 +660,12 @@ export class Hands {
       },
       end: () => {
         if (!dragged) return this.#desk.go(effect);
-        const change = run;
-        if (change) this.#desk.keep(change);
-        if (says && book.song !== kept) this.#desk.say(says);
+        if (run && this.#desk.keep(run) && says) this.#desk.say(says);
       },
     };
   }
 
-  #inside(draft: Draft, ring: Ring, id: Id, at: Point, adding: boolean): Gesture | null {
+  #inside(draft: Draft, ring: Ring, id: Id, at: Point, adding: boolean): Gesture {
     if (!this.#desk.layout.within(id)) return { move: () => {}, end: () => this.#desk.go(id) };
     if (id === CORE) return this.#core(draft, ring, at);
     const { from: song } = draft, thing = find(song, id)!;
@@ -778,7 +797,10 @@ export class Hands {
         draft.show(drawTo(draft.song, id, last, to));
         last = to;
       },
-      end: () => draft.keep(settle(draft.song, id)),
+      end: () => {
+        draft.show(settle(draft.song, id));
+        draft.keep();
+      },
     };
     const corner = cornerAt(ring, shape, from);
     if (corner === null) {
@@ -887,7 +909,6 @@ export class Hands {
       end: () => {
         if (!look.chosen.notes.length) look.chosen = nothing;
       },
-      cancel: () => look.chosen = before,
     };
   }
 
@@ -911,7 +932,6 @@ export class Hands {
         look.chosen = choose(song, thing, [...inside, ...already]);
       },
       end: () => {},
-      cancel: () => look.chosen = before,
     };
   }
 
@@ -963,7 +983,10 @@ export class Hands {
         );
         if (strike) (across ??= this.#moveNotes(draft, ring, thing, strike, from, made.song)).move(to);
       },
-      end: (to) => across ? across.end(to) : draft.keep(),
+      end: (to) => {
+        if (across) across.end(to);
+        else draft.keep();
+      },
     };
   }
 
@@ -998,11 +1021,14 @@ export class Hands {
         if (row !== heard && !leaving) this.#hearNote(thing, heard = row, strike.force, strike.alter);
       },
       end: () => {
-        if (moved || fresh) return leaving ? draft.keep(takeOut(kept, id, notes)) : draft.keep();
+        if (moved || fresh) {
+          if (leaving) draft.show(takeOut(kept, id, notes));
+          draft.keep();
+          return;
+        }
         const alone = before.notes.length === 1 && before.notes[0] === strike.note;
         look.chosen = alone ? nothing : choose(kept, thing, [strike]);
       },
-      cancel: () => look.chosen = before,
     };
   }
 
@@ -1021,7 +1047,7 @@ export class Hands {
         draft.show(shift(kept, id, notes, { longer }).song);
       },
       end: () => {
-        if (dragged) return draft.keep();
+        if (dragged) return void draft.keep();
         // The next note begins where this one ends, so a press there writes it.
         const next = on(ring, (strike.at + strike.length) / steps, where(ring, from).out);
         this.#drawNote(draft, ring, thing, next).end(next);
@@ -1107,7 +1133,6 @@ export class Hands {
         if (already && !moved) look.item = null;
         draft.keep();
       },
-      cancel: () => look.item = null,
     };
   }
 
@@ -1147,11 +1172,10 @@ export class Hands {
         hold(bar);
       },
       end: () => draft.keep(),
-      cancel: () => hold(start),
     };
   }
 
-  #core(draft: Draft, ring: Ring, from: Point): Gesture | null {
+  #core(draft: Draft, ring: Ring, from: Point): Gesture {
     const { look, player } = this.#desk, { from: kept } = draft, all = spots(kept);
     const total = all.reduce((sum, spot) => sum + spot.section.bars, 0);
     const spot = where(ring, from);
@@ -1174,7 +1198,6 @@ export class Hands {
         if (!dragged) player.seek(all[start]!.start);
         draft.keep();
       },
-      cancel: () => look.item = start,
     };
   }
 
@@ -1293,13 +1316,13 @@ export class Hands {
 
   #erase(at: Point) {
     const { look, layout, book } = this.#desk;
-    if (this.#gesture) return this.cancel();
+    if (this.#press) return this.cancel();
     if (look.offer) return this.#desk.close();
     const under = this.#under(at), hung = under === null || under === look.near ? null : this.#beadAt(at);
     if (hung) {
       const { run, says } = this.#pullOff(hung.bead);
-      this.#desk.keep(run);
-      return this.#desk.say(says);
+      if (this.#desk.keep(run)) this.#desk.say(says);
+      return;
     }
     if (!look.near || look.near === CORE || !layout.within(look.near) || this.#under(at) !== look.near) {
       return;
@@ -1326,7 +1349,7 @@ export class Hands {
 
   #wheel(event: WheelEvent) {
     event.preventDefault();
-    if (this.#gesture) return;
+    if (this.#press) return;
     const { look, layout, book } = this.#desk;
     const at = this.#at(event), closer = event.ctrlKey || event.metaKey, wider = event.shiftKey;
     if (look.offer && layout.turns && !closer) {
@@ -1337,29 +1360,24 @@ export class Hands {
       ? find(book.song, look.near)
       : undefined;
     // Something else has happened since, so what comes now is another change.
-    if (this.#scroll !== null && typeof this.#scroll === "object" && !this.#scroll.open) this.#scroll = null;
-    const note = !closer && !wider && this.#scroll !== "view" && isWritten(thing)
+    if (this.#scroll?.does === "loudness" && !this.#scroll.draft.open) this.#scroll = null;
+    const note = !closer && !wider && this.#scroll?.does !== "view" && isWritten(thing)
       ? this.#noteAt(layout.ring(thing.id)!, thing, at, 0)
       : null;
-    const scroll = this.#scroll ??= note ? book.draft("keep") : "view";
-    clearTimeout(this.#settling);
-    this.#settling = setTimeout(() => {
-      this.#scroll = null;
-      // One scroll is many small events. Keep them as one change once it settles.
-      if (typeof scroll === "object") scroll.keep();
-    }, 250);
-    if (scroll === "view") {
+    const scroll = this.#scroll ??= note ? { does: "loudness", draft: book.draft("keep") } : { does: "view" };
+    this.#scrolling.more();
+    if (scroll.does === "view") {
       if (closer) {
         // What's left of a pinch that has taken you somewhere shouldn't take you any further.
         const by = Math.exp(between(-event.deltaY * 0.012, -CLICK, CLICK));
-        if (this.#closer(by, at)) this.#scroll = "there";
+        if (this.#closer(by, at)) this.#scroll = { does: "nothing" };
       } else if (wider) {
         // Holding Shift turns a mouse's wheel sideways, so take whichever way it moved.
         layout.spread(Math.exp(-(event.deltaY || event.deltaX) * 0.004), at);
       } else layout.pan({ x: -event.deltaX, y: -event.deltaY });
-    } else if (typeof scroll === "object" && note && isWritten(thing)) {
-      const { song } = scroll, { id } = source(song, thing);
-      scroll.show(shift(song, id, this.#together(note.strike), { louder: -event.deltaY * 0.002 }).song);
+    } else if (scroll.does === "loudness" && note && isWritten(thing)) {
+      const { song } = scroll.draft, { id } = source(song, thing);
+      scroll.draft.show(shift(song, id, this.#together(note.strike), { louder: -event.deltaY * 0.002 }).song);
     }
     this.#desk.refresh();
   }

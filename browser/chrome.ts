@@ -147,6 +147,11 @@ export class Page {
     }
   }
 
+  /** Move the mouse somewhere, with its button down or up. */
+  async mouse(type: "mousePressed" | "mouseMoved" | "mouseReleased", x: number, y: number) {
+    await this.send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: 1, clickCount: 1 });
+  }
+
   async tap(x: number, y: number) {
     await this.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
     await this.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });

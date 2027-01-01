@@ -62,7 +62,7 @@ Deno.test("a picture that fails part of the way through leaves nothing behind fo
 });
 
 Deno.test("everything can be drawn in a window of any size, with any choices open beside it", () => {
-  const nothing = () => {}, still = { show: nothing, keep: nothing, drop: nothing };
+  const still = { show: () => true, keep: () => true, drop: () => {} };
   const draft: Draft = { from: song, song, open: true, ...still };
   for (const [width, height] of [[1280, 800], [1280, 290], [1280, 265], [1280, 120], [90, 200], [1, 1]]) {
     for (const at of [null, ...song.things.map(({ id }) => id)]) {

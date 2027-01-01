@@ -42,15 +42,17 @@ worked out from a song can be kept until there's a new one.
   which notes you have chosen and where their handles are, `compass.ts` what the four keys offer,
   `workshop.ts` what they offer inside a sound, `effects.ts` what they offer for effects, `mixer.ts` on a
   strip, `moving.ts` for what shapes move, and `fan.ts` where choices open. `controls.ts` lists what you can
-  set on the ring you're at, and `dials.ts` is the dials you set it with. `beads.ts` says where a bead sits on
-  its line, for both the painter and your hands. `draw.ts` paints the sky, `voicing.ts` the rings of sounds
-  and what they're made from, and `strips.ts` those of strips, rooms and echoes. All use the marks in
-  `pen.ts`. `loudness.ts` is how brightly a line glows for how loud it is. `shaped.ts` turns a shape into a
-  line round a ring, and a place in the ring back into a corner.
-- `web/book.ts` owns the current song, undo and saving. Whatever tries a change holds a draft of it, and only
-  that draft can keep it. When something else begins, the draft is over. The book also knows which songs are
-  only in this page, because the browser had no room or keeps nothing. `web/shelf.ts` is where songs are kept
-  in the browser, each in a place of its own, and `web/songs.ts` is the menu of them.
+  set on the ring you're at, `dials.ts` is the dials you set it with, and `settling.ts` knows when a scroll is
+  over. `beads.ts` says where a bead sits on its line, for both the painter and your hands. `draw.ts` paints
+  the sky, `voicing.ts` the rings of sounds and what they're made from, and `strips.ts` those of strips, rooms
+  and echoes. All use the marks in `pen.ts`. `loudness.ts` is how brightly a line glows for how loud it is.
+  `shaped.ts` turns a shape into a line round a ring, and a place in the ring back into a corner.
+- `web/book.ts` owns the current song, undo and saving. Something that changes all at once is a `change`. What
+  you hold, turn or look through first is a draft, and only whoever began it can keep it. When something else
+  begins, the draft is over. What you see is either kept in this browser or the book says it isn't, because
+  there was no room or the browser keeps nothing. If another tab changes a song while yours isn't kept, yours
+  goes on as a song of its own. `web/shelf.ts` is where songs are kept in the browser, each in a place of its
+  own, and `web/songs.ts` is the menu of them and what tells you when one isn't kept.
 - `web/desk.ts` is what the compass, the hands and the page can ask of each other.
 - `web/app.ts` joins them to the page.
 - `tools/serve.ts` is the server you work with, and `tools/build.ts` makes the files we publish. `browser/`

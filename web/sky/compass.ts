@@ -213,7 +213,7 @@ function picked(desk: Desk, thing: Written, chosen: Chosen): Compass {
     points.right = {
       label: longer ? "Again, twice as long" : "Again",
       act: () => {
-        desk.keep(() => next.song);
+        if (!desk.keep(() => next.song)) return;
         // Hold the copy, so you can keep going round.
         const on = longer ? undefined : long, copy = carried(song, thing, chosen, next, on ?? 0);
         desk.look.chosen = on === undefined ? { ...copy, slice: null } : copy;

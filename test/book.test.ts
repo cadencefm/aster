@@ -3,7 +3,7 @@ import { Book } from "../web/book.ts";
 import { Pocket, Shelf } from "../web/shelf.ts";
 import { addPhrase, emptySong, NEW, rename, title } from "../web/song/edit.ts";
 import { firstLight } from "../web/song/example.ts";
-import { write } from "../web/song/file.ts";
+import { read, write } from "../web/song/file.ts";
 import { limits, type Song } from "../web/song/model.ts";
 import { unused } from "../web/song/things.ts";
 
@@ -225,10 +225,12 @@ Deno.test("a pull that would ask for more notes than can be played stops, and no
   });
   book.change(() => full(1));
   assert.deepEqual(said, []);
-  const before = book.song;
-  book.draft().show(full(8));
-  assert.equal(book.song, before);
-  book.change(() => full(8));
+  const before = book.song, pull = book.draft(), louder = { ...before, level: 0.5 };
+  assert.equal(pull.show(louder), true);
+  assert.equal(pull.show(full(8)), false);
+  assert.equal(book.song, louder);
+  pull.drop();
+  assert.equal(book.change(() => full(8)), false);
   assert.equal(book.song, before);
   assert.match(said.at(-1)!, /more than Aster can play/);
   assert.equal(browser.tab().book.song.things.length, before.things.length);
@@ -296,7 +298,7 @@ Deno.test("the song you're at is the first to say it isn't kept, and any change 
 });
 
 Deno.test("a song there was no room for never goes over what another tab has done to it since", () => {
-  const browser = new Browser(), { book } = browser.tab();
+  const browser = new Browser(), { book, said } = browser.tab();
   add(book, "First");
   const other = browser.tab().book, { place } = book;
   browser.drawer.full = true;
@@ -308,7 +310,165 @@ Deno.test("a song there was no room for never goes over what another tab has don
   const theirs = browser.drawer.getItem(place);
   book.follow();
   assert.equal(browser.drawer.getItem(place), theirs);
-  assert.equal(book.unkept, mine);
+  // There's room now, so yours is a song of its own beside theirs.
+  assert.equal(book.unkept, undefined);
+  const own = browser.tab().shelf.places().find((each) => each !== place)!;
+  assert.equal(browser.drawer.getItem(own), write(mine));
+  assert.match(said.join(), /New song was changed in another tab. Yours is now a song of its own/);
+
+  // Going back to it gives you yours, and the menu still has theirs.
+  book.undo();
+  assert.equal(book.place, own);
+  assert.deepEqual(names(book.song), ["First", "Mine"]);
+  book.open(place);
+  assert.deepEqual(names(book.song), ["First", "Theirs"]);
+});
+
+Deno.test("you carry on with yours if another tab changes the song while yours isn't kept", () => {
+  const browser = new Browser(), { book, said, shelf } = browser.tab();
+  add(book, "First");
+  const other = browser.tab().book, { place } = book;
+  browser.drawer.full = true;
+  add(book, "Mine");
+  add(book, "More");
+  book.undo();
+  browser.drawer.full = false;
+  add(other, "Theirs");
+  browser.drawer.full = true;
+  book.follow();
+  assert.deepEqual(names(book.song), ["First", "Mine"]);
+  assert.match(said.join(), /a song of its own/);
+  assert.equal(book.unkept, book.song);
+  const unkept = new Map(book.songs.map(({ place, unkept }) => [place, unkept]));
+  assert.deepEqual(unkept, new Map([[place, false], [book.place, true]]));
+
+  const { place: own } = book;
+  browser.drawer.full = false;
+  book.redo();
+  assert.equal(book.place, own);
+  assert.deepEqual(names(browser.tab().book.song), ["First", "Mine", "More"]);
+  assert.equal(shelf.places().length, 2);
+  while (book.canUndo) book.undo();
+  assert.notEqual(book.place, place);
+  other.follow();
+  assert.deepEqual(names(other.song), ["First", "Theirs"]);
+});
+
+Deno.test("a song there's no room for is in the menu as you left it, to go back to or be done with", () => {
+  const browser = new Browser(), { book } = browser.tab();
+  add(book, "First");
+  const { place } = book;
+  browser.drawer.full = true;
+  add(book, "Second");
+  book.begin(emptySong("Another"));
+  add(book, "Third");
+  assert.deepEqual(book.songs.map(({ name, unkept }) => [name, unkept]), [["Another", true], [
+    "New song",
+    true,
+  ]]);
+  book.open(place);
+  assert.deepEqual(names(book.song), ["First", "Second"]);
+  book.remove();
+  assert.deepEqual(book.songs.map(({ name }) => name), ["Another"]);
+  assert.deepEqual(names(book.unkept!), ["Third"]);
+  book.filed(book.unkept!);
+  assert.deepEqual(book.songs.map(({ unkept }) => unkept), [false]);
+  book.undo();
+  assert.deepEqual(names(book.song), ["First", "Second"]);
+
+  // One you've undone your way out of is still there too.
+  while (book.canUndo) book.undo();
+  book.open(book.songs.find(({ name }) => name === "Another")!.place);
+  book.remove();
+  assert.deepEqual(book.songs.map(({ name }) => name).includes("Another"), false);
+});
+
+Deno.test("going back to a song another tab has just changed gives you theirs, and keeps yours beside it", () => {
+  const browser = new Browser(), { book } = browser.tab();
+  add(book, "First");
+  const { place } = book, other = browser.tab().book;
+  browser.drawer.full = true;
+  add(book, "Mine");
+  book.begin(emptySong("Another"));
+  browser.drawer.full = false;
+  add(other, "Theirs");
+  // This tab hasn't heard about that yet.
+  book.open(place);
+  assert.deepEqual(names(book.song), ["First", "Theirs"]);
+  book.follow();
+  const all = browser.tab().book.songs.map(({ place }) => names(read(book.text(place)!)));
+  assert.deepEqual(all.filter((each) => each.length), [["First", "Theirs"], ["First", "Mine"]]);
+});
+
+Deno.test("keeping what there was no room for leaves your songs in the order you changed them", () => {
+  const browser = new Browser(), { book } = browser.tab(), other = browser.tab().book;
+  other.begin(emptySong("Big"));
+  add(other, "Much");
+  add(book, "First");
+  browser.drawer.full = true;
+  add(book, "Second");
+  browser.drawer.full = false;
+  other.begin(emptySong("Later"));
+  add(other, "Third");
+  book.follow();
+  assert.equal(book.unkept, undefined);
+  assert.deepEqual(browser.tab().book.songs.map(({ name }) => name), ["Later", "New song", "Big"]);
+  assert.deepEqual(names(browser.tab().book.song), ["Third"]);
+});
+
+Deno.test("opening the small song again goes to the one you have, and not to one you've changed", () => {
+  const browser = new Browser(), { book } = browser.tab();
+  browser.drawer.full = true;
+  book.begin(firstLight());
+  const { place } = book;
+  book.begin(emptySong("Another"));
+  book.begin(firstLight());
+  assert.equal(book.place, place);
+  add(book, "Mine");
+  book.begin(firstLight());
+  assert.notEqual(book.place, place);
+  assert.equal(write(book.song), write(firstLight()));
+});
+
+Deno.test("a song in a file is safe for as long as it's just as it is there", () => {
+  for (const lasts of [true, false]) {
+    const drawer = new Drawer(), shelf = new Shelf(drawer, new Drawer(), lasts);
+    const book = new Book(shelf, () => {}, (message) => assert.fail(message));
+    book.restore();
+    drawer.full = lasts;
+    add(book, "First");
+    book.filed(book.song);
+    add(book, "Second");
+    assert.equal(book.unkept, book.song);
+    book.undo();
+    assert.equal(book.unkept, undefined);
+    book.begin(emptySong());
+    book.undo();
+    assert.equal(book.unkept, undefined);
+    book.redo();
+    add(book, "Third");
+    assert.equal(book.unkept, book.song);
+  }
+});
+
+Deno.test("the page hears about every song you see, and whether it's another one", () => {
+  const heard: [string, boolean][] = [], shelf = new Shelf(new Drawer(), new Drawer());
+  const book = new Book(shelf, ({ name }, another) => heard.push([name, another]), assert.fail);
+  const hears = (what: () => void) => {
+    heard.length = 0;
+    what();
+    return heard.at(-1);
+  };
+  assert.deepEqual(hears(() => book.restore()), ["New song", true]);
+  assert.deepEqual(hears(() => add(book, "First")), ["New song", false]);
+  assert.deepEqual(hears(() => book.begin(emptySong("Another"))), ["Another", true]);
+  assert.deepEqual(hears(() => add(book, "Second")), ["Another", false]);
+  assert.deepEqual(hears(() => book.undo()), ["Another", false]);
+  assert.deepEqual(hears(() => book.undo()), ["New song", true]);
+  assert.deepEqual(hears(() => book.redo()), ["Another", true]);
+  assert.deepEqual(hears(() => book.open(shelf.places()[1]!)), ["New song", true]);
+  assert.deepEqual(hears(() => book.remove()), ["New song", true]);
+  assert.deepEqual(hears(() => book.undo()), ["New song", false]);
 });
 
 Deno.test("a song there was no room for still says so once a newer Aster has its place", () => {
@@ -455,6 +615,38 @@ Deno.test("only what began a change can keep it, and something else beginning en
   book.draft("keep").show(sing("Softer")(book.song));
   add(book, "Last");
   assert.deepEqual(names(book.song), ["First", "Louder", "Softer", "Last"]);
+
+  // Going somewhere else keeps the scroll too, in the song it was in.
+  const { place } = book;
+  const goes = [() => book.begin(emptySong("Another")), () => book.open(place), () => book.remove()];
+  for (const go of goes) {
+    const at = names(book.song), more = book.draft("keep");
+    more.show(sing("More")(more.from));
+    go();
+    assert.equal(more.show(sing("Late")(more.from)), false);
+    assert.equal(more.keep(), false);
+    book.undo();
+    assert.deepEqual(names(book.song), [...at, "More"]);
+    book.undo();
+    assert.deepEqual(names(book.song), at);
+    book.redo();
+    book.redo();
+  }
+});
+
+Deno.test("looking away keeps a scroll as far as it went, and what you're holding waits for you", () => {
+  const browser = new Browser(), { book } = browser.tab();
+  const held = book.draft();
+  held.show(sing("Held")(held.from));
+  book.leave();
+  assert.equal(held.open, true);
+  assert.equal(browser.tab().book.song.things.length, 0);
+  assert.equal(held.keep(), true);
+  const scroll = book.draft("keep");
+  scroll.show(sing("Scrolled")(scroll.from));
+  book.leave();
+  assert.deepEqual(names(browser.tab().book.song), ["Held", "Scrolled"]);
+  assert.equal(scroll.open, false);
 });
 
 Deno.test("what another tab does leaves you everything you could do again", () => {
@@ -563,6 +755,39 @@ Deno.test("a song a newer Aster took over opens again as soon as you have that A
   three.book.undo();
   assert.deepEqual(names(browser.tab(three.own).book.song), ["First", "Later", "Mine"]);
   assert.equal(browser.drawer.getItem(place), newer);
+});
+
+Deno.test("whenever there's room and whenever there isn't, no melody goes without a word", () => {
+  for (let seed = 1; seed <= 300; seed++) {
+    let state = seed;
+    const pick = (count: number) => {
+      state = (state * 1664525 + 1013904223) >>> 0;
+      return Math.floor(state / 2 ** 32 * count);
+    };
+    const browser = new Browser(), tabs = Array.from({ length: 1 + pick(3) }, () => browser.tab().book);
+    const made: string[] = [];
+    // Each tab hears what the others did before you do anything else, and that can lead one of them to do more.
+    const follow = () => [...tabs, ...tabs].forEach((book) => book.follow());
+    for (let i = 0; i < 12; i++) {
+      browser.drawer.full = pick(2) === 0;
+      follow();
+      const book = tabs[pick(tabs.length)]!, what = pick(6), { songs } = book;
+      if (what < 3) {
+        add(book, `Melody ${i}`);
+        made.push(`Melody ${i}`);
+      } else if (what === 3) book.begin(emptySong(`Song ${i}`));
+      else if (songs.length) book.open(songs[pick(songs.length)]!.place);
+      follow();
+    }
+    const safe = new Set(tabs[0]!.songs.flatMap(({ place }) => names(read(tabs[0]!.text(place)!))));
+    for (const book of tabs) {
+      for (let { unkept } = book; unkept; { unkept } = book) {
+        names(unkept).forEach((each) => safe.add(each));
+        book.filed(unkept);
+      }
+    }
+    assert.deepEqual(made.filter((each) => !safe.has(each)), [], `lost from seed ${seed}`);
+  }
 });
 
 Deno.test("whatever two tabs do, everything you kept is in the browser or an undo away", () => {
