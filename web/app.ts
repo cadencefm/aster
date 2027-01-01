@@ -136,6 +136,8 @@ class App implements Desk {
   #before = performance.now();
   #awake = false;
   #stale = true;
+  /** Whether you could hear the music in the last picture. */
+  #going = false;
   /** How many frames in a row have failed. */
   #failed = 0;
   #levels = [0, 0];
@@ -150,9 +152,14 @@ class App implements Desk {
     this.#page();
     this.#keys();
     addEventListener("resize", () => this.#resize());
-    // If the browser stopped the music, it goes on when you come back or touch anything.
-    for (const each of ["visibilitychange", "pageshow", "focus", "pointerdown", "pointerup", "keydown"]) {
-      addEventListener(each, () => this.player.carryOn(), true);
+    // If the browser stopped the music, it goes on when you come back or touch anything. A button does what it
+    // says once you let go and it's clicked. If the music went on before that, Play would stop it again.
+    const carryOn = ({ type, target }: Event) => {
+      const early = type !== "click" && target instanceof Element && target.closest("button");
+      if (!early && !document.hidden) this.player.carryOn();
+    };
+    for (const each of ["visibilitychange", "pageshow", "pointerup", "click", "keydown"]) {
+      addEventListener(each, carryOn, true);
     }
     addEventListener("storage", () => {
       this.book.follow();
@@ -194,7 +201,7 @@ class App implements Desk {
     look.hover = null;
     this.#count = this.#written(this.book.song, this.look.near) ?? 0;
     if (id === CORE) look.item ??= spotAt(this.book.song, this.player.place)?.index ?? 0;
-    if (!this.player.on) this.player.home();
+    if (!this.player.playing) this.player.home();
     this.refresh();
   }
 
@@ -313,7 +320,7 @@ class App implements Desk {
     // What's playing already lets you hear it. Otherwise play it by itself.
     if (sounding(this, choice.shows)) return;
     if (isVoicing(find(choice.song, choice.shows)!)) return sample(this, choice.shows);
-    if (player.on || this.#empty(choice.song, choice.shows)) return;
+    if (player.playing || this.#empty(choice.song, choice.shows)) return;
     if (choice.item !== undefined) return strum(this, choice.shows, choice.item);
     this.#trying = true;
     // What's new is on the strip you're at, so that's what to listen to.
@@ -495,8 +502,8 @@ class App implements Desk {
   #toggle(): void {
     // While you're trying choices, Play puts them in the song so you hear them where they'll be.
     this.#hushed();
+    if (this.player.stilled) return this.player.resume();
     if (this.player.playing) return this.player.pause();
-    if (this.player.on) return this.player.carryOn();
     const { song } = this.book, { near, visit } = this.look;
     if (!song.things.some(isMaterial)) return this.say("Make something to play first.");
     const at = this.player.place;
@@ -539,7 +546,7 @@ class App implements Desk {
   #alone(): void {
     const { near } = this.look, here = this.#here(), { player, book: { song } } = this;
     if (here === null) return;
-    if (this.#hearing()) return player.back();
+    if (this.#hearing()) return player.stilled ? player.resume() : player.back();
     const thing = find(song, near!);
     if (thing && isVoicing(thing)) return sample(this, thing.id);
     if (here === "song") player.play(this.#from(song, here));
@@ -790,17 +797,18 @@ class App implements Desk {
     const seconds = between((now - this.#before) / 1000, 0, 0.05);
     this.#before = now;
     const { song } = this.book, { look, player, layout } = this;
-    const stale = this.#stale;
+    const going = player.playing && !player.stilled, stale = this.#stale || going !== this.#going;
     this.#stale = false;
+    this.#going = going;
     // Trying a choice leaves everything where it is.
     const arrived = layout.advance(look.offer?.from ?? song, look.carried, seconds, look.visit);
     if (layout.near !== look.near) this.#arrive(layout.near);
     const { position } = player;
     this.#loudness.hear(player.loud, player.pressed, seconds);
-    if (player.playing && player.what === "song" && player.steps) {
+    if (going && player.what === "song" && player.steps) {
       this.#loudness.mark(position / player.steps % 1, player.steps, Math.max(player.left, player.right));
     }
-    const sounding = player.playing ? heads(song, player.what, position) : { all: nowhere, struck: nowhere };
+    const sounding = going ? heads(song, player.what, position) : { all: nowhere, struck: nowhere };
     if (stale) this.#words(song);
     this.#compass();
     this.#transport(song, position);
@@ -811,7 +819,7 @@ class App implements Desk {
       look,
       layout,
       moment: {
-        playing: player.playing,
+        playing: going,
         whole: byItself(song, player.what).song,
         position,
         parts: typeof player.what === "object"
@@ -821,7 +829,7 @@ class App implements Desk {
           : null,
         heads: sounding.all,
         struck: sounding.struck,
-        triggers: player.playing
+        triggers: going
           ? triggers(song, player.what, { position, steps: player.steps, loop: player.loop })
           : [],
         lifts: lifts(song, sounding.all),
@@ -830,7 +838,7 @@ class App implements Desk {
         heard: this.#loudness.heard,
       },
     });
-    return player.playing || !arrived || fading || this.#stale;
+    return going || !arrived || fading || this.#stale;
   }
 
   /** Where a compass point sits, level with the ring it belongs to. */
@@ -871,7 +879,7 @@ class App implements Desk {
 
   #transport(song: Song, position: number): void {
     const { player } = this;
-    document.body.classList.toggle("playing", player.playing);
+    document.body.classList.toggle("playing", this.#going);
     let text: string, local = position;
     if (byItself(song, player.what).song) {
       const spot = spotAt(song, position);
@@ -914,7 +922,7 @@ class App implements Desk {
     button("undo").disabled = !this.book.canUndo;
     button("redo").disabled = !this.book.canRedo;
     button("loop").setAttribute("aria-pressed", String(player.loop));
-    button("play").setAttribute("aria-label", player.playing ? "Pause" : "Play");
+    button("play").setAttribute("aria-label", this.#going ? "Pause" : "Play");
     const tonic = by<HTMLSelectElement>("tonic");
     const names = Array.from({ length: 12 }, (_, i) => tonicName({ tonic: i, scale: song.scale }));
     if (tonic.dataset["names"] !== names.join()) {
@@ -941,7 +949,7 @@ class App implements Desk {
     const kind = thing ? kindName(thing) : "Core";
     by("kind").textContent = (thing?.name ?? song.name).startsWith(kind) ? "" : kind;
     by("reach").textContent = look.offer ? this.#asked(look.offer) : this.#reach(song);
-    button("alone").querySelector("span")!.textContent = this.#hearing()
+    button("alone").querySelector("span")!.textContent = this.#hearing() && this.#going
       ? player.aside ? "Hear the rest" : "Stop"
       : !thing
       ? "Hear it all"
@@ -1065,7 +1073,7 @@ class App implements Desk {
         act: () => {
           this.keep((song) => alter(song, id, picked, by));
           const lead = leading(this.book.song, thing, look.chosen);
-          if (lead && !this.player.on) this.hear(thing.id, [lead.pitch], lead.force);
+          if (lead && !this.player.playing) this.hear(thing.id, [lead.pitch], lead.force);
         },
       });
       chips = [

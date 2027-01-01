@@ -71,6 +71,15 @@ const pressing = (page: Page) => async (what: string) => {
   const { x, y } = await page.middle(what);
   await page.press(x, y);
 };
+const settle = () => new Promise((done) => setTimeout(done, 1500));
+/** From the whole sky of the example to the core, then the first thing round it, then into that. */
+async function toSection(page: Page) {
+  const { x, y } = await page.middle("#sky");
+  await page.press(x, y - 24);
+  await settle();
+  await page.press(x + 100, y - 90);
+  await page.key("s");
+}
 /** The names of the songs in this browser, in the order the menu has them. */
 const listed = "[...document.querySelectorAll('#songs span')].map((each) => each.textContent).join()";
 
@@ -202,15 +211,10 @@ Deno.test("you can hear one section or one part by itself, then the song again f
   await visit(async (page) => {
     const place = "document.querySelector('#place').textContent";
     const says = "document.querySelector('#alone span').textContent";
-    const settle = () => new Promise((done) => setTimeout(done, 1500));
     await pressing(page)("#example");
     await settle();
-    // The core, then the first thing round it, then into that.
     const { x, y } = await page.middle("#sky");
-    await page.press(x, y - 24);
-    await settle();
-    await page.press(x + 100, y - 90);
-    await page.key("s");
+    await toSection(page);
     await page.key(" ");
     await page.until(`${place}.startsWith("Dawn 2")`, "the song's second bar");
     await page.key("f");
@@ -247,10 +251,19 @@ Deno.test("when the browser stops the sound, coming back to the page or pressing
     await page.until(`${loudness} > 5`, "sound");
     const says = (what: string) =>
       page.until(`document.querySelector("#play").ariaLabel === "${what}"`, what);
-    const { x, y } = await page.middle("#sky");
+    const press = async (what: string) => {
+      const { x, y } = await page.middle(what);
+      await page.press(x, y, 100);
+    };
+    const away = async () => {
+      await new Promise((done) => setTimeout(done, 200));
+      assert.equal(await page.ask("context.state"), "suspended", "nothing plays while you're away");
+    };
     const ways: [string, () => Promise<void>][] = [
-      ["looking at another tab and coming back", () => page.leave()],
-      ["pressing the sky", () => page.press(x, y)],
+      ["looking at another tab and coming back", () => page.leave(away)],
+      ["pressing the sky", () => press("#sky")],
+      ["pressing play", () => press("#play")],
+      ["pressing another button", () => press("#loop")],
       ["pressing space", () => page.key(" ")],
       ["pressing a ring's key", () => page.key("e")],
     ];
@@ -260,7 +273,24 @@ Deno.test("when the browser stops the sound, coming back to the page or pressing
       await says("Play");
       await comeBack();
       await page.until("context.state === 'running'", `sound after ${how}`);
+      await new Promise((done) => setTimeout(done, 100));
       await says("Pause");
+    }
+    // The same goes for hearing one section by itself.
+    const alone = "document.querySelector('#alone span').textContent";
+    await page.key("e");
+    await settle();
+    await toSection(page);
+    await settle();
+    await page.key("f");
+    await page.until(`${alone} === "Hear the rest"`, "one ring by itself");
+    for (const again of [() => press("#alone"), () => page.key("f"), () => press("#play")]) {
+      await page.ask("context.suspend()");
+      await page.until(`${alone} !== "Hear the rest"`, "quiet");
+      await again();
+      await page.until("context.state === 'running'", "sound");
+      await new Promise((done) => setTimeout(done, 100));
+      assert.equal(await page.ask(alone), "Hear the rest");
     }
   });
 });
