@@ -121,7 +121,7 @@ Deno.test("a long name for a song leaves room for everything beside it", async (
     for (const letter of long) await page.key(letter);
     await page.key("Enter");
     await page.until(`document.querySelector("#title").textContent === "${long}"`, "the new name");
-    for (const width of [1280, 800, 700, 390]) {
+    for (const width of [1280, 921, 800, 781, 700, 390, 320]) {
       await page.size(width, 800);
       const [menu, play, line, title] = await page.ask(`(() => {
         const at = (what) => document.querySelector(what).getBoundingClientRect();

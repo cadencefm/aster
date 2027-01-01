@@ -962,6 +962,18 @@ footer > * {
   #whole {
     bottom: 132px;
   }
+  header {
+    gap: 10px;
+  }
+  .transport {
+    gap: 4px;
+  }
+  #play {
+    margin-right: 6px;
+  }
+  #place {
+    min-width: 70px;
+  }
   .settings label:first-child {
     font-size: 0;
   }
