@@ -548,6 +548,28 @@ Deno.test("however you pinch, and whatever is under it, the sky comes closer and
   }, { width: 1180, height: 820 });
 });
 
+Deno.test("how close you like to be to a ring is how you see it when you come back another day", async () => {
+  await visit(async (page) => {
+    await page.calm();
+    const fit = "document.querySelector('#fit').checkVisibility()";
+    const toCore = async () => {
+      await settle(page);
+      await pressing(page)("#whole");
+      await settle(page);
+    };
+    await pressing(page)("#example");
+    await toCore();
+    assert.equal(await page.ask(fit), false);
+    const { x, y } = await page.middle("#sky");
+    await page.wheel(x, y, -40, { ctrl: true });
+    await page.until(fit, "a way to fit it again");
+    await page.reload();
+    await page.until("document.querySelector('#welcome')?.hidden", "the song to come back");
+    await toCore();
+    await page.until(fit, "the same view of it");
+  });
+});
+
 Deno.test("you can hear one section or one part by itself, then the song again from where it was", async () => {
   await visit(async (page) => {
     const place = "document.querySelector('#place').textContent";

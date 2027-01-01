@@ -47,19 +47,21 @@ worked out from a song can be kept until there's a new one.
   `drive.ts`, `compressor.ts` and `space.ts` are what can be in it. `block.ts` is what they all work on and
   promise each other, and how any setting gets where it's going without a jump.
 - `web/sky/` draws the song and reads your hands. `layout.ts` owns where everything is, how you're looking at
-  it and which ring you're at. `orbits.ts` works out every ring's place from the song, in shells: the core,
-  its sections, what they play, what makes the sound, then the strips and returns it comes out on, `paths.ts`
-  the shape of a wire, `seats.ts` what gathers around a ring, `camera.ts` how the view travels, `chosen.ts`
-  which notes you have chosen and where their handles are, `compass.ts` what the four keys offer, `taking.ts`
-  what you can take away and why some things stay, `chips.ts` the small buttons under a ring, `workshop.ts`
-  what they offer inside a sound, `effects.ts` what they offer for effects, `mixer.ts` on a strip, `moving.ts`
-  for what shapes move, and `fan.ts` where choices open. `controls.ts` lists what you can set on the ring
-  you're at, `dials.ts` is the dials you set it with, and `settling.ts` knows when a scroll is over.
-  `amounts.ts` writes an amount the same way wherever you see it. `beads.ts` says where a bead sits on its
-  line, for both the painter and your hands. `draw.ts` paints the sky, `voicing.ts` the rings of sounds and
-  what they're made from, and `strips.ts` those of strips, rooms and echoes. All use the marks in `pen.ts`.
-  `loudness.ts` takes how loud everything has been and lets it fall away smoothly, for every light and meter.
-  `shaped.ts` turns a shape into a line round a ring, and a place in the ring back into a corner.
+  it and which ring you're at. The page tells it how much room there is: in `style.css`, `#room` is what's
+  left for the ring you're at and `#whole` for the whole sky. `orbits.ts` works out every ring's place from
+  the song, in shells: the core, its sections, what they play, what makes the sound, then the strips and
+  returns it comes out on, `paths.ts` the shape of a wire, `seats.ts` what gathers around a ring and
+  `corners.ts` where that goes in a window with no room beside it, `camera.ts` how the view travels,
+  `chosen.ts` which notes you have chosen and where their handles are, `compass.ts` what the four keys offer,
+  `taking.ts` what you can take away and why some things stay, `chips.ts` the small buttons under a ring,
+  `workshop.ts` what they offer inside a sound, `effects.ts` what they offer for effects, `mixer.ts` on a
+  strip, `moving.ts` for what shapes move, and `fan.ts` where choices open. `controls.ts` lists what you can
+  set on the ring you're at, `dials.ts` is the dials you set it with, and `settling.ts` knows when a scroll is
+  over. `amounts.ts` writes an amount the same way wherever you see it. `beads.ts` says where a bead sits on
+  its line, for both the painter and your hands. `draw.ts` paints the sky, `voicing.ts` the rings of sounds
+  and what they're made from, and `strips.ts` those of strips, rooms and echoes. All use the marks in
+  `pen.ts`. `loudness.ts` takes how loud everything has been and lets it fall away smoothly, for every light
+  and meter. `shaped.ts` turns a shape into a line round a ring, and a place in the ring back into a corner.
 - `web/desk/` is what you're working on and where you are in it. It knows nothing about the page, so a test
   can sit at the same desk you do. `desk.ts` is what the sky and the page share: where you are, how you got
   there, and every way to change the song. `choosing.ts` is the choices that are open and the one you're
@@ -74,8 +76,9 @@ worked out from a song can be kept until there's a new one.
 - `web/page/` is everything on the page that isn't in the sky, and `elements.ts` finds it. `bar.ts` is the bar
   along the top, `panel.ts` the one along the bottom, `points.ts` the labels for the four keys, `fields.ts`
   what you type in, and `songs.ts` the menu of songs and what tells you when one isn't kept. `doing.ts` is
-  everything you can do with a button or a key, and when you can. `keys.ts` is which key does what, and
-  `frames.ts` knows when there's something to draw.
+  everything you can do with a button or a key, and when you can. `keys.ts` is which key does what,
+  `pinches.ts` gives every pinch to the sky, wherever on the page it is, and `frames.ts` knows when there's
+  something to draw.
 - `web/app.ts` puts a desk on the page, and draws both.
 - `tools/serve.ts` is the server you work with, and `tools/build.ts` makes the files we publish. `browser/`
   uses those files in a real Chrome.
