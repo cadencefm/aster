@@ -39,7 +39,7 @@ import {
   strips,
 } from "../web/song/mixing.ts";
 import { get, type Id, isPlayed, type Song } from "../web/song/model.ts";
-import { byItself } from "../web/song/playing.ts";
+import { byItself, type Playing } from "../web/song/playing.ts";
 import { plan, soonest } from "../web/song/plan.ts";
 import { strikes } from "../web/song/strikes.ts";
 import { rename } from "../web/song/things.ts";
@@ -88,12 +88,12 @@ Deno.test("one drum can have a strip to itself, and the rest of the kit stays to
   const { song, id } = addBeat(emptySong()), kit = soundOn(song, id);
   const [kick, snare] = get(song, kit, "kit").sounds;
   const hit = setHit(setHit(song, id, 0, 0, true), id, 1, 4, true);
-  assert.equal(plan(hit, id).tracks.length, 1);
+  assert.equal(plan(hit, { thing: id }).tracks.length, 1);
   const alone = comeOutAlone(hit, kick!);
   assert.equal(stripOf(alone.song, kit, 0)!.id, alone.id);
   assert.equal(stripOf(alone.song, kit, 1)!.id, stripFor(song, kit)!.id);
   assert.equal(stripFor(alone.song, snare!), undefined);
-  const { tracks, lanes, cues } = plan(alone.song, id);
+  const { tracks, lanes, cues } = plan(alone.song, { thing: id });
   assert.deepEqual(cues.map(({ track }) => lanes[tracks[track]!.out!]!.id), [
     alone.id,
     stripFor(song, kit)!.id,
@@ -135,7 +135,10 @@ Deno.test("strips that send on to each other in every way they can are still qui
   // There are more ways through these than anything could count.
   assert.deepEqual(read(write(song)), song);
   assert.throws(() => sendTo(song, room!.id, ids[0]!), /circle/);
-  assert.equal(plan(song, ids.at(-1)!).lanes.filter(({ direct }) => !direct).length, strips(song).length - 3);
+  assert.equal(
+    plan(song, { thing: ids.at(-1)! }).lanes.filter(({ direct }) => !direct).length,
+    strips(song).length - 3,
+  );
   assert.deepEqual(heardOn(song, ids.at(-1)!), song.things.filter(isPlayed).map(({ id }) => id));
 });
 
@@ -147,7 +150,7 @@ Deno.test("a beat from a bigger kit plays the drums its new kit has", () => {
     ...hit,
     things: hit.things.map((each) => each === kit ? { ...kit, sounds: kit.sounds.slice(0, last) } : each),
   };
-  assert.deepEqual(plan(smaller, id).cues.map(({ piece }) => piece), [0]);
+  assert.deepEqual(plan(smaller, { thing: id }).cues.map(({ piece }) => piece), [0]);
   // You never see one you can't hear, and it's back when there's a drum for it.
   assert.deepEqual(strikes(smaller, id).map(({ piece }) => piece), [0]);
   assert.deepEqual(strikes(hit, id).map(({ piece, note }) => [piece, note]), [[0, 0], [last, 1]]);
@@ -155,7 +158,7 @@ Deno.test("a beat from a bigger kit plays the drums its new kit has", () => {
   const each = kit.sounds.slice(0, last).reduce((next, drum) => comeOutAlone(next, drum).song, smaller);
   const apart = removeStrip(each, stripFor(each, kit.id)!.id);
   assert.equal(stripFor(apart, kit.id), undefined);
-  assert.deepEqual(plan(apart, id).cues.map(({ piece }) => piece), [0]);
+  assert.deepEqual(plan(apart, { thing: id }).cues.map(({ piece }) => piece), [0]);
   assert.deepEqual(read(write(apart)), apart);
 });
 
@@ -224,7 +227,7 @@ Deno.test("an effect on a strip is on the line from its sound, and all of it goe
   assert.deepEqual(takeOff(one.song, one.id, routes), song);
   assert.deepEqual(remove(one.song, one.id), song);
   assert.deepEqual(read(write(two.song)), two.song);
-  const { lanes, tracks } = plan(two.song, id);
+  const { lanes, tracks } = plan(two.song, { thing: id });
   assert.deepEqual(lanes.find((lane) => lane.id === strip.id)!.through.map((each) => each.id), [
     one.id,
     two.id,
@@ -288,12 +291,12 @@ Deno.test("one strip by itself is the song with nothing else in it, and a return
   const named = (name: string) => strips(song).find((each) => each.name === name)!;
   for (const { id, hears } of strips(song)) {
     if (!hears.length) continue;
-    const { steps, cues, lanes, tracks } = plan(song, id);
+    const { steps, cues, lanes, tracks } = plan(song, { thing: id });
     assert.equal(steps, all.steps);
     assert.ok(cues.length && tracks.every(({ out }) => lanes[out!]!.id === id));
     assert.deepEqual(lanes, all.lanes);
   }
-  const echo = named("Echo"), room = named("Room"), { lanes } = plan(song, echo.id);
+  const echo = named("Echo"), room = named("Room"), { lanes } = plan(song, { thing: echo.id });
   const direct = lanes.filter((lane) => lane.direct).map(({ id }) => id);
   assert.deepEqual(
     direct.toSorted(),
@@ -308,20 +311,20 @@ Deno.test("one strip by itself is the song with nothing else in it, and a return
   assert.ok(lanes.find(({ id }) => id === echo.id)!.sends.some(({ to }) => lanes[to]!.id === room.id));
   // It starts where there's something to hear, unless that's about to come in anyway.
   for (const { id } of strips(song)) {
-    const { cues, steps } = plan(song, id), first = cues[0]!.at;
-    assert.ok(first - soonest(song, id, 0) < 16);
-    assert.equal(soonest(song, id, first), first);
-    assert.ok(soonest(song, id, steps - 1) < steps);
+    const { cues, steps } = plan(song, { thing: id }), first = cues[0]!.at;
+    assert.ok(first - soonest(song, { thing: id }, 0) < 16);
+    assert.equal(soonest(song, { thing: id }, first), first);
+    assert.ok(soonest(song, { thing: id }, steps - 1) < steps);
   }
   // An effect that's only on a strip is heard the same way.
   const [walls] = room.through;
-  assert.equal(byItself(song, walls!).strip?.id, room.id);
+  assert.equal(byItself(song, { thing: walls! }).strip?.id, room.id);
 });
 
 Deno.test("every strip by itself adds up to the whole song", () => {
   // The drums haven't come in yet. No two hits have the same noise in them.
   const song = firstLight(), frames = rate * 6;
-  const alone = (what: string) => {
+  const alone = (what: Playing) => {
     const engine = new Engine(rate);
     engine.send(...begin(kits(song), plan(song, what)));
     return heard(engine, frames).left;
@@ -329,7 +332,7 @@ Deno.test("every strip by itself adds up to the whole song", () => {
   const whole = alone("song"), sum = new Float32Array(frames);
   // Each instrument brings what it sends with it, so the returns are already in here.
   for (const { id, hears } of strips(song)) {
-    if (hears.length) alone(id).forEach((each, i) => sum[i]! += each);
+    if (hears.length) alone({ thing: id }).forEach((each, i) => sum[i]! += each);
   }
   assert.ok(whole.some((each) => Math.abs(each) > 0.05));
   const most = whole.reduce((most, each, i) => Math.max(most, Math.abs(each - sum[i]!)), 0);

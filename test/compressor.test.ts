@@ -12,6 +12,7 @@ import {
 import { changeStrip, stripFor } from "../web/song/mixing.ts";
 import { find, get, keepers, type Song, users, wires } from "../web/song/model.ts";
 import { plan } from "../web/song/plan.ts";
+import type { Playing } from "../web/song/playing.ts";
 import { heldAt, heldOut } from "../web/sky/ring.ts";
 import { kits } from "../web/song/patch.ts";
 import { Engine } from "../web/sound/engine.ts";
@@ -28,7 +29,7 @@ const kick = get(fivefold, kit, "kit").sounds[0]!;
 const bass = named(fivefold, "Harmonic Weight", "strip");
 const ducked = addEffect(fivefold, [{ strip: bass }], duck(kick));
 
-function play(song: Song, what: string, from: number, seconds: number, each?: (engine: Engine) => void) {
+function play(song: Song, what: Playing, from: number, seconds: number, each?: (engine: Engine) => void) {
   const engine = new Engine(RATE), made = plan(song, what);
   engine.send(...begin(kits(song), made, { from, loop: false }));
   const count = Math.round(seconds * RATE / 128) * 128;
@@ -61,7 +62,7 @@ Deno.test("things are held down more the further past the start they go, and not
 
 /** A kick that a bass note comes in just after, in steps. The bass mostly keeps clear of it by itself. */
 const { hit, note } = (() => {
-  const { cues, tracks } = plan(ducked.song, bass);
+  const { cues, tracks } = plan(ducked.song, { thing: bass });
   const [heard, silent] = [false, true].map((quiet) =>
     cues.filter(({ track }) => (tracks[track]!.out === null) === quiet)
   );
@@ -76,16 +77,16 @@ const seconds = (steps: number) => steps * 60 / (fivefold.tempo * 4);
 Deno.test("the bass makes room when the kick plays, and is untouched when it doesn't", () => {
   const first = Math.round(seconds(note - hit) * RATE), long = Math.round(0.05 * RATE);
   const during = ({ left }: { left: Float32Array }) => loudness(left.subarray(first, first + long));
-  const plain = play(fivefold, bass, hit, 1), held = play(ducked.song, bass, hit, 1);
+  const plain = play(fivefold, { thing: bass }, hit, 1), held = play(ducked.song, { thing: bass }, hit, 1);
   const down = 20 * Math.log10(during(plain) / during(held));
   assert.ok(down > 3 && down < 20, `${down} dB`);
   const idle = changeEffect(ducked.song, ducked.id, "compressor", { over: 0, ratio: 1 });
-  const same = play(idle, bass, hit, 1);
+  const same = play(idle, { thing: bass }, hit, 1);
   same.left.forEach((value, i) => assert.ok(Math.abs(value - plain.left[i]!) < 1e-4));
 });
 
 Deno.test("by itself, the bass still makes room for a kick you can't hear", () => {
-  const { made } = play(ducked.song, bass, 0, 0.01);
+  const { made } = play(ducked.song, { thing: bass }, 0, 0.01);
   const silent = made.tracks.filter(({ out }) => out === null);
   assert.ok(silent.length);
   assert.ok(silent.every(({ sound }) => sound === kit));
@@ -93,7 +94,7 @@ Deno.test("by itself, the bass still makes room for a kick you can't hear", () =
     made.cues.filter(({ track }) => made.tracks[track]!.out === null).every(({ piece }) => piece === 0),
   );
   // Without anything pushing, only the bass is there at all.
-  assert.ok(plan(fivefold, bass).tracks.every(({ out }) => out !== null));
+  assert.ok(plan(fivefold, { thing: bass }).tracks.every(({ out }) => out !== null));
 });
 
 Deno.test("a kick turned all the way down still pushes", () => {
@@ -113,10 +114,10 @@ Deno.test("a compressor comes, goes and changes what it goes by without a click"
   let block = 0, at = 0;
   const steepest = (samples: Float32Array) =>
     samples.reduce((most, value, i) => i ? Math.max(most, Math.abs(value - samples[i - 1]!)) : 0, 0);
-  const steady = play(fivefold, bass, hit, 2);
-  const changed = play(fivefold, bass, hit, 2, (engine) => {
+  const steady = play(fivefold, { thing: bass }, hit, 2);
+  const changed = play(fivefold, { thing: bass }, hit, 2, (engine) => {
     if (++block % 150) return;
-    engine.send(follow(plan(versions[at++ % versions.length]!, bass)));
+    engine.send(follow(plan(versions[at++ % versions.length]!, { thing: bass })));
   });
   assert.ok(at >= 4 && steepest(steady.left) > 0.001);
   assert.ok(steepest(changed.left) < steepest(steady.left) * 1.5);
@@ -125,7 +126,7 @@ Deno.test("a compressor comes, goes and changes what it goes by without a click"
 Deno.test("both sides are held down together", () => {
   const { song, id } = addEffect(changeStrip(fivefold, bass, { side: 0 }), [{ strip: bass }], duck(kick));
   assert.ok(id);
-  const { left, right } = play(song, bass, hit, 2);
+  const { left, right } = play(song, { thing: bass }, hit, 2);
   assert.ok(loudness(left) > 0.001);
   left.forEach((value, i) => assert.ok(Math.abs(value - right[i]!) < 1e-6));
 });

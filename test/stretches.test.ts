@@ -77,8 +77,8 @@ Deno.test("each stretch starts what it plays from the beginning", () => {
   const row = from(from(long, 1, b), 6, b), own = get(row, section, "section");
   const hits = partStrikes(row, own, own.parts[0]!).filter((strike) => strike.piece === 2);
   assert.deepEqual(hits.map((strike) => strike.at / STEPS_PER_BAR), [2, 5, 7]);
-  assert.equal(heads(row, section, 6.5 * STEPS_PER_BAR).all.get(b), STEPS_PER_BAR / 2);
-  assert.ok(!heads(from(row, 6, null), section, 6.5 * STEPS_PER_BAR).all.has(b), part);
+  assert.equal(heads(row, { thing: section }, 6.5 * STEPS_PER_BAR).all.get(b), STEPS_PER_BAR / 2);
+  assert.ok(!heads(from(row, 6, null), { thing: section }, 6.5 * STEPS_PER_BAR).all.has(b), part);
 });
 
 Deno.test("a long chord is let go where its stretch ends, and a note that swings lasts up to the line", () => {
@@ -90,18 +90,22 @@ Deno.test("a long chord is let go where its stretch ends, and a note that swings
   const song = addSection(first).song, part = get(song, two.id, "section").parts[0]!.id;
   const notes = 3, each = (from: number, to: number) => Array(notes).fill([from, to]);
   assert.deepEqual(held(song), each(0, 2 * bar), "the next section begins without it");
-  assert.deepEqual(held(song, two.id), each(0, 2 * bar));
+  assert.deepEqual(held(song, { thing: two.id }), each(0, 2 * bar));
   const where = { section: two.id, part };
   assert.deepEqual(held(playFrom(song, where, 1, null)), each(0, bar), "so does a rest");
   assert.deepEqual(held(resize(song, two.id, 6)), [...each(0, 4 * bar), ...each(4 * bar, 6 * bar)]);
-  assert.deepEqual(held(song, made.id), each(0, 4 * bar), "by itself it's as long as you wrote it");
+  assert.deepEqual(
+    held(song, { thing: made.id }),
+    each(0, 4 * bar),
+    "by itself it's as long as you wrote it",
+  );
 
   // The last step of a bar comes late when it swings, and the note on it is let go at the line.
   const tune = addPhrase({ ...emptySong(), swing: 0.5 });
   const note = (at: number, length: number) => ({ at, length, degree: 0, force: 0.8 });
   const last = addNote(addNote(tune.song, tune.id, note(13, 1)).song, tune.id, note(15, 3)).song;
   const sung = addSection(last);
-  const swung = plan(bringIn(resize(sung.song, sung.id, 1), sung.id, tune.id), sung.id).cues;
+  const swung = plan(bringIn(resize(sung.song, sung.id, 1), sung.id, tune.id), { thing: sung.id }).cues;
   assert.deepEqual(swung.map(({ at, length }) => [at, at + length]), [[13.5, 14], [15.5, 16]]);
 });
 

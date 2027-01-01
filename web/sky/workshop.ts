@@ -290,7 +290,7 @@ function players(song: Song, id: Id): Id[] {
 
 /** Play the home note through a sound, in the range of what uses it. A piece plays the first sound it's in. */
 export function sample(desk: Desk, id: Id): void {
-  const { song } = desk.book, { strip } = byItself(song, id);
+  const { song } = desk.book, { strip } = byItself(song, { thing: id });
   // Where sound comes out, you hear whatever comes out there first.
   if (strip) return sample(desk, soundOf(song, find(song, heardOn(song, strip.id)[0]!) as Played));
   const first = firstThrough(song, id)?.of;

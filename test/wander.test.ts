@@ -137,7 +137,9 @@ function whole(song: Song): void {
   // Compared as text, because a list of every difference between two songs is no help to anyone.
   assert.ok(spelled(read(write(song))) === spelled(song), "it opens as a different song");
   plan(song, "song");
-  for (const { id, kind } of song.things) if (kind === "section" || kind === "shape") plan(song, id);
+  for (const { id, kind } of song.things) {
+    if (kind === "section" || kind === "shape") plan(song, { thing: id });
+  }
   kits(song);
   orbits(song);
 }

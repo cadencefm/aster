@@ -32,7 +32,7 @@ Deno.test("every second step of the song comes late, whatever length the ring is
   const kit = get(swung, made.beat, "beat").sound, bell = get(swung, made.tune, "phrase").sound;
   assert.deepEqual(starts(swung, kit).slice(0, 4), [0, 1.25, 2, 3.25]);
   assert.deepEqual(starts(swung, bell), [0, 1.25, 2, 3.25, 4, 5.25, 6]);
-  const { cues } = plan(swung, made.section);
+  const { cues } = plan(swung, { thing: made.section });
   assert.ok(
     cues.every((cue) => cue.length > 0.7 && cue.length < 1.3),
     "a note still ends where the next begins",
@@ -60,8 +60,8 @@ Deno.test("what you press is the step you see, and the hand is on it when you he
   const quarter = on({ x: 300, y: 200, r: 100 }, (1 + 1 / 3) / 16, 1), drawn = on(ring, 1 / 16, 1);
   near(drawn.x, quarter.x);
   near(drawn.y, quarter.y);
-  for (const cue of plan(swung, made.beat).cues) {
-    const written = heads(swung, made.beat, cue.at).all.get(made.beat)!;
+  for (const cue of plan(swung, { thing: made.beat }).cues) {
+    const written = heads(swung, { thing: made.beat }, cue.at).all.get(made.beat)!;
     near(written, Math.round(written));
   }
   assert.deepEqual(

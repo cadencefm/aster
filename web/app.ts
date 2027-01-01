@@ -40,7 +40,7 @@ import { isPart } from "./song/making.ts";
 import { canRemove, heardOn, sendersTo, stripAround, stripOf } from "./song/mixing.ts";
 import { scales, tonicName } from "./song/pitch.ts";
 import { triggers } from "./song/triggers.ts";
-import { alike, byItself, heads, type Playing } from "./song/playing.ts";
+import { alike, byItself, heads, isOnePart, type Playing, thingIn } from "./song/playing.ts";
 import { effects, soonest } from "./song/plan.ts";
 import { firstThrough, heardIn, usual } from "./song/ways.ts";
 import { spotAt, strikes } from "./song/strikes.ts";
@@ -311,7 +311,7 @@ class App implements Desk {
     if (choice.item !== undefined) return strum(this, choice.shows, choice.item);
     this.#trying = true;
     // What's new is on the strip you're at, so that's what to listen to.
-    const what = find(choice.song, look.near ?? "")?.kind === "strip" ? look.near! : choice.shows;
+    const what = { thing: find(choice.song, look.near ?? "")?.kind === "strip" ? look.near! : choice.shows };
     player.alone(what, this.#from(choice.song, what));
   }
 
@@ -501,7 +501,7 @@ class App implements Desk {
    * the song is. A part starts from the bar you pressed.
    */
   #from(song: Song, what: Playing): number {
-    if (typeof what === "object") return soonest(song, what, this.look.bar * STEPS_PER_BAR);
+    if (isOnePart(what)) return soonest(song, what, this.look.bar * STEPS_PER_BAR);
     return byItself(song, what).song ? soonest(song, what, this.player.place) : 0;
   }
 
@@ -519,7 +519,7 @@ class App implements Desk {
     if (near === null) return null;
     if (near === CORE) return "song";
     const thing = find(this.book.song, near), part = thing?.kind === "section" && thing.parts[item ?? -1];
-    return part ? { section: near, part: part.id } : near;
+    return part ? { section: near, part: part.id } : { thing: near };
   }
 
   /** Whether you're hearing what's here and nothing else. */
@@ -726,7 +726,7 @@ class App implements Desk {
         playing: going,
         whole: player.whole,
         position,
-        parts: typeof player.what === "object"
+        parts: isOnePart(player.what)
           ? new Set(
             byItself(song, player.what).section?.parts.filter(({ silent }) => !silent).map(({ id }) => id),
           )
@@ -790,8 +790,7 @@ class App implements Desk {
       local -= spot?.start ?? 0;
       text = spot ? `${spot.section.name} ` : song.things.length ? "Everything " : "";
     } else {
-      const { what } = player;
-      text = `${find(song, typeof what === "object" ? what.section : what)?.name ?? ""} `;
+      text = `${thingIn(song, player.what)?.name ?? ""} `;
     }
     const bar = Math.floor(local / STEPS_PER_BAR) + 1;
     const beat = Math.floor(local % STEPS_PER_BAR / STEPS_PER_BEAT) + 1;

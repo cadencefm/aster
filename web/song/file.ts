@@ -134,12 +134,9 @@ function chord(entry: Entry): Chord {
 }
 
 const name = (entry: Entry) => entry.text(limits.name);
-/** What Aster calls the core and the whole song, where something else would have its id. */
-const ours: readonly string[] = [CORE, "song"];
-
 function id(entry: Entry): Id {
   const value = entry.text(limits.name);
-  if (ours.includes(value)) entry.fail("something else, because Aster uses that word");
+  if (value === CORE) entry.fail("something else, because Aster uses that word");
   return joinable(value) ? value : entry.fail("something without a slash in it");
 }
 

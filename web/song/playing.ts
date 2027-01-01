@@ -39,24 +39,37 @@ import {
 } from "./ways.ts";
 
 /** The whole song, one thing going round by itself, or only one part of a section. */
-export type Playing = "song" | Id | { readonly section: Id; readonly part: Id };
+export type Playing = "song" | { readonly thing: Id } | OnePart;
+
+interface OnePart {
+  readonly section: Id;
+  readonly part: Id;
+}
+
+export const isOnePart = (playing: Playing): playing is OnePart =>
+  typeof playing === "object" && "part" in playing;
 
 /** Whether two of those are the same. */
 export function alike(a: Playing, b: Playing): boolean {
-  return typeof a === "object" && typeof b === "object"
-    ? a.section === b.section && a.part === b.part
-    : a === b;
+  if (a === "song" || b === "song") return a === b;
+  if (isOnePart(a)) return isOnePart(b) && a.section === b.section && a.part === b.part;
+  return !isOnePart(b) && a.thing === b.thing;
 }
 
 /** The thing that goes round by itself, if that's what is playing and the song still has it. */
 function lone(song: Song, playing: Playing): Thing | undefined {
-  return typeof playing === "object" ? undefined : find(song, playing);
+  return playing === "song" || isOnePart(playing) ? undefined : find(song, playing.thing);
+}
+
+/** The thing that's playing, or the section a part is in. The song isn't one of its things. */
+export function thingIn(song: Song, playing: Playing): Thing | undefined {
+  return isOnePart(playing) ? find(song, playing.section) : lone(song, playing);
 }
 
 /** Whether a song has what's playing. */
 export function has(song: Song, playing: Playing): boolean {
-  if (typeof playing !== "object") return playing === "song" || find(song, playing) !== undefined;
-  const section = find(song, playing.section);
+  if (!isOnePart(playing)) return playing === "song" || find(song, playing.thing) !== undefined;
+  const section = thingIn(song, playing);
   return section?.kind === "section" && section.parts.some(({ id }) => id === playing.part);
 }
 
@@ -135,37 +148,45 @@ interface ByItself {
   readonly materials: readonly { readonly material: Material; readonly through: readonly Id[] }[];
 }
 
-const alone = once((_: Song) => new Map<string, ByItself>());
-
-/** The sky asks many times a second, so it's worked out once for each song. */
-export function byItself(song: Song, playing: Playing): ByItself {
-  const key = typeof playing === "object" ? joined(playing.section, playing.part) : playing;
-  let known = alone(song).get(key);
-  if (!known) alone(song).set(key, known = hearing(song, playing));
-  return known;
+/** What's worked out for something you play is kept with its song, as `once` does for the song alone. */
+export function oncePlayed<T>(
+  work: (song: Song, playing: Playing) => T,
+): (song: Song, playing: Playing) => T {
+  const found = once((_: Song) => new Map<string | null, T>());
+  return (song, playing) => {
+    const key = playing === "song"
+      ? null
+      : isOnePart(playing)
+      ? joined(playing.section, playing.part)
+      : playing.thing;
+    const known = found(song);
+    if (!known.has(key)) known.set(key, work(song, playing));
+    return known.get(key)!;
+  };
 }
 
-function hearing(song: Song, playing: Playing): ByItself {
-  if (typeof playing === "object") return { song: false, ...onlyPart(song, playing), materials: [] };
+/** The sky asks many times a second. */
+export const byItself = oncePlayed((song, playing): ByItself => {
+  if (isOnePart(playing)) return { song: false, ...onlyPart(song, playing), materials: [] };
   const strip = onStrip(song, playing);
   const each = (material: Material) => ({ material, through: usual(song, material.id) });
   if (playing === "song" || strip) {
     return { song: true, ...(strip ? { strip } : {}), materials: arranged(song) ? [] : sky(song).map(each) };
   }
-  const first = firstThrough(song, playing);
+  const first = firstThrough(song, playing.thing);
   if (first) return { song: false, materials: [{ material: first.of, through: first.through }] };
-  const thing = find(song, playing);
+  const thing = find(song, playing.thing);
   if (thing?.kind === "section") return { song: false, section: thing, materials: [] };
   if (!thing || !isMaterial(thing)) return { song: false, materials: [] };
   // A shape is heard on everything it moves.
   return { song: false, materials: [each(thing), ...(thing.kind === "shape" ? movedBy(song, thing) : [])] };
-}
+});
 
 /**
  * A section with only one of its parts, even if you've silenced it. Shapes make no sound of
  * their own, so they stay and move what they would. If the part is a shape, so does what it moves.
  */
-function onlyPart(song: Song, { section, part }: { section: Id; part: Id }): Pick<ByItself, "section"> {
+function onlyPart(song: Song, { section, part }: OnePart): Pick<ByItself, "section"> {
   const whole = find(song, section);
   if (whole?.kind !== "section") return {};
   const shape = (id: Id | null) => {
@@ -229,9 +250,10 @@ export function heads(song: Song, playing: Playing, step: number): Heads {
 /** Whether something you hear by itself is also in what was playing, so that's where to go back to. */
 export function within(song: Song, inner: Playing, outer: Playing): boolean {
   if (outer === "song") return true;
-  if (typeof inner === "object") return outer === inner.section;
-  if (typeof outer !== "object") return heardIn(song, inner).some(({ id }) => id === outer);
-  const carriers = carriersOf(song, inner);
+  if (inner === "song") return false;
+  if (isOnePart(inner)) return !isOnePart(outer) && outer.thing === inner.section;
+  if (!isOnePart(outer)) return heardIn(song, inner.thing).some(({ id }) => id === outer.thing);
+  const carriers = carriersOf(song, inner.thing);
   return waysOf(song, get(song, outer.section, "section")).some((part) =>
     part.id === outer.part && [...playedBy(part), ...part.through].some((id) => carriers.has(id))
   );

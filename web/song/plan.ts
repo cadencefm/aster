@@ -28,7 +28,7 @@ import {
   type Visit,
 } from "./model.ts";
 import { chordTones } from "./pitch.ts";
-import { byItself, course, type Playing } from "./playing.ts";
+import { byItself, course, oncePlayed, type Playing } from "./playing.ts";
 import { dialOf, levelAt } from "./shape.ts";
 import { byTime, cycle, partStrikes, passages, type Strike, strikes, visitsTo } from "./strikes.ts";
 import { heardAt, swingOf } from "./swing.ts";
@@ -162,7 +162,7 @@ export const busiest = once((song: Song): number => {
       materials.reduce((sum, { material }) => sum + turns(material, steps), 0);
   };
   const alone = song.things.filter((each) => each.kind === "section" || isMaterial(each));
-  return alone.reduce((most, { id }) => Math.max(most, notes(id)), notes("song"));
+  return alone.reduce((most, { id }) => Math.max(most, notes({ thing: id })), notes("song"));
 });
 
 /** How many effects there are to run at the most. Each strip has its own, and so does each track. */
@@ -235,7 +235,8 @@ function loudest(cues: readonly Cue[], tracks: readonly Track[]): readonly Cue[]
   );
 }
 
-export function plan(song: Song, playing: Playing): Plan {
+/** Working one out takes a while for a long song, and several ask for the same one. */
+export const plan = oncePlayed((song, playing): Plan => {
   const tracks: Track[] = [];
   const cues: Cue[] = [], rides: Ride[] = [];
   const { strip: alone } = byItself(song, playing), { steps, sections, materials } = course(song, playing);
@@ -322,7 +323,7 @@ export function plan(song: Song, playing: Playing): Plan {
     compressors: compressors.map(({ id }) => id),
     ears,
   };
-}
+});
 
 /** Where to start so you hear something: here if it's about to come in, or else the bar where it next does. */
 export function soonest(song: Song, playing: Playing, from: number): number {

@@ -81,11 +81,11 @@ Deno.test("one wave goes from the core to the sound, each landing as the next on
 Deno.test("chords that are only followed are read, and set nothing off", () => {
   const tune = addPhrase(emptySong()), chords = addChords(tune.song);
   const { song, id } = follow(chords.song, tune.id, chords.id);
-  const [voice] = needs(song, chords.id), { steps } = plan(song, id);
+  const [voice] = needs(song, chords.id), { steps } = plan(song, { thing: id });
   let read = 0;
   for (let step = 0; step < steps; step += 0.5) {
-    const now = triggers(song, id, { position: step, steps, loop: true }),
-      { all, struck } = heads(song, id, step);
+    const now = triggers(song, { thing: id }, { position: step, steps, loop: true }),
+      { all, struck } = heads(song, { thing: id }, step);
     read += on(now, id, chords.id).length;
     assert.deepEqual(on(now, chords.id, voice!), []);
     assert.ok(all.has(chords.id) && !struck.has(chords.id));
@@ -95,14 +95,14 @@ Deno.test("chords that are only followed are read, and set nothing off", () => {
 
 Deno.test("near the end of a loop, the beginning is already on its way", () => {
   const made = addBeat(emptySong()), song = setHit(made.song, made.id, 0, 0, true), { id } = made;
-  const { steps } = plan(song, id), now = steps - hop(song) / 2, kit = needs(song, id)[0]!;
+  const { steps } = plan(song, { thing: id }), now = steps - hop(song) / 2, kit = needs(song, id)[0]!;
   assert.ok(
-    on(triggers(song, id, { position: now, steps, loop: true }), id, kit).some(({ along }) =>
+    on(triggers(song, { thing: id }, { position: now, steps, loop: true }), id, kit).some(({ along }) =>
       about(along, 0.5)
     ),
   );
   assert.deepEqual(
-    on(triggers(song, id, { position: now, steps, loop: false }), id, kit),
+    on(triggers(song, { thing: id }, { position: now, steps, loop: false }), id, kit),
     [],
     "nothing comes next without a loop",
   );

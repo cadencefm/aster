@@ -115,7 +115,10 @@ Deno.test("a melody brought into another section goes through what it already do
     next = addSection(made.song);
   const brought = bringIn(next.song, next.id, tune);
   assert.deepEqual(get(brought, next.id, "section").parts[0]!.through, [made.id]);
-  assert.deepEqual(plan(made.song, tune).tracks[0]!.through, plan(brought, made.id).tracks[0]!.through);
+  assert.deepEqual(
+    plan(made.song, { thing: tune }).tracks[0]!.through,
+    plan(brought, { thing: made.id }).tracks[0]!.through,
+  );
 });
 
 Deno.test("a drive on one line sits on it, and a shared one has a place of its own", () => {
@@ -387,7 +390,9 @@ Deno.test("by itself, something goes through what it does in the first part that
   const made = addEffect(song, [at!]), whole = get(made.song, section, "section");
   const part = whole.parts.find(({ through }) => through.length)!;
   const through = (parts: readonly Part[]) =>
-    plan(put(made.song, { ...whole, parts }), tune).tracks.map(({ through }) => through.map(({ id }) => id));
+    plan(put(made.song, { ...whole, parts }), { thing: tune }).tracks.map(({ through }) =>
+      through.map(({ id }) => id)
+    );
   const plainly = { ...part, id: "plainly", through: [] };
   assert.deepEqual(through([part, plainly]), [[made.id]]);
   assert.deepEqual(through([plainly, part]), [[]]);
