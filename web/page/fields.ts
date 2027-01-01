@@ -1,6 +1,7 @@
 // The fields you type and choose in: what each one shows, and what it changes. What's in one
 // comes from the song, until you're in it. Then it's yours until you leave.
-import { CORE, find, type Id, limits, type Song } from "../song/model.ts";
+import { CORE, find, limits, type Song, type Where } from "../song/model.ts";
+import { scales } from "../song/pitch.ts";
 import { by } from "./elements.ts";
 import { rename, title } from "../song/things.ts";
 
@@ -13,10 +14,16 @@ interface Field {
 /** Fields with a name in them. */
 type Name = "name" | "song-name";
 
+/** What you type in, or choose from. */
+function entered(id: string): HTMLInputElement | HTMLSelectElement {
+  const field = by(id);
+  return field instanceof HTMLSelectElement ? field : by(id, HTMLInputElement);
+}
+
 export class Fields {
   readonly #song: () => Song;
   /** What the name at the bottom belongs to. While you're typing it stays the same, wherever you go. */
-  #naming: Id = CORE;
+  #naming: Where = CORE;
   readonly #fields: Readonly<Record<string, Field>> = {
     name: {
       says: (song) => (this.#naming === CORE ? song : find(song, this.#naming))?.name ?? "",
@@ -32,17 +39,20 @@ export class Fields {
       },
     },
     tonic: { says: ({ tonic }) => String(tonic), to: (song, typed) => ({ ...song, tonic: Number(typed) }) },
-    scale: { says: ({ scale }) => scale, to: (song, typed) => ({ ...song, scale: typed as Song["scale"] }) },
+    scale: {
+      says: ({ scale }) => scale,
+      to: (song, typed) => ({ ...song, scale: scales.find((each) => each === typed) ?? song.scale }),
+    },
   };
 
   constructor(song: () => Song, keep: (change: (song: Song) => Song) => void) {
     this.#song = song;
     for (const [id, { to }] of Object.entries(this.#fields)) {
-      const field = by<HTMLInputElement | HTMLSelectElement>(id);
+      const field = entered(id);
       field.onchange = () => keep((song) => to(song, field.value));
     }
     for (const id of ["name", "song-name"] as const) {
-      const field = by<HTMLInputElement>(id);
+      const field = by(id, HTMLInputElement);
       field.maxLength = limits.name;
       // The first press takes the whole name, so you can type another. After that you can press inside it.
       field.closest("label")!.onmousedown = (event) => {
@@ -53,16 +63,16 @@ export class Fields {
     }
     // Once you press something else you've finished typing. That counts before what you press begins.
     addEventListener("pointerdown", ({ target }) => {
-      const field = document.activeElement,
-        label = field && field.id in this.#fields && field.closest("label");
-      if (label && !(target instanceof Node && label.contains(target))) (field as HTMLElement).blur();
+      const field = document.activeElement;
+      if (!(field instanceof HTMLElement && field.id in this.#fields)) return;
+      if (!(target instanceof Node && field.closest("label")?.contains(target))) field.blur();
     }, true);
   }
 
   /** Show what the song says now, and the name of where you are. */
-  show(song: Song, near: Id | null): void {
+  show(song: Song, near: Where | null): void {
     for (const [id, { says }] of Object.entries(this.#fields)) {
-      const field = by<HTMLInputElement | HTMLSelectElement>(id);
+      const field = entered(id);
       if (document.activeElement === field) continue;
       if (id === "name" && near) this.#naming = near;
       const value = says(song);
@@ -72,7 +82,7 @@ export class Fields {
 
   /** Type over a name. */
   over(id: Name): void {
-    const field = by<HTMLInputElement>(id);
+    const field = by(id, HTMLInputElement);
     field.focus();
     field.select();
   }

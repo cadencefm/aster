@@ -10,7 +10,6 @@ import {
   addShaker,
   addSound,
   addWave,
-  changeMaking,
   moves,
   setLayer,
   setSound,
@@ -30,7 +29,9 @@ import {
   users,
 } from "../web/song/model.ts";
 import { patchOf, STAGES } from "../web/song/patch.ts";
+import { changeSettings } from "../web/song/settings.ts";
 import { glass, halo, round } from "../web/song/sounds.ts";
+import { thingId } from "./ids.ts";
 
 /** Two melodies, each with a sound of its own. */
 function two(): { song: Song; bell: Id; pad: Id } {
@@ -68,7 +69,7 @@ Deno.test("something two sounds share belongs to neither, and a change to it rea
   assert.deepEqual(new Set(soundsOf(shared, filter)), new Set([bell, pad]));
   // What opens the filter goes with it.
   assert.deepEqual(kept(shared, filter), [get(shared, filter, "filter").sweep!.by]);
-  const brighter = changeMaking(shared, filter, "filter", { cutoff: 4321 });
+  const brighter = changeSettings(shared, filter, "filter", { cutoff: 4321 });
   for (const id of [bell, pad]) {
     assert.ok(patchOf(brighter, id).stages.some((each) => each.kind === "filter" && each.cutoff === 4321));
   }
@@ -79,7 +80,7 @@ Deno.test("splitting something off sounds the same until you change it, and then
   const shared = share(song, filter, bell), own = unshare(shared, filter, bell);
   same(own.song);
   for (const id of [bell, pad]) assert.deepEqual(runs(own.song, id), runs(shared, id));
-  const changed = changeMaking(own.song, own.id, "filter", { cutoff: 4321 });
+  const changed = changeSettings(own.song, own.id, "filter", { cutoff: 4321 });
   assert.notDeepEqual(patchOf(changed, bell), patchOf(shared, bell));
   assert.deepEqual(patchOf(changed, pad), patchOf(shared, pad));
 });
@@ -177,23 +178,35 @@ Deno.test("a file with a sound that can't run says why", () => {
 
 Deno.test("a file can't ask for a sound or a wave that's more than a note can run", () => {
   const { song, bell } = two(), sound = get(song, bell, "sound");
-  const wave: Thing = { kind: "wave", id: "plain", name: "Plain", shape: "sine", ratio: 1, cents: 0 };
+  const wave: Thing = {
+    kind: "wave",
+    id: thingId("plain"),
+    name: "Plain",
+    shape: "sine",
+    ratio: 1,
+    cents: 0,
+  };
   const opens = (things: readonly Thing[]) => () =>
     read(JSON.stringify({ format: "aster", ...song, things }));
   const many = /more than 32 stages/;
   // Each sound runs both of the next two, so the first would run more than anything could count.
   const last = 80,
     deep = Array.from({ length: last }, (_, i): Thing => {
-      const next = i - i % 2 + 2, of = next < last ? [`deep${next}`, `deep${next + 1}`] : [wave.id];
-      return { ...sound, id: `deep${i}`, hears: of.map((of, n) => ({ of, level: 0.5 + n / 4 + i % 2 / 8 })) };
+      const next = i - i % 2 + 2,
+        of = next < last ? [thingId(`deep${next}`), thingId(`deep${next + 1}`)] : [wave.id];
+      return {
+        ...sound,
+        id: thingId(`deep${i}`),
+        hears: of.map((of, n) => ({ of, level: 0.5 + n / 4 + i % 2 / 8 })),
+      };
     });
   assert.throws(opens([...song.things, wave, ...deep]), many);
   // Nothing plays these waves, and their rings still show what shakes them.
   const shaken = (count: number) =>
     Array.from({ length: count }, (_, i): Thing => ({
       ...wave,
-      id: `shaken${i}`,
-      ...(i + 1 < count ? { shake: { by: `shaken${i + 1}`, depth: 1 } } : {}),
+      id: thingId(`shaken${i}`),
+      ...(i + 1 < count ? { shake: { by: thingId(`shaken${i + 1}`), depth: 1 } } : {}),
     }));
   assert.throws(opens([...song.things, ...shaken(STAGES + 1)]), many);
   opens([...song.things, ...shaken(STAGES)])();

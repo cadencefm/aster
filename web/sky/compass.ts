@@ -205,7 +205,7 @@ function picked(desk: Desk, thing: Written, chosen: Chosen): Compass {
   const long = slice && slice.long <= steps ? slice.long : undefined;
   const next = again(song, id, notes, long);
   if (next) {
-    const longer = source(next.song, get(next.song, thing.id, thing.kind) as Written).steps > steps;
+    const longer = source(next.song, get(next.song, thing.id, isWritten)).steps > steps;
     points.right = {
       label: longer ? "Again, twice as long" : "Again",
       act: () => {
@@ -335,7 +335,7 @@ function fromHere(desk: Desk, thing: Section, part: Part, bar: number): Option {
   const { plays: now } = part.stretches[stretchAt(part, bar)]!;
   /** What it's heard through. For a shape, that's whatever it moves. */
   const through = (id: Id): Id[] => {
-    const each = find(song, id) as Material;
+    const each = get(song, id, isMaterial);
     return each.kind === "shape" ? each.moves.map(({ of }) => of) : [soundOf(song, each)];
   };
   const already = new Set(playedBy(part).flatMap(through));
@@ -350,7 +350,7 @@ function fromHere(desk: Desk, thing: Section, part: Part, bar: number): Option {
   const own = (id: Id) => () => {
     const made = playOwn(song, at, bar, id);
     return {
-      label: `One like ${find(song, id)!.name}`,
+      label: `One like ${get(song, id).name}`,
       song: made.song,
       shows: made.id,
       goes: made.id,
@@ -381,14 +381,14 @@ function section(desk: Desk, thing: Section): Compass {
     const change = (what: Parameters<typeof changePart>[3]) => () =>
       desk.keep((song) => changePart(song, thing.id, part.id, what, at ?? undefined));
     const { plays } = now.stretches[stretchAt(now, bar)]!;
-    const heard = playedBy(now).map((id) => find(song, id)!).filter(isPlayed);
+    const heard = playedBy(now).map((id) => get(song, id)).filter(isPlayed);
     const pitched = heard.some(({ kind }) => kind !== "beat");
     const octaves = [["An octave up", now.octave + 1], ["An octave down", now.octave - 1]] as const;
     const here = { section: thing.id, part: part.id, ...(at === null ? {} : { visit: at }) };
     return {
       up: fromHere(desk, thing, now, bar),
       left: { label: now.silent ? "Let it play" : "Silence it", act: change({ silent: !now.silent }) },
-      ...(plays ? { right: { label: `Open ${find(song, plays)!.name}`, act: () => desk.go(plays) } } : {}),
+      ...(plays ? { right: { label: `Open ${get(song, plays).name}`, act: () => desk.go(plays) } } : {}),
       ...(heard[0]
         ? {
           down: {

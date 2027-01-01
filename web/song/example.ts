@@ -18,8 +18,8 @@ import {
   visit,
 } from "./edit.ts";
 import { type Chord, get, type Id, type Note, playedBy, type Song } from "./model.ts";
-import { changeEffect } from "./effects.ts";
-import { changeStrip, returns, sendTo, stripFor } from "./mixing.ts";
+import { returns, sendTo, stripFor } from "./mixing.ts";
+import { changeSettings } from "./settings.ts";
 import { rename } from "./things.ts";
 
 type Line = readonly (readonly [at: number, degree: number, length: number, force?: number])[];
@@ -126,7 +126,7 @@ export function firstLight(): Song {
   const parts = get(song, rise, "section").parts;
   const out = stripFor(song, get(song, ripple, "phrase").sound)!;
   song = sendTo(
-    changeStrip(song, out.id, { side: 0.45, level: 0.5 }),
+    changeSettings(song, out.id, "strip", { side: 0.45, level: 0.5 }),
     out.id,
     returns(song).find(({ name }) => name === "Echo")!.id,
     0.45,
@@ -138,5 +138,5 @@ export function firstLight(): Song {
   song = changePart(song, dawn, drums.id, { silent: true }, 0);
   // Everything's in a slightly bigger room than usual.
   const walls = song.things.find((each) => each.kind === "room")!;
-  return changeEffect(song, walls.id, "room", { seconds: 2.8 });
+  return changeSettings(song, walls.id, "room", { seconds: 2.8 });
 }

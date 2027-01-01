@@ -3,12 +3,13 @@ import { characters } from "../web/song/effects.ts";
 import type { Effect } from "../web/song/model.ts";
 import { type Around, BLOCK } from "../web/sound/block.ts";
 import { Chain } from "../web/sound/chain.ts";
+import { thingId } from "./ids.ts";
 
 const rate = 48000;
 const around: Around = { rate, step: rate / 8, lifts: new Map(), hear: () => null, press: () => {} };
 /** Two settings of every kind of effect there is. */
 const pairs = Object.values(characters).map(([first, last]) =>
-  [first!, last!].map((like): Effect => ({ ...like, id: "e" })) as [Effect, Effect]
+  [first!, last!].map((like): Effect => ({ ...like, id: thingId("e") })) as [Effect, Effect]
 );
 
 const made = (effect: Effect) => {

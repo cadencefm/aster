@@ -20,16 +20,20 @@ worked out from a song can be kept until there's a new one.
 
 - `web/song/` is the song and the rules of music. It knows nothing about drawing, sound or the browser. Every
   change is a function from one song to the next: `edit.ts` for what you write, `making.ts` for sounds and
-  what they're made from, and `things.ts` for what both do, like copying a thing with everything it needs.
-  `strikes.ts` says what notes a thing has and when they strike, `ways.ts` what each is heard through and
-  where, `visits.ts` when the song gets to each section, `playing.ts` what's playing and where in it the music
-  is, and `plan.ts` turns that into what the engine needs. `byhand.ts` is what you hear when you press
-  something, which goes the same way it would in the song. `patch.ts` turns a sound into the list of stages a
-  voice runs. `swing.ts` bends time between how music is written and how it's heard. `shape.ts` is a shape's
-  line and what it does to it, and `shaping.ts` wires it to what it moves. `effects.ts` puts parts and strips
-  through effects, and says which bead is on which line. `mixing.ts` works out where every instrument comes
-  out and what it sends, and `fader.ts` how far a level travels. `decibels.ts` turns levels into decibels and
-  back, and `curves.ts` is what a drive and a compressor do to a level, for the sound and the rings alike.
+  what they're made from, `settings.ts` for anything you turn, which keeps it within its limits, and
+  `things.ts` for what they all do, like copying a thing with everything it needs. `model.ts` is what a song
+  can hold. Ids of things, parts and visits are only strings when Aster runs, but each has a type of its own,
+  so one can't be used for another. `find` looks for something that may have gone, and `get` is for what has
+  to be there. `records.ts` lists what's in a record without forgetting what its names are. `strikes.ts` says
+  what notes a thing has and when they strike, `ways.ts` what each is heard through and where, `visits.ts`
+  when the song gets to each section, `playing.ts` what's playing and where in it the music is, and `plan.ts`
+  turns that into what the engine needs. `byhand.ts` is what you hear when you press something, which goes
+  the same way it would in the song. `patch.ts` turns a sound into the list of stages a voice runs.
+  `swing.ts` bends time between how music is written and how it's heard. `shape.ts` is a shape's line and
+  what it does to it, and `shaping.ts` wires it to what it moves. `effects.ts` puts parts and strips through
+  effects, and says which bead is on which line. `mixing.ts` works out where every instrument comes out and
+  what it sends, and `fader.ts` how far a level travels. `decibels.ts` turns levels into decibels and back,
+  and `curves.ts` is what a drive and a compressor do to a level, for the sound and the rings alike.
   `triggers.ts` says what sets off what while the song plays, from the core out to the sounds.
 - `web/sound/` turns a plan of notes into sound. It runs on the audio thread, where stopping to clear up
   memory can leave a gap in the sound, so anything that runs for every sample should reuse what it has. It

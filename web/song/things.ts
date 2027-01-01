@@ -3,16 +3,19 @@ import {
   comesOut,
   type Effect,
   find,
+  get,
   type Id,
   isMaterial,
   limits,
   needs,
+  type PartId,
   type Played,
   relinked,
   type Send,
   type Song,
   type Strip,
   type Thing,
+  type VisitId,
 } from "./model.ts";
 
 export interface Made {
@@ -21,9 +24,12 @@ export interface Made {
 }
 
 /** The first unused id with this prefix. Ids are never shown. */
-export function fresh(taken: Iterable<Id>, prefix: string): Id {
+export function fresh<T extends Id | PartId | VisitId>(taken: Iterable<T>, prefix: string): T {
   const used = new Set(taken);
-  for (let n = 1;; n++) if (!used.has(`${prefix}${n}`)) return `${prefix}${n}`;
+  for (let n = 1;; n++) {
+    const id = `${prefix}${n}` as T;
+    if (!used.has(id)) return id;
+  }
 }
 
 /** As much of a name as fits, with what has to come at the end of it. */
@@ -71,7 +77,7 @@ function start(song: Song, played: Exclude<Played, { kind: "follow" }>): Made & 
 function comeOut(song: Song, played: Exclude<Played, { kind: "follow" }>): Song {
   if (comesOut(song, played.sound)) return song;
   const made = start(song, played);
-  return addStrip(made.song, { ...made.mix, hears: [played.sound] }, find(song, played.sound)!.name).song;
+  return addStrip(made.song, { ...made.mix, hears: [played.sound] }, get(song, played.sound).name).song;
 }
 
 /** A strip has the same name as what comes out on it. */
@@ -92,7 +98,7 @@ export function addStrip(song: Song, mix: Partial<Strip>, name: string): Made {
 /** The room or the echo that strips send to. The echo sends a little to the room as well, so it sits in it. */
 function back(song: Song, kind: "room" | "echo"): Made {
   const already = song.things.find((each) =>
-    each.kind === "strip" && !each.hears.length && each.through.some((id) => find(song, id)!.kind === kind)
+    each.kind === "strip" && !each.hears.length && each.through.some((id) => get(song, id).kind === kind)
   );
   if (already) return { song, id: already.id };
   const walls = kind === "echo" ? back(song, "room") : null;
@@ -117,12 +123,17 @@ export function add<T extends Thing>(
   return { song: put(song, make(id, named(song, name))), id };
 }
 
+/** Something that isn't in a song yet. It calls the others by any name, because they get their ids when they go in. */
+export type ByName<T> = T extends Id ? string : T extends object ? { [K in keyof T]: ByName<T[K]> } : T;
+
 /**
  * Copy things into a song, each with an id and a name of its own. What they point at
  * among themselves is copied with them, and everything else they point at is shared.
  * A shape that moves something moves its copy too. You get the id of the first.
  */
-export function copyIn(song: Song, things: readonly Thing[]): Made {
+export function copyIn(song: Song, from: readonly ByName<Thing>[]): Made {
+  // From here on a name is only something to look up in `ids`.
+  const things = from as readonly Thing[];
   const ids = new Map<Id, Id>();
   const taken = song.things.map((thing) => thing.id);
   for (const { id, kind } of things) ids.set(id, fresh([...taken, ...ids.values()], kind));

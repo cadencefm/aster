@@ -1,5 +1,6 @@
 // Degrees, pitches and their names. A song's key is the only place they meet.
 import type { Chord, Follow, Scale, Song } from "./model.ts";
+import { keysOf } from "./records.ts";
 
 const intervals: Record<Scale, readonly number[]> = {
   major: [0, 2, 4, 5, 7, 9, 11],
@@ -8,7 +9,7 @@ const intervals: Record<Scale, readonly number[]> = {
   lydian: [0, 2, 4, 6, 7, 9, 11],
   mixolydian: [0, 2, 4, 5, 7, 9, 10],
 };
-export const scales = Object.keys(intervals) as Scale[];
+export const scales = keysOf(intervals);
 
 type Key = Pick<Song, "tonic" | "scale">;
 

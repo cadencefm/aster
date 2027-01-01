@@ -7,6 +7,7 @@ import { firstLight } from "../song/example.ts";
 import { read, write } from "../song/file.ts";
 import type { Song } from "../song/model.ts";
 import { unused } from "../song/things.ts";
+import { whyOf } from "../why.ts";
 
 /** Save some text to a file, named after the song in it. */
 function download(name: string, text: string): void {
@@ -46,7 +47,7 @@ export class Songs {
       book.remove();
       say(`${name} is gone. Undo brings it back until you close this page.`);
     };
-    const file = by<HTMLInputElement>("file");
+    const file = by("file", HTMLInputElement);
     button("open").onclick = () => file.click();
     file.onchange = () => {
       const chosen = file.files?.[0];
@@ -93,7 +94,7 @@ export class Songs {
     try {
       await what();
     } catch (error) {
-      this.#say(error instanceof Error ? error.message : String(error));
+      this.#say(whyOf(error));
     }
   }
 
@@ -108,10 +109,10 @@ export class Songs {
     button("discard").hidden = !things.length && !songs.some(({ place }) => place === here);
     list.hidden = !songs.length;
     const listed = new Map(
-      Array.from(list.children, (each) => [(each as HTMLElement).dataset["place"]!, each]),
+      Array.from(list.querySelectorAll("button"), (each) => [each.dataset["place"], each]),
     );
     for (const { place, name, when, wrong, unkept } of songs.toReversed()) {
-      let each = listed.get(place) as HTMLButtonElement | undefined;
+      let each = listed.get(place);
       if (!each) {
         each = document.createElement("button");
         each.type = "button";

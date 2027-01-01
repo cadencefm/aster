@@ -25,6 +25,7 @@ import {
   STEPS_PER_BEAT,
   stretchAt,
   type Thing,
+  type Where,
   type Wire,
   wires,
 } from "../song/model.ts";
@@ -212,7 +213,7 @@ export class Painter {
     this.#visitWires(frame, rest);
     this.#weave();
     this.#beads(frame);
-    const last = look.carried?.id ?? look.near, top = last === null ? undefined : find(song, last);
+    const last = look.carried?.id ?? look.near, top = find(song, last);
     const light = (thing: Thing) => layout.ring(thing.id)?.light ?? 0;
     // What's faint goes behind what's gathered around the ring you're at.
     const others = song.things.filter((thing) => thing !== top).sort((a, b) => light(a) - light(b));
@@ -254,7 +255,7 @@ export class Painter {
     const { song, look, layout, moment } = frame;
     const from = layout.ring(ends[0]), to = layout.ring(ends[1]);
     if (!from || !to) return;
-    const source = find(song, wire.from)!;
+    const source = get(song, wire.from);
     const head = moment.heads.get(wire.from);
     const sounding = moment.playing &&
       (wire.verb === "plays" ? moment.struck : moment.heads).has(wire.from) &&
@@ -350,11 +351,11 @@ export class Painter {
     if (!from) return;
     const hung = layout.beads.filter(({ bead }) => bead.effect === compressor),
       only = alongOne(song).get(compressor);
-    const here = layout.gathering(compressor), hex = colour(song, find(song, compressor)!);
+    const here = layout.gathering(compressor), hex = colour(song, get(song, compressor));
     const to = only && here < 1 ? hung[0] ?? itself : itself;
     if (!to) return;
     const near = Math.max(here, layout.gathering(sound));
-    const pointed = [sound, compressor].includes(look.hover ?? "");
+    const pointed = look.hover === sound || look.hover === compressor;
     const light = Math.min(from.light, to.light) * (pointed ? 1 : mix(rest, 1, near));
     if (light < 0.01) return;
     const sky = this.#path(frame, from, to, [sound, only?.to ?? compressor]);
@@ -391,7 +392,7 @@ export class Painter {
     const from = layout.ring(effect), to = layout.ring(section), here = layout.gathering(effect);
     const beads = layout.beads.filter(({ bead }) => bead.effect === effect && bead.to === section);
     if (!from || !to) return;
-    const itself = alongOne(song).has(effect), hex = colour(song, find(song, effect)!);
+    const itself = alongOne(song).has(effect), hex = colour(song, get(song, effect));
     const pointed = look.hover === effect || look.hover === section;
     const near = Math.max(here, layout.gathering(section));
     const light = Math.min(from.light, to.light) * (pointed ? 1 : mix(rest, 1, near));
@@ -414,9 +415,9 @@ export class Painter {
     }
     if (here <= 0) return;
     for (const { bead } of beads) {
-      const source = find(song, bead.from)!, ring = layout.ring(bead.from);
+      const source = get(song, bead.from), ring = layout.ring(bead.from);
       if (ring && onSound(bead)) {
-        const strip = find(song, section)!, lit = Math.min(ring.light, from.light) * here;
+        const strip = get(song, section), lit = Math.min(ring.light, from.light) * here;
         this.#thread(across(ring, from), colour(song, strip), lit, here);
         for (const path of [across(ring, from), across(from, to)]) {
           this.#pour(path, colour(song, strip), lit, loudest(moment, section));
@@ -449,7 +450,7 @@ export class Painter {
       const playing = moment.playing && moment.heads.has(from) && moment.heads.has(to);
       const shine = light * (lit || playing ? 1 : 0.85) * (1 - layout.gathering(effect));
       if (shine < 0.01) continue;
-      const hex = colour(song, find(song, effect)!);
+      const hex = colour(song, get(song, effect));
       if (lit || playing) this.#pen.glow(hung, r * 2.6, hex, 0.5 * shine);
       this.#pen.disc(hung, r + Math.min(1.6, r * 0.4), sheer("#0b1020", shine));
       this.#pen.disc(hung, r * (r > 5 ? 0.45 : 1), sheer(hex, shine));
@@ -459,7 +460,7 @@ export class Painter {
 
   /** The effect in your hand, still tied to where it was. */
   #pulled({ song, layout }: Frame, { bead, at, verb }: NonNullable<Look["pulled"]>) {
-    const from = layout.beads.find((each) => same(each, bead)), hex = colour(song, find(song, bead.effect)!);
+    const from = layout.beads.find((each) => same(each, bead)), hex = colour(song, get(song, bead.effect));
     if (from) {
       this.#c.setLineDash([3, 5]);
       this.#pen.line(from, at, sheer(hex, 0.6), 1.2);
@@ -576,7 +577,7 @@ export class Painter {
     const { along: gone, force, through, section, plays } = trigger;
     const strength = light * (0.45 + force * 0.55);
     const last = through.at(-1);
-    const driven = last && colour(frame.song, find(frame.song, last)!);
+    const driven = last && colour(frame.song, get(frame.song, last));
     if (gone > 1) {
       const left = 1 - (gone - 1) / LANDED;
       this.#pen.glow(path.at(-1)!, mix(24, 13, left), driven ?? LIVE, strength * left ** 2);
@@ -621,7 +622,7 @@ export class Painter {
   /** A part's line is heavy wherever it plays, so you can see it stop and come back. */
   #partLine({ song, look, layout }: Frame, { of: id, runs }: Line, rest: number) {
     const { middle, scale, of } = layout.orbits!, lit = look.hover === id ? 1 : 0;
-    const hex = colour(song, find(song, id)!);
+    const hex = colour(song, get(song, id));
     for (const run of runs) {
       run.forEach((here, i) => {
         // A stretch of one section is only the way in to its stop.
@@ -713,7 +714,7 @@ export class Painter {
     if (!offer || !near) return;
     const each = offer.choices.flatMap((choice, i) => {
       if (choices[i]!.light < 0.02) return [];
-      const thing = find(choice.song, choice.shows)!;
+      const thing = get(choice.song, choice.shows);
       const feel = isMaterial(thing) ? feelOf(choice.song, thing) : {};
       return [{
         choice,
@@ -796,7 +797,7 @@ export class Painter {
     // What you're pointing at always gets its name, and the others make way.
     const pointed = (thing: Thing) => Number(thing.id === look.hover);
     // What a ring keeps comes out on its far side, so its own name slides round underneath while that's still faint.
-    const crowded = new Map<Id, number>();
+    const crowded = new Map<Where, number>();
     for (const { id } of song.things) {
       const keeper = layout.keeper(id), out = layout.ring(id)?.out ?? 0;
       if (keeper !== undefined) crowded.set(keeper, Math.max(crowded.get(keeper) ?? 0, out));
@@ -1189,7 +1190,7 @@ export class Painter {
   #beat(frame: Frame, ring: Ring, id: Id, hex: string, open: number, head?: number) {
     const { song } = frame;
     const thing = get(song, id, "beat");
-    const drums = get(song, thing.sound, "kit").sounds.map((id) => find(song, id)!.name);
+    const drums = get(song, thing.sound, "kit").sounds.map((id) => get(song, id).name);
     this.#clock(ring, thing.steps, hex, open);
     drums.forEach((_, index) => {
       const out = outOfPiece(drums.length, index);

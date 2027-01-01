@@ -1,8 +1,7 @@
 // What you can set on the ring you're at, for what a hand on it can't show.
 import { changePart, setOctave } from "../song/edit.ts";
-import { changeMaking, setLayer } from "../song/making.ts";
-import { changeEffect } from "../song/effects.ts";
-import { changeStrip, sendTo } from "../song/mixing.ts";
+import { setLayer } from "../song/making.ts";
+import { sendTo } from "../song/mixing.ts";
 import { reach, setMove } from "../song/shaping.ts";
 import { fromFader, LOUDEST, QUIETEST, toFader } from "../song/fader.ts";
 import { setSwing, swingOf } from "../song/swing.ts";
@@ -14,6 +13,7 @@ import {
   type Echo,
   type Filter,
   find,
+  get,
   type Id,
   isPlayed,
   limits,
@@ -28,6 +28,7 @@ import {
   type Strip,
   type Wave,
 } from "../song/model.ts";
+import { changeSettings } from "../song/settings.ts";
 import type { Look } from "./look.ts";
 
 export interface Control {
@@ -48,7 +49,7 @@ const decimal = (value: number) => String(Math.round(value * 10) / 10 || 0).repl
 
 export function controls(song: Song, look: Look): Control[] {
   if (look.near === CORE) return ofSong(song);
-  const thing = look.near ? find(song, look.near) : undefined;
+  const thing = find(song, look.near);
   switch (thing?.kind) {
     case "phrase":
       return [octave(thing), swing(swingOf(song, thing), (song, value) => setSwing(song, thing.id, value))];
@@ -127,7 +128,7 @@ function ofSong({ swing: late, level }: Song): Control[] {
 /** Where an instrument sits, and how much of it goes to each return. */
 function ofStrip(song: Song, { id, level, side, sends }: Strip): Control[] {
   return [
-    loudness("Level", level, (song, level) => changeStrip(song, id, { level })),
+    loudness("Level", level, (song, level) => changeSettings(song, id, "strip", { level })),
     {
       name: "Side",
       range: [-1, 1, 0.02],
@@ -135,10 +136,10 @@ function ofStrip(song: Song, { id, level, side, sends }: Strip): Control[] {
       value: side,
       show: (value) =>
         Math.abs(value) < 0.02 ? "middle" : `${percent(Math.abs(value))}% ${value < 0 ? "left" : "right"}`,
-      set: (song, side) => changeStrip(song, id, { side }),
+      set: (song, side) => changeSettings(song, id, "strip", { side }),
     },
     ...sends.map(({ to, level }) => ({
-      ...loudness(find(song, to)!.name, level, (song, level) => sendTo(song, id, to, level)),
+      ...loudness(get(song, to).name, level, (song, level) => sendTo(song, id, to, level)),
       of: to,
     })),
   ];
@@ -146,7 +147,7 @@ function ofStrip(song: Song, { id, level, side, sends }: Strip): Control[] {
 
 function ofCompressor({ id, over, ratio, attack, release, gain }: Compressor): Control[] {
   const set = (change: (value: number) => Partial<Compressor>) => (song: Song, value: number) =>
-    changeEffect(song, id, "compressor", change(value));
+    changeSettings(song, id, "compressor", change(value));
   // Times are spread so that twice as long is always as far along.
   const time = (
     name: string,
@@ -196,7 +197,7 @@ function ofRoom({ id, seconds }: Room): Control[] {
     range: [0.3, 8, 0.1],
     value: seconds,
     show: (value) => `${value.toFixed(1)} s`,
-    set: (song, seconds) => changeEffect(song, id, "room", { seconds }),
+    set: (song, seconds) => changeSettings(song, id, "room", { seconds }),
   }];
 }
 
@@ -207,14 +208,14 @@ function ofEcho({ id, steps, again }: Echo): Control[] {
       range: [1, 8, 1],
       value: steps,
       show: (value) => `${value} ${value === 1 ? "step" : "steps"}`,
-      set: (song, steps) => changeEffect(song, id, "echo", { steps }),
+      set: (song, steps) => changeSettings(song, id, "echo", { steps }),
     },
     {
       name: "Again",
       range: [...limits.again, 0.01],
       value: again,
       show: percent,
-      set: (song, again) => changeEffect(song, id, "echo", { again }),
+      set: (song, again) => changeSettings(song, id, "echo", { again }),
     },
   ];
 }
@@ -225,7 +226,7 @@ function ofPart(song: Song, section: Section, index: number, visit?: number): Co
   if (!written) return [];
   const part = partOn(written, visit === undefined ? undefined : song.visits[visit]);
   // A shape has nothing of its own to hear, so there's nothing to mix.
-  if (!playedBy(part).some((id) => isPlayed(find(song, id)!))) return [];
+  if (!playedBy(part).some((id) => isPlayed(get(song, id)))) return [];
   return [
     loudness("Level", part.level, (song, level) => changePart(song, section.id, part.id, { level }, visit)),
   ];
@@ -234,7 +235,7 @@ function ofPart(song: Song, section: Section, index: number, visit?: number): Co
 /** How far a shape takes each thing it moves. */
 function ofShape(song: Song, { id, moves }: Shape): Control[] {
   return moves.map((move) => {
-    const { kind, name } = find(song, move.of)!, far = reach(song, move);
+    const { kind, name } = get(song, move.of), far = reach(song, move);
     const sign = (value: number) => value > 0 ? "+" : value < 0 ? "−" : "";
     const size = (value: number) => {
       const by = Math.abs(value);
@@ -249,7 +250,7 @@ function ofShape(song: Song, { id, moves }: Shape): Control[] {
         : dial === "level" && kind === "drive"
         ? `${name} level`
         : typeof dial === "object"
-        ? `${name} to ${find(song, dial.sends)!.name}`
+        ? `${name} to ${get(song, dial.sends).name}`
         : name,
       range: [-far, far, kind === "filter" ? 0.1 : dial === "side" ? 0.02 : 1] as const,
       of: move.of,
@@ -264,7 +265,7 @@ function ofShape(song: Song, { id, moves }: Shape): Control[] {
 /** How much a sound has of each thing you hear in it. */
 function ofSound(song: Song, { id, hears }: Sound): Control[] {
   return hears.map(({ of, level }) => ({
-    name: find(song, of)!.name,
+    name: get(song, of).name,
     of,
     range: [0, 1, 0.01],
     value: level,
@@ -274,7 +275,7 @@ function ofSound(song: Song, { id, hears }: Sound): Control[] {
 }
 
 function ofWave({ id, cents, shake, bend }: Wave): Control[] {
-  const set = (change: Partial<Wave>) => (song: Song) => changeMaking(song, id, "wave", change);
+  const set = (change: Partial<Wave>) => (song: Song) => changeSettings(song, id, "wave", change);
   const all: Control[] = [{
     name: "Tune",
     range: [-50, 50, 1],
@@ -312,27 +313,27 @@ function ofDrive({ id, push, edge, level }: Drive): Control[] {
       range: [...limits.push, 0.5],
       value: push,
       show: (value) => `+${decimal(value)} dB`,
-      set: (song, push) => changeEffect(song, id, "drive", { push }),
+      set: (song, push) => changeSettings(song, id, "drive", { push }),
     },
     {
       name: "Edge",
       range: [0, 1, 0.01],
       value: edge,
       show: (value) => value < 0.005 ? "soft" : value > 0.995 ? "hard" : percent(value),
-      set: (song, edge) => changeEffect(song, id, "drive", { edge }),
+      set: (song, edge) => changeSettings(song, id, "drive", { edge }),
     },
     {
       name: "Level",
       range: [QUIETEST, 0, 0.5],
       value: toFader(level),
       show: (value) => value <= QUIETEST ? "silent" : `${decimal(value)} dB`,
-      set: (song, value) => changeEffect(song, id, "drive", { level: fromFader(value) }),
+      set: (song, value) => changeSettings(song, id, "drive", { level: fromFader(value) }),
     },
   ];
 }
 
 function ofFilter({ id, peak, track, touch, sweep }: Filter): Control[] {
-  const set = (change: Partial<Filter>) => (song: Song) => changeMaking(song, id, "filter", change);
+  const set = (change: Partial<Filter>) => (song: Song) => changeSettings(song, id, "filter", change);
   const all: Control[] = [
     {
       name: "Edge",

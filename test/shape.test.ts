@@ -18,6 +18,7 @@ import {
   type Drive,
   find,
   get,
+  type Id,
   playedBy,
   type Shape,
   type Song,
@@ -35,11 +36,10 @@ import {
   turned,
 } from "../web/song/shape.ts";
 import { addShape, couldBeMovedBy, couldMove, outlet, setMove, wireTo } from "../web/song/shaping.ts";
-import { addEffect, addReturn, changeEffect, characters } from "../web/song/effects.ts";
+import { addEffect, addReturn, characters } from "../web/song/effects.ts";
 import { join } from "../web/sky/join.ts";
 import { put } from "../web/song/things.ts";
 import {
-  changeStrip,
   comeOutAlone,
   removeStrip,
   returns,
@@ -49,6 +49,7 @@ import {
   strips,
 } from "../web/song/mixing.ts";
 import { kits } from "../web/song/patch.ts";
+import { changeSettings } from "../web/song/settings.ts";
 import { Engine } from "../web/sound/engine.ts";
 import { same } from "./recordings.ts";
 import { begin } from "./commands.ts";
@@ -57,7 +58,7 @@ const near = (a: number, b: number, off: number) =>
   assert(Math.abs(a - b) <= off, `${a} is not within ${off} of ${b}`);
 
 /** One long low note a bar, bright at its source, through a filter that's nearly shut. */
-function held(): { song: Song; section: string; filter: string; wave: string; sound: string } {
+function held(): { song: Song; section: Id; filter: Id; wave: Id; sound: Id } {
   const made = addPhrase(emptySong(), "bass"), phrase = get(made.song, made.id, "phrase");
   const sound = get(made.song, phrase.sound, "sound"), filter = sound.through.at(-1)!;
   const first = sound.hears[0]!.of;
@@ -249,7 +250,12 @@ function strung() {
   const dry = strip.sends.reduce((next, { to }) => stopSending(next, strip.id, to), song);
   const { song: made, id: room } = addReturn(dry, characters.room[0]!);
   const sent = sendTo(made, strip.id, room, 0.25);
-  return { song: changeStrip(sent, strip.id, { level: 0.5, side: 0 }), section, strip: strip.id, room };
+  return {
+    song: changeSettings(sent, strip.id, "strip", { level: 0.5, side: 0 }),
+    section,
+    strip: strip.id,
+    room,
+  };
 }
 const loudness = (all: Float32Array, from: number, to: number) => {
   const part = all.subarray(from * 48000, to * 48000);
@@ -333,7 +339,7 @@ Deno.test("a new fade goes in wherever you hear the strip, and turns what's loud
 Deno.test("a shape can push a drive that a strip goes through, and stops when the drive goes", () => {
   const { song, strip, room } = strung(), quiet = sendTo(song, strip, room, 0);
   const { song: driven, id: drive } = addEffect(quiet, [{ strip }], characters.drive[0]!);
-  const plain = changeEffect(driven, drive, "drive", { push: 0, edge: 0, level: 1 });
+  const plain = changeSettings(driven, drive, "drive", { push: 0, edge: 0, level: 1 });
   const made = addShape(plain, { of: drive }), pushed = setMove(made.song, made.id, { of: drive }, 30);
   const [before, after] = [plain, pushed].map((each) => hear(each, 5));
   near(loudness(after!, 0, 0.1) / loudness(before!, 0, 0.1), 1, 0.2);
@@ -354,7 +360,7 @@ Deno.test("a shape can push a drive that a strip goes through, and stops when th
 Deno.test("a shape can loosen a compressor, and only what it moves", () => {
   const { song, strip, room } = strung(), quiet = sendTo(song, strip, room, 0);
   const made = addEffect(quiet, [{ strip }], characters.compressor.find(({ name }) => name === "Squash")!);
-  const firm = changeEffect(made.song, made.id, "compressor", { over: -40, gain: 0 });
+  const firm = changeSettings(made.song, made.id, "compressor", { over: -40, gain: 0 });
   const loose = addShape(firm, { of: made.id }), moved = setMove(loose.song, loose.id, { of: made.id }, 40);
   const [held, eased, free] = [firm, moved, quiet].map((each) => hear(each, 5));
   assert(loudness(held!, 3.95, 4.05) < loudness(free!, 3.95, 4.05) / 4);

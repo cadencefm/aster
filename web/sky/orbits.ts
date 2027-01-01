@@ -8,7 +8,7 @@
 // of it comes from the music, so nothing needs putting away.
 import {
   CORE,
-  find,
+  get,
   type Id,
   isEffect,
   isMaterial,
@@ -22,6 +22,7 @@ import {
   type Song,
   type Thing,
   users,
+  type Where,
 } from "../song/model.ts";
 import { mix, type Point, type Ring, TAU } from "./ring.ts";
 import { firstHeard, off } from "./seats.ts";
@@ -74,15 +75,15 @@ export interface Line {
 
 export interface Orbits {
   /** A ring always comes before what it keeps. */
-  readonly places: ReadonlyMap<Id, Place>;
+  readonly places: ReadonlyMap<Where, Place>;
   /** How far out each shell is, from the core at 0. */
   readonly shells: readonly number[];
   /** How far out the main is, or 0 before there's a song to come out of it. */
   readonly rim: number;
   /** How far out a wire travels between two things. */
-  track(from: Id, to: Id): number;
+  track(from: Where, to: Where): number;
   /** How far round to go from one thing to another without passing the start of the song. */
-  turn(from: Id, to: Id): number;
+  turn(from: Where, to: Where): number;
   readonly lines: readonly Line[];
 }
 
@@ -106,10 +107,10 @@ export function orbits(song: Song): Orbits {
   const heard = firstHeard(song);
   const shells = shellsOf(song);
   const last = Math.max(0, ...shells.values());
-  const angles = new Map<Id, number>(), radii: number[] = [];
+  const angles = new Map<Where, number>(), radii: number[] = [];
   const inOrder = [...heard].toSorted((a, b) => a[1] - b[1]).map(([id]) => id);
   const usedBy = (id: Id) => {
-    const thing = find(song, id)!;
+    const thing = get(song, id);
     const inner = thing.kind === "strip" && thing.hears.length ? thing.hears : users(song, id);
     return outermost(song, inner).filter((each) => shells.has(each));
   };
@@ -157,7 +158,7 @@ export function orbits(song: Song): Orbits {
     const shell = shells.get(id)!;
     if (shell === 1) return heard.get(id) ?? UNUSED;
     const inner = usedBy(id).filter((to) => shells.get(to)! < shell);
-    const kind = find(song, id)!.kind;
+    const kind = get(song, id).kind;
     // A return has something from everyone, so it sits in the middle of them.
     if (kind === "strip" && inner.length > 1) return middle(inner.map((to) => angles.get(to)!));
     if (inner.length) {
@@ -167,7 +168,7 @@ export function orbits(song: Song): Orbits {
       return angles.get(first)! + aside;
     }
     // What only sounds share sits by the first of those, and a shape no section plays by what it moves.
-    const thing = find(song, id)!, moved = thing.kind === "shape" ? thing.moves.map(({ of }) => of) : [];
+    const thing = get(song, id), moved = thing.kind === "shape" ? thing.moves.map(({ of }) => of) : [];
     const beside = outermost(song, [...users(song, id), ...moved])
       .filter((to) => shells.get(to) === shell && to !== id && !asked.includes(to));
     return beside.length ? Math.min(...beside.map((to) => wants(to, [...asked, id]))) + 1e-3 : UNUSED;
@@ -201,7 +202,7 @@ export function orbits(song: Song): Orbits {
   }
 
   const at = (angle: number, out: number): Point => ({ x: Math.sin(angle) * out, y: -Math.cos(angle) * out });
-  const places = new Map<Id, Place>();
+  const places = new Map<Where, Place>();
   if (playing) places.set(CORE, { x: 0, y: 0, r: size });
   for (const { id, kind } of things) {
     const angle = angles.get(id)!;
@@ -278,7 +279,7 @@ function shellsOf(song: Song): Map<Id, number> {
 /** Whether something is part of how everything comes out, after the sounds. */
 function comesAfter(song: Song, thing: Thing): boolean {
   if (thing.kind === "strip") return true;
-  return isEffect(thing) && users(song, thing.id).every((id) => find(song, id)!.kind === "strip");
+  return isEffect(thing) && users(song, thing.id).every((id) => get(song, id).kind === "strip");
 }
 
 /** A stretch of a shell that something takes up, either side of its middle. */

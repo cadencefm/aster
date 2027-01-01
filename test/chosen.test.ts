@@ -15,7 +15,7 @@ import {
   shift,
   takeOut,
 } from "../web/song/edit.ts";
-import { CORE, get, limits, type Song } from "../web/song/model.ts";
+import { CORE, get, type Id, limits, type Song } from "../web/song/model.ts";
 import { firstLight } from "../web/song/example.ts";
 import { blank, keepUp, type Look } from "../web/sky/look.ts";
 import { strikes } from "../web/song/strikes.ts";
@@ -24,20 +24,20 @@ import { spanOf } from "../web/sky/ring.ts";
 
 type Row = readonly [at: number, degree: number, length?: number];
 
-function tune(...rows: Row[]): { song: Song; id: string } {
+function tune(...rows: Row[]): { song: Song; id: Id } {
   let { song, id } = addPhrase(emptySong());
   for (const [at, degree, length = 1] of rows) {
     song = addNote(song, id, { at, degree, length, force: 0.7 }).song;
   }
   return { song, id };
 }
-function drums(...rows: (readonly [at: number, piece: number])[]): { song: Song; id: string } {
+function drums(...rows: (readonly [at: number, piece: number])[]): { song: Song; id: Id } {
   let { song, id } = addBeat(emptySong());
   for (const [at, piece] of rows) song = setHit(song, id, piece, at, true);
   return { song, id };
 }
-const notes = (song: Song, id: string) => get(song, id, "phrase").notes.map(({ at, degree }) => [at, degree]);
-const hits = (song: Song, id: string) => get(song, id, "beat").hits.map(({ at, piece }) => [at, piece]);
+const notes = (song: Song, id: Id) => get(song, id, "phrase").notes.map(({ at, degree }) => [at, degree]);
+const hits = (song: Song, id: Id) => get(song, id, "beat").hits.map(({ at, piece }) => [at, piece]);
 
 Deno.test("chosen notes move together, go round past the top and leave the rest alone", () => {
   const { song, id } = tune([0, 0], [4, 2], [14, 4]);

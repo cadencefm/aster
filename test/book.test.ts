@@ -8,6 +8,7 @@ import { firstLight } from "../web/song/example.ts";
 import { read, write } from "../web/song/file.ts";
 import { limits, once, type Song } from "../web/song/model.ts";
 import { rename, title, unused } from "../web/song/things.ts";
+import { partId, thingId } from "./ids.ts";
 
 /** Somewhere to keep things, as a browser has. It can be full. */
 class Drawer extends Pocket {
@@ -215,14 +216,14 @@ Deno.test("a pull that would ask for more notes than can be played stops, and no
   const part = { level: 1, through: [], octave: 0, silent: false };
   const parts = Array.from({ length: limits.parts }, (_, i) => ({
     ...part,
-    id: `part${i}`,
+    id: partId(`part${i}`),
     stretches: [{ from: 0, plays: tune.id }],
   }));
   const full = (bars: number): Song => ({
     ...kept,
     things: [
       ...kept.things.map((each) => each === tune ? { ...tune, steps: 1, notes } : each),
-      { kind: "section", id: "section1", name: "Verse", bars, parts },
+      { kind: "section", id: thingId("section1"), name: "Verse", bars, parts },
     ],
   });
   book.change(() => full(1));

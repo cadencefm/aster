@@ -4,14 +4,15 @@ import { part } from "../web/sky/camera.ts";
 import { Layout } from "../web/sky/layout.ts";
 import { orbits } from "../web/sky/orbits.ts";
 import { neighbours, seats } from "../web/sky/seats.ts";
-import { CORE, type Id, keepers, kept, limits } from "../web/song/model.ts";
+import { CORE, type Id, keepers, kept, limits, type Where } from "../web/song/model.ts";
+import { thingId, visitId } from "./ids.ts";
 
 const TAU = Math.PI * 2;
 
 Deno.test("what gathers around a ring never covers each other or the compass", () => {
   const out = 340;
   for (const count of [1, 2, 4, 7, 15, 24]) {
-    const near = Array.from({ length: count }, (_, i) => ({ id: `${i}`, angle: i / count * TAU }));
+    const near = Array.from({ length: count }, (_, i) => ({ id: thingId(`${i}`), angle: i / count * TAU }));
     const placed = [...seats(near, out).values()];
     assert.equal(placed.length, count);
     placed.forEach((seat, i) => {
@@ -33,7 +34,7 @@ Deno.test("neighbours keep their order around the ring, however unevenly they ar
   const near = bars.map((length, i) => {
     const angle = (start + length / 2) / all * TAU;
     start += length;
-    return { id: `${i}`, angle };
+    return { id: thingId(`${i}`), angle };
   });
   const placed = [...seats(near, 340)].toSorted((a, b) => (a[1].angle % TAU) - (b[1].angle % TAU));
   const first = Number(placed[0]![0]);
@@ -48,7 +49,7 @@ function settled(song = firstLight(), window?: Parameters<Layout["resize"]>[0]) 
     while (!layout.advance(song, null, 1));
   };
   settle();
-  const go = (id: Id | null) => {
+  const go = (id: Where | null) => {
     layout.go(id);
     settle();
   };
@@ -124,7 +125,7 @@ Deno.test("moving the view from one ring to another trades one for the other wit
   const from = layout.ring(a!.id)!, to = layout.toScreen(places.get(b!.id)!);
   const steps = Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / 2);
   const lights = () => song.things.map((thing) => layout.ring(thing.id)!.light);
-  const near: (Id | null)[] = [layout.near];
+  const near: (Where | null)[] = [layout.near];
   let before = lights();
   for (let i = 0; i < steps; i++) {
     layout.pan({ x: (from.x - to.x) / steps, y: (from.y - to.y) / steps });
@@ -297,11 +298,11 @@ Deno.test("spreading things apart never takes a sound away from what it keeps", 
 
 Deno.test("however long a song gets, you can step back far enough to see all of it", () => {
   const small = firstLight(), [section] = small.things.filter((thing) => thing.kind === "section");
-  const many = Array.from({ length: limits.visits }, (_, i) => ({ ...section!, id: `long${i}` }));
+  const many = Array.from({ length: limits.visits }, (_, i) => ({ ...section!, id: thingId(`long${i}`) }));
   const song = {
     ...small,
     things: [...small.things, ...many],
-    visits: many.map(({ id }) => ({ id: `to ${id}`, section: id, changes: {} })),
+    visits: many.map(({ id }) => ({ id: visitId(`to ${id}`), section: id, changes: {} })),
   };
   const { layout, settle } = settled(song);
   const inside = () =>

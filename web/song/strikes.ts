@@ -8,10 +8,12 @@ import {
   get,
   type Id,
   isMaterial,
+  isPlayed,
   type Material,
   once,
   type Part,
   type Phrase,
+  type Played,
   type Section,
   type Song,
   STEPS_PER_BAR,
@@ -179,31 +181,36 @@ export function passages(song: Song, section: Section, part: Part): Passage[] {
   return part.stretches.flatMap(({ from, plays }, index) => {
     const to = Math.min(section.bars, part.stretches[index + 1]?.from ?? section.bars);
     if (from >= to) return [];
-    const material = plays === null ? null : find(song, plays) as Material;
+    const material = plays && get(song, plays, isMaterial);
     return { index, from: from * STEPS_PER_BAR, to: to * STEPS_PER_BAR, plays: material };
   });
 }
 
-const rows = once((_: Song) => new Map<Part["stretches"], Map<string, readonly Strike[]>>());
+const rows = once((_: Song) => new Map<Part["stretches"], Map<string, readonly PartStrike[]>>());
+
+interface PartStrike extends Strike {
+  /** What it's written in. */
+  readonly plays: Played;
+}
 
 /**
  * A part's strikes across its whole section, on the steps they're written. What it plays starts over with each
  * stretch, and is let go where that ends.
  */
-export function partStrikes(song: Song, section: Section, part: Part): readonly Strike[] {
+export function partStrikes(song: Song, section: Section, part: Part): readonly PartStrike[] {
   let known = rows(song).get(part.stretches);
   if (!known) rows(song).set(part.stretches, known = new Map());
   const key = `${section.bars} ${part.octave}`, already = known.get(key);
   if (already) return already;
-  const all: Strike[] = [];
+  const all: PartStrike[] = [];
   for (const { from, to, plays } of passages(song, section, part)) {
-    if (!plays) continue;
+    if (!plays || !isPlayed(plays)) continue;
     for (let start = from; start < to; start += cycle(song, plays)) {
       for (const strike of strikes(song, plays.id)) {
         const at = start + strike.at;
         if (at >= to) break;
         const length = Math.min(strike.length, to - at);
-        all.push({ ...strike, at, length, pitch: strike.pitch + 12 * part.octave });
+        all.push({ ...strike, plays, at, length, pitch: strike.pitch + 12 * part.octave });
       }
     }
   }

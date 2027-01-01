@@ -7,7 +7,7 @@ import { orbits } from "../web/sky/orbits.ts";
 import { addPhrase, emptySong, remove } from "../web/song/edit.ts";
 import { firstLight } from "../web/song/example.ts";
 import { read, write } from "../web/song/file.ts";
-import { CORE, type Id, type Song } from "../web/song/model.ts";
+import { CORE, type Id, type Song, type Where } from "../web/song/model.ts";
 import { plan } from "../web/song/plan.ts";
 import { kits } from "../web/song/patch.ts";
 import { rename } from "../web/song/things.ts";
@@ -58,7 +58,7 @@ class Wanderer {
     }
   }
 
-  #look(song: Song, near: Id | null) {
+  #look(song: Song, near: Where | null) {
     const thing = song.things.find(({ id }) => id === near);
     const inside = near === CORE
       ? song.visits.length
@@ -92,7 +92,7 @@ class Wanderer {
     return this.#try(`turn ${dial.name} at ${near} to ${to}`, () => dial.set(song, to), song);
   }
 
-  #press(song: Song, near: Id | null): Song {
+  #press(song: Song, near: Where | null): Song {
     const desk = new TestDesk(song, this.#look(song, near));
     const option = this.#pick(Object.values(compass(desk)).filter((each) => each !== undefined));
     if (!option) return song;

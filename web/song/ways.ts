@@ -2,6 +2,7 @@
 import { heardOn, strips } from "./mixing.ts";
 import {
   find,
+  get,
   type Id,
   isEffect,
   isMaterial,
@@ -62,7 +63,7 @@ const goers = once((song: Song): ReadonlyMap<Id, readonly Part[]> => {
 
 /** Everything you hear through a strip, or through an effect on parts or strips. */
 export function heardThrough(song: Song, id: Id): Id[] {
-  const thing = find(song, id)!;
+  const thing = get(song, id);
   if (thing.kind === "strip") return heardOn(song, id);
   if (!isEffect(thing)) return [];
   const on = strips(song).filter(({ through }) => through.includes(id));
@@ -72,7 +73,7 @@ export function heardThrough(song: Song, id: Id): Id[] {
 /** The first thing that goes through an effect, and everything on its way. An effect by itself is heard on that. */
 export function firstThrough(song: Song, effect: Id): { of: Played; through: readonly Id[] } | undefined {
   for (const part of partsThrough(song, effect)) {
-    const of = playedBy(part).map((id) => find(song, id)!).find(isPlayed);
+    const of = playedBy(part).map((id) => get(song, id)).find(isPlayed);
     if (of) return { of, through: part.through };
   }
   return undefined;
@@ -100,7 +101,7 @@ export function carriersOf(song: Song, id: Id): ReadonlySet<Id> {
 export function playersOf(song: Song, id: Id): Id[] {
   return [
     ...new Set(
-      users(song, id).flatMap((user) => isMaterial(find(song, user)!) ? [user] : playersOf(song, user)),
+      users(song, id).flatMap((user) => isMaterial(get(song, user)) ? [user] : playersOf(song, user)),
     ),
   ];
 }

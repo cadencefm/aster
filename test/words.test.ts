@@ -3,11 +3,11 @@ import { nth, reach, whereabouts } from "../web/desk/words.ts";
 import { blank } from "../web/sky/look.ts";
 import { visit } from "../web/song/edit.ts";
 import { firstLight } from "../web/song/example.ts";
-import { CORE, get, type Id, type Song, STEPS_PER_BAR } from "../web/song/model.ts";
+import { CORE, get, type Id, type Song, STEPS_PER_BAR, type Where } from "../web/song/model.ts";
 import { spots } from "../web/song/visits.ts";
 
 const song = firstLight(), named = (name: string): Id => song.things.find((each) => each.name === name)!.id;
-const at = (near: Id, inside: { item?: number; visit?: number } = {}, of: Song = song) =>
+const at = (near: Where, inside: { item?: number; visit?: number } = {}, of: Song = song) =>
   reach(of, { ...blank(), near, ...inside });
 
 Deno.test("places are counted the way people say them", () => {

@@ -5,6 +5,7 @@ import { emptySong, isNamed } from "../song/edit.ts";
 import { read, write } from "../song/file.ts";
 import type { Song } from "../song/model.ts";
 import { playable } from "../song/plan.ts";
+import { whyOf } from "../why.ts";
 
 const DEEPEST = 200;
 
@@ -88,7 +89,7 @@ export class Book {
     try {
       if (here !== undefined) this.#enter(here);
     } catch (error) {
-      this.#onError(error instanceof Error ? error.message : String(error));
+      this.#onError(whyOf(error));
     }
     this.#tell(true);
   }

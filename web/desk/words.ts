@@ -4,11 +4,12 @@ import { goingThrough } from "../song/effects.ts";
 import { isPart } from "../song/making.ts";
 import { heardOn, sendersTo } from "../song/mixing.ts";
 import {
-  CORE,
   find,
+  get,
   type Id,
   isEffect,
   isMaking,
+  type PartId,
   type Section,
   sectionOn,
   type Song,
@@ -18,6 +19,7 @@ import {
   stretchAt,
   type Strip,
   users,
+  type Where,
 } from "../song/model.ts";
 import { type Playing, thingIn, visitAt } from "../song/playing.ts";
 import { spots, spotsOf } from "../song/visits.ts";
@@ -38,8 +40,8 @@ export function hint(song: Song, { near }: Look, moved: boolean): string {
 }
 
 /** What kind of ring you're at, unless its name already says. */
-export function kind(song: Song, near: Id): string {
-  const thing = near === CORE ? undefined : find(song, near), name = thing ? kindName(thing) : "Core";
+export function kind(song: Song, near: Where): string {
+  const thing = find(song, near), name = thing ? kindName(thing) : "Core";
   return (thing ?? song).name.startsWith(name) ? "" : name;
 }
 
@@ -52,7 +54,7 @@ export function asked({ asks, choices, aim }: Offer, key: string, turns: boolean
 
 /** Say how far a change made here would be heard. */
 export function reach(song: Song, look: Look): string {
-  const thing = look.near && look.near !== CORE ? find(song, look.near) : undefined;
+  const thing = find(song, look.near);
   if (!thing) {
     return `${song.visits.length} ${song.visits.length === 1 ? "visit" : "visits"}. Drag one to move it.`;
   }
@@ -76,7 +78,7 @@ export function reach(song: Song, look: Look): string {
 
 /** A few names, or how many there are. */
 function few(song: Song, ids: readonly Id[], what: string, most = 4): string {
-  return ids.length > most ? `${ids.length} ${what}` : list.format(ids.map((each) => find(song, each)!.name));
+  return ids.length > most ? `${ids.length} ${what}` : list.format(ids.map((each) => get(song, each).name));
 }
 
 /** When a section is heard, or what the part you chose plays. */
@@ -86,11 +88,11 @@ function played(song: Song, section: Section, look: Look): string {
   const how = look.visit === null ? times(song, section, part?.id) : `Only ${turnOf(song, look.visit)} time`;
   if (!part) return how;
   const plays = part.stretches[stretchAt(part, look.bar)]!.plays;
-  return `${plays === null ? "A rest" : find(song, plays)!.name}. ${how}`;
+  return `${plays === null ? "A rest" : get(song, plays).name}. ${how}`;
 }
 
 /** How often a section is heard, and how many of those are different, in all of it or in one part. */
-function times(song: Song, { id }: Section, part: Id | undefined): string {
+function times(song: Song, { id }: Section, part: PartId | undefined): string {
   const heard = spotsOf(song, id);
   if (!heard.length) return "Not in the song yet";
   if (heard.length === 1) return "Heard once";

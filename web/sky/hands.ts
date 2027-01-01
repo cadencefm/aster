@@ -28,7 +28,6 @@ import {
   get,
   type Id,
   isMaterial,
-  limits,
   type Phrase,
   type Section,
   sectionOn,
@@ -39,15 +38,17 @@ import {
   type Strip,
   type Thing,
   type Wave,
+  type Where,
 } from "../song/model.ts";
-import { type Bead, changeEffect, onSound, slide, takeOff } from "../song/effects.ts";
-import { changeMaking } from "../song/making.ts";
-import { changeStrip, sendTo } from "../song/mixing.ts";
+import { type Bead, onSound, slide, takeOff } from "../song/effects.ts";
+import { sendTo } from "../song/mixing.ts";
 import { drawTo, moveCorner, removeCorner, settle } from "../song/shape.ts";
 import { chordAt, chordSteps, cycle, type Strike, strikes } from "../song/strikes.ts";
 import { chordOn, noteOn, sampleOf } from "../song/byhand.ts";
 import { heldBack, ratioFor } from "../song/curves.ts";
+import { changeSettings } from "../song/settings.ts";
 import { lengthOf, spotAt, spots } from "../song/visits.ts";
+import { whyOf } from "../why.ts";
 import {
   carried,
   choose,
@@ -205,7 +206,7 @@ export class Hands {
     | { readonly does: "loudness"; readonly draft: Draft }
     | null = null;
   /** What you're pinching towards, and how far you've pinched. It lasts until the pointer moves or the fingers lift. */
-  #aim: { readonly onto: Id | null; by: number } | null = null;
+  #aim: { readonly onto: Where | null; by: number } | null = null;
   readonly #scrolling = new Settling(SCROLL_RESTS, () => {
     const scroll = this.#scroll;
     this.#scroll = null;
@@ -295,7 +296,7 @@ export class Hands {
 
   // ---- Finding things ---------------------------------------------------
 
-  #under(at: Point): Id | null {
+  #under(at: Point): Where | null {
     const { layout, look, book } = this.#desk;
     const near = look.near && layout.ring(look.near);
     if (near && apart(near, at) <= near.r * 1.07) return look.near;
@@ -303,7 +304,7 @@ export class Hands {
     if (core && apart(core, at) <= core.r + 8) return CORE;
     const hung = this.#beadAt(at);
     if (hung) return hung.bead.effect;
-    let best: Id | null = null, nearest = Infinity;
+    let best: Where | null = null, nearest = Infinity;
     for (const thing of book.song.things) {
       const ring = layout.ring(thing.id);
       if (!ring || ring.out < 0.5 || thing.id === look.carried?.id) continue;
@@ -326,7 +327,7 @@ export class Hands {
     }
     return best;
   }
-  #faint(id: Id): boolean {
+  #faint(id: Where): boolean {
     return (this.#desk.layout.ring(id)?.light ?? 0) < 0.4;
   }
 
@@ -420,7 +421,7 @@ export class Hands {
     look.rim = null;
     let cursor = found ? found !== look.near && this.#beadAt(at) ? "grab" : "pointer" : "default";
     if (found && layout.within(found) && found !== CORE) {
-      const thing = find(book.song, found)!, ring = layout.ring(found)!;
+      const thing = get(book.song, found), ring = layout.ring(found)!;
       const spot = where(ring, at);
       cursor = "default";
       if (this.#onHandle(ring, at) && turnable(thing)) cursor = "ew-resize";
@@ -582,7 +583,7 @@ export class Hands {
     };
   }
 
-  #carry(id: Id, from: Point): Gesture {
+  #carry(id: Where, from: Point): Gesture {
     const { layout, look, book } = this.#desk;
     const ring = layout.ring(id)!;
     const grip = { x: ring.x - from.x, y: ring.y - from.y };
@@ -603,7 +604,7 @@ export class Hands {
         if (!dragged || id === CORE) this.#desk.go(id);
         else if (plan) {
           const { run } = plan;
-          let to: Id = id;
+          let to: Where = id;
           const kept = this.#desk.keep((song) => {
             const made = run(song);
             to = made.to;
@@ -618,7 +619,7 @@ export class Hands {
   /** Taking an effect off one line. Anything else that goes through it still does. */
   #pullOff(bead: Bead): { verb: string; run: (song: Song) => Song; says: string } {
     const { effect, from, to, all } = bead;
-    const [name, what, where] = [effect, from, to].map((id) => find(this.#desk.book.song, id)!.name);
+    const [name, what, where] = [effect, from, to].map((id) => get(this.#desk.book.song, id).name);
     const off = onSound(bead) ? where : `${what} in ${where}`;
     return {
       verb: `Take it off ${off}`,
@@ -666,10 +667,10 @@ export class Hands {
     };
   }
 
-  #inside(draft: Draft, ring: Ring, id: Id, at: Point, adding: boolean): Gesture {
+  #inside(draft: Draft, ring: Ring, id: Where, at: Point, adding: boolean): Gesture {
     if (!this.#desk.layout.within(id)) return { move: () => {}, end: () => this.#desk.go(id) };
     if (id === CORE) return this.#core(draft, ring, at);
-    const { from: song } = draft, thing = find(song, id)!;
+    const { from: song } = draft, thing = get(song, id);
     if (turnable(thing) && this.#onHandle(ring, at)) {
       return thing.kind === "wave" ? this.#speed(draft, ring, thing, at) : this.#resize(draft, ring, id, at);
     }
@@ -714,12 +715,12 @@ export class Hands {
           turn: flat,
           out: ceilingOut(thing.level),
           set: (by, out) =>
-            changeEffect(song, thing.id, "drive", { push: pushFor(flat + by), level: ceilingAt(out) }),
+            changeSettings(song, thing.id, "drive", { push: pushFor(flat + by), level: ceilingAt(out) }),
         }]);
       }
       case "compressor": {
         const start = loudTurn(thing.over), most = heldOut(heldBack(0, thing));
-        const change = (to: Partial<Compressor>) => changeEffect(song, thing.id, "compressor", to);
+        const change = (to: Partial<Compressor>) => changeSettings(song, thing.id, "compressor", to);
         return this.#knobs(draft, ring, thing.id, at, [
           { turn: start, out: THROUGH_OUT, set: (by) => change({ over: -pushFor(start + by) }) },
           {
@@ -741,7 +742,7 @@ export class Hands {
         return this.#knobs(draft, ring, thing.id, at, [{
           turn,
           out: faderOut(0),
-          set: (by) => changeEffect(song, thing.id, "room", { seconds: roomFor(turn + by) }),
+          set: (by) => changeSettings(song, thing.id, "room", { seconds: roomFor(turn + by) }),
         }]);
       }
       case "echo": {
@@ -750,7 +751,7 @@ export class Hands {
           turn,
           out: againOut(thing.again),
           set: (by, out) =>
-            changeEffect(song, thing.id, "echo", {
+            changeSettings(song, thing.id, "echo", {
               steps: between(Math.round((turn + by) * ECHO_TURN), 1, ECHO_TURN - 1),
               again: againAt(out),
             }),
@@ -765,7 +766,7 @@ export class Hands {
   // ---- Inside each ring -------------------------------------------------
 
   #resize(draft: Draft, ring: Ring, id: Id, from: Point): Gesture {
-    const { from: kept } = draft, thing = find(kept, id)!;
+    const { from: kept } = draft, thing = get(kept, id);
     const start = thing.kind === "section" ? thing.bars : cycle(kept, thing);
     // A shape is long and slow, so it changes a beat at a time.
     const [turn, by] = thing.kind === "section"
@@ -918,7 +919,7 @@ export class Hands {
   #sweep(ring: Ring, thing: Written, from: Point): Gesture {
     const { look, book: { song } } = this.#desk;
     const before = look.chosen, steps = cycle(song, thing), all = strikes(song, thing.id);
-    const spot = where(ring, from), turned = winding(ring, from), span = look.span!.span;
+    const spot = where(ring, from), turned = winding(ring, from), span = spanOf(song, thing);
     const already = all.filter((strike) => before.notes.includes(strike.note));
     return {
       move: (at) => {
@@ -941,7 +942,7 @@ export class Hands {
 
   #drawNote(draft: Draft, ring: Ring, thing: Phrase | Follow, from: Point): Gesture {
     const { look } = this.#desk, { from: kept } = draft;
-    const steps = cycle(kept, thing), span = look.span!.span;
+    const steps = cycle(kept, thing), span = spanOf(kept, thing);
     const phrase = get(kept, thing.kind === "follow" ? thing.phrase : thing.id, "phrase");
     const spot = where(ring, from);
     const at = Math.round(spot.turn * steps) % steps;
@@ -957,7 +958,7 @@ export class Hands {
     try {
       made = addNote(kept, phrase.id, note);
     } catch (error) {
-      this.#desk.say(error instanceof Error ? error.message : String(error));
+      this.#desk.say(whyOf(error));
       return { move: () => {}, end: () => {} };
     }
     draft.show(made.song);
@@ -1002,7 +1003,7 @@ export class Hands {
   ): Gesture {
     const { look } = this.#desk;
     const { id } = source(kept, thing), notes = this.#together(strike), before = look.chosen;
-    const group = notes === before.notes, steps = cycle(kept, thing), span = look.span!.span;
+    const group = notes === before.notes, steps = cycle(kept, thing), span = spanOf(kept, thing);
     const start = thing.kind === "beat" ? strike.piece : strike.degree;
     const grip = where(ring, from).out - rowOf(kept, thing, span, { ...strike, alter: 0 });
     const turned = winding(ring, from), fresh = kept !== draft.from;
@@ -1061,7 +1062,7 @@ export class Hands {
   #turn(draft: Draft, ring: Ring, thing: Written, strike: Strike, from: Point): Gesture {
     const { look } = this.#desk, { from: kept } = draft;
     const notes = this.#together(strike), { id } = source(kept, thing);
-    const turned = winding({ ...headOf(ring, kept, thing, look.span!.span, strike), r: 1 }, from);
+    const turned = winding({ ...headOf(ring, kept, thing, spanOf(kept, thing), strike), r: 1 }, from);
     let louder = 0;
     look.held = { notes, doing: "loudness" };
     return {
@@ -1080,8 +1081,7 @@ export class Hands {
 
   /** Press an empty step to add a hit, and keep going round to add more on the same drum. */
   #paint(draft: Draft, ring: Ring, thing: Beat, from: Point): Gesture {
-    const { look } = this.#desk;
-    const piece = this.#rowAt(thing, look.span!.span, where(ring, from).out);
+    const piece = this.#rowAt(thing, spanOf(draft.from, thing), where(ring, from).out);
     const stepAt = (at: Point) => Math.round(where(ring, at).turn * thing.steps) % thing.steps;
     let last = -1;
     const paint = (step: number) => {
@@ -1221,7 +1221,10 @@ export class Hands {
         out: faderOut(level),
         set: (by, out) => {
           const to = sideFor(sideTurn(side) + by);
-          return changeStrip(song, id, { level: faderAt(out), side: Math.abs(to) < 0.04 ? 0 : to });
+          return changeSettings(song, id, "strip", {
+            level: faderAt(out),
+            side: Math.abs(to) < 0.04 ? 0 : to,
+          });
         },
       },
       ...sends.map(({ to, level }, i): Knob => ({
@@ -1235,7 +1238,7 @@ export class Hands {
   /** How long a note takes to rise, fall and let go. */
   #life(id: Id): Knob[] {
     const song = this.#desk.book.song, envelope = get(song, id, "envelope"), life = lifeOf(envelope);
-    const shape = (change: Partial<Envelope>) => changeMaking(song, id, "envelope", change);
+    const shape = (change: Partial<Envelope>) => changeSettings(song, id, "envelope", change);
     return [
       {
         turn: life.top,
@@ -1261,7 +1264,7 @@ export class Hands {
   /** How bright a filter leaves things, and how far its envelope opens it. */
   #brightness(id: Id, turn?: number): Knob[] {
     const song = this.#desk.book.song, filter = get(song, id, "filter"), { cutoff, sweep } = filter;
-    const set = (change: Partial<Filter>) => changeMaking(song, id, "filter", change);
+    const set = (change: Partial<Filter>) => changeSettings(song, id, "filter", change);
     const bright: Knob = {
       turn: turn ?? brightTurn(filter),
       out: brightOut(cutoff),
@@ -1271,8 +1274,7 @@ export class Hands {
     return [bright, {
       turn: openest(song, filter),
       out: brightOut(cutoff * 2 ** sweep.octaves),
-      set: (_, out) =>
-        set({ sweep: { ...sweep, octaves: between(Math.log2(brightAt(out) / cutoff), ...limits.sweep) } }),
+      set: (_, out) => set({ sweep: { ...sweep, octaves: Math.log2(brightAt(out) / cutoff) } }),
     }];
   }
 
@@ -1281,7 +1283,7 @@ export class Hands {
     const { from: kept } = draft, turned = winding(ring, from);
     return {
       move: (at) =>
-        draft.show(changeMaking(kept, thing.id, "wave", {
+        draft.show(changeSettings(kept, thing.id, "wave", {
           ratio: timesFrom(thing.ratio, Math.round(turned(at) / TIMES_TURN)),
         })),
       end: () => {
@@ -1302,7 +1304,7 @@ export class Hands {
       if (look.item !== null) this.#desk.go(book.song.visits[look.item]!.section, { visit: look.item });
       return;
     }
-    const thing = find(book.song, look.near)!;
+    const thing = get(book.song, look.near);
     if (thing.kind !== "section") return;
     const heard = this.#heard(thing), slot = slotAt(layout.ring(look.near)!, heard, at);
     const plays = slot && playsAt(heard, slot);
@@ -1322,7 +1324,7 @@ export class Hands {
     if (!look.near || look.near === CORE || !layout.within(look.near) || this.#under(at) !== look.near) {
       return;
     }
-    const thing = find(book.song, look.near)!, ring = layout.ring(look.near)!;
+    const thing = get(book.song, look.near), ring = layout.ring(look.near)!;
     if (thing.kind === "section") {
       const heard = this.#heard(thing),
         slot = slotAt(ring, heard, at),
@@ -1338,8 +1340,9 @@ export class Hands {
       if (corner !== null) this.#desk.keep((song) => removeCorner(song, thing.id, corner));
       return;
     }
-    const note = isWritten(thing) ? this.#noteAt(ring, thing, at, 0) : null;
-    if (note) this.#desk.keep((song) => takeOut(song, source(song, thing as Written).id, [note.strike.note]));
+    if (!isWritten(thing)) return;
+    const note = this.#noteAt(ring, thing, at, 0);
+    if (note) this.#desk.keep((song) => takeOut(song, source(song, thing).id, [note.strike.note]));
   }
 
   #wheel(event: WheelEvent) {

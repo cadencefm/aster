@@ -32,7 +32,7 @@ export class Panel {
     by("holding").hidden = near === null;
     this.#fields.show(song, near);
     this.#dials.show((of) => {
-      const thing = find(song, of ?? near ?? "");
+      const thing = find(song, of ?? near);
       return thing ? colour(song, thing) : "var(--warm)";
     });
     this.#row(chips(this.#desk));

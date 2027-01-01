@@ -39,7 +39,7 @@ function start(song: Song, { of, dial }: Target): number {
 export function reach(song: Song, { of, dial }: Target): number {
   if (dial === "side") return 2;
   if (dial) return LOUDEST - QUIETEST;
-  switch (find(song, of)!.kind) {
+  switch (get(song, of).kind) {
     case "filter":
       return 6;
     case "wave":
@@ -106,7 +106,7 @@ export function couldBeMovedBy(song: Song, target: Target): Shape[] {
 
 /** Wire a shape to something. If no section plays it yet, it goes in wherever you hear what it moves. */
 export function wireTo(song: Song, id: Id, target: Target): Song {
-  const shape = get(song, id, "shape"), { of } = target, thing = find(song, of)!;
+  const shape = get(song, id, "shape"), { of } = target, thing = get(song, of);
   if (!movable(thing)) throw new Error(`A shape can't move ${thing.name}.`);
   if (moves(shape, target)) return song;
   if (shape.moves.length >= limits.moves) throw new Error(`${shape.name} can't move any more.`);
@@ -125,7 +125,7 @@ export function setMove(song: Song, id: Id, target: Target, by: number): Song {
 
 /** A new shape that rises and falls over four bars. */
 export function addShape(song: Song, target?: Target): Made {
-  const name = target === undefined ? "Shape" : `${find(song, target.of)!.name} shape`;
+  const name = target === undefined ? "Shape" : `${get(song, target.of).name} shape`;
   const made = add<Shape>(song, "shape", name, (id, name) => ({
     kind: "shape",
     id,

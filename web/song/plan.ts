@@ -15,7 +15,6 @@ import {
   once,
   type Part,
   partOn,
-  type Played,
   playedBy,
   remixed,
   type Section,
@@ -175,9 +174,9 @@ const running = once((song: Song): number => {
     for (const visit of [undefined, ...spotsOf(song, section.id).map(({ visit }) => visit)]) {
       for (const written of section.parts) {
         const part = partOn(written, visit), count = part.through.length;
-        const sounds = count ? playedBy(part).map((id) => find(song, id)!).filter(isPlayed) : [];
+        const sounds = count ? playedBy(part).map((id) => get(song, id)).filter(isPlayed) : [];
         for (const id of sounds.map((each) => soundOf(song, each))) {
-          const sound = find(song, id)!, pieces = sound.kind === "kit" ? [...sound.sounds.keys()] : [0];
+          const sound = get(song, id), pieces = sound.kind === "kit" ? [...sound.sounds.keys()] : [0];
           for (const piece of pieces) {
             const strip = stripOf(song, id, piece)?.id ?? "";
             tracks.set(joined(mixOf(section, written, visit), id, strip), count);
@@ -278,19 +277,16 @@ export const plan = oncePlayed((song, playing): Plan => {
   };
   const lay = (section: Section, start: number, visit?: Song["visits"][number]) => {
     for (const written of section.parts) {
-      const part = partOn(written, visit), heard = passages(song, section, part);
+      const part = partOn(written, visit);
       if (part.silent) continue;
       const key = mixOf(section, written, visit);
       const mix = { ...part, key, visit: joined(section.id, part.id, ...visit ? [visit.id] : []) };
-      for (const { from, to, plays } of heard) {
+      for (const { from, to, plays } of passages(song, section, part)) {
         if (plays?.kind === "shape") rides.push(ride(plays, start + from, start + to));
       }
-      let now = 0;
       for (const strike of partStrikes(song, section, part)) {
-        while (strike.at >= heard[now]!.to) now++;
-        const plays = heard[now]!.plays as Played;
-        const place = placeFor(mix, soundOf(song, plays), strike.piece);
-        if (place) cues.push(cue(strike, start, swingOf(song, plays), place));
+        const place = placeFor(mix, soundOf(song, strike.plays), strike.piece);
+        if (place) cues.push(cue(strike, start, swingOf(song, strike.plays), place));
       }
     }
   };

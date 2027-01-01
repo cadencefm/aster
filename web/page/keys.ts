@@ -1,7 +1,7 @@
 // What each key does, and when it's yours to type with instead.
 import { Desk } from "../desk/desk.ts";
 import { Dials } from "../sky/dials.ts";
-import type { Way } from "../sky/fan.ts";
+import { type Way, ways } from "../sky/fan.ts";
 import { Hands } from "../sky/hands.ts";
 import { by } from "./elements.ts";
 import type { Fields } from "./fields.ts";
@@ -10,7 +10,8 @@ import type { Fields } from "./fields.ts";
 export type Does = "play" | "back" | "fit" | "take" | "alone" | "name" | "undo" | "redo" | "all";
 
 /** What a key does by itself. It goes by where the key is, so your left hand can stay in one place. */
-const ways: Readonly<Record<string, Way>> = { KeyW: "up", KeyA: "left", KeyS: "down", KeyD: "right" };
+const letters: Readonly<Record<Way, string>> = { up: "W", left: "A", down: "S", right: "D" };
+const wayOf = (code: string) => ways.find((way) => code === `Key${letters[way]}`);
 const keys: Readonly<Record<string, Does>> = {
   Space: "play",
   KeyQ: "back",
@@ -21,9 +22,7 @@ const keys: Readonly<Record<string, Does>> = {
 };
 
 /** The letter on the key for a way. */
-export function letterFor(way: Way): string {
-  return Object.keys(ways).find((code) => ways[code] === way)!.slice(-1);
-}
+export const letterFor = (way: Way): string => letters[way];
 
 /** What a key does with ⌘ or Ctrl. It goes by the letter, which isn't in the same place on every keyboard. */
 function shortcut({ key, code, ctrlKey, metaKey, shiftKey, altKey }: KeyboardEvent): Does | null {
@@ -47,7 +46,7 @@ function takes(field: HTMLInputElement | HTMLSelectElement, event: KeyboardEvent
   // None of the sky's keys can be part of a number, so they come after it. Except that one of them opens a
   // name, which would get the rest of the number if you'd only slipped.
   return field.type !== "number" || held || keys[event.code] === "name" ||
-    !(event.code in ways || event.code in keys);
+    !(wayOf(event.code) || event.code in keys);
 }
 
 interface Asks {
@@ -102,7 +101,7 @@ export function listen({ does, desk, fields, hands, dials }: Asks): void {
       return choosing.open ? choosing.close() : does[wants]();
     }
     if (event.altKey || by("files").matches(":popover-open")) return;
-    const way = ways[event.code], what = keys[event.code];
+    const way = wayOf(event.code), what = keys[event.code];
     if (event.key === "Escape") {
       if (hands.busy) hands.cancel();
       else if (dials.busy) dials.cancel();

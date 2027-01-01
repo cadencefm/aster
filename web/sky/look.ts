@@ -1,7 +1,17 @@
 // What you're looking at and holding. None of this is part of the song.
 import type { Draft } from "../desk/book.ts";
 import type { Choice } from "../desk/option.ts";
-import { CORE, find, get, type Id, once, type Song, type Thing } from "../song/model.ts";
+import {
+  CORE,
+  find,
+  get,
+  type Id,
+  once,
+  type PartId,
+  type Song,
+  type Thing,
+  type Where,
+} from "../song/model.ts";
 import type { Bead } from "../song/effects.ts";
 import { heardOn, strips } from "../song/mixing.ts";
 import type { Trigger } from "../song/triggers.ts";
@@ -25,7 +35,7 @@ export interface Offer {
 
 export interface Look {
   /** The ring you're at, or null for the whole sky. The layout decides it from the view. */
-  near: Id | null;
+  near: Where | null;
   /** A chord, a part or a visit chosen inside that ring. */
   item: number | null;
   /** The bar you pressed in the chosen part. */
@@ -34,10 +44,10 @@ export interface Look {
   visit: number | null;
   /** An empty spot you pressed, waiting for you to choose what goes there. */
   spot: Point | null;
-  hover: Id | null;
+  hover: Where | null;
   carried: { id: Id; at: Point } | null;
   /** What letting go of the carried thing here would do. */
-  join: { onto: Id; verb: string; slot?: Slot } | null;
+  join: { onto: Where; verb: string; slot?: Slot } | null;
   /** An effect you're pulling along its line or off it, and what letting go here would do. */
   pulled: { bead: Bead; at: Point; verb: string | null } | null;
   /** Notes or hits chosen inside that ring. */
@@ -74,15 +84,15 @@ export function blank(): Look {
 }
 
 /** How many things you can choose one of in a ring: its chords, its parts or the song's visits. */
-export function inside(song: Song, near: Id | null): number {
+export function inside(song: Song, near: Where | null): number {
   if (near === CORE) return song.visits.length;
-  const thing = find(song, near ?? "");
+  const thing = find(song, near);
   return thing?.kind === "chords" ? thing.chords.length : thing?.kind === "section" ? thing.parts.length : 0;
 }
 
 /** Let go of whatever a change to the song took away, or moved from where you chose it. */
 export function keepUp(look: Look, song: Song, before: Song): void {
-  const near = look.near === null ? undefined : find(song, look.near);
+  const near = find(song, look.near);
   if (near) look.chosen = stillChosen(look.chosen, near.id, song, before);
   if (look.item !== null && look.item >= inside(song, look.near)) look.item = null;
   if (near?.kind === "section") look.bar = Math.min(look.bar, near.bars - 1);
@@ -102,7 +112,7 @@ export interface Moment {
   /** The visit the song has got to. */
   readonly spot: Spot | undefined;
   /** The parts you hear, when that's not a whole section. */
-  readonly parts: ReadonlySet<Id> | null;
+  readonly parts: ReadonlySet<PartId> | null;
   readonly heads: ReadonlyMap<Id, number>;
   /** The same, without chords that are only being followed. Nobody hears those. */
   readonly struck: ReadonlyMap<Id, number>;
@@ -164,7 +174,7 @@ export function colour(song: Song, thing: Thing): string {
   if (thing.kind === "strip") {
     // An instrument is the colour of the first thing you hear it play, and a return is the colour of what it does.
     const from = thing.hears.length ? first(song).get(thing.id) : thing.through[0];
-    if (from) return colour(song, find(song, from)!);
+    if (from) return colour(song, get(song, from));
   }
   switch (thing.kind) {
     case "wave":

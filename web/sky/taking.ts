@@ -10,7 +10,7 @@ import {
   removeVisit,
   takeOut,
 } from "../song/edit.ts";
-import { CORE, find, isEffect, isMaking, type Song, type Thing, users } from "../song/model.ts";
+import { CORE, get, isEffect, isMaking, type Song, type Thing, users } from "../song/model.ts";
 import { isWritten, nothing, source } from "./chosen.ts";
 import { inside } from "./look.ts";
 
@@ -19,7 +19,7 @@ export function taking(desk: Desk): Act | { readonly stays: string } | null {
   const { look: { near, item, chosen }, book: { song } } = desk;
   if (near === null) return null;
   if (near === CORE) return item === null ? null : one(desk, "visit", (song) => removeVisit(song, item));
-  const thing = find(song, near)!;
+  const thing = get(song, near);
   if (isWritten(thing) && chosen.notes.length) {
     const count = chosen.notes.length, what = thing.kind === "beat" ? "hit" : "note";
     return {

@@ -2,7 +2,7 @@
 // come and go with what there is to do.
 import type { Desk } from "../desk/desk.ts";
 import { compass } from "../sky/compass.ts";
-import type { Way } from "../sky/fan.ts";
+import { type Way, ways } from "../sky/fan.ts";
 import type { Hands } from "../sky/hands.ts";
 import { between, type Point } from "../sky/ring.ts";
 import { by, label } from "./elements.ts";
@@ -24,7 +24,7 @@ export class Points {
     this.#desk = desk;
     this.#hands = hands;
     this.#labels = Array.from(by("compass").querySelectorAll("button"), (each) => {
-      const way = each.dataset["way"] as Way;
+      const way = ways.find((way) => way === each.dataset["way"])!;
       // The same press can go on to a choice, so you can open, listen and keep in one movement.
       each.onpointerdown = (event) => {
         if (event.button === 0 && choosing.offer(way) && choosing.open) hands.choose(event, true);

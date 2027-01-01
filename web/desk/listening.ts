@@ -2,7 +2,7 @@
 // you're trying before you keep it.
 import { isWritten } from "../sky/chosen.ts";
 import { chordOn, sampleOf } from "../song/byhand.ts";
-import { CORE, find, type Id, isMaterial, isVoicing, type Song, STEPS_PER_BAR } from "../song/model.ts";
+import { CORE, find, get, type Id, isMaterial, isVoicing, type Song, STEPS_PER_BAR } from "../song/model.ts";
 import { soonest } from "../song/plan.ts";
 import { alike, byItself, isOnePart, type Playing, playsThrough } from "../song/playing.ts";
 import { strikes } from "../song/strikes.ts";
@@ -68,7 +68,7 @@ export class Listening {
   /** Hear a choice. What's playing may already let you, and otherwise it plays by itself. */
   try({ song, shows, item }: Choice): void {
     const player = this.#player, { near } = this.#desk.look;
-    if (isVoicing(find(song, shows)!)) {
+    if (isVoicing(get(song, shows))) {
       const heard = !player.stopped && playsThrough(song, player.what, player.position, shows);
       if (!heard) this.#desk.hear(sampleOf(song, shows));
       return;
@@ -77,7 +77,7 @@ export class Listening {
     if (item !== undefined) return this.#desk.hear(chordOn(song, shows, item));
     this.#trying = true;
     // What's new is on the strip you're at, so that's what to listen to.
-    const what = { thing: find(song, near ?? "")?.kind === "strip" ? near! : shows };
+    const here = find(song, near), what = { thing: here?.kind === "strip" ? here.id : shows };
     player.alone(what, this.#from(song, what));
   }
 

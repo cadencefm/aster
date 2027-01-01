@@ -74,7 +74,7 @@ export function heardOn(song: Song, id: Id): Id[] {
     hears.length ? hears : strips(song).filter((each) => on.has(each.id)).flatMap((each) => each.hears),
   );
   return song.things.filter(isPlayed).filter((thing) => {
-    const sound = find(song, soundOf(song, thing))!;
+    const sound = get(song, soundOf(song, thing));
     return sounds.has(sound.id) || sound.kind === "kit" && sound.sounds.some((drum) => sounds.has(drum));
   }).map(({ id }) => id);
 }
@@ -88,15 +88,6 @@ export function onlyThrough(song: Song, id: Id): ReadonlySet<Id> {
   // Each comes before any it sends to, so going backwards meets those first.
   for (const each of strips(song).toReversed()) if (each.sends.some(({ to }) => on.has(to))) on.add(each.id);
   return on;
-}
-
-export function changeStrip(
-  song: Song,
-  id: Id,
-  change: Partial<Pick<Strip, "level" | "side">>,
-): Song {
-  const next = { ...get(song, id, "strip"), ...change };
-  return put(song, { ...next, level: clamp(next.level, ...limits.level), side: clamp(next.side, -1, 1) });
 }
 
 /**
@@ -151,6 +142,6 @@ export function comeOutAlone(song: Song, sound: Id): Made {
   if (from.hears.length === 1 && from.hears[0] === sound) return { song, id: from.id };
   const { level, side, through, sends } = from;
   const without = put(song, { ...from, hears: from.hears.filter((id) => id !== sound) });
-  const made = addStrip(without, { level, side, through, sends, hears: [sound] }, find(song, sound)!.name);
+  const made = addStrip(without, { level, side, through, sends, hears: [sound] }, get(song, sound).name);
   return { song: moveCopies(made.song, new Map([[from.id, made.id]])), id: made.id };
 }

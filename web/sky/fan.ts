@@ -2,7 +2,8 @@
 import type { Stage } from "./layout.ts";
 import { between, type Ring, TAU } from "./ring.ts";
 
-export type Way = "up" | "right" | "down" | "left";
+export const ways = ["up", "right", "down", "left"] as const;
+export type Way = (typeof ways)[number];
 export const opposite: Readonly<Record<Way, Way>> = { up: "down", right: "left", down: "up", left: "right" };
 
 /** How many rings you can still tell apart around another. More than this, and they turn like a wheel. */

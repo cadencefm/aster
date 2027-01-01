@@ -121,7 +121,7 @@ interface Sent {
 
 /** One strip at work. Everything that comes out on it adds up here. */
 class Bus {
-  readonly id: string;
+  readonly id: Id;
   readonly left = new Float32Array(BLOCK);
   readonly right = new Float32Array(BLOCK);
   readonly sides = [this.left, this.right];
@@ -140,7 +140,7 @@ class Bus {
   /** The loudest it's been on each side since anyone asked. */
   peakLeft = 0;
   peakRight = 0;
-  constructor(id: string, rate: number) {
+  constructor(id: Id, rate: number) {
     this.id = id;
     this.chain = new Chain(2, rate);
     this.#level = dialOf({ of: id, dial: "level" });

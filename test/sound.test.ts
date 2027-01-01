@@ -1,9 +1,19 @@
 import assert from "node:assert/strict";
 import type { ByHand } from "../web/song/byhand.ts";
 import { firstLight } from "../web/song/example.ts";
-import { changePart, removePart, resize, visit } from "../web/song/edit.ts";
+import { changePart, emptySong, removePart, resize, visit } from "../web/song/edit.ts";
 import { addEffect, characters } from "../web/song/effects.ts";
-import { type Effect, find, get, playedBy, type Song, speedOf } from "../web/song/model.ts";
+import { addSound } from "../web/song/making.ts";
+import {
+  type Effect,
+  find,
+  get,
+  type Id,
+  type PartId,
+  playedBy,
+  type Song,
+  speedOf,
+} from "../web/song/model.ts";
 import { kits, type Patch, type Stage } from "../web/song/patch.ts";
 import { strips } from "../web/song/mixing.ts";
 import { type Plan, plan } from "../web/song/plan.ts";
@@ -15,6 +25,7 @@ import { Tables } from "../web/sound/tables.ts";
 import { Voice } from "../web/sound/voice.ts";
 import { same } from "./recordings.ts";
 import { begin, follow } from "./commands.ts";
+import { thingId } from "./ids.ts";
 
 const rate = 48000;
 const perStep = (song: Song) => rate / speedOf(song);
@@ -35,7 +46,7 @@ function playing(song: Song, loop = true): Engine {
 }
 
 /** Somewhere for things to come out, just as they are. */
-const out = { id: "out", level: 1, side: 0, through: [], direct: true, sends: [], moved: false };
+const out = { id: thingId("out"), level: 1, side: 0, through: [], direct: true, sends: [], moved: false };
 
 function touching(patch: Patch, pitch: number, seconds: number): Engine {
   const engine = new Engine(rate);
@@ -55,7 +66,7 @@ function touching(patch: Patch, pitch: number, seconds: number): Engine {
   );
   engine.send({
     do: "byHand",
-    notes: { sound: "s", piece: 0, pitches: [pitch], force: 0.7, seconds, out: "out", through: [] },
+    notes: { sound: thingId("s"), piece: 0, pitches: [pitch], force: 0.7, seconds, out: out.id, through: [] },
   });
   return engine;
 }
@@ -75,11 +86,11 @@ function amount(samples: Float32Array, hz: number): number {
 }
 
 const plain = (wave: "saw" | "square" | "triangle"): Patch => ({
-  of: "s",
+  of: thingId("s"),
   rings: false,
   stages: [
     { kind: "envelope", rise: 0.005, fall: 1, hold: 1, tail: 0.1 },
-    { kind: "wave", of: "w", shape: wave, ratio: 1, cents: 0, level: 0.5 },
+    { kind: "wave", of: thingId("w"), shape: wave, ratio: 1, cents: 0, level: 0.5 },
     { kind: "level", hears: [1], by: 0, level: 1 },
   ],
 });
@@ -88,9 +99,9 @@ Deno.test("a layer that is a sound fades by itself, and the note ends when every
   const life = (fall: number, hold = 0) =>
     ({ kind: "envelope", rise: 0.001, fall, hold, tail: 0.05 }) as const;
   const tone = (ratio: number) =>
-    ({ kind: "wave", of: "w", shape: "sine", ratio, cents: 0, level: 0.5 }) as const;
+    ({ kind: "wave", of: thingId("w"), shape: "sine", ratio, cents: 0, level: 0.5 }) as const;
   const drum = (fall: number): Patch => ({
-    of: "s",
+    of: thingId("s"),
     rings: true,
     stages: [
       life(fall, 1),
@@ -356,7 +367,7 @@ Deno.test("a sound that stops ringing by itself lets go when it would have if yo
   const sound = (rings: boolean, hold: number): Patch => {
     const { stages } = pure(0.002, 0.01);
     return {
-      of: "s",
+      of: thingId("s"),
       rings,
       stages: stages.map((each) => each.kind === "envelope" ? { ...each, hold, fall: 1 } : each),
     };
@@ -388,12 +399,14 @@ Deno.test("a note you've let go of makes room once it has died away, even if it 
 });
 
 Deno.test("trying something else also stops what you played by hand, and nothing that's still in the song", () => {
-  const engine = new Engine(rate), song = onePart([{ at: 0, pitch: 69 }]), touch = { sound: "s", piece: 0 };
+  const engine = new Engine(rate),
+    song = onePart([{ at: 0, pitch: 69 }]),
+    touch = { sound: thingId("s"), piece: 0 };
   engine.send(...begin({ s: [pure()] }, song));
   render(engine, rate / 8);
   engine.send({
     do: "byHand",
-    notes: { ...touch, pitches: [72], force: 0.7, seconds: 2, out: "out", through: [] },
+    notes: { ...touch, pitches: [72], force: 0.7, seconds: 2, out: out.id, through: [] },
   });
   render(engine, rate / 8);
   assert.equal(engine.sounding().length, 2);
@@ -402,10 +415,22 @@ Deno.test("trying something else also stops what you played by hand, and nothing
 });
 
 Deno.test("what you press next leaves the last thing you pressed to ring out where it was", () => {
-  const warm: Effect = { ...characters.drive[0]!, id: "warm" };
-  const song = { ...onePart([]), lanes: [{ ...out, level: 0.9 }, { ...out, id: "other", level: 0.2 }] };
-  const first = { sound: "s", piece: 0, pitches: [57], force: 0.9, seconds: 1, out: "out", through: [warm] };
-  const next = { ...first, pitches: [76], out: "other", through: [] }, nothing = { ...first, pitches: [] };
+  const warm: Effect = { ...characters.drive[0]!, id: thingId("warm") };
+  const song = {
+    ...onePart([]),
+    lanes: [{ ...out, level: 0.9 }, { ...out, id: thingId("other"), level: 0.2 }],
+  };
+  const first = {
+    sound: thingId("s"),
+    piece: 0,
+    pitches: [57],
+    force: 0.9,
+    seconds: 1,
+    out: out.id,
+    through: [warm],
+  };
+  const next = { ...first, pitches: [76], out: thingId("other"), through: [] },
+    nothing = { ...first, pitches: [] };
   const hear = (...presses: ByHand[]) => {
     const engine = new Engine(rate);
     engine.send({ do: "tune", kits: { s: [plain("saw")] } }, follow(song));
@@ -422,7 +447,15 @@ Deno.test("what you press next leaves the last thing you pressed to ring out whe
 });
 
 Deno.test("what you press is heard even when the song changes straight after, and the next press lets it go", () => {
-  const notes = { sound: "s", piece: 0, pitches: [57], force: 0.9, seconds: 9, out: "out", through: [] };
+  const notes = {
+    sound: thingId("s"),
+    piece: 0,
+    pitches: [57],
+    force: 0.9,
+    seconds: 9,
+    out: out.id,
+    through: [],
+  };
   const engine = new Engine(rate), song = onePart([]), press = { do: "byHand", notes } as const;
   engine.send({ do: "tune", kits: { s: [pure()] } }, follow(song));
   engine.send(press, follow({ ...song }));
@@ -475,7 +508,8 @@ Deno.test("a song that doesn't loop ends, rings out and goes quiet", () => {
 
 Deno.test("no starting sound clicks, drifts off centre or gets stuck", () => {
   for (const preset of [...presets, kit]) {
-    for (const [index, patch] of kits(preset)[preset.things[0]!.id]!.entries()) {
+    const { song, id } = addSound(emptySong(), preset);
+    for (const [index, patch] of kits(song)[id]!.entries()) {
       const name = `${preset.name} ${index + 1}`;
       const engine = touching(patch, 57, 0.4);
       const { left } = render(engine, rate * 4);
@@ -503,15 +537,15 @@ Deno.test("a note that makes room for another fades from where it was", () => {
   });
   const cues = [...Array.from({ length: 64 }, (_, i) => cue(0, 40 + i % 5)), cue(late, 100)];
   const soft: Patch = {
-    of: "s",
+    of: thingId("s"),
     rings: false,
     stages: [
       { kind: "envelope", rise: 0.5, fall: 1, hold: 1, tail: 0.1 },
-      { kind: "wave", of: "w", shape: "sine", ratio: 1, cents: 0, level: 0.5 },
+      { kind: "wave", of: thingId("w"), shape: "sine", ratio: 1, cents: 0, level: 0.5 },
       { kind: "level", hears: [1], by: 0, level: 0.02 },
     ],
   };
-  const track = { key: "a", visits: ["a"], sound: "s", out: 0, level: 1, through: [] };
+  const track = { key: "a", visits: ["a"], sound: thingId("s"), out: 0, level: 1, through: [] };
   engine.send(...begin({ s: [soft] }, {
     steps: 64,
     speed: speedOf({ tempo }),
@@ -535,11 +569,11 @@ Deno.test("a note that makes room for another fades from where it was", () => {
 
 /** A sine that rises, then holds for as long as the note does. */
 const pure = (rise = 0.005, tail = 0.1): Patch => ({
-  of: "s",
+  of: thingId("s"),
   rings: false,
   stages: [
     { kind: "envelope", rise, fall: 1, hold: 1, tail },
-    { kind: "wave", of: "w", shape: "sine", ratio: 1, cents: 0, level: 0.5 },
+    { kind: "wave", of: thingId("w"), shape: "sine", ratio: 1, cents: 0, level: 0.5 },
     { kind: "level", hears: [1], by: 0, level: 0.02 },
   ],
 });
@@ -556,7 +590,7 @@ function onePart(notes: readonly Held[], tempo = 120): Plan {
     speed: speedOf({ tempo }),
     level: 1,
     lanes: [out],
-    tracks: [{ key: "a", visits: ["a"], sound: "s", out: 0, level: 1, through: [] }],
+    tracks: [{ key: "a", visits: ["a"], sound: thingId("s"), out: 0, level: 1, through: [] }],
     cues: notes.map(({ at, pitch, length = 64, force = 0.7 }) => (
       { at, length, pitch, force, piece: 0, track: 0, visit: 0 }
     )),
@@ -589,12 +623,12 @@ Deno.test("a chord sounds whole however many notes are already held", () => {
 
 /** A sine that starts at once, with something inside it that takes half a second. */
 const within = (slow: Stage[]): Patch => ({
-  of: "s",
+  of: thingId("s"),
   rings: false,
   stages: [
     { kind: "envelope", rise: 0.005, fall: 1, hold: 1, tail: 0.1 },
     { kind: "envelope", rise: 0.5, fall: 1, hold: 1, tail: 0.1 },
-    { kind: "wave", of: "w", shape: "sine", ratio: 1, cents: 0, level: 0.5 },
+    { kind: "wave", of: thingId("w"), shape: "sine", ratio: 1, cents: 0, level: 0.5 },
     ...slow,
     { kind: "level", hears: [3], by: 0, level: 0.02 },
   ],
@@ -609,7 +643,16 @@ Deno.test("a chord that rises slowly isn't cut short by the next one", () => {
     [
       "a filter opens slowly",
       within([{
-        ...{ kind: "filter", of: "f", pass: "low", cutoff: 500, peak: 0, track: 0, touch: 0, hears: [2] },
+        ...{
+          kind: "filter",
+          of: thingId("f"),
+          pass: "low",
+          cutoff: 500,
+          peak: 0,
+          track: 0,
+          touch: 0,
+          hears: [2],
+        },
         sweep: { by: 1, octaves: 3 },
       }]),
     ],
@@ -624,7 +667,7 @@ Deno.test("a chord that rises slowly isn't cut short by the next one", () => {
 
 Deno.test("a level you change while nothing plays is there from the start of the next note", () => {
   const before = onePart([{ at: 0, pitch: 69, length: 2 }, { at: 16, pitch: 69 }]), [track] = before.tracks;
-  const back = { ...out, id: "return" }, sending = { to: 1, level: 0.9, dial: "send" };
+  const back = { ...out, id: thingId("return") }, sending = { to: 1, level: 0.9, dial: "send" };
   const first: Plan = { ...before, lanes: [{ ...out, sends: [sending] }, back] };
   const changes: Partial<Plan>[] = [
     { lanes: [{ ...first.lanes[0]!, level: 0.1 }, back] },
@@ -654,7 +697,7 @@ Deno.test("with the song stopped, a choice that sets a level starts out at that 
     quiet = { ...first, lanes: [{ ...out, level: 0.1 }], cues: [] };
   const press: Command = {
     do: "byHand",
-    notes: { sound: "s", piece: 0, pitches: [69], force: 0.7, seconds: 1, out: "out", through: [] },
+    notes: { sound: thingId("s"), piece: 0, pitches: [69], force: 0.7, seconds: 1, out: out.id, through: [] },
   };
   const after = (plan: Plan) => {
     const engine = new Engine(rate);
@@ -670,7 +713,7 @@ Deno.test("with the song stopped, a choice that sets a level starts out at that 
 });
 
 Deno.test("what you start sending from a strip that's playing comes up from nothing", () => {
-  const alone = onePart([{ at: 0, pitch: 69 }]), back = { ...out, id: "return" };
+  const alone = onePart([{ at: 0, pitch: 69 }]), back = { ...out, id: thingId("return") };
   const sent = { ...alone, lanes: [{ ...out, sends: [{ to: 1, level: 1, dial: "send" }] }, back] };
   const steepest = (samples: Float32Array) =>
     samples.reduce((most, value, i) => i ? Math.max(most, Math.abs(value - samples[i - 1]!)) : 0, 0);
@@ -723,7 +766,7 @@ Deno.test("sending the song again before any sample never loses or repeats a not
 });
 
 /** The small song's chords on their own and dry, in a section that comes round twice, and the part that plays them. */
-function chordsAlone(): { song: Song; section: string; part: string } {
+function chordsAlone(): { song: Song; section: Id; part: PartId } {
   let song: Song = firstLight();
   song = visit({ ...song, visits: song.visits.slice(0, 1) }, song.visits[0]!.section, 0);
   const section = song.visits[0]!.section, { parts } = get(song, section, "section");

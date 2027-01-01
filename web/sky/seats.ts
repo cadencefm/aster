@@ -11,6 +11,7 @@ import {
   shapesOn,
   type Song,
   users,
+  type Where,
 } from "../song/model.ts";
 import { alongOne, goingThrough } from "../song/effects.ts";
 import { strips } from "../song/mixing.ts";
@@ -18,7 +19,7 @@ import { lengthOf, spots } from "../song/visits.ts";
 import { type Point, TAU } from "./ring.ts";
 
 /** Everything directly wired to a thing, and everything it keeps to itself. */
-export function neighbours(song: Song, id: Id): Id[] {
+export function neighbours(song: Song, id: Where): Id[] {
   if (id === CORE) return [...new Set(song.visits.map((visit) => visit.section))];
   const thing = find(song, id), inside = kept(song, id);
   // A shape goes beside the whole sound it moves, and a sound beside the shapes that move anything in it.
@@ -125,10 +126,14 @@ export function firstHeard(song: Song): Map<Id, number> {
 }
 
 /** The direction each neighbour comes from, clockwise from straight up. */
-export function directions(song: Song, id: Id, places: ReadonlyMap<Id, Point>): { id: Id; angle: number }[] {
+export function directions(
+  song: Song,
+  id: Where,
+  places: ReadonlyMap<Where, Point>,
+): { id: Id; angle: number }[] {
   const from = places.get(id)!;
   const heard = id === CORE ? firstHeard(song) : null;
-  const inside = new Set(kept(song, id)), at = find(song, id);
+  const at = find(song, id), inside = new Set(at && kept(song, at.id));
   return neighbours(song, id).map((each) => {
     const thing = find(song, each);
     // A shape sits by the piece it moves, so its line doesn't have to cross the ring.

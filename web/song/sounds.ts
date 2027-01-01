@@ -1,37 +1,41 @@
 // The sounds a new song starts from. Each is made from the same waves, filters
 // and envelopes you can open and change, so there's nothing in one you can't reach.
-import type { Envelope, Filter, Id, Noise, Sound, Thing, Wave } from "./model.ts";
+import type { Envelope, Filter, Noise, Sound, Thing, Wave } from "./model.ts";
+import type { ByName } from "./things.ts";
 
-/** Things to copy into a song. They call each other by name until they get ids of their own. */
+/** Things to copy into a song. */
 export interface Preset {
   readonly name: string;
-  readonly things: readonly Thing[];
+  readonly things: readonly ByName<Thing>[];
 }
 
-type Settings<T> = Omit<T, "kind" | "id" | "name">;
-const wave = (name: string, settings: Settings<Wave>): Wave => ({
+type Settings<T> = ByName<Omit<T, "kind" | "id" | "name">>;
+const wave = (name: string, settings: Settings<Wave>): ByName<Wave> => ({
   kind: "wave",
   id: name,
   name,
   ...settings,
 });
-const noise = (name: string): Noise => ({ kind: "noise", id: name, name });
-const envelope = (name: string, rise: number, fall: number, hold: number, tail: number): Envelope => ({
-  kind: "envelope",
-  id: name,
-  name,
-  rise,
-  fall,
-  hold,
-  tail,
-});
-const filter = (name: string, settings: Settings<Filter>): Filter => ({
+const noise = (name: string): ByName<Noise> => ({ kind: "noise", id: name, name });
+const envelope = (
+  name: string,
+  rise: number,
+  fall: number,
+  hold: number,
+  tail: number,
+): ByName<Envelope> => ({ kind: "envelope", id: name, name, rise, fall, hold, tail });
+const filter = (name: string, settings: Settings<Filter>): ByName<Filter> => ({
   kind: "filter",
   id: name,
   name,
   ...settings,
 });
-const sound = (name: string, layers: Record<Id, number>, through: Id[], rings = false): Sound => ({
+const sound = (
+  name: string,
+  layers: Record<string, number>,
+  through: string[],
+  rings = false,
+): ByName<Sound> => ({
   kind: "sound",
   id: name,
   name,

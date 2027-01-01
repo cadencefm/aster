@@ -103,6 +103,8 @@ export class Dials {
   readonly #row: HTMLElement;
   readonly #turning: Turning;
   #controls: readonly Control[] = [];
+  /** What's on the page for each of them. */
+  #dials: readonly HTMLElement[] = [];
   #grip: Grip | null = null;
   /** The last one you scrolled, so slow clicks still add up to a step. */
   #scrolled: Grip | null = null;
@@ -124,7 +126,7 @@ export class Dials {
     });
     row.addEventListener("wheel", (event) => this.#scroll(event), { passive: false });
     // The arrow keys move whichever one you turned last.
-    row.addEventListener("input", (event) => this.#key(event.target as HTMLInputElement));
+    row.addEventListener("input", (event) => this.#key(event.target));
     row.addEventListener("change", () => this.#keyed?.draft.keep());
   }
 
@@ -147,10 +149,11 @@ export class Dials {
     if (this.#row.dataset["key"] !== key) {
       this.#row.dataset["key"] = key;
       const places = moons(controls.length);
-      this.#row.replaceChildren(...controls.map((control, i) => dial(control, places[i]!)));
+      this.#dials = controls.map((control, i) => dial(control, places[i]!));
+      this.#row.replaceChildren(...this.#dials);
     }
     controls.forEach((control, i) => {
-      const label = this.#row.children[i] as HTMLElement, { range, value } = control;
+      const label = this.#dials[i]!, { range, value } = control;
       const input = label.querySelector("input")!, text = control.show(value), [number, unit] = said(text);
       const at = turned(value, range), from = turned(control.from ?? range[0], range);
       label.style.setProperty("--hue", hue(control.of));
@@ -166,12 +169,11 @@ export class Dials {
   }
 
   #index(inside: EventTarget | null): number {
-    const label = inside instanceof Element ? inside.closest(".dial") : null;
-    return label ? Array.prototype.indexOf.call(this.#row.children, label) : -1;
+    return inside instanceof Node ? this.#dials.findIndex((each) => each.contains(inside)) : -1;
   }
 
   #middle(index: number): { x: number; y: number } {
-    const box = this.#row.children[index]!.querySelector("svg")!.getBoundingClientRect();
+    const box = this.#dials[index]!.querySelector("svg")!.getBoundingClientRect();
     return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
   }
 
@@ -183,7 +185,8 @@ export class Dials {
     return null;
   }
 
-  #key(input: HTMLInputElement): void {
+  #key(input: EventTarget | null): void {
+    if (!(input instanceof HTMLInputElement)) return;
     const index = this.#index(input);
     if (!this.#controls[index]) return;
     if (this.#grip?.pointer === null) this.#let();
@@ -210,8 +213,8 @@ export class Dials {
     const rim = Math.hypot(x - middle.x, y - middle.y) > RIM;
     this.#grip = { ...turn, pointer: event.pointerId, rim, value, set: value, x, y };
     this.#row.setPointerCapture(event.pointerId);
-    this.#row.children[index]!.classList.add("held");
-    this.#row.children[index]!.querySelector("input")!.focus({ preventScroll: true });
+    this.#dials[index]!.classList.add("held");
+    this.#dials[index]!.querySelector("input")!.focus({ preventScroll: true });
   }
 
   #move(event: PointerEvent): void {

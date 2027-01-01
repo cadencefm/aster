@@ -16,7 +16,7 @@ export interface Chip extends Act {
 }
 
 export function chips(desk: Desk): readonly Chip[] {
-  const { look, book: { song } } = desk, thing = look.near ? find(song, look.near) : undefined;
+  const { look, book: { song } } = desk, thing = find(song, look.near);
   if (thing?.kind === "section") return visits(desk, thing);
   return isWritten(thing) && look.chosen.notes.length ? halves(desk, thing) : [];
 }

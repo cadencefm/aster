@@ -1,5 +1,6 @@
 // The browser's way out for sound, with the engine running in it. Browsers stop it for a call, close it, or
 // won't open it until there's a press, and the engine takes a moment to come. This is what knows.
+import { whyOf } from "../why.ts";
 import type { Command, Message, Report } from "./messages.ts";
 
 /** How long a browser gets to start the sound before we say it hasn't. Most take a few hundredths of a second. */
@@ -108,9 +109,7 @@ export class Output {
       this.#stilled = context.state !== "running";
       this.#listener.changed();
     };
-    this.#fetch(way).catch((error) =>
-      this.#fail(way, `Sound couldn't start. ${error instanceof Error ? error.message : error}`)
-    );
+    this.#fetch(way).catch((error) => this.#fail(way, `Sound couldn't start. ${whyOf(error)}`));
     return way;
   }
 

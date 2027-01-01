@@ -9,6 +9,7 @@ import {
   joined,
   type Material,
   once,
+  type PartId,
   partOn,
   type Played,
   playedBy,
@@ -43,7 +44,7 @@ export type Playing = "song" | { readonly thing: Id } | OnePart;
 
 interface OnePart {
   readonly section: Id;
-  readonly part: Id;
+  readonly part: PartId;
 }
 
 export const isOnePart = (playing: Playing): playing is OnePart =>
@@ -90,7 +91,7 @@ function movedBy(song: Song, shape: Shape): { material: Played; through: readonl
   const runs = new Set(shape.moves.flatMap(({ of }) => runsIn(song, of)));
   const way = firstWay(shape.moves.flatMap(({ of }) => partsThrough(song, of)));
   return sky(song).filter(isPlayed).filter((each) => {
-    const sound = find(song, soundOf(song, each))!;
+    const sound = get(song, soundOf(song, each));
     if (heard.has(each.id)) return true;
     return sound.kind === "kit" ? sound.sounds.some((id) => runs.has(id)) : runs.has(sound.id);
   }).map((material) => ({ material, through: way.get(material.id) ?? usual(song, material.id) }));
@@ -108,7 +109,7 @@ function onStrip(song: Song, playing: Playing): Strip | undefined {
   const thing = lone(song, playing);
   if (thing?.kind === "strip") return thing;
   if (!thing || !isEffect(thing) || firstThrough(song, thing.id)) return undefined;
-  return users(song, thing.id).map((id) => find(song, id)!).find((each) => each.kind === "strip");
+  return users(song, thing.id).map((id) => get(song, id)).find((each) => each.kind === "strip");
 }
 
 /** What goes round, and how long that takes: sections one after another, or materials all at once. */
@@ -191,7 +192,7 @@ function onlyPart(song: Song, { section, part }: OnePart): Pick<ByItself, "secti
   const whole = find(song, section);
   if (whole?.kind !== "section") return {};
   const shape = (id: Id | null) => {
-    const thing = id === null ? undefined : find(song, id);
+    const thing = find(song, id);
     return thing?.kind === "shape" ? [thing] : [];
   };
   const chosen = whole.parts.find(({ id }) => id === part);

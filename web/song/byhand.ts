@@ -2,7 +2,7 @@
 // loud a part is in a section doesn't count, and nor does it when you hear a thing by itself.
 import { heardAs } from "./edit.ts";
 import { heardOn, stripAround, stripOf } from "./mixing.ts";
-import { type Effect, find, get, type Id, type Played, type Song, soundOf, soundsOf } from "./model.ts";
+import { type Effect, find, get, type Id, isPlayed, type Song, soundOf, soundsOf } from "./model.ts";
 import { pitch } from "./pitch.ts";
 import { effects } from "./plan.ts";
 import { byItself } from "./playing.ts";
@@ -42,12 +42,12 @@ function play(song: Song, sound: Id, way: readonly Id[], notes: readonly [Note, 
 
 /** The notes of a material, through its own sound and whatever the song usually puts it through. */
 function playOn(song: Song, id: Id, notes: readonly [Note, ...Note[]]): ByHand {
-  return play(song, soundOf(song, find(song, id) as Played), usual(song, heardAs(song, id).id), notes);
+  return play(song, soundOf(song, get(song, id, isPlayed)), usual(song, heardAs(song, id).id), notes);
 }
 
 /** A note where you're pointing in a melody, or a hit on one drum of a beat, whether or not one is written there. */
 export function noteOn(song: Song, id: Id, row: number, force: number, alter = 0): ByHand {
-  const thing = find(song, id) as Played;
+  const thing = get(song, id, isPlayed);
   if (thing.kind === "beat") return playOn(song, id, [{ pitch: DRUM, force, piece: row }]);
   const { octave } = thing.kind === "follow" ? get(song, thing.phrase, "phrase") : thing;
   return playOn(song, id, [{ pitch: pitch(song, row, octave) + alter, force, piece: 0 }]);
@@ -70,12 +70,12 @@ export function sampleOf(song: Song, id: Id): ByHand | undefined {
   const { strip } = byItself(song, { thing: id });
   if (strip) {
     const [first] = heardOn(song, strip.id);
-    return first === undefined ? undefined : sampleOf(song, soundOf(song, find(song, first) as Played));
+    return first === undefined ? undefined : sampleOf(song, soundOf(song, get(song, first, isPlayed)));
   }
   const first = firstThrough(song, id);
   const sound = first ? soundOf(song, first.of) : find(song, id)?.kind === "kit" ? id : soundsOf(song, id)[0];
   if (sound === undefined) return undefined;
-  const by = first?.of ?? find(song, playersOf(song, sound)[0] ?? "");
+  const by = first?.of ?? find(song, playersOf(song, sound)[0]);
   const player = by?.kind === "follow" ? get(song, by.phrase, "phrase") : by;
   const home = player?.kind === "phrase" || player?.kind === "chords" ? pitch(song, 0, player.octave) : DRUM;
   return play(song, sound, first?.through ?? [], [{ pitch: home, force: FORCE, piece: 0 }]);

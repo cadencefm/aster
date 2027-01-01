@@ -6,11 +6,12 @@ import { strikes } from "../song/strikes.ts";
 import { spotAt } from "../song/visits.ts";
 import { Book } from "./book.ts";
 import type { Player } from "../sound/player.ts";
-import { CORE, find, type Id, type Song } from "../song/model.ts";
+import { CORE, find, type Id, type Song, type Where } from "../song/model.ts";
 import type { Layout } from "../sky/layout.ts";
 import { blank, keepUp, type Look } from "../sky/look.ts";
 import type { ByHand } from "../song/byhand.ts";
 import type { Made } from "../song/things.ts";
+import { whyOf } from "../why.ts";
 import { Choosing } from "./choosing.ts";
 import { Listening } from "./listening.ts";
 import type { Shelf } from "./shelf.ts";
@@ -46,7 +47,7 @@ export class Desk {
   readonly #player: Player;
   readonly #page: Page;
   /** The rings you came through, so you can go back the way you came. */
-  #trail: { readonly id: Id; readonly visit: number | null }[] = [];
+  #trail: { readonly id: Where; readonly visit: number | null }[] = [];
 
   constructor(shelf: Shelf, layout: Layout, player: Player, page: Page) {
     this.layout = layout;
@@ -60,7 +61,7 @@ export class Desk {
   // ---- Where you are ------------------------------------------------------
 
   /** Go to a ring, or step back to the whole sky with null. */
-  go(id: Id | null, inside: Inside = {}): void {
+  go(id: Where | null, inside: Inside = {}): void {
     const { near, visit } = this.look;
     if (near && near !== id && id !== null) {
       this.#trail.push({ id: near, visit });
@@ -75,7 +76,7 @@ export class Desk {
     if (this.layout.near !== this.look.near) this.#arrive(this.layout.near);
   }
 
-  #arrive(id: Id | null, { item, visit }: Inside = {}): void {
+  #arrive(id: Where | null, { item, visit }: Inside = {}): void {
     const { look, book } = this;
     this.#page.leaving();
     this.close();
@@ -93,7 +94,7 @@ export class Desk {
   }
 
   /** The ring you were at before this one. */
-  get came(): Id | null {
+  get came(): Where | null {
     return this.#trail.at(-1)?.id ?? null;
   }
 
@@ -128,7 +129,7 @@ export class Desk {
     this.refresh();
   }
 
-  #there(id: Id): boolean {
+  #there(id: Where): boolean {
     return id === CORE ? this.book.song.visits.length > 0 : find(this.book.song, id) !== undefined;
   }
 
@@ -136,7 +137,7 @@ export class Desk {
 
   /** Choose every note in the ring you're at. */
   chooseAll(): void {
-    const { look, layout, book: { song } } = this, thing = find(song, look.near ?? "");
+    const { look, layout, book: { song } } = this, thing = find(song, look.near);
     if (isWritten(thing) && layout.within(thing.id)) {
       look.chosen = choose(song, thing, strikes(song, thing.id));
     }
@@ -160,7 +161,7 @@ export class Desk {
     try {
       return this.book.change(change);
     } catch (error) {
-      this.say(error instanceof Error ? error.message : String(error));
+      this.say(whyOf(error));
       return false;
     }
   }

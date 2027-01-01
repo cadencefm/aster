@@ -229,7 +229,7 @@ function kit(scene: Scene, thing: Kit) {
     const heard = moment.sounding.get(id) ?? [];
     dots(scene, heard.filter(({ age }) => age < life.rise + life.fall), life, () => out);
   });
-  if (open > 0.4) pen.rows(ring, thing.sounds.map((id) => find(song, id)!.name), sheer(INK, open * 0.74));
+  if (open > 0.4) pen.rows(ring, thing.sounds.map((id) => get(song, id).name), sheer(INK, open * 0.74));
   pen.hub(ring, hex, open, thing.name, `${count} ${count === 1 ? "drum" : "drums"}`);
 }
 
@@ -408,6 +408,6 @@ function compressor({ pen, song, moment, ring, hex, open }: Scene, thing: Compre
     hex,
     open,
     name,
-    by === undefined ? `${Math.round(ratio * 10) / 10} to 1` : `under ${find(song, by)!.name}`,
+    by === undefined ? `${Math.round(ratio * 10) / 10} to 1` : `under ${get(song, by).name}`,
   );
 }

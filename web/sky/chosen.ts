@@ -7,6 +7,7 @@ import {
   type Follow,
   get,
   type Id,
+  oneOf,
   type Phrase,
   type Song,
   type Thing,
@@ -28,9 +29,7 @@ export interface Chosen {
 
 export const nothing: Chosen = { notes: [], lead: null, slice: null };
 
-export function isWritten(thing: Thing | undefined): thing is Written {
-  return thing?.kind === "phrase" || thing?.kind === "follow" || thing?.kind === "beat";
-}
+export const isWritten = oneOf<Written["kind"]>({ phrase: true, follow: true, beat: true });
 
 /** How many notes or hits are written in a thing. */
 function written(song: Song, thing: Thing | undefined): number {
@@ -108,7 +107,7 @@ export function carried(
   later: number,
 ): Chosen {
   const lead = leading(song, thing, chosen), { slice } = chosen;
-  const now = get(next, thing.id, thing.kind) as Written, steps = cycle(next, now);
+  const now = get(next, thing.id, isWritten), steps = cycle(next, now);
   const to = (at: number) => (((at + later) % steps) + steps) % steps;
   return {
     notes,

@@ -8,11 +8,13 @@ import {
   find,
   get,
   type Id,
+  isEffect,
   isPlayed,
   joined,
   limits,
   once,
   type Part,
+  partOf,
   partOn,
   playedBy,
   relinked,
@@ -81,14 +83,14 @@ export function pushers(song: Song, all: readonly Route[]): Id[] {
       "strip" in route
         ? get(song, route.strip, "strip").hears
         : playedBy(partAt(song, route)).flatMap((id) => {
-          const played = find(song, id)!;
+          const played = get(song, id);
           return isPlayed(played) ? [soundOf(song, played)] : [];
         })
     ).flatMap(drums),
   );
   const played = song.things.filter(isPlayed).map((each) => soundOf(song, each));
   const [kits, others] = [true, false].map((kit) =>
-    played.filter((id) => (find(song, id)!.kind === "kit") === kit)
+    played.filter((id) => (get(song, id).kind === "kit") === kit)
   );
   return [...new Set([...kits!, ...others!].flatMap(drums))].filter((id) => !mine.has(id));
 }
@@ -101,19 +103,29 @@ export function pushedBy(song: Song, id: Id, by: Id | null): Song {
 
 /** The same effect as every other one of its kind you could start from. */
 export function otherKinds(song: Song, id: Id): { readonly name: string; readonly song: Song }[] {
-  const now = find(song, id) as Effect;
-  const kinds = now.kind === "compressor" && now.by !== undefined ? ducks : characters[now.kind];
-  return kinds.flatMap(({ name, ...like }) => {
-    const next = { ...now, ...like } as Effect;
-    return JSON.stringify(next) === JSON.stringify(now) ? [] : [{ name, song: put(song, next) }];
-  });
+  const now = get(song, id, isEffect);
+  const like = <T extends Effect>(now: T, all: readonly Omit<T, "id">[]) =>
+    all.flatMap((each) => {
+      const next = { ...now, ...each, name: now.name };
+      return JSON.stringify(next) === JSON.stringify(now) ? [] : [{ name: each.name, song: put(song, next) }];
+    });
+  switch (now.kind) {
+    case "drive":
+      return like(now, characters.drive);
+    case "compressor":
+      return like(now, now.by === undefined ? characters.compressor : ducks);
+    case "room":
+      return like(now, characters.room);
+    case "echo":
+      return like(now, characters.echo);
+  }
 }
 
 /** Somewhere that goes through effects: a part, as it's written or on one visit, or a strip. */
 export type Route = At | { readonly strip: Id };
 
 function partAt(song: Song, { section, part, visit }: At): Part {
-  const written = get(song, section, "section").parts.find((each) => each.id === part)!;
+  const written = partOf(get(song, section, "section"), part);
   return partOn(written, visit === undefined ? undefined : song.visits[visit]);
 }
 
@@ -155,7 +167,7 @@ function setThrough(song: Song, route: Route, through: readonly Id[]): Song {
 
 /** Put parts or strips through an effect, after whatever they go through already. A part only goes through what shapes it. */
 export function putThrough(song: Song, effect: Id, all: readonly Route[]): Song {
-  const thing = find(song, effect)!;
+  const thing = get(song, effect);
   return all.reduce((next, route) => {
     if (!("strip" in route || shapesParts(thing))) {
       throw new Error(`Send a part's sound to ${thing.name}, instead of putting the part through it.`);
@@ -195,48 +207,11 @@ export function slide(song: Song, effect: Id, all: readonly Route[], to: number)
   }, song);
 }
 
-export function changeEffect<K extends Effect["kind"]>(
-  song: Song,
-  id: Id,
-  kind: K,
-  change: Partial<Omit<Extract<Effect, { kind: K }>, "id" | "kind">>,
-): Song {
-  return put(song, within({ ...get(song, id, kind), ...change } as Effect));
-}
-function within(effect: Effect): Effect {
-  switch (effect.kind) {
-    case "drive":
-      return {
-        ...effect,
-        push: clamp(effect.push, ...limits.push),
-        edge: clamp(effect.edge, 0, 1),
-        level: clamp(effect.level, 0, 1),
-      };
-    case "room":
-      return { ...effect, seconds: clamp(effect.seconds, ...limits.room) };
-    case "echo":
-      return {
-        ...effect,
-        steps: clamp(effect.steps, ...limits.echo),
-        again: clamp(effect.again, ...limits.again),
-      };
-    case "compressor":
-      return {
-        ...effect,
-        over: clamp(effect.over, ...limits.over),
-        ratio: clamp(effect.ratio, ...limits.squeeze),
-        attack: clamp(effect.attack, ...limits.attack),
-        release: clamp(effect.release, ...limits.release),
-        gain: clamp(effect.gain, ...limits.gain),
-      };
-  }
-}
-
 /** Give one section or strip its own copy of an effect it shares. */
 export function ownEffect(song: Song, id: Id, user: Id): Made {
-  const made = copyIn(song, [find(song, id)!]);
+  const made = copyIn(song, [get(song, id)]);
   const link = (each: Id) => each === id ? made.id : each;
-  const next = put(made.song, relinked(find(made.song, user)!, link));
+  const next = put(made.song, relinked(get(made.song, user), link));
   const visits = next.visits.map((visit) => {
     if (visit.section !== user) return visit;
     const changes = Object.entries(visit.changes).map(([part, change]) =>

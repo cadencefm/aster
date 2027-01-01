@@ -25,7 +25,7 @@ import { button, by } from "./page/elements.ts";
 const BOTTOM = 112;
 
 class App {
-  readonly #sky = by<HTMLCanvasElement>("sky");
+  readonly #sky = by("sky", HTMLCanvasElement);
   readonly #layout = new Layout(matchMedia("(prefers-reduced-motion: reduce)"));
   readonly #player = new Player(() => this.#refresh(), (why) => this.#say(why));
   readonly #desk = new Desk(Shelf.ofBrowser(), this.#layout, this.#player, {
@@ -140,7 +140,7 @@ class App {
   #resize(): void {
     const density = Math.min(devicePixelRatio || 1, 2);
     this.#painter.resize(innerWidth, innerHeight, density);
-    night(by<HTMLCanvasElement>("night"), innerWidth, innerHeight, density);
+    night(by("night", HTMLCanvasElement), innerWidth, innerHeight, density);
     this.#stage();
   }
 

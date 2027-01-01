@@ -3,6 +3,7 @@
 import { compass } from "../sky/compass.ts";
 import { opposite, type Way } from "../sky/fan.ts";
 import { Settling } from "../sky/settling.ts";
+import { whyOf } from "../why.ts";
 import type { Desk } from "./desk.ts";
 import type { Listening } from "./listening.ts";
 
@@ -46,7 +47,7 @@ export class Choosing {
       look.hover = null;
       layout.open(way, choices.length, Math.max(0, choices.findIndex((each) => each.likely)));
     } catch (error) {
-      desk.say(error instanceof Error ? error.message : String(error));
+      desk.say(whyOf(error));
     }
     desk.refresh();
     return true;

@@ -57,7 +57,7 @@ export function strip(
   const by = (dial: Dial) => lifts.get(dialOf({ of: id, dial }));
   const nowAt = faded(level, by("level") ?? 0), turned = aside(side, by("side") ?? 0);
   const { pen, song, ring, hex, open } = face, { c } = pen;
-  const back = hears.length ? undefined : find(song, through[0] ?? "");
+  const back = hears.length ? undefined : find(song, through[0]);
   const halves = [[loud?.right ?? 0, -0.25], [loud?.left ?? 0, 0.25]] as const;
   for (const [now, from] of halves) {
     // It fills from the middle, so even a small one breathes with the music.

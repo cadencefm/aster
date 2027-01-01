@@ -8,8 +8,8 @@ import {
   addMover,
   addNoise,
   addShaker,
+  addSound,
   addWave,
-  changeMaking,
   moves,
   setSound,
   share,
@@ -17,7 +17,7 @@ import {
 } from "../song/making.ts";
 import {
   type Filter,
-  find,
+  get,
   type Id,
   kept,
   type Kit,
@@ -30,9 +30,11 @@ import {
   type Wave,
   type WaveShape,
 } from "../song/model.ts";
-import { ownSound } from "../song/edit.ts";
+import { emptySong, ownSound } from "../song/edit.ts";
 import { patchOf } from "../song/patch.ts";
 import { comeOutAlone, stripFor } from "../song/mixing.ts";
+import { keysOf } from "../song/records.ts";
+import { changeSettings } from "../song/settings.ts";
 import { outlet } from "../song/shaping.ts";
 import { drawn, playing, shaped, toMove } from "./moving.ts";
 import { type Preset, presets } from "../song/sounds.ts";
@@ -49,7 +51,6 @@ const passes: Readonly<Record<Filter["pass"], string>> = {
   band: "Band filter",
   high: "High filter",
 };
-const keysOf = <K extends string>(names: Readonly<Record<K, string>>) => Object.keys(names) as K[];
 
 export function workshop(desk: Desk, thing: Sound | Kit | Making): Compass {
   switch (thing.kind) {
@@ -84,7 +85,7 @@ function alone({ book: { song } }: Desk, kit: Kit): Compass {
       choices: () =>
         rings(together.map((drum) => () => {
           const made = comeOutAlone(song, drum);
-          return { label: find(song, drum)!.name, song: made.song, shows: made.id, goes: made.id };
+          return { label: get(song, drum).name, song: made.song, shows: made.id, goes: made.id };
         })),
     },
   };
@@ -94,7 +95,10 @@ function sound(desk: Desk, thing: Sound): Compass {
   const { song } = desk.book, { id } = thing;
   // The one it still is, untouched, wouldn't be another.
   const now = JSON.stringify(patchOf(song, id));
-  const same = (preset: Preset) => JSON.stringify(patchOf(preset, preset.things[0]!.id)) === now;
+  const same = (preset: Preset) => {
+    const made = addSound(emptySong(), preset);
+    return JSON.stringify(patchOf(made.song, made.id)) === now;
+  };
   const added = (label: string, made: { song: Song; id: Id }) => ({ label, song: made.song, shows: made.id });
   return {
     ...back(desk, id),
@@ -155,7 +159,7 @@ function wave(desk: Desk, thing: Wave): Compass {
         rings(
           keysOf(shapes).filter((shape) => shape !== thing.shape).map((shape) => () => ({
             label: shapes[shape],
-            song: changeMaking(song, id, "wave", { shape }),
+            song: changeSettings(song, id, "wave", { shape }),
             shows: id,
           })),
         ),
@@ -189,7 +193,7 @@ function filter(desk: Desk, thing: Filter): Compass {
         rings(
           keysOf(passes).filter((pass) => pass !== thing.pass).map((pass) => () => ({
             label: passes[pass],
-            song: changeMaking(song, id, "filter", { pass }),
+            song: changeSettings(song, id, "filter", { pass }),
             shows: id,
           })),
         ),
@@ -202,7 +206,7 @@ function movement({ book: { song } }: Desk, id: Id): Compass {
   const around = [
     ...new Set(soundsOf(song, id).flatMap((sound) => [...needs(song, sound), ...kept(song, sound)])),
   ];
-  const still = around.map((each) => find(song, each)!).filter((each) =>
+  const still = around.map((each) => get(song, each)).filter((each) =>
     each.kind === "filter" && each.sweep?.by !== id || each.kind === "wave" && each.bend?.by !== id
   );
   if (!still.length) return {};
@@ -254,7 +258,7 @@ function split({ book: { song }, came }: Desk, thing: Sound | Kit | Making): Com
         rings(using.map((user) => () => {
           const made = making ? unshare(song, thing.id, user) : ownSound(song, thing.id, user);
           return {
-            label: find(song, user)!.name,
+            label: get(song, user).name,
             song: made.song,
             shows: made.id,
             goes: made.id,
@@ -270,5 +274,5 @@ function back(desk: Desk, id: Id): Compass {
   const { song } = desk.book, using = users(song, id), came = using.find((each) => each === desk.came);
   const to = came ?? using[0];
   if (!to) return {};
-  return { down: { label: `${came ? "Back to" : "To"} ${find(song, to)!.name}`, act: () => desk.go(to) } };
+  return { down: { label: `${came ? "Back to" : "To"} ${get(song, to).name}`, act: () => desk.go(to) } };
 }

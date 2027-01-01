@@ -1,18 +1,19 @@
 import assert from "node:assert/strict";
 import { Loudness } from "../web/sky/loudness.ts";
 import type { Heard } from "../web/sound/messages.ts";
+import { thingId } from "./ids.ts";
 
 const quiet: Heard = { main: { left: 0, right: 0 }, strips: new Map(), presses: new Map() };
 const loud: Heard = {
   main: { left: 0.5, right: 1.2 },
-  strips: new Map([["a", { left: 0.5, right: 0.25 }]]),
-  presses: new Map([["c", { loud: 0.5, held: 6 }]]),
+  strips: new Map([[thingId("a"), { left: 0.5, right: 0.25 }]]),
+  presses: new Map([[thingId("c"), { loud: 0.5, held: 6 }]]),
 };
 
 Deno.test("a light jumps to how loud something is and falls away from there until it's dark", () => {
   const loudness = new Loudness();
   loudness.hear(loud, 1 / 60);
-  assert.deepEqual(loudness.strips.get("a"), { left: 0.5, right: 0.25 });
+  assert.deepEqual(loudness.strips.get(thingId("a")), { left: 0.5, right: 0.25 });
   assert.deepEqual(loudness.main, { left: 0.5, right: 1.2 });
   let before = 1.2;
   for (let frame = 0; loudness.moving; frame++) {

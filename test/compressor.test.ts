@@ -1,15 +1,7 @@
 import assert from "node:assert/strict";
 import { read, write } from "../web/song/file.ts";
-import {
-  addEffect,
-  changeEffect,
-  duck,
-  otherKinds,
-  pushedBy,
-  pushers,
-  takeOff,
-} from "../web/song/effects.ts";
-import { changeStrip, stripFor } from "../web/song/mixing.ts";
+import { addEffect, duck, otherKinds, pushedBy, pushers, takeOff } from "../web/song/effects.ts";
+import { stripFor } from "../web/song/mixing.ts";
 import { find, get, keepers, type Song, speedOf, users, wires } from "../web/song/model.ts";
 import { plan } from "../web/song/plan.ts";
 import type { Playing } from "../web/song/playing.ts";
@@ -18,6 +10,7 @@ import { kits } from "../web/song/patch.ts";
 import { Engine } from "../web/sound/engine.ts";
 import { orbits } from "../web/sky/orbits.ts";
 import { heldBack, ratioFor } from "../web/song/curves.ts";
+import { changeSettings } from "../web/song/settings.ts";
 import { begin, follow } from "./commands.ts";
 
 const RATE = 48000;
@@ -80,7 +73,7 @@ Deno.test("the bass makes room when the kick plays, and is untouched when it doe
   const plain = play(fivefold, { thing: bass }, hit, 1), held = play(ducked.song, { thing: bass }, hit, 1);
   const down = 20 * Math.log10(during(plain) / during(held));
   assert.ok(down > 3 && down < 20, `${down} dB`);
-  const idle = changeEffect(ducked.song, ducked.id, "compressor", { over: 0, ratio: 1 });
+  const idle = changeSettings(ducked.song, ducked.id, "compressor", { over: 0, ratio: 1 });
   const same = play(idle, { thing: bass }, hit, 1);
   same.left.forEach((value, i) => assert.ok(Math.abs(value - plain.left[i]!) < 1e-4));
 });
@@ -100,7 +93,7 @@ Deno.test("by itself, the bass still makes room for a kick you can't hear", () =
 Deno.test("a compressor lets go no faster than you set it to, even once nothing is playing", () => {
   const { song, id } = addEffect(fivefold, [{ strip: stripFor(fivefold, kick)!.id }], duck(kick));
   const slow = { over: -40, ratio: 20, attack: 0.001, release: 1 };
-  const own = changeEffect(pushedBy(song, id, null), id, "compressor", slow);
+  const own = changeSettings(pushedBy(song, id, null), id, "compressor", slow);
   const held: number[] = [];
   play(
     own,
@@ -119,7 +112,7 @@ Deno.test("a compressor lets go no faster than you set it to, even once nothing 
 
 Deno.test("a kick turned all the way down still pushes", () => {
   const strip = stripFor(ducked.song, kick)!;
-  const ghost = changeStrip(ducked.song, strip.id, { level: 0 });
+  const ghost = changeSettings(ducked.song, strip.id, "strip", { level: 0 });
   let held = 0;
   const { made, engine } = play(ghost, "song", hit, 0.2, (engine) => {
     held = Math.max(held, engine.meters().pressed[1]!);
@@ -144,7 +137,11 @@ Deno.test("a compressor comes, goes and changes what it goes by without a click"
 });
 
 Deno.test("both sides are held down together", () => {
-  const { song, id } = addEffect(changeStrip(fivefold, bass, { side: 0 }), [{ strip: bass }], duck(kick));
+  const { song, id } = addEffect(
+    changeSettings(fivefold, bass, "strip", { side: 0 }),
+    [{ strip: bass }],
+    duck(kick),
+  );
   assert.ok(id);
   const { left, right } = play(song, { thing: bass }, hit, 2);
   assert.ok(loudness(left) > 0.001);

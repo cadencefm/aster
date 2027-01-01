@@ -16,7 +16,6 @@ import {
   addReturn,
   alongOne,
   beads,
-  changeEffect,
   ownEffect,
   putThrough,
   slide,
@@ -26,7 +25,6 @@ import {
 import { firstLight } from "../web/song/example.ts";
 import { read, write } from "../web/song/file.ts";
 import {
-  changeStrip,
   comeOutAlone,
   heardOn,
   needsStrip,
@@ -38,20 +36,19 @@ import {
   stripOf,
   strips,
 } from "../web/song/mixing.ts";
-import { get, type Id, isPlayed, type Song } from "../web/song/model.ts";
+import { get, type Id, isPlayed, type Song, soundOf } from "../web/song/model.ts";
 import { byItself, type Playing } from "../web/song/playing.ts";
 import { plan, soonest } from "../web/song/plan.ts";
 import { strikes } from "../web/song/strikes.ts";
 import { rename } from "../web/song/things.ts";
 import { kits } from "../web/song/patch.ts";
+import { changeSettings } from "../web/song/settings.ts";
 import { Engine } from "../web/sound/engine.ts";
 import { begin } from "./commands.ts";
+import { thingId } from "./ids.ts";
 
 const rate = 48000, block = 128;
-const soundOn = (song: Song, id: Id) => {
-  const thing = song.things.find((each) => each.id === id)!;
-  return "sound" in thing ? thing.sound : "";
-};
+const soundOn = (song: Song, id: Id) => soundOf(song, get(song, id, isPlayed));
 
 Deno.test("each instrument has one strip however many things play it, and it goes when they do", () => {
   const one = addPhrase(emptySong()), sound = soundOn(one.song, one.id);
@@ -124,7 +121,7 @@ Deno.test("a file whose sound has nowhere to come out, or that sends in a circle
 
 Deno.test("strips that send on to each other in every way they can are still quick to follow", () => {
   let { song } = addPhrase(emptySong());
-  const [room] = returns(song), ids = Array.from({ length: 60 }, (_, i) => `line${i}`);
+  const [room] = returns(song), ids = Array.from({ length: 60 }, (_, i) => thingId(`line${i}`));
   const sends = (from: number) => [...ids.slice(from, from + 12), room!.id].map((to) => ({ to, level: 0.1 }));
   const first = strips(song)[0]!;
   const lines = ids.map((id, i) => ({ ...room!, id, name: id, through: [], sends: sends(i + 1) }));
@@ -184,7 +181,8 @@ Deno.test("turning a strip down turns down what it sends, and the meters follow 
     heard(engine, 9600);
     return engine.meters().loud;
   };
-  const before = level(song), after = level(changeStrip(song, strip.id, { level: strip.level / 2 }));
+  const before = level(song),
+    after = level(changeSettings(song, strip.id, "strip", { level: strip.level / 2 }));
   for (const [i, each] of before.entries()) assert.ok(Math.abs(after[i]! - each / 2) < 1e-6, `strip ${i}`);
   const engine = playing(song);
   heard(engine, 9600);
@@ -201,7 +199,7 @@ Deno.test("what a song rings with is over in its own time, however long that is"
   const { song: empty, id } = addBeat(emptySong()), song = setHit(empty, id, 0, 0, true);
   const walls = song.things.find((each) => each.kind === "room")!;
   for (const seconds of [0.5, 3]) {
-    const engine = playing(changeEffect(song, walls.id, "room", { seconds }));
+    const engine = playing(changeSettings(song, walls.id, "room", { seconds }));
     heard(engine, 4800);
     engine.send({ do: "pause" });
     const { left } = heard(engine, rate * 12), last = left.findLastIndex((each) => Math.abs(each) > 0) / rate;

@@ -2,6 +2,8 @@
 // or opening one never writes over another.
 
 import { read } from "../song/file.ts";
+import { isRecord } from "../song/records.ts";
+import { whyOf } from "../why.ts";
 
 /** Every place that starts like this holds one song, just as it would be in a file. */
 const PLACE = "aster:song", WHEN = "aster:when", HERE = "aster:here";
@@ -47,14 +49,14 @@ function look(text: string): Pick<Listed, "name" | "wrong"> {
     return { name: read(text).name, wrong: null };
   } catch (error) {
     const { name } = parsed(text);
-    return { name: typeof name === "string" ? name : null, wrong: (error as Error).message };
+    return { name: typeof name === "string" ? name : null, wrong: whyOf(error) };
   }
 }
 
-function parsed(text: string | null): Record<string, unknown> {
+function parsed(text: string | null): Readonly<Record<string, unknown>> {
   try {
     const value: unknown = JSON.parse(text ?? "");
-    return typeof value === "object" && value !== null ? value as Record<string, unknown> : {};
+    return isRecord(value) ? value : {};
   } catch {
     return {};
   }

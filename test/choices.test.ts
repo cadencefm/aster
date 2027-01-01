@@ -227,7 +227,7 @@ Deno.test("a new melody or bass follows the chords its section is built on", () 
   const song = bringIn(chords.song, made.id, chords.id);
   const follows = (song: Song) =>
     choicesOn(at(song, made.id), "left").flatMap((each) => {
-      const thing = find(each.song, each.goes ?? "");
+      const thing = find(each.song, each.goes);
       return thing?.kind === "follow" ? [[each.song, thing.chords] as const] : [];
     });
   const tunes = follows(song);
