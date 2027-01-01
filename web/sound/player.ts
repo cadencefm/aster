@@ -233,14 +233,14 @@ export class Player {
   }
 
   /** If the browser stopped it, go on from there because you pressed play. Says whether it had. */
-  goOn(): boolean {
+  resume(): boolean {
     if (this.state !== "stilled") return false;
     this.#output.ask();
     return true;
   }
 
   /** The same, if it will. That can take a press, so try again whenever there is one. */
-  carryOn(): void {
+  tryResume(): void {
     if (this.state === "stilled") this.#output.wake();
   }
 

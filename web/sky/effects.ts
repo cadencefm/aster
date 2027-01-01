@@ -1,5 +1,6 @@
 // What the keys offer for putting things through effects.
-import type { Choice, Desk, Option } from "../desk.ts";
+import type { Desk } from "../desk/desk.ts";
+import type { Choice, Option } from "../desk/option.ts";
 import {
   addEffect,
   characters,

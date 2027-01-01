@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import type { Draft } from "../web/book.ts";
-import type { Desk } from "../web/desk.ts";
+import type { Draft } from "../web/desk/book.ts";
 import { compass } from "../web/sky/compass.ts";
 import { Painter } from "../web/sky/draw.ts";
 import type { Way } from "../web/sky/fan.ts";
@@ -9,6 +8,7 @@ import { blank, type Moment, nowhere } from "../web/sky/look.ts";
 import { firstLight } from "../web/song/example.ts";
 import type { Id } from "../web/song/model.ts";
 import { Sheet } from "./canvas.ts";
+import { TestDesk } from "./desk.ts";
 
 const song = firstLight();
 const quiet: Moment = {
@@ -19,8 +19,10 @@ const quiet: Moment = {
 
 /** The small song in a window, at one of its rings or the whole sky. */
 function looking(at: Id | null, width = 1280, height = 800) {
-  Object.assign(globalThis, { matchMedia: () => ({ matches: true }) });
-  const layout = new Layout(), look = blank(), sheet = new Sheet(), painter = new Painter(sheet.element);
+  const layout = new Layout({ matches: true }),
+    look = blank(),
+    sheet = new Sheet(),
+    painter = new Painter(sheet.element);
   layout.resize({ width, height, top: 64, bottom: 112 });
   painter.resize(width, height, 1);
   const settle = () => {
@@ -69,8 +71,7 @@ Deno.test("everything can be drawn in a window of any size, with any choices ope
     for (const at of [null, ...song.things.map(({ id }) => id)]) {
       const { layout, look, settle, draw } = looking(at, width, height);
       draw();
-      const desk = { book: { song }, look, layout, player: { playing: false }, came: null };
-      for (const [way, point] of Object.entries(compass(desk as unknown as Desk))) {
+      for (const [way, point] of Object.entries(compass(new TestDesk(song, { near: at })))) {
         if (!("choices" in point)) continue;
         let choices;
         try {

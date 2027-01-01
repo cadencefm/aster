@@ -1,6 +1,6 @@
 // Draws the sky. A ring is the same drawing at every size: coming closer only
 // makes room for the detail.
-import type { Choice } from "../desk.ts";
+import type { Choice } from "../desk/option.ts";
 import { upFrom } from "../song/decibels.ts";
 import { faded } from "../song/fader.ts";
 import {

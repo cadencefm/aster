@@ -1,5 +1,5 @@
 // What the compass offers: something to do straight away, or rings to choose from.
-import type { Choice, Option } from "../desk.ts";
+import type { Choice, Option } from "../desk/option.ts";
 import { find, type Id, type Song, type Thing } from "../song/model.ts";
 import { spots } from "../song/visits.ts";
 import { heardIn } from "../song/ways.ts";

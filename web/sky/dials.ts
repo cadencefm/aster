@@ -1,6 +1,6 @@
 // Little dials you grab and turn, for what a hand on the ring can't show. They sit like
 // moons in the bottom corners of the sky, clear of the ring you're at and what's round it.
-import type { Draft } from "../book.ts";
+import type { Draft } from "../desk/book.ts";
 import type { Id } from "../song/model.ts";
 import type { Control } from "./controls.ts";
 import { SCROLL_RESTS, Settling } from "./settling.ts";

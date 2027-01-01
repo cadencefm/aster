@@ -1,6 +1,7 @@
 // What the keys offer where sound comes out: what it goes through, where else it
 // goes, and what moves it.
-import type { Choice, Desk } from "../desk.ts";
+import type { Desk } from "../desk/desk.ts";
+import type { Choice } from "../desk/option.ts";
 import { addReturn, characters, type Fresh, otherKinds } from "../song/effects.ts";
 import { returns, sendersTo, sendTo, strips } from "../song/mixing.ts";
 import { type Effect, find, type Id, type Song, type Strip } from "../song/model.ts";

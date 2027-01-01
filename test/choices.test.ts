@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
-import type { Choice, Desk } from "../web/desk.ts";
+import type { Choice } from "../web/desk/option.ts";
 import { type Compass, rings } from "../web/sky/choices.ts";
 import { compass } from "../web/sky/compass.ts";
 import { fan, MANY, past, type Way } from "../web/sky/fan.ts";
 import { Layout } from "../web/sky/layout.ts";
-import { blank } from "../web/sky/look.ts";
 import type { Ring } from "../web/sky/ring.ts";
 import { addEffect, characters, wherePlayed } from "../web/song/effects.ts";
 import {
@@ -22,6 +21,7 @@ import {
 import { firstLight } from "../web/song/example.ts";
 import { read, write } from "../web/song/file.ts";
 import { find, get, type Id, isMaterial, limits, playedBy, sections, type Song } from "../web/song/model.ts";
+import { TestDesk } from "./desk.ts";
 
 const ways: readonly Way[] = ["up", "right", "down", "left"];
 const apart = (a: Ring, b: Ring) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -32,7 +32,7 @@ Deno.test("a key with nothing to choose from says so", () => {
 
 /** What the four keys offer when you're at a ring, or at something inside it. */
 function at(song: Song, near: Id, item: number | null = null): Compass {
-  return compass({ book: { song }, look: { ...blank(), near, item } } as unknown as Desk);
+  return compass(new TestDesk(song, { near, item }));
 }
 
 function choicesOn(points: Compass, way: Way): readonly Choice[] {
@@ -112,8 +112,7 @@ Deno.test("choices read left to right or top to bottom, whichever side they open
 });
 
 Deno.test("opening choices moves nothing else, and you can press each one while it's still coming out", () => {
-  Object.assign(globalThis, { matchMedia: () => ({ matches: false }) });
-  const layout = new Layout(),
+  const layout = new Layout({ matches: false }),
     song = firstLight(),
     { id } = song.things.find((each) => each.kind === "chords")!;
   layout.resize({ width: 1124, height: 979, top: 64, bottom: 112 });
@@ -336,8 +335,7 @@ Deno.test("a wheel shows a few choices at a time, biggest in the middle, and the
 });
 
 Deno.test("a wheel goes round, and comes to rest on one choice", () => {
-  Object.assign(globalThis, { matchMedia: () => ({ matches: false }) });
-  const layout = new Layout(), { song, id } = addBeat(emptySong());
+  const layout = new Layout({ matches: false }), { song, id } = addBeat(emptySong());
   layout.resize({ width: 1124, height: 979, top: 64, bottom: 112 });
   const settle = () => {
     for (let i = 0; i < 400; i++) layout.advance(song, null, 1 / 60);

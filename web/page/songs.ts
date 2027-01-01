@@ -1,12 +1,12 @@
 // The menu of songs: starting one, going to another, and getting them in and out of files. While a
 // song is only in this page, it says so and has the browser ask before the page closes.
-import type { Book } from "./book.ts";
-import { button, by } from "./page.ts";
-import { emptySong, NEW } from "./song/edit.ts";
-import { firstLight } from "./song/example.ts";
-import { read, write } from "./song/file.ts";
-import type { Song } from "./song/model.ts";
-import { unused } from "./song/things.ts";
+import type { Book } from "../desk/book.ts";
+import { button, by } from "./elements.ts";
+import { emptySong, NEW } from "../song/edit.ts";
+import { firstLight } from "../song/example.ts";
+import { read, write } from "../song/file.ts";
+import type { Song } from "../song/model.ts";
+import { unused } from "../song/things.ts";
 
 /** Save some text to a file, named after the song in it. */
 function download(name: string, text: string): void {

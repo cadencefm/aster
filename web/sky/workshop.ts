@@ -1,6 +1,7 @@
 // What the compass offers inside a sound: what it could be made from, what else
 // could use the same piece, and how to give something a copy of its own.
-import type { Desk, Option } from "../desk.ts";
+import type { Desk } from "../desk/desk.ts";
+import type { Option } from "../desk/option.ts";
 import {
   addFilter,
   addInside,

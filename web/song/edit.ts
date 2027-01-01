@@ -26,10 +26,11 @@ import {
   type Song,
   STEPS_PER_BEAT,
   type Stretch,
+  type Thing,
   type Visit,
 } from "./model.ts";
-import { addSound, copySound, isPart, takeApart } from "./making.ts";
-import { removeStrip } from "./mixing.ts";
+import { addSound, copySound, isPart, neededBy, takeApart } from "./making.ts";
+import { needsStrip, removeStrip } from "./mixing.ts";
 import { glass, halo, kit, round } from "./sounds.ts";
 import { usual } from "./ways.ts";
 import { stretched } from "./shape.ts";
@@ -364,15 +365,28 @@ function withoutEffect(song: Song, id: Id): Song {
     ), all));
 }
 
+/** Why something has to stay, in words, or null if you can remove it. */
+export function mustStay(song: Song, thing: Thing): string | null {
+  if (thing.kind === "strip") {
+    return needsStrip(song, thing) ? `${thing.name} has to come out somewhere.` : null;
+  }
+  if (isPart(song, thing)) return neededBy(song, thing.id);
+  return thing.kind === "sound" || thing.kind === "kit" ? "Something still plays through this." : null;
+}
+
+/** The same for any one of its chords. */
+export function chordMustStay({ chords }: Chords): string | null {
+  return chords.length < 2 ? "There has to be one chord to play." : null;
+}
+
 export function remove(song: Song, id: Id): Song {
   const thing = find(song, id);
   if (!thing) return song;
+  const why = mustStay(song, thing);
+  if (why !== null) throw new Error(why);
   if (isPart(song, thing)) return takeApart(song, id);
   if (isEffect(thing)) return withoutEffect(song, id);
   if (thing.kind === "strip") return removeStrip(song, id);
-  if (thing.kind === "sound" || thing.kind === "kit") {
-    throw new Error("Something still plays through this.");
-  }
   let next = song;
   for (const each of song.things) {
     if (each.kind !== "follow") continue;
@@ -618,10 +632,9 @@ export function splitChord(song: Song, id: Id, index: number): Song {
 }
 
 export function removeChord(song: Song, id: Id, index: number): Song {
-  const chords = get(song, id, "chords");
-  return chords.chords.length > 1
-    ? put(song, { ...chords, chords: chords.chords.toSpliced(index, 1) })
-    : song;
+  const chords = get(song, id, "chords"), why = chordMustStay(chords);
+  if (why !== null) throw new Error(why);
+  return put(song, { ...chords, chords: chords.chords.toSpliced(index, 1) });
 }
 
 /** Move the line between two chords. The round keeps its length. */

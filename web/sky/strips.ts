@@ -3,8 +3,7 @@
 // the outside of everything is the main, which is as long as the song.
 import { aside, faded, LOUDEST, QUIETEST, travel } from "../song/fader.ts";
 import { dialOf, type Lifts } from "../song/shape.ts";
-import type { Dial, Echo, Room, Song, Strip } from "../song/model.ts";
-import { find, get } from "../song/model.ts";
+import { type Dial, type Echo, find, get, type Room, type Song, type Strip } from "../song/model.ts";
 import { colour } from "./look.ts";
 import { INK, LIVE, type Pen, sheer } from "./pen.ts";
 import { between, mix, on, type Point, type Ring, TAU } from "./ring.ts";

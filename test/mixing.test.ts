@@ -26,10 +26,10 @@ import {
 import { firstLight } from "../web/song/example.ts";
 import { read, write } from "../web/song/file.ts";
 import {
-  canRemove,
   changeStrip,
   comeOutAlone,
   heardOn,
+  needsStrip,
   removeStrip,
   returns,
   sendTo,
@@ -251,7 +251,7 @@ Deno.test("a drum's strip can go, a return can go, and an instrument has to come
   const { song, id } = addBeat(emptySong()), kit = soundOn(song, id), [kick] = get(song, kit, "kit").sounds;
   const alone = comeOutAlone(song, kick!), whole = stripFor(song, kit)!;
   assert.deepEqual(remove(alone.song, alone.id), song);
-  assert.ok(!canRemove(song, whole));
+  assert.ok(needsStrip(song, whole));
   assert.throws(() => remove(song, whole.id), /has to come out somewhere/);
   const back = addReturn(song, { kind: "echo", name: "Quarters", steps: 4, again: 0.5 });
   const sent = sendTo(back.song, whole.id, back.id, 0.3);
@@ -262,7 +262,7 @@ Deno.test("a drum's strip has to stay while a melody plays through that drum", (
   const { song, id } = addBeat(emptySong()), [kick] = get(song, soundOn(song, id), "kit").sounds;
   const alone = comeOutAlone(song, kick!), bass = addPhrase(alone.song, "bass");
   const through = playThrough(bass.song, bass.id, kick!);
-  assert.ok(!canRemove(through, get(through, alone.id, "strip")));
+  assert.ok(needsStrip(through, get(through, alone.id, "strip")));
   assert.throws(() => remove(through, alone.id), /has to come out somewhere/);
   plan(remove(remove(through, bass.id), alone.id), "song");
 });

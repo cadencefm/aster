@@ -42,8 +42,7 @@ Deno.test("neighbours keep their order around the ring, however unevenly they ar
 
 /** A layout that has settled on a song. Without motion, each frame arrives straight away. */
 function settled(song = firstLight(), window?: Parameters<Layout["resize"]>[0]) {
-  Object.assign(globalThis, { matchMedia: () => ({ matches: true }) });
-  const layout = new Layout(), { places } = orbits(song);
+  const layout = new Layout({ matches: true }), { places } = orbits(song);
   if (window) layout.resize(window);
   const settle = () => {
     while (!layout.advance(song, null, 1));

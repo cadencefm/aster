@@ -1,7 +1,7 @@
 // Where your songs are kept in this browser. Each has a place of its own, so starting
 // or opening one never writes over another.
 
-import { read } from "./song/file.ts";
+import { read } from "../song/file.ts";
 
 /** Every place that starts like this holds one song, just as it would be in a file. */
 const PLACE = "aster:song", WHEN = "aster:when", HERE = "aster:here";

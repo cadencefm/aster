@@ -1,10 +1,10 @@
 // The song on the desk. Whatever tries a change holds a draft of it, and keeps at most one step of
 // history. What you keep is saved in this browser straight away.
 import type { Listed, Shelf } from "./shelf.ts";
-import { emptySong, isNamed } from "./song/edit.ts";
-import { read, write } from "./song/file.ts";
-import type { Song } from "./song/model.ts";
-import { playable } from "./song/plan.ts";
+import { emptySong, isNamed } from "../song/edit.ts";
+import { read, write } from "../song/file.ts";
+import type { Song } from "../song/model.ts";
+import { playable } from "../song/plan.ts";
 
 const DEEPEST = 200;
 

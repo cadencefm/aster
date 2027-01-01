@@ -1,45 +1,24 @@
 import assert from "node:assert/strict";
-import { Book } from "../web/book.ts";
-import type { Desk } from "../web/desk.ts";
-import { Pocket, Shelf } from "../web/shelf.ts";
 import { Hands } from "../web/sky/hands.ts";
-import { Layout } from "../web/sky/layout.ts";
-import { blank, keepUp } from "../web/sky/look.ts";
 import { on, outOf, type Point, spanOf } from "../web/sky/ring.ts";
 import { addPhrase, emptySong, resize } from "../web/song/edit.ts";
 import { read } from "../web/song/file.ts";
 import { get, type Id, type Song } from "../web/song/model.ts";
 import { cycle } from "../web/song/strikes.ts";
 import { addShape } from "../web/song/shaping.ts";
+import { TestDesk } from "./desk.ts";
 
 /** A hand at a ring that fills the window. */
 function at(song: Song, id: Id) {
-  Object.assign(globalThis, { matchMedia: () => ({ matches: true }) });
-  const shelf = new Shelf(new Pocket(), new Pocket()), look = blank(), layout = new Layout();
-  const book = new Book(shelf, (song, before) => {
-    if (before) keepUp(look, song, before);
-    layout.advance(song, null, 1);
-  }, assert.fail);
-  book.change(() => song);
+  const desk = new TestDesk(song, { near: id }), { look, layout, book, shelf } = desk;
   const canvas = Object.assign(new EventTarget(), {
     style: { cursor: "" },
     setPointerCapture: () => {},
     getBoundingClientRect: () => ({ left: 0, top: 0 }),
   });
-  const desk = {
-    book,
-    look,
-    layout,
-    say: assert.fail,
-    player: { playing: false },
-    hear: () => {},
-    preview: () => {},
-    refresh: () => {},
-    keep: (change: (song: Song) => Song) => book.change(change),
-  };
-  const hands = new Hands(canvas as unknown as HTMLCanvasElement, desk as unknown as Desk);
+  const hands = new Hands(canvas as unknown as HTMLCanvasElement, desk);
   layout.resize({ width: 1280, height: 800, top: 64, bottom: 112 });
-  layout.go(look.near = id);
+  layout.go(id);
   while (!layout.advance(book.song, null, 1));
 
   const fire = (type: string, { x, y }: Point, button = 0, more = {}) =>

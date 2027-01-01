@@ -63,6 +63,9 @@ const NOTICED = 0.3, COMING = 0.42, ARRIVED = 0.8;
 /** What a ring keeps starts to show at this size, and shows fully this much bigger. */
 const PEEKS = 6, SHOWS = 9;
 
+/** It can change while the page is open. */
+type Calm = { readonly matches: boolean };
+
 export class Layout {
   #camera: View = { x: 0, y: 0, zoom: 1 };
   #rest: Rest | null = { on: null };
@@ -99,7 +102,12 @@ export class Layout {
     null;
 
   #stage: Stage = { width: 800, height: 600, top: 64, bottom: 100 };
-  readonly #calm = matchMedia("(prefers-reduced-motion: reduce)");
+  readonly #calm: Calm;
+
+  /** `calm` says whether everything should be where it's going straight away, for anyone who doesn't want motion. */
+  constructor(calm: Calm) {
+    this.#calm = calm;
+  }
 
   resize(stage: Stage): void {
     this.#stage = stage;

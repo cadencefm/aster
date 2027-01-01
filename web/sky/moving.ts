@@ -1,5 +1,6 @@
 // What the keys offer for putting things under a shape, and what to call it.
-import type { Choice, Desk, Option } from "../desk.ts";
+import type { Desk } from "../desk/desk.ts";
+import type { Choice, Option } from "../desk/option.ts";
 import { find, type Song, type Target } from "../song/model.ts";
 import { dials, movable } from "../song/shape.ts";
 import { addShape, couldBeMovedBy, wireTo } from "../song/shaping.ts";

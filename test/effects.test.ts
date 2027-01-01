@@ -122,12 +122,11 @@ Deno.test("a melody brought into another section goes through what it already do
 });
 
 Deno.test("a drive on one line sits on it, and a shared one has a place of its own", () => {
-  Object.assign(globalThis, { matchMedia: () => ({ matches: true }) });
   const { song, tune, beat, section } = start(), made = addEffect(song, wherePlayed(song, tune));
   const shared = putThrough(made.song, made.id, wherePlayed(made.song, beat));
   assert.ok(alongOne(made.song).has(made.id) && !alongOne(shared).has(made.id));
   assert.equal(keepers(made.song).get(made.id), section);
-  const layout = new Layout();
+  const layout = new Layout({ matches: true });
   layout.resize({ width: 1200, height: 900, top: 64, bottom: 112 });
   const go = (song: Song, id: Id | null) => {
     while (!layout.advance(song, null, 1));

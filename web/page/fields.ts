@@ -1,8 +1,8 @@
 // The fields you type and choose in: what each one shows, and what it changes. What's in one
 // comes from the song, until you're in it. Then it's yours until you leave.
-import { CORE, find, type Id, limits, type Song } from "./song/model.ts";
-import { by } from "./page.ts";
-import { rename, title } from "./song/things.ts";
+import { CORE, find, type Id, limits, type Song } from "../song/model.ts";
+import { by } from "./elements.ts";
+import { rename, title } from "../song/things.ts";
 
 interface Field {
   readonly says: (song: Song) => string;

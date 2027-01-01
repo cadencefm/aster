@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
-import { Book } from "../web/book.ts";
-import { Pocket, Shelf } from "../web/shelf.ts";
+import { Book } from "../web/desk/book.ts";
+import { Pocket, Shelf } from "../web/desk/shelf.ts";
 import { addPhrase, emptySong, NEW } from "../web/song/edit.ts";
 import { firstLight } from "../web/song/example.ts";
 import { read, write } from "../web/song/file.ts";

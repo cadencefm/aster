@@ -1,7 +1,8 @@
 // Pointer gestures. Each one tries its change as you move, keeps it when you
 // let go and puts everything back if it's interrupted.
-import type { Draft } from "../book.ts";
-import type { Choice, Desk } from "../desk.ts";
+import type { Draft } from "../desk/book.ts";
+import type { Desk } from "../desk/desk.ts";
+import type { Choice } from "../desk/option.ts";
 import {
   addNote,
   changeChord,
@@ -265,6 +266,7 @@ export class Hands {
     this.#release(press.draft);
     Object.assign(this.#desk.look, press.before);
     press.gesture.cancel?.();
+    this.#desk.refresh();
   }
 
   #chosen(): Press["before"] {
@@ -335,7 +337,7 @@ export class Hands {
     if (!of) return;
     const on = at && layout.choiceAt(at), before = this.#pointed?.of === of ? this.#pointed.at : null;
     this.#pointed = { of, at: on };
-    if (on !== before) this.#desk.consider(on);
+    if (on !== before) this.#desk.choosing.consider(on);
   }
 
   /** Slide across the choices to try them, and let go on one to keep it. */
@@ -362,10 +364,10 @@ export class Hands {
       },
       end: (at) => {
         if (meant) this.#consider(at);
-        if (meant && this.#desk.layout.choiceAt(at) !== null) this.#desk.decide();
+        if (meant && this.#desk.layout.choiceAt(at) !== null) this.#desk.choosing.decide();
         else if (!stays) this.#desk.close();
       },
-      cancel: () => this.#desk.consider(null),
+      cancel: () => this.#desk.choosing.consider(null),
     };
   }
 
@@ -392,17 +394,17 @@ export class Hands {
           if (performance.now() - last.when < 60) {
             this.#past((last.at - first.at) / Math.max(took, 16) * 180, true);
           }
-        } else if (desk.layout.choiceAt(at) !== null) desk.decide();
+        } else if (desk.layout.choiceAt(at) !== null) this.#desk.choosing.decide();
         else desk.close();
       },
-      cancel: () => desk.consider(null),
+      cancel: () => this.#desk.choosing.consider(null),
     };
   }
 
   /** Whatever comes under a hand that's turning choices past isn't what it's pointing at. */
   #past(by: number, gliding = false) {
     this.#pointed = null;
-    this.#desk.turn(by, gliding);
+    this.#desk.choosing.turn(by, gliding);
   }
 
   #hover(at: Point) {

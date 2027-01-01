@@ -4,6 +4,7 @@
 import {
   addBeat,
   addChords,
+  addNote,
   addPhrase,
   addSection,
   andThen,
@@ -17,7 +18,6 @@ import {
   visit,
 } from "./edit.ts";
 import { type Chord, get, type Id, type Note, playedBy, type Song } from "./model.ts";
-import { addNote } from "./edit.ts";
 import { changeEffect } from "./effects.ts";
 import { changeStrip, returns, sendTo, stripFor } from "./mixing.ts";
 import { rename } from "./things.ts";

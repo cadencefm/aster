@@ -15,7 +15,6 @@ import {
   setLayer,
   setSound,
   share,
-  takeApart,
   unshare,
 } from "../web/song/making.ts";
 import {
@@ -121,14 +120,14 @@ Deno.test("waves can shake each other in a line but never in a circle", () => {
 
 Deno.test("taking a piece out leaves everything that used it, and only what it needed goes with it", () => {
   const { song, bell, pad } = two(), sound = get(song, pad, "sound"), filter = sound.through.at(-1)!;
-  const opening = get(song, filter, "filter").sweep!.by, without = takeApart(song, filter);
+  const opening = get(song, filter, "filter").sweep!.by, without = remove(song, filter);
   same(without);
   assert.equal(find(without, filter), undefined);
   assert.equal(find(without, opening), undefined);
   assert.deepEqual(patchOf(without, bell), patchOf(song, bell));
-  assert.throws(() => takeApart(song, sound.loudness), /how loud it is/);
+  assert.throws(() => remove(song, sound.loudness), /how loud it is/);
   const layers = sound.hears.map(({ of }) => of);
-  assert.throws(() => layers.reduce(takeApart, song), /nothing left to hear/);
+  assert.throws(() => layers.reduce(remove, song), /nothing left to hear/);
   assert.throws(() => remove(song, pad), /still plays through this/);
 });
 

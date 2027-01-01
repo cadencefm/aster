@@ -9,149 +9,14 @@ import { drawTo } from "../web/song/shape.ts";
 import { addShape, setMove } from "../web/song/shaping.ts";
 import { type ByHand, chordOn } from "../web/song/byhand.ts";
 import { Player } from "../web/sound/player.ts";
+import { browser, listen, opens, rate, sounds, turn } from "./browser.ts";
 import { same } from "./recordings.ts";
-
-const rate = 48000;
-
-/** One way between the page and the audio thread. What's sent waits until it's delivered. */
-class Port {
-  onmessage: ((event: { data: unknown }) => void) | null = null;
-  readonly #waiting: unknown[] = [];
-  other!: Port;
-  postMessage(message: unknown) {
-    this.other.#waiting.push(structuredClone(message));
-  }
-  deliver() {
-    for (const data of this.#waiting.splice(0)) this.onmessage?.({ data });
-  }
-}
-interface Processor {
-  process(inputs: [], outputs: Float32Array[][]): boolean;
-}
-/** The engine, as the audio thread runs it. */
-class Thread {
-  readonly page = new Port();
-  readonly audio = new Port();
-  readonly processor: Processor;
-  broken = () => {};
-  constructor() {
-    this.page.other = this.audio;
-    this.audio.other = this.page;
-    made = this.audio;
-    this.processor = new Aster();
-  }
-}
-let made: Port, Aster: new () => Processor;
-
-class Context {
-  state = browser.starts;
-  currentTime = 0;
-  onstatechange = () => {};
-  readonly audioWorklet = {
-    addModule: () =>
-      browser.arrives === null
-        ? new Promise<void>((done) => browser.arrive = done)
-        : browser.arrives
-        ? Promise.resolve()
-        : Promise.reject(new Error("No network.")),
-  };
-  constructor() {
-    browser.context = this;
-    browser.thread = null;
-  }
-  turn(state: string) {
-    this.state = state;
-    this.onstatechange();
-  }
-  resume() {
-    if (browser.willing === null) return new Promise(() => {});
-    if (!browser.willing || this.state === "closed") return Promise.reject(new Error("Not now."));
-    this.turn("running");
-    return Promise.resolve();
-  }
-  close() {
-    this.turn("closed");
-    return Promise.resolve();
-  }
-}
-
-/** The browser's side of the sound, with the real engine in it. Its clock only moves as you listen. */
-const browser = {
-  context: null as Context | null,
-  thread: null as Thread | null,
-  /** How many times the page has been told to look again. */
-  told: 0,
-  /** What a new way out for sound starts as. */
-  starts: "running",
-  /** Whether it lets the sound go on when it's asked to. It can also take its time to answer. */
-  willing: true as boolean | null,
-  /** Whether the engine arrives when the page sends for it. It can take its time over that too. */
-  arrives: true as boolean | null,
-  arrive: () => {},
-  waits: new Map<number, () => void>(),
-  /** Stop the sound or let it go on, the way a call does. */
-  turn: (state: string) => browser.context!.turn(state),
-  /** Let whatever the page is waiting for have its time. */
-  wait() {
-    const all = [...browser.waits.values()];
-    browser.waits.clear();
-    for (const each of all) each();
-  },
-};
-const { setTimeout: soon, clearTimeout: forget } = globalThis;
-let waits = 0;
-Object.assign(globalThis, {
-  setTimeout: (run: () => void, after?: number) => {
-    if (!after) return soon(run);
-    browser.waits.set(--waits, run);
-    return waits;
-  },
-  clearTimeout: (id?: number) => browser.waits.delete(id ?? 0) || forget(id),
-  sampleRate: rate,
-  currentTime: 0,
-  registerProcessor: (_: string, processor: typeof Aster) => Aster = processor,
-  AudioWorkletProcessor: class {
-    readonly port = made;
-  },
-  AudioContext: Context,
-  AudioWorkletNode: class {
-    readonly port: Port;
-    constructor() {
-      this.port = (browser.thread = new Thread()).page;
-    }
-    connect() {}
-    set onprocessorerror(broken: () => void) {
-      browser.thread!.broken = broken;
-    }
-  },
-});
-await import("../web/sound/worklet.ts");
-const turn = () => new Promise<void>((done) => soon(done));
 
 /** A page that has just opened, and hasn't made a sound yet. */
 function open(say: (message: string) => void = (message) => assert.fail(message)): Player {
-  browser.waits.clear();
-  browser.starts = "running";
-  browser.willing = browser.arrives = true;
+  opens();
   return new Player(() => browser.told++, say);
 }
-
-/** Listen for a while. Unless you hold them up, messages arrive between one block of sound and the next. */
-function listen(seconds: number, deliver = true): Float32Array {
-  const left = new Float32Array(Math.round(seconds * rate / 128) * 128), right = new Float32Array(128);
-  const { context, thread } = browser;
-  if (!thread || context?.state !== "running") return left;
-  for (let at = 0; at < left.length; at += 128) {
-    if (deliver) thread.audio.deliver();
-    Object.assign(globalThis, { currentTime: context.currentTime });
-    thread.processor.process([], [[left.subarray(at, at + 128), right]]);
-    context.currentTime += 128 / rate;
-    if (deliver) thread.page.deliver();
-  }
-  if (deliver) thread.audio.deliver();
-  return left;
-}
-const sounds = (heard: Float32Array) => heard.some((value) => Math.abs(value) > 0.01);
 
 /** The small song with a shape that opens the filter its chords go through. */
 function opened(song: Song): Song {
@@ -343,11 +208,11 @@ Deno.test("when the browser stops the sound the page says so, and it carries on 
     about(player, { thing: section }, at);
     // A call is still going on, so the browser says no. You didn't ask for anything, so nothing changes.
     browser.willing = false;
-    player.carryOn();
+    player.tryResume();
     await turn();
     assert.equal(player.state, "stilled");
     browser.willing = true;
-    player.carryOn();
+    player.tryResume();
     assert.equal(player.state, "running");
     about(player, { thing: section }, at);
     assert.ok(sounds(listen(1)), "you can hear it");
@@ -371,7 +236,7 @@ Deno.test("when you press play and the browser refuses, it stays stopped until y
     const { player } = await halfway((message) => said.push(message));
     browser.turn("interrupted");
     browser.willing = false;
-    player.goOn();
+    player.resume();
     return player;
   };
   for (const press of [fresh, during]) {
@@ -404,7 +269,7 @@ Deno.test("a browser can take a moment to start, and you can stop it before it h
   assert.equal(browser.waits.size, 1, "each press gets a whole moment");
   browser.wait();
   assert.equal(player.state, "stilled", "it has had long enough");
-  assert.ok(player.goOn());
+  assert.ok(player.resume());
   assert.equal(player.state, "starting");
   player.pause();
   browser.turn("running");
@@ -416,11 +281,11 @@ Deno.test("music you had stopped yourself stays stopped when the browser lets so
   const { player } = await halfway();
   player.pause();
   browser.turn("suspended");
-  player.carryOn();
+  player.tryResume();
   assert.equal(browser.context!.state, "suspended", "it isn't even asked");
   browser.turn("running");
   assert.equal(player.state, "stopped");
-  assert.equal(player.goOn(), false, "there's nothing to go on with");
+  assert.equal(player.resume(), false, "there's nothing to go on with");
   assert.equal(player.state, "stopped");
   const stopped = await halfway();
   browser.turn("suspended");
@@ -458,7 +323,7 @@ Deno.test("when the engine doesn't arrive or breaks, it says so, and pressing pl
 });
 
 Deno.test("if the browser closes the sound for good, pressing anything opens it again where it was", async () => {
-  for (const press of [(player: Player) => player.carryOn(), (player: Player) => player.goOn()]) {
+  for (const press of [(player: Player) => player.tryResume(), (player: Player) => player.resume()]) {
     const { player } = await halfway(), at = player.position;
     browser.turn("closed");
     assert.equal(player.state, "stilled");
@@ -618,7 +483,7 @@ Deno.test("if the browser closes the sound before it has loaded, pressing play a
   browser.turn("closed");
   assert.equal(player.state, "stilled");
   browser.arrives = true;
-  assert.ok(player.goOn());
+  assert.ok(player.resume());
   // The first one's news is out of date.
   context!.onstatechange();
   arrive();
@@ -707,7 +572,7 @@ Deno.test("sound the browser has closed has no more say in where you are or how 
   const { player } = await halfway(), { thread } = browser;
   listen(0.1, false);
   browser.turn("closed");
-  assert.ok(player.goOn());
+  assert.ok(player.resume());
   await turn();
   player.seek(100);
   listen(0.1);

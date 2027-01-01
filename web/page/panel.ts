@@ -1,0 +1,65 @@
+// The panel along the bottom: the ring you're at, how far a change to it would be heard, and
+// what else you can do with it.
+import type { Desk } from "../desk/desk.ts";
+import { asked, hint, kind, reach } from "../desk/words.ts";
+import { type Chip, chips } from "../sky/chips.ts";
+import type { Dials } from "../sky/dials.ts";
+import { colour } from "../sky/look.ts";
+import { taking } from "../sky/taking.ts";
+import { find } from "../song/model.ts";
+import { button, by, label } from "./elements.ts";
+import type { Fields } from "./fields.ts";
+import { letterFor } from "./keys.ts";
+
+export class Panel {
+  readonly #desk: Desk;
+  readonly #fields: Fields;
+  readonly #dials: Dials;
+  /** The chips there are, and which of them are lit. */
+  #chips = "";
+
+  constructor(desk: Desk, fields: Fields, dials: Dials) {
+    this.#desk = desk;
+    this.#fields = fields;
+    this.#dials = dials;
+  }
+
+  /** Show what's true of where you are. */
+  show(): void {
+    const { look, layout, book: { song } } = this.#desk, { near, offer } = look;
+    by("welcome").hidden = song.things.length > 0;
+    by("hint").textContent = hint(song, look, layout.moved);
+    by("holding").hidden = near === null;
+    this.#fields.show(song, near);
+    this.#dials.show((of) => {
+      const thing = find(song, of ?? near ?? "");
+      return thing ? colour(song, thing) : "var(--warm)";
+    });
+    this.#row(chips(this.#desk));
+    if (near === null) return;
+    by("kind").textContent = kind(song, near);
+    by("reach").textContent = offer ? asked(offer, letterFor(offer.way), layout.turns) : reach(song, look);
+    button("fit").hidden = !layout.moved;
+    const alone = button("alone"), take = button("take"), what = taking(this.#desk);
+    label(alone, this.#desk.listening.alone()!.label);
+    take.hidden = what === null || !("act" in what);
+    if (what && "act" in what) label(take, what.label);
+    // These are about the ring you have, and you're choosing one you don't have yet.
+    alone.disabled = take.disabled = offer !== null;
+  }
+
+  /** The same buttons stay for as long as they say the same, so one you're pressing isn't taken away. */
+  #row(all: readonly Chip[]): void {
+    const row = by("chips"), says = all.map(({ label, on }) => `${label}${on}`).join();
+    if (says !== this.#chips) {
+      this.#chips = says;
+      row.replaceChildren(...all.map(({ label, says, on }) => {
+        const each = Object.assign(document.createElement("button"), { type: "button", textContent: label });
+        if (says) each.title = each.ariaLabel = says;
+        each.ariaPressed = String(on);
+        return each;
+      }));
+    }
+    row.querySelectorAll("button").forEach((each, i) => each.onclick = all[i]!.act);
+  }
+}

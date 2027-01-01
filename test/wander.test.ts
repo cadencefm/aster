@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import type { Desk } from "../web/desk.ts";
 import { compass } from "../web/sky/compass.ts";
 import { controls } from "../web/sky/controls.ts";
 import { join } from "../web/sky/join.ts";
@@ -12,6 +11,7 @@ import { CORE, type Id, type Song } from "../web/song/model.ts";
 import { plan } from "../web/song/plan.ts";
 import { kits } from "../web/song/patch.ts";
 import { rename } from "../web/song/things.ts";
+import { TestDesk } from "./desk.ts";
 
 const LONG = "A long walk home through the quiet snow";
 
@@ -93,20 +93,7 @@ class Wanderer {
   }
 
   #press(song: Song, near: Id | null): Song {
-    let now = song;
-    const keep = (change: (song: Song) => Song) => now = this.#try("  and keep it", () => change(now), now);
-    const desk = {
-      book: { song },
-      look: this.#look(song, near),
-      came: null,
-      player: { playing: false },
-      keep,
-      make: (change: (song: Song) => { song: Song }) => keep((song) => change(song).song),
-      go() {},
-      hear() {},
-      say() {},
-      refresh() {},
-    } as unknown as Desk;
+    const desk = new TestDesk(song, this.#look(song, near));
     const option = this.#pick(Object.values(compass(desk)).filter((each) => each !== undefined));
     if (!option) return song;
     const what = `press ${option.label} at ${near}`;
@@ -119,7 +106,7 @@ class Wanderer {
     }
     this.did.push(what);
     option.act();
-    return now;
+    return desk.book.song;
   }
 }
 

@@ -259,7 +259,17 @@ export function isPart(song: Song, thing: Thing): boolean {
     thing.kind === "sound" && using.length > 0 && using.every((kind) => kind === "sound");
 }
 
-/** Take a wave, a filter, an envelope or a sound out of every sound that uses it. */
+/** Why a sound can't do without something it's made from, in words, or null if they all can. */
+export function neededBy(song: Song, making: Id): string | null {
+  for (const user of users(song, making).map((id) => find(song, id)!)) {
+    if (user.kind !== "sound") continue;
+    if (user.loudness === making) return `${user.name} needs this to know how loud it is.`;
+    if (user.hears.every(({ of }) => of === making)) return `${user.name} would have nothing left to hear.`;
+  }
+  return null;
+}
+
+/** Take a wave, a filter, an envelope or a sound out of every sound that uses it. They have to do without it. */
 export function takeApart(song: Song, making: Id): Song {
   if (!isPart(song, find(song, making)!)) return song;
   const next = users(song, making).reduce((next, id) => put(next, without(find(next, id)!, making)), song);
@@ -268,12 +278,12 @@ export function takeApart(song: Song, making: Id): Song {
 
 function without(user: Thing, gone: Id): Thing {
   switch (user.kind) {
-    case "sound": {
-      if (user.loudness === gone) throw new Error(`${user.name} needs this to know how loud it is.`);
-      const hears = user.hears.filter(({ of }) => of !== gone);
-      if (!hears.length) throw new Error(`${user.name} would have nothing left to hear.`);
-      return { ...user, hears, through: user.through.filter((id) => id !== gone) };
-    }
+    case "sound":
+      return {
+        ...user,
+        hears: user.hears.filter(({ of }) => of !== gone),
+        through: user.through.filter((id) => id !== gone),
+      };
     case "wave": {
       const { bend, shake, ...plain } = user;
       const { fades, ...steady } = shake ?? { by: gone, depth: 0 };
