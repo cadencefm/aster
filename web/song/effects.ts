@@ -9,6 +9,7 @@ import {
   get,
   type Id,
   isPlayed,
+  joined,
   limits,
   once,
   type Part,
@@ -264,7 +265,7 @@ export const beads = once((song: Song): readonly Bead[] => {
   for (const at of placesWhere(song, ({ through }) => through.length > 0)) {
     const part = partAt(song, at), to = at.section;
     for (const from of playedBy(part)) {
-      const key = `${from} ${to}`;
+      const key = joined(from, to);
       const line = lines.get(key) ?? { from, to, on: new Map<Id, Route[]>() };
       lines.set(key, line);
       for (const effect of part.through) line.on.set(effect, [...line.on.get(effect) ?? [], at]);

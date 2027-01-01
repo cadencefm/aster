@@ -22,7 +22,7 @@ import {
   type WaveShape,
   wires,
 } from "./model.ts";
-import { patchOf, STAGES } from "./patch.ts";
+import { stagesOf } from "./patch.ts";
 import type { Preset } from "./sounds.ts";
 import { stripFor } from "./mixing.ts";
 import { add, addStrip, copyIn, type Made, named, prune, put } from "./things.ts";
@@ -71,9 +71,7 @@ export function setLayer(song: Song, id: Id, of: Id, level: number): Song {
 /** A voice only has room for so many stages, so no sound that runs this can grow past that. */
 function roomy(song: Song, id: Id): Song {
   for (const each of runsIn(song, id)) {
-    if (patchOf(song, each).stages.length > STAGES) {
-      throw new Error(`${find(song, each)!.name} can't hold any more.`);
-    }
+    if (!stagesOf(song, each)) throw new Error(`${find(song, each)!.name} can't hold any more.`);
   }
   return song;
 }
@@ -198,7 +196,10 @@ export function addShaker(song: Song, onto: Id, ratio: number): Made {
 }
 
 function dependsOn(song: Song, id: Id, on: Id): boolean {
-  return id === on || needs(song, id).some((each) => dependsOn(song, each, on));
+  const all = new Set([id]);
+  // A set visits what's added to it on the way, so this reaches everything.
+  for (const each of all) for (const need of needs(song, each)) all.add(need);
+  return all.has(on);
 }
 
 /**

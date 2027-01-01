@@ -53,9 +53,15 @@ export interface Patch {
 /** The most stages a voice has room for. */
 export const STAGES = 32;
 
-export function patchOf(song: Pick<Song, "things">, id: Id): Patch {
+/** Everything a note runs for a sound or a wave, or null when a voice has no room for it all. */
+export function stagesOf(song: Pick<Song, "things">, id: Id): readonly Stage[] | null {
   const stages: Stage[] = [];
-  const add = (stage: Stage) => stages.push(stage) - 1;
+  // A small file can ask for billions, so nothing goes on once it's full.
+  let full = false;
+  const add = (stage: Stage) => {
+    full ||= stages.length === STAGES;
+    return full ? 0 : stages.push(stage) - 1;
+  };
 
   // However many things an envelope moves in this sound, a note runs it once.
   const running = new Map<Id, number>();
@@ -68,6 +74,7 @@ export function patchOf(song: Pick<Song, "things">, id: Id): Patch {
     return at;
   };
   const wave = (id: Id, level: number): number => {
+    if (full) return 0;
     const { kind, shape, ratio, cents, bend, shake } = get(song, id, "wave");
     const bent = bend && { by: envelope(bend.by), semitones: bend.semitones };
     let shaken: { by: number; depth: number } | undefined;
@@ -93,6 +100,7 @@ export function patchOf(song: Pick<Song, "things">, id: Id): Patch {
   // A sound heard twice as loud as before is another stage, and heard the same it runs once.
   const heard = new Map<string, number>();
   const sound = (id: Id, level: number): number => {
+    if (full) return 0;
     const key = `${id} ${level}`, already = heard.get(key);
     if (already !== undefined) return already;
     const thing = get(song, id, "sound"), loudness = envelope(thing.loudness);
@@ -121,8 +129,15 @@ export function patchOf(song: Pick<Song, "things">, id: Id): Patch {
     heard.set(key, at);
     return at;
   };
-  sound(id, 1);
-  return { of: id, stages, rings: get(song, id, "sound").rings };
+  if (find(song, id)?.kind === "wave") wave(id, 1);
+  else sound(id, 1);
+  return full ? null : stages;
+}
+
+export function patchOf(song: Pick<Song, "things">, id: Id): Patch {
+  const { name, rings } = get(song, id, "sound"), stages = stagesOf(song, id);
+  if (!stages) throw new Error(`${name} has more than ${STAGES} stages.`);
+  return { of: id, stages, rings };
 }
 
 /** What each sound and kit runs. A sound has one patch, and a kit one for each drum. */

@@ -6,6 +6,13 @@ import { Driven } from "./drive.ts";
 import { Repeats, Walls } from "./space.ts";
 import { BLOCK } from "./voice.ts";
 
+/** Whether every number is one a speaker could play. One that isn't stays in whatever it goes through, and spreads. */
+export function sane(strip: Float32Array, count: number, from = 0): boolean {
+  let sum = 0;
+  for (let n = from; n < from + count; n++) sum += strip[n]!;
+  return Number.isFinite(sum);
+}
+
 /** One side for a part, which hasn't been put anywhere yet, and two for a strip. */
 export type Sides = readonly Float32Array[];
 
@@ -104,6 +111,7 @@ export class Chain {
     this.#links = next;
   }
 
+  /** Take some sound through everything. If a number goes bad on the way, that costs this moment and the tails. */
   run(sides: Sides, count: number, glide: number, around: Around): void {
     for (let i = 0; i < this.#links.length; i++) {
       const link = this.#links[i]!;
@@ -113,6 +121,9 @@ export class Chain {
       link.running.run(sides, count, glide, around);
       if (fading) this.#fade(link, sides, count);
     }
+    if (sides.every((side) => sane(side, count))) return;
+    for (const side of sides) side.fill(0, 0, count);
+    this.clear();
   }
 
   /** It starts and ends gently, so an effect has begun to follow the sound before you hear it. */

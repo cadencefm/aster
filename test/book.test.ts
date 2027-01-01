@@ -227,7 +227,7 @@ Deno.test("a pull that would ask for more notes than can be played stops, and no
   assert.equal(book.song, before);
   book.keep(full(8));
   assert.equal(book.song, before);
-  assert.match(said.at(-1)!, /more notes than Aster can play/);
+  assert.match(said.at(-1)!, /more than Aster can play/);
   assert.equal(browser.tab().book.song.things.length, before.things.length);
 });
 

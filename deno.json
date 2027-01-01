@@ -2,7 +2,7 @@
   "version": "0.1.0",
   "tasks": {
     "dev": "deno run --no-remote --allow-net=127.0.0.1:8010 --allow-read=web tools/serve.ts",
-    "test": "deno test --no-remote --allow-read test/",
+    "test": "deno test --parallel --no-remote --allow-read test/",
     "check": "deno fmt --check && deno lint && deno check web tools test browser && deno task test",
     "build": "deno run --no-remote --allow-read=. --allow-write=dist tools/build.ts",
     "guide": "deno task build && deno run --no-remote --allow-read=. --allow-write=dist,tmp --allow-run=mdbook tools/guide.ts",

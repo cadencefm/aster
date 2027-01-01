@@ -38,8 +38,8 @@ import {
   stripOf,
   strips,
 } from "../web/song/mixing.ts";
-import { get, type Id, type Song } from "../web/song/model.ts";
-import { byItself, plan, soonest } from "../web/song/play.ts";
+import { get, type Id, isPlayed, type Song } from "../web/song/model.ts";
+import { byItself, plan, soonest, strikes } from "../web/song/play.ts";
 import { rename } from "../web/song/things.ts";
 import { kits } from "../web/song/patch.ts";
 import { Engine } from "../web/sound/engine.ts";
@@ -134,6 +134,7 @@ Deno.test("strips that send on to each other in every way they can are still qui
   assert.deepEqual(read(write(song)), song);
   assert.throws(() => sendTo(song, room!.id, ids[0]!), /circle/);
   assert.equal(plan(song, ids.at(-1)!).lanes.filter(({ direct }) => !direct).length, strips(song).length - 3);
+  assert.deepEqual(heardOn(song, ids.at(-1)!), song.things.filter(isPlayed).map(({ id }) => id));
 });
 
 Deno.test("a beat from a bigger kit plays the drums its new kit has", () => {
@@ -145,6 +146,9 @@ Deno.test("a beat from a bigger kit plays the drums its new kit has", () => {
     things: hit.things.map((each) => each === kit ? { ...kit, sounds: kit.sounds.slice(0, last) } : each),
   };
   assert.deepEqual(plan(smaller, id).cues.map(({ piece }) => piece), [0]);
+  // You never see one you can't hear, and it's back when there's a drum for it.
+  assert.deepEqual(strikes(smaller, id).map(({ piece }) => piece), [0]);
+  assert.deepEqual(strikes(hit, id).map(({ piece, note }) => [piece, note]), [[0, 0], [last, 1]]);
   // The same when every drum it has comes out by itself.
   const each = kit.sounds.slice(0, last).reduce((next, drum) => comeOutAlone(next, drum).song, smaller);
   const apart = removeStrip(each, stripFor(each, kit.id)!.id);

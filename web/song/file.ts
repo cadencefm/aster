@@ -5,6 +5,7 @@ import {
   type Change,
   type Chord,
   comesOut,
+  CORE,
   type Dial,
   effectKinds,
   find,
@@ -12,6 +13,7 @@ import {
   type Hit,
   type Id,
   isVoicing,
+  joinable,
   type Kind,
   type Layer,
   limits,
@@ -21,7 +23,6 @@ import {
   type Note,
   type Part,
   playedBy,
-  reserved,
   type Send,
   shapingKinds,
   type Song,
@@ -29,8 +30,8 @@ import {
   type Thing,
   type Visit,
 } from "./model.ts";
-import { patchOf, STAGES } from "./patch.ts";
-import { busiest } from "./play.ts";
+import { STAGES, stagesOf } from "./patch.ts";
+import { playable } from "./play.ts";
 import { scales } from "./pitch.ts";
 
 const format = "aster";
@@ -133,9 +134,13 @@ function chord(entry: Entry): Chord {
 }
 
 const name = (entry: Entry) => entry.text(limits.name);
+/** What Aster calls the core and the whole song, where something else would have its id. */
+const ours: readonly string[] = [CORE, "song"];
+
 function id(entry: Entry): Id {
   const value = entry.text(limits.name);
-  return reserved.includes(value) ? entry.fail("something else, because Aster uses that word") : value;
+  if (ours.includes(value)) entry.fail("something else, because Aster uses that word");
+  return joinable(value) ? value : entry.fail("something without a slash in it");
 }
 
 function making(entry: Entry, kind: Making["kind"], named: { id: Id; name: string }): Making {
@@ -463,7 +468,7 @@ function connect(song: Song): void {
       throw new Error(`This file can't be opened: ${from} is missing its ${options[0]}.`);
     }
   };
-  const playable = (all: readonly Change[], from: string) => {
+  const complete = (all: readonly Change[], from: string) => {
     for (const id of all.flatMap(playedBy)) want(id, ["phrase", "chords", "follow", "beat", "shape"], from);
     for (const { through = [] } of all) {
       unique([...through], "effects on a part");
@@ -490,7 +495,7 @@ function connect(song: Song): void {
         break;
       case "section":
         unique(each.parts.map((part) => part.id), "parts");
-        playable(each.parts, each.name);
+        complete(each.parts, each.name);
         break;
       case "shape":
         unique(each.moves.map(dialOf), "things a shape moves");
@@ -548,12 +553,12 @@ function connect(song: Song): void {
     if (Object.keys(each.changes).some((id) => !parts.some((part) => part.id === id))) {
       throw new Error("This file can't be opened: a visit changes a part its section doesn't have.");
     }
-    playable(Object.values(each.changes), "a visit");
+    complete(Object.values(each.changes), "a visit");
   }
   runs(song);
   mixed(song);
-  if (busiest(song) > limits.plays) {
-    throw new Error("This file can't be opened: it has more notes than Aster can play.");
+  if (!playable(song)) {
+    throw new Error("This file can't be opened: there's more in it than Aster can play.");
   }
 }
 
@@ -568,13 +573,13 @@ function mixed(song: Song): void {
       );
     }
   }
-  ordered(all.map(({ id }) => id), (id) => get(song, id, "strip").sends.map(({ to }) => to), (id) => {
+  refuseCircles(all.map(({ id }) => id), (id) => get(song, id, "strip").sends.map(({ to }) => to), (id) => {
     throw new Error(`This file can't be opened: ${find(song, id)!.name} sends to itself.`);
   });
 }
 
 /** Follow everything to where it leads, each once, and say if something leads back to itself. */
-function ordered(all: readonly Id[], leads: (id: Id) => readonly Id[], round: (id: Id) => never): void {
+function refuseCircles(all: readonly Id[], leads: (id: Id) => readonly Id[], round: (id: Id) => never): void {
   const clear = new Set<Id>(), on = new Set<Id>();
   const follow = (id: Id): void => {
     if (on.has(id)) round(id);
@@ -589,11 +594,12 @@ function ordered(all: readonly Id[], leads: (id: Id) => readonly Id[], round: (i
 
 /** Every sound has to have an order to run in, and room to run. */
 function runs(song: Song): void {
-  ordered(song.things.filter(isVoicing).map(({ id }) => id), (id) => needs(song, id), (id) => {
+  refuseCircles(song.things.filter(isVoicing).map(({ id }) => id), (id) => needs(song, id), (id) => {
     throw new Error(`This file can't be opened: ${find(song, id)!.name} is made from itself.`);
   });
   for (const each of song.things) {
-    if (each.kind === "sound" && patchOf(song, each.id).stages.length > STAGES) {
+    // A wave nothing plays yet still has a picture, which runs what shakes it.
+    if ((each.kind === "sound" || each.kind === "wave") && !stagesOf(song, each.id)) {
       throw new Error(`This file can't be opened: ${each.name} has more than ${STAGES} stages.`);
     }
   }

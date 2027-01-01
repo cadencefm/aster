@@ -3,8 +3,8 @@
 import type { Kept, Shelf } from "./shelf.ts";
 import { emptySong, isNamed } from "./song/edit.ts";
 import { read, write } from "./song/file.ts";
-import { limits, type Song } from "./song/model.ts";
-import { busiest } from "./song/play.ts";
+import type { Song } from "./song/model.ts";
+import { playable } from "./song/play.ts";
 
 const DEEPEST = 200;
 
@@ -183,8 +183,8 @@ export class Book {
 
   /** One pull can turn a few notes into millions, so that stops before anything tries to play them. */
   #fits(song: Song): boolean {
-    const fits = busiest(song) <= limits.plays;
-    if (!fits) this.#onError("That's more notes than Aster can play.");
+    const fits = playable(song);
+    if (!fits) this.#onError("That's more than Aster can play.");
     return fits;
   }
 

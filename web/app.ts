@@ -451,7 +451,7 @@ class App implements Desk {
   /** Is there nothing to hear in a ring, because nothing has been put there yet? */
   #empty(song: Song, id: Id): boolean {
     const thing = find(song, id);
-    return thing?.kind === "section" ? !thing.parts.length : this.#written(song, id) === 0;
+    return thing?.kind === "section" ? !thing.parts.length : isWritten(thing) && !strikes(song, id).length;
   }
 
   #changed(song: Song): void {
