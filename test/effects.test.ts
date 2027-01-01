@@ -234,7 +234,7 @@ function drones(onStrip: boolean): void {
   // One long low note, so anything sudden is a click.
   const drone = (all: readonly Drive[]) => ({
     steps: 256,
-    tempo: 120,
+    speed: 8,
     level: 1,
     rides: [],
     compressors: [],
@@ -281,7 +281,7 @@ function pair(through: readonly Effect[], onStrip: boolean): Plan {
   const track = { sound: "s", level: 1 }, cue = { at: 0, length: 250, force: 0.7, piece: 0, visit: 0 };
   return {
     steps: 256,
-    tempo: 120,
+    speed: 8,
     level: 1,
     rides: [],
     compressors: [],

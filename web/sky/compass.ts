@@ -32,6 +32,7 @@ import {
   splitChord,
   takeOut,
   visit,
+  visitAfter,
 } from "../song/edit.ts";
 import {
   type Chords,
@@ -58,6 +59,7 @@ import {
 import { chordName, chordNumeral, chordTones, pitch } from "../song/pitch.ts";
 import { type Turn, turned } from "../song/shape.ts";
 import { couldMove, wireTo } from "../song/shaping.ts";
+import { spotsOf } from "../song/visits.ts";
 import { carried, type Chosen, isWritten, nothing, source, type Written } from "./chosen.ts";
 import { type Compass, nearest, rings } from "./choices.ts";
 import { effect, putIt, waysThrough } from "./effects.ts";
@@ -428,13 +430,13 @@ function section(desk: Desk, thing: Section): Compass {
     !holds(song, thing, each.id) &&
     !song.things.some((other) => other.kind === "follow" && other.phrase === each.id)
   );
-  const last = song.visits.findLastIndex((each) => each.section === thing.id);
+  const heard = spotsOf(song, thing.id), next = visitAfter(song, thing.id);
   const points: Compass = {
     up: {
-      label: song.visits.some((each) => each.section === thing.id) ? "Play it again" : "Add it to the song",
+      label: heard.length ? "Play it again" : "Add it to the song",
       act: () => {
-        desk.keep((song) => visit(song, thing.id, last < 0 ? song.visits.length : last + 1));
-        desk.go(thing.id, { visit: last < 0 ? desk.book.song.visits.length - 1 : last + 1 });
+        desk.keep((song) => visit(song, thing.id, next));
+        desk.go(thing.id, { visit: next });
       },
     },
     right: {
@@ -458,7 +460,7 @@ function section(desk: Desk, thing: Section): Compass {
           },
         ]),
     },
-    down: { label: "Go to the core", act: () => desk.go(CORE, { item: at ?? Math.max(0, last) }) },
+    down: { label: "Go to the core", act: () => desk.go(CORE, { item: at ?? heard.at(-1)?.index ?? 0 }) },
   };
   const bring = (ids: readonly Id[]) => ids.reduce((next, id) => bringIn(next, thing.id, id), song);
   const over = chordsIn(song, thing.id)?.name;

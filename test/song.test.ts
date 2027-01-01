@@ -44,7 +44,7 @@ import { stripOf } from "../web/song/mixing.ts";
 import { chordName, chordNumeral, chordTones, noteName, pitch } from "../web/song/pitch.ts";
 import { busiest, type Plan, plan, VOICES } from "../web/song/plan.ts";
 import { cycle, strikes } from "../web/song/strikes.ts";
-import { heads, type Playing } from "../web/song/playing.ts";
+import { heads, type Playing, visitAt } from "../web/song/playing.ts";
 import { heardIn } from "../web/song/ways.ts";
 import { addShape } from "../web/song/shaping.ts";
 import { addEffect } from "../web/song/effects.ts";
@@ -260,6 +260,14 @@ Deno.test("a damaged file says what's wrong with it", () => {
   );
   assert.throws(damage((song) => song.things[1].id = song.things[0].id), /two things share an id/);
   assert.throws(damage((song) => song.visits[0].changes.gone = { silent: true }), /doesn't have/);
+});
+
+Deno.test("until there's something in a section, you hear everything and the song isn't at any of them", () => {
+  const { song, tune, section } = small(), bare = put(song, { ...get(song, section, "section"), parts: [] });
+  assert.ok(song.visits.length);
+  assert.equal(visitAt(song, "song", 0)?.section.id, section);
+  assert.equal(visitAt(bare, "song", 0), undefined);
+  assert.ok(heads(bare, "song", 0).struck.has(tune));
 });
 
 Deno.test("nothing in a file can be taken for the core or the whole song", () => {

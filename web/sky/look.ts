@@ -5,6 +5,7 @@ import type { Bead } from "../song/effects.ts";
 import { heardOn, strips } from "../song/mixing.ts";
 import type { Trigger } from "../song/triggers.ts";
 import type { Choice } from "../desk.ts";
+import type { Spot } from "../song/visits.ts";
 import { type Chosen, nothing } from "./chosen.ts";
 import type { Way } from "./fan.ts";
 import type { Point, Slot, Span } from "./ring.ts";
@@ -75,9 +76,10 @@ export const nowhere: ReadonlyMap<Id, number> = new Map();
 
 export interface Moment {
   readonly playing: boolean;
-  /** The song is going round, or everything in the sky until there is one. */
-  readonly whole: boolean;
-  readonly position: number;
+  /** How far round it is, if that's the song, or everything in the sky until there is one. */
+  readonly turn: number | null;
+  /** The visit the song has got to. */
+  readonly spot: Spot | undefined;
   /** The parts you hear, when that's not a whole section. */
   readonly parts: ReadonlySet<Id> | null;
   readonly heads: ReadonlyMap<Id, number>;

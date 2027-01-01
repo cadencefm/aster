@@ -12,7 +12,7 @@ import { Sheet } from "./canvas.ts";
 
 const song = firstLight();
 const quiet: Moment = {
-  ...{ playing: false, whole: true, position: 0, parts: null, heads: nowhere, struck: nowhere, triggers: [] },
+  ...{ playing: false, turn: 0, spot: undefined, parts: null, heads: nowhere, struck: nowhere, triggers: [] },
   ...{ lifts: new Map(), loud: new Map(), presses: new Map(), heard: new Float32Array(64) },
 };
 

@@ -15,7 +15,7 @@ import {
   type Song,
   users,
 } from "./model.ts";
-import { visitsTo } from "./strikes.ts";
+import { spotsOf } from "./visits.ts";
 
 /** What a material goes through in the first part that plays it. By itself it sounds the same way. */
 export function usual(song: Song, id: Id): readonly Id[] {
@@ -35,9 +35,11 @@ export function firstWay(parts: readonly Part[]): ReadonlyMap<Id, readonly Id[]>
 
 /** Every way a section's parts play: as they're written, and however a visit changes them. */
 export function waysOf(song: Song, section: Section): Part[] {
-  const visits = visitsTo(song, section);
+  const visits = spotsOf(song, section.id);
   // A visit that changes nothing plays a part as it's written.
-  return section.parts.flatMap((part) => [...new Set([part, ...visits.map((visit) => partOn(part, visit))])]);
+  return section.parts.flatMap((
+    part,
+  ) => [...new Set([part, ...visits.map(({ visit }) => partOn(part, visit))])]);
 }
 
 /** Every part that goes through an effect, whenever it plays or only on one visit. */

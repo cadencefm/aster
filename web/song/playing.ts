@@ -18,15 +18,16 @@ import {
   type Shape,
   type Song,
   soundOf,
+  speedOf,
   STEPS_PER_BAR,
-  STEPS_PER_BEAT,
   type Strip,
   type Thing,
   users,
   type Visit,
 } from "./model.ts";
-import { cycle, gcd, passages, spotAt, spots, strikes } from "./strikes.ts";
+import { cycle, gcd, passages, strikes } from "./strikes.ts";
 import { swingOf, writtenAt } from "./swing.ts";
+import { lengthOf, type Spot, spotAt, spots } from "./visits.ts";
 import {
   carriersOf,
   firstThrough,
@@ -123,17 +124,13 @@ interface Course {
 }
 
 export function course(song: Song, playing: Playing): Course {
-  const { song: whole, section, materials } = byItself(song, playing), first = materials[0]?.material;
+  const { song: whole, section, visits, materials } = byItself(song, playing), first = materials[0]?.material;
   if (section) return { steps: cycle(song, section), sections: [{ section, start: 0 }], materials: [] };
   if (first) {
     const steps = whole ? together(song, materials.map(({ material }) => material)) : cycle(song, first);
     return { steps, sections: [], materials };
   }
-  if (whole) {
-    const sections = spots(song).map((spot) => ({ ...spot, visit: song.visits[spot.index]! }));
-    const steps = sections.reduce((sum, { section }) => sum + cycle(song, section), 0);
-    return { steps, sections, materials: [] };
-  }
+  if (visits.length) return { steps: lengthOf(song), sections: visits, materials: [] };
   const thing = lone(song, playing);
   return { steps: thing ? cycle(song, thing) : 0, sections: [], materials: [] };
 }
@@ -145,8 +142,12 @@ interface ByItself {
   /** Only what goes through this strip is heard. */
   readonly strip?: Strip;
   readonly section?: Section;
+  /** Where the song goes, unless there's nothing in any of it yet. */
+  readonly visits: readonly Spot[];
   readonly materials: readonly { readonly material: Material; readonly through: readonly Id[] }[];
 }
+
+const none: ByItself = { song: false, visits: [], materials: [] };
 
 /** What's worked out for something you play is kept with its song, as `once` does for the song alone. */
 export function oncePlayed<T>(
@@ -167,19 +168,20 @@ export function oncePlayed<T>(
 
 /** The sky asks many times a second. */
 export const byItself = oncePlayed((song, playing): ByItself => {
-  if (isOnePart(playing)) return { song: false, ...onlyPart(song, playing), materials: [] };
+  if (isOnePart(playing)) return { ...none, ...onlyPart(song, playing) };
   const strip = onStrip(song, playing);
   const each = (material: Material) => ({ material, through: usual(song, material.id) });
   if (playing === "song" || strip) {
-    return { song: true, ...(strip ? { strip } : {}), materials: arranged(song) ? [] : sky(song).map(each) };
+    const all = arranged(song) ? { visits: spots(song) } : { materials: sky(song).map(each) };
+    return { ...none, song: true, ...(strip ? { strip } : {}), ...all };
   }
   const first = firstThrough(song, playing.thing);
-  if (first) return { song: false, materials: [{ material: first.of, through: first.through }] };
+  if (first) return { ...none, materials: [{ material: first.of, through: first.through }] };
   const thing = find(song, playing.thing);
-  if (thing?.kind === "section") return { song: false, section: thing, materials: [] };
-  if (!thing || !isMaterial(thing)) return { song: false, materials: [] };
+  if (thing?.kind === "section") return { ...none, section: thing };
+  if (!thing || !isMaterial(thing)) return none;
   // A shape is heard on everything it moves.
-  return { song: false, materials: [each(thing), ...(thing.kind === "shape" ? movedBy(song, thing) : [])] };
+  return { ...none, materials: [each(thing), ...(thing.kind === "shape" ? movedBy(song, thing) : [])] };
 });
 
 /**
@@ -228,7 +230,7 @@ export function heads(song: Song, playing: Playing, step: number): Heads {
       enter(get(song, thing.chords, "chords"), local, all);
     }
   };
-  const inside = (section: Section, local: number, visit?: Song["visits"][number]) => {
+  const inside = (section: Section, local: number, visit?: Visit) => {
     enter(section, local);
     for (const written of section.parts) {
       const part = partOn(written, visit);
@@ -237,14 +239,16 @@ export function heads(song: Song, playing: Playing, step: number): Heads {
       if (now?.plays) enter(now.plays, local - now.from);
     }
   };
-  const { song: whole, section, materials } = byItself(song, playing);
+  const { section, materials } = byItself(song, playing), spot = visitAt(song, playing, step);
   if (section) inside(section, step);
   for (const { material } of materials) enter(material, step);
-  if (whole && !materials.length) {
-    const spot = spotAt(song, step);
-    if (spot) inside(spot.section, step - spot.start, song.visits[spot.index]);
-  }
+  if (spot) inside(spot.section, step - spot.start, spot.visit);
   return { all, struck };
+}
+
+/** The visit you're hearing, if what's playing goes round the song and not everything in the sky at once. */
+export function visitAt(song: Song, playing: Playing, step: number): Spot | undefined {
+  return byItself(song, playing).visits.length ? spotAt(song, step) : undefined;
 }
 
 /** Whether something you hear by itself is also in what was playing, so that's where to go back to. */
@@ -267,7 +271,7 @@ export interface Sounding {
 
 /** Every note a sound could still be playing, from where the music has struck. */
 export function notesThrough(song: Song, struck: ReadonlyMap<Id, number>, sound: Id): Sounding[] {
-  const perSecond = song.tempo * STEPS_PER_BEAT / 60;
+  const perSecond = speedOf(song);
   const { rings, loudness } = get(song, sound, "sound");
   const { rise, fall } = get(song, loudness, "envelope");
   const from = (player: Id, drum: number | null): Sounding[] => {

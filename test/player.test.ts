@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { firstLight } from "../web/song/example.ts";
 import { removePart } from "../web/song/edit.ts";
 import { stripOf, strips } from "../web/song/mixing.ts";
-import { get, type Id, playedBy, type Song, type Thing } from "../web/song/model.ts";
+import { get, type Id, playedBy, type Song, speedOf, type Thing } from "../web/song/model.ts";
 import { plan } from "../web/song/plan.ts";
 import { type Playing } from "../web/song/playing.ts";
 import { drawTo } from "../web/song/shape.ts";
@@ -468,8 +468,7 @@ Deno.test("if the browser closes the sound for good, pressing anything opens it 
     about(player, "song", at);
     assert.equal(player.state, "running");
     assert.ok(sounds(listen(1)), "you can hear it");
-    const { tempo } = firstLight();
-    about(player, "song", at + Math.round(rate / 128) * 128 / rate * tempo * 4 / 60);
+    about(player, "song", at + Math.round(rate / 128) * 128 / rate * speedOf(firstLight()));
   }
 });
 

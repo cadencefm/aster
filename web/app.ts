@@ -20,7 +20,6 @@ import { alter, heardAs, type Made } from "./song/edit.ts";
 import {
   CORE,
   find,
-  get,
   type Id,
   isEffect,
   isMaking,
@@ -40,14 +39,15 @@ import { isPart } from "./song/making.ts";
 import { canRemove, heardOn, sendersTo, stripAround, stripOf } from "./song/mixing.ts";
 import { scales, tonicName } from "./song/pitch.ts";
 import { triggers } from "./song/triggers.ts";
-import { alike, byItself, heads, isOnePart, type Playing, thingIn } from "./song/playing.ts";
+import { alike, byItself, heads, isOnePart, type Playing, thingIn, visitAt } from "./song/playing.ts";
 import { effects, soonest } from "./song/plan.ts";
 import { firstThrough, heardIn, usual } from "./song/ways.ts";
-import { spotAt, strikes } from "./song/strikes.ts";
+import { strikes } from "./song/strikes.ts";
 import { Player } from "./sound/player.ts";
 import { Fields } from "./fields.ts";
 import { Songs } from "./songs.ts";
 import { button, by } from "./page.ts";
+import { type Spot, spotAt, spots, spotsOf } from "./song/visits.ts";
 
 /** How many frames in a row can fail before you're told. */
 const TRIES = 20;
@@ -493,7 +493,7 @@ class App implements Desk {
     if (!song.things.some(isMaterial)) return this.say("Make something to play first.");
     const at = this.player.place;
     // From a section on one of its visits, play starts there.
-    this.player.play(near && visit !== null && at === 0 ? this.#visitStart(visit) : at);
+    this.player.play(near && visit !== null && at === 0 ? spots(song)[visit]!.start : at);
   }
 
   /**
@@ -503,14 +503,6 @@ class App implements Desk {
   #from(song: Song, what: Playing): number {
     if (isOnePart(what)) return soonest(song, what, this.look.bar * STEPS_PER_BAR);
     return byItself(song, what).song ? soonest(song, what, this.player.place) : 0;
-  }
-
-  #visitStart(visit: number): number {
-    const { song } = this.book;
-    return song.visits.slice(0, visit).reduce(
-      (sum, each) => sum + get(song, each.section, "section").bars * STEPS_PER_BAR,
-      0,
-    );
   }
 
   /** What the other keys are about too: the part you chose, or the ring you're at. */
@@ -709,13 +701,15 @@ class App implements Desk {
     if (layout.near !== look.near) this.#arrive(layout.near);
     const { position } = player;
     this.#loudness.hear(player.loud, player.pressed, seconds);
-    if (going && player.what === "song" && player.steps) {
-      this.#loudness.mark(position / player.steps % 1, player.steps, Math.max(player.left, player.right));
+    const spot = visitAt(song, player.what, position);
+    const turn = player.whole && player.steps ? position / player.steps % 1 : null;
+    if (going && player.what === "song" && turn !== null) {
+      this.#loudness.mark(turn, player.steps, Math.max(player.left, player.right));
     }
     const sounding = going ? heads(song, player.what, position) : { all: nowhere, struck: nowhere };
     if (stale) this.#words(song);
     this.#compass();
-    this.#transport(song, position);
+    this.#transport(song, position, spot);
     const fading = this.#meter(seconds);
     // The picture comes last, so if it goes wrong the buttons still say what's true.
     this.#painter.draw({
@@ -724,8 +718,8 @@ class App implements Desk {
       layout,
       moment: {
         playing: going,
-        whole: player.whole,
-        position,
+        turn,
+        spot,
         parts: isOnePart(player.what)
           ? new Set(
             byItself(song, player.what).section?.parts.filter(({ silent }) => !silent).map(({ id }) => id),
@@ -781,12 +775,11 @@ class App implements Desk {
     }
   }
 
-  #transport(song: Song, position: number): void {
+  #transport(song: Song, position: number, spot: Spot | undefined): void {
     const { player } = this;
     document.body.classList.toggle("playing", player.going);
     let text: string, local = position;
     if (player.whole) {
-      const spot = spotAt(song, position);
       local -= spot?.start ?? 0;
       text = spot ? `${spot.section.name} ` : song.things.length ? "Everything " : "";
     } else {
@@ -902,8 +895,10 @@ class App implements Desk {
     if (thing.kind === "section") {
       const visit = look.visit === null ? undefined : song.visits[look.visit];
       const part = look.item === null ? undefined : sectionOn(thing, visit).parts[look.item];
-      const heard = song.visits.filter((visit) => visit.section === thing.id), times = heard.length;
-      const own = heard.filter(({ changes }) => part ? changes[part.id] : Object.keys(changes).length).length;
+      const heard = spotsOf(song, thing.id), times = heard.length;
+      const own = heard.filter(({ visit: { changes } }) =>
+        part ? changes[part.id] : Object.keys(changes).length
+      ).length;
       const how = look.visit === null
         ? times === 0
           ? "Not in the song yet"
@@ -916,7 +911,7 @@ class App implements Desk {
       return `${plays === null ? "A rest" : find(song, plays)!.name}. ${how}`;
     }
     const places = heardIn(song, thing.id).map((section) => {
-      const times = song.visits.filter((visit) => visit.section === section.id).length;
+      const times = spotsOf(song, section.id).length;
       return times === 1 ? section.name : `${section.name} ×${times}`;
     });
     if (thing.kind === "strip") return this.#mixed(song, thing);
@@ -958,8 +953,7 @@ class App implements Desk {
   }
 
   #ordinal(song: Song, visit: number): string {
-    const nth =
-      song.visits.slice(0, visit + 1).filter((each) => each.section === song.visits[visit]!.section).length;
+    const nth = spotsOf(song, spots(song)[visit]!.section.id).findIndex(({ index }) => index === visit) + 1;
     return ["the first", "the second", "the third"][nth - 1] ?? `the ${nth}th`;
   }
 
@@ -986,7 +980,7 @@ class App implements Desk {
       ];
     }
     if (thing?.kind === "section") {
-      const visits = song.visits.flatMap((visit, index) => visit.section === thing.id ? [index] : []);
+      const visits = spotsOf(song, thing.id);
       if (visits.length > 1) {
         const scope = (visit: number | null) => () => {
           this.close();
@@ -995,7 +989,7 @@ class App implements Desk {
         };
         chips = [
           { label: "Every time", on: look.visit === null, act: scope(null) },
-          ...visits.map((index, nth) => ({
+          ...visits.map(({ index }, nth) => ({
             label: ["1st", "2nd", "3rd"][nth] ?? `${nth + 1}th`,
             on: look.visit === index,
             act: scope(index),

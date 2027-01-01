@@ -6,14 +6,13 @@ import { read } from "../web/song/file.ts";
 import { isMaterial, needs, type Song } from "../web/song/model.ts";
 import { heads } from "../web/song/playing.ts";
 import { plan } from "../web/song/plan.ts";
-import { spots } from "../web/song/strikes.ts";
-import { HOP, LANDED, type Trigger, triggers } from "../web/song/triggers.ts";
+import { hopOf, LANDED, type Trigger, triggers } from "../web/song/triggers.ts";
+import { spots } from "../web/song/visits.ts";
 
 const fivefold = read(Deno.readTextFileSync(new URL("fivefold.aster.json", import.meta.url)));
 /** A melody or beat by its name. Its sound can have the same one. */
 const named = (song: Song, name: string) =>
   song.things.find((thing) => isMaterial(thing) && thing.name === name)!.id;
-const hop = (song: Song) => HOP * song.tempo * 4 / 60;
 const about = (a: number, b: number) => Math.abs(a - b) < 1e-6;
 /** The lights on a wire at one moment. */
 const on = (all: readonly Trigger[], from: string | null, to: string) =>
@@ -54,7 +53,7 @@ Deno.test("nothing lands on a sound that has no note then", () => {
   for (let step = 1; step < steps; step += 5.3) {
     for (const { to, along } of triggers(fivefold, "song", { position: step, steps, loop: false })) {
       if (!sounds.has(to)) continue;
-      const at = step + (1 - along) * hop(fivefold);
+      const at = step + (1 - along) * hopOf(fivefold);
       assert.ok(heard.has(key(at, to)), `${to} at ${at}`);
     }
   }
@@ -68,7 +67,7 @@ Deno.test("one wave goes from the core to the sound, each landing as the next on
   )!;
   const { steps } = plan(fivefold, "song");
   const back = (hops: number) =>
-    triggers(fivefold, "song", { position: start - hops * hop(fivefold), steps, loop: false });
+    triggers(fivefold, "song", { position: start - hops * hopOf(fivefold), steps, loop: false });
   const lands = (hops: number, from: string | null, to: string) =>
     assert.ok(on(back(hops), from, to).some(({ along }) => about(along, 1)), `${from} to ${to}`);
   assert.ok(on(back(3), null, section.id).some(({ visit, along }) => visit === index && about(along, 1)));
@@ -95,7 +94,7 @@ Deno.test("chords that are only followed are read, and set nothing off", () => {
 
 Deno.test("near the end of a loop, the beginning is already on its way", () => {
   const made = addBeat(emptySong()), song = setHit(made.song, made.id, 0, 0, true), { id } = made;
-  const { steps } = plan(song, { thing: id }), now = steps - hop(song) / 2, kit = needs(song, id)[0]!;
+  const { steps } = plan(song, { thing: id }), now = steps - hopOf(song) / 2, kit = needs(song, id)[0]!;
   assert.ok(
     on(triggers(song, { thing: id }, { position: now, steps, loop: true }), id, kit).some(({ along }) =>
       about(along, 0.5)

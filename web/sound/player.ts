@@ -131,9 +131,9 @@ export class Player {
 
   /** Where what you're hearing has got to. */
   get position(): number {
-    const { steps, tempo } = this.#plan;
+    const { steps, speed } = this.#plan;
     if (!this.#wanted || !steps) return this.#position;
-    const ran = Math.max(0, this.#output.now - this.#time) * tempo * 4 / 60;
+    const ran = Math.max(0, this.#output.now - this.#time) * speed;
     const at = this.#position + ran;
     return this.#loop ? at % steps : Math.min(at, steps);
   }

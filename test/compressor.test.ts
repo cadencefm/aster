@@ -10,7 +10,7 @@ import {
   takeOff,
 } from "../web/song/effects.ts";
 import { changeStrip, stripFor } from "../web/song/mixing.ts";
-import { find, get, keepers, type Song, users, wires } from "../web/song/model.ts";
+import { find, get, keepers, type Song, speedOf, users, wires } from "../web/song/model.ts";
 import { plan } from "../web/song/plan.ts";
 import type { Playing } from "../web/song/playing.ts";
 import { heldAt, heldOut } from "../web/sky/ring.ts";
@@ -72,7 +72,7 @@ const { hit, note } = (() => {
   }
   throw new Error("The bass never plays near the kick.");
 })();
-const seconds = (steps: number) => steps * 60 / (fivefold.tempo * 4);
+const seconds = (steps: number) => steps / speedOf(fivefold);
 
 Deno.test("the bass makes room when the kick plays, and is untouched when it doesn't", () => {
   const first = Math.round(seconds(note - hit) * RATE), long = Math.round(0.05 * RATE);

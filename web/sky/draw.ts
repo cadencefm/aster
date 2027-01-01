@@ -28,12 +28,13 @@ import {
   wires,
 } from "../song/model.ts";
 import { chordName, chordNumeral, chordTones, noteName } from "../song/pitch.ts";
-import { chordSteps, cycle, partStrikes, passages, spots, type Strike, strikes } from "../song/strikes.ts";
+import { chordSteps, cycle, partStrikes, passages, type Strike, strikes } from "../song/strikes.ts";
 import { alongOne, onSound } from "../song/effects.ts";
 import { strips } from "../song/mixing.ts";
-import { HOP, LANDED, type Trigger } from "../song/triggers.ts";
+import { hopOf, LANDED, type Trigger } from "../song/triggers.ts";
 import { dialOf, levelAt } from "../song/shape.ts";
 import { swingOf, writtenAt } from "../song/swing.ts";
+import { lengthOf, spots } from "../song/visits.ts";
 import { DIAL_TURN, dialSize, handled, headOf, knobOf, rowOf, type Written } from "./chosen.ts";
 import type { Way } from "./fan.ts";
 import type { Hung, Layout, Shown } from "./layout.ts";
@@ -320,9 +321,8 @@ export class Painter {
       this.#thread(path, hex, light * ring.light * (lit || rest), lit);
       this.#pour(path, hex, light * ring.light, loud);
     }
-    const last = spots(song).at(-1), steps = last ? last.start + last.section.bars * STEPS_PER_BAR : 0;
-    const now = moment.playing && moment.whole && steps
-      ? { turn: moment.position / steps % 1, loud: most * song.level }
+    const now = moment.playing && moment.turn !== null
+      ? { turn: moment.turn, loud: most * song.level }
       : null;
     main(this.#pen, middle, out, moment.heard, now, light);
   }
@@ -461,10 +461,9 @@ export class Painter {
   /** The core's wires stay in the sky. They'd only cross what you're working on from its corner. */
   #visitWires(frame: Frame, rest: number) {
     const { song, look, layout } = frame;
-    const to = layout.ring(CORE), sky = layout.orbits, last = spots(song).at(-1);
-    if (!to || !sky || !last || layout.docked === 1) return;
-    const total = last.start / STEPS_PER_BAR + last.section.bars;
-    for (const { index, start, section } of spots(song)) {
+    const to = layout.ring(CORE), sky = layout.orbits, total = lengthOf(song);
+    if (!to || !sky || !total || layout.docked === 1) return;
+    for (const { index, start, steps, section } of spots(song)) {
       const from = layout.ring(section.id);
       if (!from) continue;
       const near = Math.max(layout.holding(CORE), layout.holding(section.id));
@@ -472,7 +471,7 @@ export class Painter {
       const light = Math.min(from.light, to.light) * mix(rest * 0.75, 1, mine) * (1 - layout.docked);
       const out = sky.of.track(section.id, CORE) * sky.scale;
       // Each time it's heard has its own place on the song's rim.
-      const rim = { ...on(to, (start / STEPS_PER_BAR + section.bars / 2) / total, 1), r: 0 };
+      const rim = { ...on(to, (start + steps / 2) / total, 1), r: 0 };
       const path = blend(round(from, rim, sky.middle, out, 20 * sky.scale), across(from, to), ease(near));
       this.#thread(path, colour(song, section), light, mine);
       const bright = Math.min(from.light, to.light) * (1 - layout.docked);
@@ -588,7 +587,7 @@ export class Painter {
 
   /** A shape has nothing to strike, so what travels is how high it is. */
   #flow({ song }: Frame, path: readonly Point[], shape: Shape, head: number, light: number) {
-    const turn = cycle(song, shape), flight = HOP * song.tempo * STEPS_PER_BEAT / 60;
+    const turn = cycle(song, shape), flight = hopOf(song);
     for (let step = Math.floor(head); step > head - flight; step--) {
       const t = (head - step) / flight, height = levelAt(shape, (step + turn) % turn);
       this.#pen.glow(along(path, t), 5 + 6 * height, colour(song, shape), light * (1 - t) * height);
@@ -1282,9 +1281,7 @@ export class Painter {
       }
     }
     const visit = look.near === thing.id && look.visit !== null ? song.visits[look.visit] : undefined;
-    const now = moment.playing && moment.whole
-      ? song.visits[spots(song).findLast((spot) => spot.start <= moment.position)?.index ?? 0]
-      : undefined;
+    const now = moment.playing ? moment.spot?.visit : undefined;
     thing.parts.forEach((written, index) => {
       // The ring you're at shows what you'd change, and the others show what you hear.
       const part = partOn(written, look.near === thing.id ? visit : head !== undefined ? now : undefined);
@@ -1383,16 +1380,15 @@ export class Painter {
   #core(frame: Frame, ring: Ring) {
     const { song, look, moment } = frame;
     const open = detail(ring.r);
-    const total = song.visits.reduce((sum, visit) => sum + get(song, visit.section, "section").bars, 0);
+    const total = lengthOf(song), bars = total / STEPS_PER_BAR;
     const lit = look.hover === CORE || look.join?.onto === CORE;
-    this.#pen.plate(ring, "#f3e7c9", open, lit, moment.playing && moment.whole);
+    this.#pen.plate(ring, "#f3e7c9", open, lit, moment.playing && moment.turn !== null);
     const all = spots(song);
-    const here = moment.whole ? all.findLast((spot) => spot.start <= moment.position) : undefined;
-    for (const { index, start, section } of all) {
-      const from = start / STEPS_PER_BAR / total, to = from + section.bars / total;
+    for (const { index, start, steps, section, visit } of all) {
+      const from = start / total, to = from + steps / total;
       const gap = all.length > 1 ? Math.min(mix(0.012, 0.005, open), (to - from) / 6) : 0;
       const hex = colour(song, section);
-      const live = moment.playing && here?.index === index;
+      const live = moment.playing && moment.spot?.index === index;
       const chosen = open > 0.5 && look.near === CORE && look.item === index;
       this.#pen.wedge(
         ring,
@@ -1403,11 +1399,10 @@ export class Painter {
         sheer(live ? LIVE : hex, chosen ? 0.34 : live ? 0.24 : mix(0.3, 0.15, open)),
       );
       if (open > 0.3) {
-        const visit = song.visits[index]!;
         section.parts.forEach((written, i) => {
           const part = partOn(written, visit);
           const out = mix(0.91, 0.5, (i + 0.5) / section.parts.length);
-          const steps = section.bars * STEPS_PER_BAR, first = from + gap * 2.4, last = to - gap * 2.4;
+          const first = from + gap * 2.4, last = to - gap * 2.4;
           for (const passage of passages(song, section, part)) {
             if (!passage.plays) continue;
             this.#pen.arc(
@@ -1430,11 +1425,10 @@ export class Painter {
         );
       }
     }
-    if (total && moment.whole) {
-      const turn = moment.position / (total * STEPS_PER_BAR) % 1;
-      if (moment.playing || moment.position > 0) this.#pen.hand(ring, turn, open);
+    if (moment.spot && moment.turn !== null && (moment.playing || moment.turn > 0)) {
+      this.#pen.hand(ring, moment.turn, open);
     }
-    this.#pen.hub(ring, "#f3e7c9", open, song.name, `${total} ${total === 1 ? "bar" : "bars"}`);
+    this.#pen.hub(ring, "#f3e7c9", open, song.name, `${bars} ${bars === 1 ? "bar" : "bars"}`);
     if (open < 0.4) {
       this.#pen.text(
         "Core",

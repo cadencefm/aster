@@ -21,7 +21,7 @@ import {
 } from "../web/song/edit.ts";
 import { firstLight } from "../web/song/example.ts";
 import { read, write } from "../web/song/file.ts";
-import { find, get, type Id, isMaterial, limits, playedBy, type Song } from "../web/song/model.ts";
+import { find, get, type Id, isMaterial, limits, playedBy, sections, type Song } from "../web/song/model.ts";
 
 const ways: readonly Way[] = ["up", "right", "down", "left"];
 const apart = (a: Ring, b: Ring) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -237,6 +237,15 @@ Deno.test("a new melody or bass follows the chords its section is built on", () 
   const [sung] = tunes[0]!, { parts } = get(sung, made.id, "section");
   const alone = removePart(sung, made.id, parts.find((part) => playedBy(part).includes(chords.id))!.id);
   assert.deepEqual(follows(alone).map(([, on]) => on), [chords.id, chords.id]);
+});
+
+Deno.test("what comes after a section the song never goes to comes last", () => {
+  const song = firstLight(), { id } = sections(song)[0]!;
+  const gone = { ...song, visits: song.visits.filter(({ section }) => section !== id) };
+  for (const made of [andThen(gone, id), andThenEmpty(gone, id)]) {
+    assert.deepEqual(made.song.visits.slice(0, -1), gone.visits);
+    assert.equal(made.song.visits.at(-1)!.section, made.id);
+  }
 });
 
 Deno.test("a part can have a copy of its own, and the original stays as it was everywhere else", () => {

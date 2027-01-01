@@ -22,6 +22,7 @@ import {
   soundOf,
 } from "./model.ts";
 import { add, addStrip, copyIn, type Made, prune, put } from "./things.ts";
+import { spotsOf } from "./visits.ts";
 
 type Kind = Effect["kind"];
 type Like<K extends Kind> = Omit<Extract<Effect, { kind: K }>, "id">;
@@ -121,10 +122,9 @@ function placesWhere(song: Song, is: (part: Part) => boolean): At[] {
   return sections(song).flatMap(({ id: section, parts }) =>
     parts.flatMap((written): At[] => {
       const part = written.id;
-      const visits = song.visits.flatMap((visit, index) => {
+      const visits = spotsOf(song, section).flatMap(({ index, visit }) => {
         const { through, stretches } = visit.changes[part] ?? {};
-        const own = visit.section === section && (through || stretches);
-        return own && is(partOn(written, visit)) ? [{ section, part, visit: index }] : [];
+        return (through || stretches) && is(partOn(written, visit)) ? [{ section, part, visit: index }] : [];
       });
       return [...(is(written) ? [{ section, part }] : []), ...visits];
     })

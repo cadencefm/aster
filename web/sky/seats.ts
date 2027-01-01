@@ -2,7 +2,6 @@
 import {
   CORE,
   find,
-  get,
   type Id,
   isEffect,
   kept,
@@ -15,6 +14,7 @@ import {
 } from "../song/model.ts";
 import { alongOne, goingThrough } from "../song/effects.ts";
 import { strips } from "../song/mixing.ts";
+import { lengthOf, spots } from "../song/visits.ts";
 import { type Point, TAU } from "./ring.ts";
 
 /** Everything directly wired to a thing, and everything it keeps to itself. */
@@ -117,14 +117,10 @@ function towards(from: Point, to: Point): number {
 
 /** Sections sit beside the first place the song uses them. */
 export function firstHeard(song: Song): Map<Id, number> {
-  const angles = new Map<Id, number>();
-  const bars = song.visits.map((visit) => get(song, visit.section, "section").bars);
-  const all = bars.reduce((sum, each) => sum + each, 0);
-  let start = 0;
-  song.visits.forEach((visit, i) => {
-    if (!angles.has(visit.section)) angles.set(visit.section, (start + bars[i]! / 2) / all * TAU);
-    start += bars[i]!;
-  });
+  const angles = new Map<Id, number>(), all = lengthOf(song);
+  for (const { section: { id }, start, steps } of spots(song)) {
+    if (!angles.has(id)) angles.set(id, (start + steps / 2) / all * TAU);
+  }
   return angles;
 }
 

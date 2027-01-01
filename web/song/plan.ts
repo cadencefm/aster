@@ -24,14 +24,16 @@ import {
   shapesOn,
   type Song,
   soundOf,
+  speedOf,
   STEPS_PER_BAR,
   type Visit,
 } from "./model.ts";
 import { chordTones } from "./pitch.ts";
 import { byItself, course, oncePlayed, type Playing } from "./playing.ts";
 import { dialOf, levelAt } from "./shape.ts";
-import { byTime, cycle, partStrikes, passages, type Strike, strikes, visitsTo } from "./strikes.ts";
+import { byTime, cycle, partStrikes, passages, type Strike, strikes } from "./strikes.ts";
 import { heardAt, swingOf } from "./swing.ts";
+import { spotsOf } from "./visits.ts";
 
 interface Track {
   /** Stays the same between edits. Visits with the same mix share a track, so its effects carry on between them. */
@@ -114,7 +116,8 @@ interface Ear {
 
 export interface Plan {
   readonly steps: number;
-  readonly tempo: number;
+  /** How many steps go by in a second. */
+  readonly speed: number;
   readonly level: number;
   readonly lanes: readonly Lane[];
   readonly tracks: readonly Track[];
@@ -169,7 +172,7 @@ export const busiest = once((song: Song): number => {
 const running = once((song: Song): number => {
   const tracks = new Map<string, number>();
   for (const section of sections(song)) {
-    for (const visit of [undefined, ...visitsTo(song, section)]) {
+    for (const visit of [undefined, ...spotsOf(song, section.id).map(({ visit }) => visit)]) {
       for (const written of section.parts) {
         const part = partOn(written, visit), count = part.through.length;
         const sounds = count ? playedBy(part).map((id) => find(song, id)!).filter(isPlayed) : [];
@@ -305,7 +308,6 @@ export const plan = oncePlayed((song, playing): Plan => {
   };
   for (const { section, start, visit } of sections) lay(section, start, visit);
   for (const { material, through } of materials) layAlone(material, steps, through);
-  const { tempo, level } = song;
   // On the way to a return, all that's heard is what goes there.
   const mixed = lanes(song).map((lane) =>
     heard?.has(lane.id) && lane.id !== alone!.id
@@ -314,8 +316,8 @@ export const plan = oncePlayed((song, playing): Plan => {
   );
   return {
     steps,
-    tempo,
-    level,
+    speed: speedOf(song),
+    level: song.level,
     lanes: mixed,
     tracks,
     cues: loudest(cues.sort(byTime), tracks),

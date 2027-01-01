@@ -360,6 +360,9 @@ export function clamp(value: number, low: number, high: number): number {
   return Math.min(high, Math.max(low, value));
 }
 
+/** How many steps go by in a second. */
+export const speedOf = ({ tempo }: Pick<Song, "tempo">): number => tempo * STEPS_PER_BEAT / 60;
+
 /** A song never changes, so what's worked out from one, or from part of one, is kept with it. */
 export function once<From extends object, T>(work: (from: From) => T): (from: From) => T {
   const known = new WeakMap<From, { readonly found: T }>();

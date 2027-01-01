@@ -34,6 +34,7 @@ import { glass, halo, kit, round } from "./sounds.ts";
 import { usual } from "./ways.ts";
 import { stretched } from "./shape.ts";
 import { add, copyIn, fresh, type Made, prune, put, unnumbered } from "./things.ts";
+import { spotsOf } from "./visits.ts";
 
 export { type Made, rename, title } from "./things.ts";
 
@@ -284,18 +285,19 @@ export function visit(song: Song, section: Id, index: number): Song {
   return { ...song, visits: song.visits.toSpliced(index, 0, { id, section, changes: {} }) };
 }
 
-/** Where the song goes after the last time it plays a section. */
-const after = (song: Song, section: Id) => song.visits.findLastIndex((each) => each.section === section) + 1;
+/** Which visit comes after the last one to a section. If the song never goes there, that's a new one at the end. */
+export const visitAfter = (song: Song, section: Id): number =>
+  (spotsOf(song, section).at(-1)?.index ?? song.visits.length - 1) + 1;
 
 /** A new section that begins with the same parts, for the song to move on to. */
 export function andThen(song: Song, section: Id): Made {
   const made = another(song, section);
-  return { song: visit(made.song, made.id, after(song, section)), id: made.id };
+  return { song: visit(made.song, made.id, visitAfter(song, section)), id: made.id };
 }
 
 /** A new section as long as this one with nothing in it yet, for the song to move on to. */
 export function andThenEmpty(song: Song, section: Id): Made {
-  return sectionAt(song, after(song, section), get(song, section, "section").bars);
+  return sectionAt(song, visitAfter(song, section), get(song, section, "section").bars);
 }
 
 export function moveVisit(song: Song, from: number, to: number): Song {

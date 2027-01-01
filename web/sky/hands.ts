@@ -33,7 +33,6 @@ import {
   sectionOn,
   type Shape,
   type Song,
-  STEPS_PER_BAR,
   STEPS_PER_BEAT,
   stretchAt,
   type Strip,
@@ -45,7 +44,8 @@ import { changeMaking } from "../song/making.ts";
 import { changeStrip, sendTo } from "../song/mixing.ts";
 import { drawTo, moveCorner, removeCorner, settle } from "../song/shape.ts";
 import { chordTones, pitch } from "../song/pitch.ts";
-import { chordAt, chordSteps, cycle, spots, type Strike, strikes } from "../song/strikes.ts";
+import { chordAt, chordSteps, cycle, type Strike, strikes } from "../song/strikes.ts";
+import { lengthOf, spotAt, spots } from "../song/visits.ts";
 import {
   carried,
   choose,
@@ -1177,11 +1177,10 @@ export class Hands {
 
   #core(draft: Draft, ring: Ring, from: Point): Gesture {
     const { look, player } = this.#desk, { from: kept } = draft, all = spots(kept);
-    const total = all.reduce((sum, spot) => sum + spot.section.bars, 0);
+    const steps = lengthOf(kept);
     const spot = where(ring, from);
     if (spot.out < HUB) return { move: () => {}, end: () => {} };
-    const find = (turn: number) =>
-      all.findLast((each) => each.start / STEPS_PER_BAR / total <= turn)?.index ?? 0;
+    const find = (turn: number) => spotAt(kept, turn * steps)?.index ?? 0;
     const start = find(spot.turn);
     let now = start, dragged = false;
     look.item = start;

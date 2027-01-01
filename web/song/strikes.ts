@@ -207,26 +207,3 @@ export function partStrikes(song: Song, section: Section, part: Part): readonly 
   known.set(key, all);
   return all;
 }
-
-interface Spot {
-  readonly index: number;
-  readonly start: number;
-  readonly section: Section;
-}
-
-/** Each visit with the step it starts on. */
-export const spots = once((song: Song): readonly Spot[] => {
-  let start = 0;
-  return song.visits.map((visit, index) => {
-    const section = get(song, visit.section, "section");
-    const spot = { index, start, section };
-    start += section.bars * STEPS_PER_BAR;
-    return spot;
-  });
-});
-
-export function spotAt(song: Song, step: number): Spot | undefined {
-  return spots(song).findLast((spot) => spot.start <= step);
-}
-
-export const visitsTo = (song: Song, { id }: Section) => song.visits.filter(({ section }) => section === id);

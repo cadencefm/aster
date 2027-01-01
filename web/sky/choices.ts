@@ -1,6 +1,7 @@
 // What the compass offers: something to do straight away, or rings to choose from.
 import type { Choice, Option } from "../desk.ts";
 import { find, type Id, type Song, type Thing } from "../song/model.ts";
+import { spots } from "../song/visits.ts";
 import { heardIn } from "../song/ways.ts";
 import { MANY, type Way } from "./fan.ts";
 
@@ -25,7 +26,7 @@ export function rings(makes: readonly (() => Choice)[]): Choice[] {
 function visitsOf(song: Song, id: Id): number[] {
   const inside = new Set(heardIn(song, id).map((section) => section.id));
   if (find(song, id)?.kind === "section") inside.add(id);
-  return song.visits.flatMap(({ section }, i) => inside.has(section) ? [i] : []);
+  return spots(song).flatMap(({ section, index }) => inside.has(section.id) ? [index] : []);
 }
 
 /**

@@ -212,7 +212,7 @@ class Bus {
 
 const still: Plan = {
   steps: 16,
-  tempo: 120,
+  speed: 8,
   level: 0.8,
   lanes: [],
   tracks: [],
@@ -271,7 +271,7 @@ export class Engine {
     );
     this.#around = {
       rate,
-      step: rate * 60 / (still.tempo * 4),
+      step: rate / still.speed,
       lifts: this.#lifts,
       hear: (sound) => {
         const ear = this.#ears.find((each) => each.by === sound);
@@ -374,7 +374,7 @@ export class Engine {
   }
 
   #change(plan: Plan, ending: Ending): void {
-    this.#around.step = this.#rate * 60 / (plan.tempo * 4);
+    this.#around.step = this.#rate / plan.speed;
     this.#presses = plan.compressors.map((id) =>
       this.#presses.find((each) => each.id === id) ?? new Press(id)
     );
@@ -403,7 +403,7 @@ export class Engine {
     for (const channel of gone) channel.key = "";
     this.#tracks = tracks;
     this.#channels = [...used, ...gone];
-    const tempo = plan.tempo !== this.#plan.tempo;
+    const newSpeed = plan.speed !== this.#plan.speed;
     this.#plan = plan;
     this.#levels = levelsOf(plan);
     // In a shorter song the place comes round. Less than a sample past the end is only rounding, and it's about
@@ -415,7 +415,7 @@ export class Engine {
     const places = this.#places(notes, plan);
     for (const note of notes) {
       const place = places.get(note);
-      if (place) this.#settle(note, place, tempo);
+      if (place) this.#settle(note, place, newSpeed);
       // You're trying one thing after another. What the song still has goes on.
       else if (ending === "cut") this.#end(note);
       else note.voice.release();
@@ -508,8 +508,8 @@ export class Engine {
     this.#cursor = this.#next();
   }
   /** Go on with a note as a new plan has it. If that changes when it ends, hold it for as long as is left. */
-  #settle(note: Note, { cue, began }: Place, tempo: boolean): void {
-    const moved = tempo || began !== note.began || cue.length !== note.cue!.length;
+  #settle(note: Note, { cue, began }: Place, newSpeed: boolean): void {
+    const moved = newSpeed || began !== note.began || cue.length !== note.cue!.length;
     note.cue = cue;
     note.began = began;
     if (moved) note.voice.hold((began + cue.length - this.position) * this.#around.step);
@@ -583,7 +583,7 @@ export class Engine {
   /** Start what is due now, and say how far to render before the next change. */
   #until(most: number): number {
     if (!this.playing || this.#plan.steps <= 0) return most;
-    const perSample = this.#plan.tempo * 4 / 60 / this.#rate;
+    const perSample = 1 / this.#around.step;
     const { cues, tracks, steps } = this.#plan;
     if (this.position >= steps - perSample / 2) {
       if (!this.#loop) {

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { firstLight } from "../web/song/example.ts";
 import { changePart, removePart, resize, visit } from "../web/song/edit.ts";
 import { addEffect, characters } from "../web/song/effects.ts";
-import { find, get, playedBy, type Song } from "../web/song/model.ts";
+import { find, get, playedBy, type Song, speedOf } from "../web/song/model.ts";
 import { kits, type Patch, type Stage } from "../web/song/patch.ts";
 import { strips } from "../web/song/mixing.ts";
 import { type Plan, plan } from "../web/song/plan.ts";
@@ -16,7 +16,7 @@ import { same } from "./recordings.ts";
 import { begin, follow } from "./commands.ts";
 
 const rate = 48000;
-const perStep = (song: Song) => rate * 60 / (song.tempo * 4);
+const perStep = (song: Song) => rate / speedOf(song);
 
 function render(engine: Engine, frames: number, block = 128): { left: Float32Array; right: Float32Array } {
   const left = new Float32Array(frames), right = new Float32Array(frames);
@@ -42,7 +42,7 @@ function touching(patch: Patch, pitch: number, seconds: number): Engine {
     { do: "tune", kits: { s: [patch] } },
     follow({
       steps: 16,
-      tempo: 120,
+      speed: 8,
       level: 1,
       lanes: [{ ...out, level: 0.7 }],
       tracks: [],
@@ -239,7 +239,7 @@ Deno.test("a note that's sounding ends where the song says it does now", () => {
   assert.deepEqual(sounds(long, notes(short), 4, [5, 9]), [true, false]);
   assert.deepEqual(sounds(long, notes(short), 4, [5, 9], { rings: true }), [true, true], "rings by itself");
   // At half the speed, what's left of it lasts twice as long.
-  assert.deepEqual(sounds(long, { tempo: 60 }, 8, [18, 22]), [true, false], "slower");
+  assert.deepEqual(sounds(long, { speed: 4 }, 8, [18, 22]), [true, false], "slower");
 });
 
 /** How many notes are sounding at each of these steps, while the song changes on the way. */
@@ -459,7 +459,7 @@ Deno.test("no starting sound clicks, drifts off centre or gets stuck", () => {
 
 Deno.test("a note that makes room for another fades from where it was", () => {
   // Sixty-four slow notes fill every voice, and the next one starts part of the way through a block.
-  const engine = new Engine(rate), tempo = 120, step = rate * 60 / (tempo * 4), late = 7 + 77 / step;
+  const engine = new Engine(rate), tempo = 120, step = rate / speedOf({ tempo }), late = 7 + 77 / step;
   const cue = (at: number, pitch: number) => ({
     at,
     length: 64,
@@ -482,7 +482,7 @@ Deno.test("a note that makes room for another fades from where it was", () => {
   const track = { key: "a", visits: ["a"], sound: "s", out: 0, level: 1, through: [] };
   engine.send(...begin({ s: [soft] }, {
     steps: 64,
-    tempo,
+    speed: speedOf({ tempo }),
     level: 1,
     lanes: [out],
     tracks: [track],
@@ -521,7 +521,7 @@ interface Held {
 function onePart(notes: readonly Held[], tempo = 120): Plan {
   return {
     steps: 64,
-    tempo,
+    speed: speedOf({ tempo }),
     level: 1,
     lanes: [out],
     tracks: [{ key: "a", visits: ["a"], sound: "s", out: 0, level: 1, through: [] }],
@@ -612,7 +612,7 @@ Deno.test("sending the song again before any sample never loses or repeats a not
   for (const loop of [true, false]) {
     for (const tempo of [71, 120, 133.7, 158]) {
       const sent = { ...onePart(notes, tempo), steps: 4.57 };
-      const frames = Math.round(rate * 60 / (tempo * 4) * 11);
+      const frames = Math.round(rate / speedOf({ tempo }) * 11);
       const [steady, busy] = [new Engine(rate), new Engine(rate)];
       for (const engine of [steady, busy]) engine.send(...begin(kits, sent, { loop }));
       const left = new Float32Array(frames), right = new Float32Array(frames);
@@ -646,7 +646,7 @@ Deno.test("making the song shorter just as a note is due doesn't lose that note"
     const short = { ...onePart(turn, tempo), steps };
     const twice = [...turn, ...turn.map((note) => ({ ...note, at: note.at + steps }))];
     const long = { ...onePart(twice, tempo), steps: steps * 2 };
-    const perStep = rate * 60 / (tempo * 4);
+    const perStep = rate / speedOf({ tempo });
     for (const { at } of turn) {
       for (const off of [-1, 0, 1]) {
         const engine = new Engine(rate), until = Math.round((steps + at) * perStep) + off;
@@ -666,7 +666,7 @@ Deno.test("slowing right down just as the song comes round doesn't lose its firs
   const kits = { s: [pure(0.001, 0.01)] };
   // Enough tempos that in some of them the end falls just before a sample, and in some just after.
   for (let tempo = 200; tempo < 300; tempo += 7.3) {
-    const perStep = rate * 60 / (tempo * 4);
+    const perStep = rate / speedOf({ tempo });
     for (const off of [-1, 0, 1]) {
       const engine = new Engine(rate);
       engine.send(...begin(kits, { ...onePart(notes, tempo), steps }));
