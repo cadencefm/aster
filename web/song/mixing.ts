@@ -41,14 +41,13 @@ export function stripFor(song: Song, sound: Id): Strip | undefined {
 
 /** The strip one drum of a kit comes out on: its own, or the one for the whole kit. */
 export function stripOf(song: Song, sound: Id, piece: number): Strip | undefined {
-  const drum = drumOf(song, sound, piece);
-  return drum === undefined ? undefined : stripFor(song, drum) ?? stripFor(song, sound);
+  return stripFor(song, drumOf(song, sound, piece)) ?? stripFor(song, sound);
 }
 
-/** The sound of one drum, if its kit has that many. A beat can come from a bigger kit. A sound by itself is its own. */
-export function drumOf(song: Song, sound: Id, piece: number): Id | undefined {
+/** The sound of one drum in a kit. A sound by itself is its own. */
+export function drumOf(song: Song, sound: Id, piece: number): Id {
   const thing = find(song, sound);
-  return thing?.kind === "kit" ? thing.sounds[piece] : sound;
+  return thing?.kind === "kit" ? thing.sounds[piece]! : sound;
 }
 
 /** Where you'd hear a sound that may be inside others: on the strip of the nearest one that has one. */
@@ -68,18 +67,12 @@ export function returns(song: Song): readonly Strip[] {
   return strips(song).filter((strip) => !strip.hears.length);
 }
 
-/** Every melody, beat or set of chords that comes out on a strip. A return has whatever is sent to it. */
+/** Every melody, beat or set of chords that comes out on a strip. A return has whatever is on its way there. */
 export function heardOn(song: Song, id: Id): Id[] {
-  const { hears } = get(song, id, "strip");
-  if (!hears.length) {
-    return [
-      ...new Set(
-        strips(song).filter(({ sends }) => sends.some(({ to }) => to === id))
-          .flatMap((strip) => heardOn(song, strip.id)),
-      ),
-    ];
-  }
-  const sounds = new Set(hears);
+  const { hears } = get(song, id, "strip"), on = onlyThrough(song, id);
+  const sounds = new Set(
+    hears.length ? hears : strips(song).filter((each) => on.has(each.id)).flatMap((each) => each.hears),
+  );
   return song.things.filter(isPlayed).filter((thing) => {
     const sound = find(song, soundOf(song, thing))!;
     return sounds.has(sound.id) || sound.kind === "kit" && sound.sounds.some((drum) => sounds.has(drum));

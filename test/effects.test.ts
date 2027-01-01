@@ -1,3 +1,4 @@
+import { put } from "../web/song/things.ts";
 import assert from "node:assert/strict";
 import { Layout } from "../web/sky/layout.ts";
 import { neighbours } from "../web/sky/seats.ts";
@@ -38,6 +39,7 @@ import {
   type Id,
   keepers,
   limits,
+  type Part,
   type Song,
 } from "../web/song/model.ts";
 import { type Kits, kits, type Stage } from "../web/song/patch.ts";
@@ -332,6 +334,63 @@ Deno.test("a bad number costs one part a moment, and nothing else notices", () =
     return levels(engine);
   });
   assert.deepEqual(together, alone);
+});
+
+Deno.test("sound turned up past what numbers can hold is never heard, and the rest plays on", () => {
+  const plain = pair([], true), [one, two] = plain.lanes, huge = 1e42;
+  const squeeze = (gain: number): Effect => (
+    { kind: "compressor", id: "loud", name: "Loud", over: 0, ratio: 1, attack: 0.01, release: 0.1, gain }
+  );
+  // Turned up on its own strip, for everything, or by what it's sent to, where a drive would remember it.
+  const ways: ((side: number, up: boolean) => Plan)[] = [
+    (side, up) => ({ ...plain, lanes: [{ ...one!, side, level: up ? huge : 1 }, two!] }),
+    (side, up) => ({ ...plain, lanes: [{ ...one!, side }, { ...two!, side }], level: up ? huge : 1 }),
+    (side, up) => ({
+      ...plain,
+      lanes: [
+        { ...one!, side, direct: false, sends: [{ to: 2, level: 1, dial: "s" }] },
+        two!,
+        { ...two!, id: "back", through: [squeeze(up ? 900 : 0), warm] },
+      ],
+    }),
+  ];
+  for (const [i, way] of ways.entries()) {
+    for (const side of [-1, 0, 1]) {
+      const said = `${i} on ${side}`,
+        [turned, left] = [true, false].map((ever) => {
+          const engine = new Engine(rate);
+          const play = (up: boolean) => {
+            engine.send(follow(way(side, up && ever)));
+            render(engine, 9600);
+            engine.meters();
+            const heard = render(engine, 9600), { loud, left, right } = engine.meters();
+            assert.ok([...heard, ...loud, left, right].every(Number.isFinite), said);
+            return { heard: heard.some((each) => Math.abs(each) > 0.01), loud: [...loud] };
+          };
+          engine.send(...begin(held, way(side, false)));
+          const during = play(true);
+          play(false);
+          // It glides all the way back down, like any other level.
+          render(engine, 2 * rate);
+          return { during, after: play(false) };
+        });
+      if (i !== 1) assert.ok(turned!.during.heard, `${said} took the other strip with it`);
+      turned!.after.loud.forEach((loud, n) => {
+        assert.ok(Math.abs(loud - left!.after.loud[n]!) < 0.001, `${said} came back at ${loud}`);
+      });
+    }
+  }
+});
+
+Deno.test("by itself, something goes through what it does in the first part that plays it", () => {
+  const { song, tune, section } = start(), [at] = wherePlayed(song, tune);
+  const made = addEffect(song, [at!]), whole = get(made.song, section, "section");
+  const part = whole.parts.find(({ through }) => through.length)!;
+  const through = (parts: readonly Part[]) =>
+    plan(put(made.song, { ...whole, parts }), tune).tracks.map(({ through }) => through.map(({ id }) => id));
+  const plainly = { ...part, id: "plainly", through: [] };
+  assert.deepEqual(through([part, plainly]), [[made.id]]);
+  assert.deepEqual(through([plainly, part]), [[]]);
 });
 
 Deno.test("putting a drive on, moving it and taking it off while you listen never clicks", () => {

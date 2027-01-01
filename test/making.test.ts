@@ -18,7 +18,18 @@ import {
   takeApart,
   unshare,
 } from "../web/song/making.ts";
-import { find, get, type Id, keepers, kept, runsIn, type Song, soundsOf, users } from "../web/song/model.ts";
+import {
+  find,
+  get,
+  type Id,
+  keepers,
+  kept,
+  runsIn,
+  type Song,
+  soundsOf,
+  type Thing,
+  users,
+} from "../web/song/model.ts";
 import { patchOf, STAGES } from "../web/song/patch.ts";
 import { glass, halo, round } from "../web/song/sounds.ts";
 
@@ -163,6 +174,30 @@ Deno.test("a file with a sound that can't run says why", () => {
     damage((first) => first("sound").hears = [{ of: first("sound").id, level: 0.5 }]),
     /made from itself/,
   );
+});
+
+Deno.test("a file can't ask for a sound or a wave that's more than a note can run", () => {
+  const { song, bell } = two(), sound = get(song, bell, "sound");
+  const wave: Thing = { kind: "wave", id: "plain", name: "Plain", shape: "sine", ratio: 1, cents: 0 };
+  const opens = (things: readonly Thing[]) => () =>
+    read(JSON.stringify({ format: "aster", ...song, things }));
+  const many = /more than 32 stages/;
+  // Each sound runs both of the next two, so the first would run more than anything could count.
+  const last = 80,
+    deep = Array.from({ length: last }, (_, i): Thing => {
+      const next = i - i % 2 + 2, of = next < last ? [`deep${next}`, `deep${next + 1}`] : [wave.id];
+      return { ...sound, id: `deep${i}`, hears: of.map((of, n) => ({ of, level: 0.5 + n / 4 + i % 2 / 8 })) };
+    });
+  assert.throws(opens([...song.things, wave, ...deep]), many);
+  // Nothing plays these waves, and their rings still show what shakes them.
+  const shaken = (count: number) =>
+    Array.from({ length: count }, (_, i): Thing => ({
+      ...wave,
+      id: `shaken${i}`,
+      ...(i + 1 < count ? { shake: { by: `shaken${i + 1}`, depth: 1 } } : {}),
+    }));
+  assert.throws(opens([...song.things, ...shaken(STAGES + 1)]), many);
+  opens([...song.things, ...shaken(STAGES)])();
 });
 
 Deno.test("a sound can be a layer in others, and each of them runs it once", () => {

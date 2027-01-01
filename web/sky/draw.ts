@@ -12,6 +12,7 @@ import {
   isEffect,
   isMaterial,
   isPlayed,
+  joined,
   type Material,
   once,
   partOn,
@@ -266,7 +267,7 @@ export class Painter {
       // Lights go from what uses a thing out to the thing, whichever end the wire is written from.
       const outward = wire.verb === "plays";
       const [user, used] = outward ? [wire.from, wire.to] : [wire.to, wire.from];
-      for (const trigger of this.#set.get(`${user} ${used}`) ?? []) {
+      for (const trigger of this.#set.get(joined(user, used)) ?? []) {
         this.#light(frame, outward ? path : path.toReversed(), trigger, light);
       }
     }
@@ -550,7 +551,7 @@ export class Painter {
   #sort(triggers: readonly Trigger[]) {
     this.#set.clear();
     for (const trigger of triggers) {
-      const key = trigger.from === null ? `${trigger.visit}` : `${trigger.from} ${trigger.to}`;
+      const key = trigger.from === null ? `${trigger.visit}` : joined(trigger.from, trigger.to);
       const others = this.#set.get(key);
       if (others) others.push(trigger);
       else this.#set.set(key, [trigger]);
