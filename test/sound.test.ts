@@ -3,7 +3,7 @@ import { firstLight } from "../web/song/example.ts";
 import { changePart, removePart, resize, visit } from "../web/song/edit.ts";
 import { addEffect, characters } from "../web/song/effects.ts";
 import { find, get, playedBy, type Song } from "../web/song/model.ts";
-import type { Patch } from "../web/song/patch.ts";
+import type { Patch, Stage } from "../web/song/patch.ts";
 import { strips } from "../web/song/mixing.ts";
 import { type Plan, plan, replayed } from "../web/song/play.ts";
 import { kit, presets } from "../web/song/sounds.ts";
@@ -348,12 +348,38 @@ Deno.test("a chord sounds whole however many notes are already held", () => {
   for (const pitch of chord) assert.ok(Math.abs(among(pitch, 8) - alone(pitch, 8)) < 1, `${pitch} is there`);
 });
 
+/** A sine that starts at once, with something inside it that takes half a second. */
+const within = (slow: Stage[]): Patch => ({
+  of: "s",
+  rings: false,
+  stages: [
+    { kind: "envelope", rise: 0.005, fall: 1, hold: 1, tail: 0.1 },
+    { kind: "envelope", rise: 0.5, fall: 1, hold: 1, tail: 0.1 },
+    { kind: "wave", of: "w", shape: "sine", ratio: 1, cents: 0, level: 0.5 },
+    ...slow,
+    { kind: "level", hears: [3], by: 0, level: 0.02 },
+  ],
+});
+
 Deno.test("a chord that rises slowly isn't cut short by the next one", () => {
   const first = [64, 68, 71, 75, 78, 82], second = [66, 70, 73, 77, 80, 84];
   const notes = [...first.map((pitch) => ({ at: 8, pitch })), ...second.map((pitch) => ({ at: 9, pitch }))];
-  const alone = crowd(pure(0.5), notes), among = crowd(pure(0.5), [...many(64), ...notes]);
-  for (const { pitch } of notes) {
-    assert.ok(Math.abs(among(pitch, 9, 0.5) - alone(pitch, 9, 0.5)) < 1, `${pitch} is there`);
+  const sounds: [string, Patch][] = [
+    ["all of it rises slowly", pure(0.5)],
+    ["a sound inside it does", within([{ kind: "level", hears: [2], by: 1, level: 1 }])],
+    [
+      "a filter opens slowly",
+      within([{
+        ...{ kind: "filter", of: "f", pass: "low", cutoff: 500, peak: 0, track: 0, touch: 0, hears: [2] },
+        sweep: { by: 1, octaves: 3 },
+      }]),
+    ],
+  ];
+  for (const [which, patch] of sounds) {
+    const alone = crowd(patch, notes), among = crowd(patch, [...many(64), ...notes]);
+    for (const { pitch } of notes) {
+      assert.ok(Math.abs(among(pitch, 9, 0.5) - alone(pitch, 9, 0.5)) < 1, `${which}: ${pitch} is there`);
+    }
   }
 });
 
@@ -405,6 +431,44 @@ function chordsAlone(): { song: Song; section: string; part: string } {
 }
 const power = (samples: Float32Array) =>
   10 * Math.log10(samples.reduce((sum, value) => sum + value * value, 0) / samples.length + 1e-12);
+
+Deno.test("making the song shorter just as a note is due doesn't lose that note", () => {
+  const turn = Array.from({ length: 21 }, (_, i) => ({ at: i * 0.217, pitch: 50 + i, length: 0.1 }));
+  const kits = { s: [pure(0.001, 0.01)] }, steps = 4.57;
+  for (const tempo of [71, 120, 133.7]) {
+    const short = { ...onePart(turn, tempo), steps };
+    const twice = [...turn, ...turn.map((note) => ({ ...note, at: note.at + steps }))];
+    const long = { ...onePart(twice, tempo), steps: steps * 2 };
+    const perStep = rate * 60 / (tempo * 4);
+    for (const { at } of turn) {
+      for (const off of [-1, 0, 1]) {
+        const engine = new Engine(rate), until = Math.round((steps + at) * perStep) + off;
+        engine.send({ kits, plan: long, loop: true, play: 0 });
+        render(engine, until);
+        engine.send({ plan: short });
+        // Every note is short, so the next tenth of a step has this one in it or nothing at all.
+        const { left } = render(engine, Math.round(perStep * 0.1));
+        assert.ok(loudest(left) > 0.002, `the note at ${at}, at ${tempo}, ${off} from when it's due`);
+      }
+    }
+  }
+});
+
+Deno.test("slowing right down just as the song comes round doesn't lose its first note", () => {
+  const notes = [{ at: 0, pitch: 60, length: 0.1 }, { at: 2, pitch: 64, length: 0.1 }], steps = 4.57;
+  const kits = { s: [pure(0.001, 0.01)] };
+  // Enough tempos that in some of them the end falls just before a sample, and in some just after.
+  for (let tempo = 200; tempo < 300; tempo += 7.3) {
+    const perStep = rate * 60 / (tempo * 4);
+    for (const off of [-1, 0, 1]) {
+      const engine = new Engine(rate);
+      engine.send({ kits, plan: { ...onePart(notes, tempo), steps }, loop: true, play: 0 });
+      render(engine, Math.round(steps * perStep) + off);
+      engine.send({ plan: { ...onePart(notes, 40), steps } });
+      assert.ok(loudest(render(engine, 500).left) > 0.002, `at ${tempo}, ${off} from the end`);
+    }
+  }
+});
 
 Deno.test("silencing a part lets go of its whole chord, the way pausing does", () => {
   const { song, section, part } = chordsAlone();

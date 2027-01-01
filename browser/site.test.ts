@@ -273,8 +273,41 @@ Deno.test("a frame that goes wrong doesn't stop the ones after it, and you're to
     await page.until(`${said}.startsWith("The picture is stuck")`, "it to say so");
     assert.equal(await page.ask("window.reported.length"), 2);
     assert.ok(await page.ask(playing), "the music goes on");
+    // It says to try undo, so that has to be there, and so do the rest.
+    await pressing(page)("#play");
+    await page.until(`!${playing}`, "the button to say it stopped");
+    await page.key("Escape");
+    await page.key("w");
+    await page.until("!document.querySelector('#undo').disabled", "undo");
     await page.ask(spoil(0));
     await page.until("window.drawn > 5", "the picture to come back");
+  });
+});
+
+Deno.test("a sharp is heard as soon as you choose it, before the melody is in a section", async () => {
+  await visit(async (page) => {
+    await page.ask(`(() => {
+      window.heard = [];
+      const send = MessagePort.prototype.postMessage;
+      MessagePort.prototype.postMessage = function (message, ...rest) {
+        window.heard.push(...(message?.command?.touch?.pitches ?? []));
+        return send.call(this, message, ...rest);
+      };
+    })()`);
+    await page.key("w");
+    await page.until(`${song}?.things.some(({ kind }) => kind === "phrase")`, "a melody");
+    await new Promise((done) => setTimeout(done, 1500));
+    const { x, y } = await page.middle("#sky");
+    await page.press(x, y - 150);
+    await page.until("window.heard.length > 0", "the note");
+    // Press it again to choose it.
+    await page.press(x, y - 150);
+    await page.until("document.querySelectorAll('#chips button').length === 3", "something to choose for it");
+    const note = await page.ask("window.heard.at(-1)") as number;
+    await page.ask("window.heard.length = 0");
+    await pressing(page)("#chips button:last-child");
+    await page.until("window.heard.length > 0", "the sharp");
+    assert.deepEqual(await page.ask("window.heard"), [note + 1]);
   });
 });
 

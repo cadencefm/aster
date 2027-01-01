@@ -70,7 +70,7 @@ at it, so look at `connect` in `file.ts`, and at `movable` in `shape.ts` if a sh
   different.
 - Nothing in the sound is hidden. Every filter, effect or limit is a stage you can see and choose. Pausing
   lets tails ring. Only two things cut a sound short. Trying the next choice does, and so does a 65th note at
-  once, which takes the place of the quietest. The echo and the room still have
+  once, which takes the place of the one you'd miss least. The echo and the room still have
   [filters you can't see](https://github.com/cadencefm/aster/issues/57).
 - A knob stays where you put it. A shape that moves it is drawn as a live mark beside it, and what several
   shapes do to one thing adds together.

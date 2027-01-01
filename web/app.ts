@@ -723,6 +723,11 @@ class App implements Desk {
       this.#loudness.mark(position / player.steps % 1, player.steps, Math.max(player.left, player.right));
     }
     const sounding = player.playing ? heads(song, player.what, position) : { all: nowhere, struck: nowhere };
+    if (stale) this.#words(song);
+    this.#compass();
+    this.#transport(song, position);
+    const fading = this.#meter(seconds);
+    // The picture comes last, so if it goes wrong the buttons still say what's true.
     this.#painter.draw({
       song,
       look,
@@ -747,10 +752,6 @@ class App implements Desk {
         heard: this.#loudness.heard,
       },
     });
-    if (stale) this.#words(song);
-    this.#compass();
-    this.#transport(song, position);
-    const fading = this.#meter(seconds);
     return player.playing || !arrived || fading || this.#stale;
   }
 

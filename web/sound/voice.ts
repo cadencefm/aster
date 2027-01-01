@@ -75,9 +75,12 @@ export class Voice {
    * let go of for a tenth, because it's on its way out.
    */
   get worth(): number {
-    const { stages } = this.patch!, last = stages.at(-1)!;
-    const by = last.kind === "level" && stages[last.by]!.kind === "envelope" ? last.by * MEMORY : null;
-    const risen = by !== null && this.#memory[by + 1] === RISING ? this.#memory[by]! : 1;
+    let risen = 1;
+    // Any of them can be what's holding it back: how loud it is, a sound inside it, or a filter that opens.
+    this.patch!.stages.forEach(({ kind }, i) => {
+      if (kind !== "envelope" || this.#memory[i * MEMORY + 1] !== RISING) return;
+      risen = Math.min(risen, Math.max(this.#memory[i * MEMORY]!, SILENT));
+    });
     return this.#loudness / risen / (this.#gate > 0 ? 1 : 10);
   }
 

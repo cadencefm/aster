@@ -233,7 +233,7 @@ export class Engine {
   #loop = true;
   /** The next note to start. */
   #cursor = 0;
-  /** Every note before this step has had its turn. It's a little past the place, because notes start on the nearest sample. */
+  /** Every note before this step has had its turn. It's half a sample past the last one that started. */
   #done = 0;
   /** How many notes there have been. */
   #started = 0;
@@ -376,10 +376,14 @@ export class Engine {
       if (!wanted.has(voice.visit)) voice.release();
     }
     this.#plan = plan;
-    // Less than a sample past the end is only the last one being rounded, and it's about to end or start over.
-    const past = this.position - plan.steps, sample = 1 / this.#around.step;
-    if (plan.steps > 0 && past >= sample) this.#go(this.position % plan.steps);
-    else this.#cursor = this.#next();
+    // In a shorter song the place comes round, and so does what has had its turn. Less than a sample past the
+    // end is only rounding, and it's about to end or start over.
+    if (plan.steps > 0 && this.position - plan.steps >= 1 / this.#around.step) {
+      const turns = Math.floor(this.position / plan.steps) * plan.steps;
+      this.position -= turns;
+      this.#done -= turns;
+    }
+    this.#cursor = this.#next();
   }
 
   /**
