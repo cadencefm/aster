@@ -138,10 +138,11 @@ export class Layout {
     return { x: width / 2, y: (top + height - bottom) / 2 };
   }
 
-  /** Where the room between the bars starts and ends, going down. There's more of it when you aren't at a ring. */
-  get room(): { readonly top: number; readonly bottom: number } {
-    const { height, top, bottom, under } = this.#stage;
-    return { top, bottom: height - (this.#near === null ? under : bottom) };
+  /** The room there is between the bars, and what's beside it. There's more of it when you aren't at a ring. */
+  get room(): { readonly [edge in "left" | "right" | "top" | "bottom"]: number } {
+    const { width, height, top, bottom, under, side } = this.#stage, away = this.#near === null;
+    const beside = away ? 0 : side;
+    return { left: beside, right: width - beside, top, bottom: height - (away ? under : bottom) };
   }
 
   /** The room there is for the sky. However small the window, there's always some. */

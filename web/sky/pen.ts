@@ -11,6 +11,9 @@ export function sheer(hex: string, alpha: number): string {
   return hex + Math.round(between(alpha) * 255).toString(16).padStart(2, "0");
 }
 
+/** Where the name of something inside a ring goes. */
+const past = (ring: Ring, turn: number, out: number): Point => on(ring, turn, out + 23 / ring.r);
+
 export class Pen {
   readonly c: CanvasRenderingContext2D;
 
@@ -199,7 +202,20 @@ export class Pen {
     const at = on(ring, turn, out);
     this.disc(at, 7.5, sheer("#0b1020", alpha));
     this.circle(at, 7.5, sheer(hex, alpha), 2);
-    this.text(name, on(ring, turn, out + 23 / ring.r), sheer(INK, alpha * 0.86), 12, 600);
+    this.text(name, past(ring, turn, out), sheer(INK, alpha * 0.86), 12, 600);
+  }
+
+  /** Many of those. Each has its name for as long as that's clear of the ones before it. */
+  knobs(ring: Ring, all: readonly { turn: number; out: number; name: string; hex: string }[], alpha: number) {
+    const said: { at: Point; wide: number }[] = [];
+    for (const { turn, out, name, hex } of all) {
+      const at = past(ring, turn, out), wide = this.wide(name, 12);
+      const clear = said.every((each) =>
+        Math.abs(each.at.x - at.x) > (each.wide + wide) / 2 + 5 || Math.abs(each.at.y - at.y) > 13
+      );
+      if (clear) said.push({ at, wide });
+      this.knob(ring, turn, out, clear ? name : "", hex, alpha);
+    }
   }
 
   /** The grip on the rim. Turn it to make a ring longer or shorter. */
@@ -212,9 +228,9 @@ export class Pen {
     }
   }
 
-  /** The name in the middle, once there's room for it. */
-  hub(ring: Ring, hex: string, open: number, name: string, detail: string) {
-    if (open < 0.25) return;
+  /** The name in the middle, once there's room for it. Says how far down the words go. */
+  hub(ring: Ring, hex: string, open: number, name: string, detail: string): number {
+    if (open < 0.25) return ring.y;
     const alpha = between((open - 0.25) / 0.75);
     this.disc(ring, ring.r * HUB, sheer("#080c18", 0.72 * alpha));
     this.circle(ring, ring.r * HUB, sheer(hex, 0.35 * alpha), 1);
@@ -224,10 +240,12 @@ export class Pen {
     const fit = Math.max(13, size * Math.min(1, most / this.c.measureText(name).width));
     this.text(name, { x: ring.x, y: ring.y - size * 0.36 }, sheer(INK, alpha), fit, 500, DISPLAY, most);
     this.c.font = `500 11.5px ${PLAIN}`;
-    this.#lines(detail, most).forEach((line, i) => {
-      const at = { x: ring.x, y: ring.y + size * 0.78 + i * 13 };
+    const lines = this.#lines(detail, most), first = ring.y + size * 0.78;
+    lines.forEach((line, i) => {
+      const at = { x: ring.x, y: first + i * 13 };
       this.text(line, at, sheer(hex, 0.92 * alpha), 11.5, 500, PLAIN, most);
     });
+    return first + (lines.length - 1) * 13 + 6;
   }
 
   hand(ring: Ring, turn: number, open: number) {

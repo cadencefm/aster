@@ -77,10 +77,11 @@ worked out from a song can be kept until there's a new one.
   kept in the browser, each in a place of its own.
 - `web/page/` is everything on the page that isn't in the sky, and `elements.ts` finds it. `bar.ts` is the bar
   along the top, `panel.ts` the one along the bottom, `points.ts` the labels for the four keys, `fields.ts`
-  what you type in, and `songs.ts` the menu of songs and what tells you when one isn't kept. `doing.ts` is
-  everything you can do with a button or a key, and when you can. `keys.ts` is which key does what,
-  `pinches.ts` gives every pinch to the sky, wherever on the page it is, and `frames.ts` knows when there's
-  something to draw.
+  what you type in, and `songs.ts` the menu of songs and what tells you when one isn't kept. `recordings.ts`
+  saves a song as audio while you carry on, and `download.ts` hands you a file. `doing.ts` is everything you
+  can do with a button or a key, and when you can. `keys.ts` is which key does what, `pinches.ts` gives every
+  pinch on a trackpad to the sky, wherever on the page it is, and `frames.ts` knows when there's something to
+  draw.
 - `web/app.ts` puts a desk on the page, and draws both.
 - `tools/serve.ts` is the server you work with, and `tools/build.ts` makes the files we publish. `browser/`
   uses those files in a real Chrome.

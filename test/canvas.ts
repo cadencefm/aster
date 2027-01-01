@@ -1,5 +1,5 @@
 // A canvas with nothing on it. It writes down what it's asked for, and refuses what a real one refuses.
-import type { Ring } from "../web/sky/ring.ts";
+import type { Point, Ring } from "../web/sky/ring.ts";
 
 export class Sheet {
   /** Everything asked of it, in order. */
@@ -60,6 +60,13 @@ export class Sheet {
       return text
         ? [{ text, x: now.left + Number(x), y: now.top + Number(y), wide: text.length * 7, light: now.light }]
         : [];
+    });
+  }
+  /** Every point a line on it goes through. */
+  get lines(): Point[] {
+    return this.asked.flatMap((each) => {
+      const [, x, y] = /^lineTo ([^,]+),([^,]+)$/.exec(each) ?? [];
+      return y ? [{ x: Number(x), y: Number(y) }] : [];
     });
   }
   /** The circles on it, big and small. */

@@ -31,6 +31,7 @@ export class Points {
         if (!hands.onlyFinger(event) || event.button !== 0) return;
         if (choosing.offer(way) && choosing.open) hands.choose(event, true);
       };
+      each.onpointermove = (event) => hands.follow(event);
       each.onpointerup = each.onpointercancel = (event) => hands.lift(event);
       each.onclick = () => {
         if (!choosing.open) choosing.press(way);
