@@ -25,8 +25,6 @@ export class Fields {
   readonly #song: () => Song;
   /** What the name at the bottom belongs to. While you're typing it stays the same, wherever you go. */
   #naming: Where = CORE;
-  /** The field with something in it that isn't in the song yet, because you're still typing. */
-  #typing: HTMLElement | null = null;
   readonly #fields: Readonly<Record<string, Field>> = {
     name: {
       says: (song) => (this.#naming === CORE ? song : find(song, this.#naming))?.name ?? "",
@@ -51,12 +49,7 @@ export class Fields {
     this.#song = song;
     for (const [id, { to }] of Object.entries(this.#fields)) {
       const field = entered(id);
-      field.oninput = () => this.#typing = field;
-      field.onblur = () => this.#typing = null;
-      field.onchange = () => {
-        this.#typing = null;
-        keep((song) => to(song, field.value));
-      };
+      field.onchange = () => keep((song) => to(song, field.value));
     }
     for (const id of ["name", "song-name"] as const) {
       const field = by(id, HTMLInputElement);
@@ -94,9 +87,10 @@ export class Fields {
     field.select();
   }
 
-  /** Whether you're partway through typing in a field. Stepping a number up or down is done as soon as you do it. */
-  typing(field: HTMLElement): boolean {
-    return this.#typing === field;
+  /** Whether what's in a field isn't in the song yet, because you're still typing. */
+  typing(field: HTMLInputElement | HTMLSelectElement): boolean {
+    const { says } = this.#fields[field.id] ?? {};
+    return says !== undefined && field.value !== says(this.#song());
   }
 
   /** You're going somewhere else, so what you've typed is the name. */

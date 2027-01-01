@@ -170,6 +170,8 @@ export function listen({ doing, desk, fields, hands, dials, keyboard }: Asks): v
       if (what === "name") brought = event.code;
       doing.do(what);
     }
+    // You're in the sky now, so the next Space plays.
+    if (target instanceof HTMLButtonElement) target.blur();
     event.preventDefault();
   });
   // Hold a key, choose with either hand and let go to keep it. A tap leaves the choices open.

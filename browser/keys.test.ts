@@ -285,6 +285,12 @@ Deno.test("undo takes back a tempo you've stepped to, and not one you're still t
     await undo();
     assert.equal(await page.ask(`document.activeElement === ${field}`), true, "you're still typing");
     assert.equal(await page.ask(`${song}.things.length > 0`), true, "the melody is still there");
+
+    // Once it says what the song does again, nothing in it is yours to undo.
+    await page.ask(`${field}.select()`);
+    for (const digit of String(was)) await page.key(digit);
+    await undo();
+    await page.until(`${song} === null`, "the melody to go");
   });
 });
 
@@ -296,8 +302,10 @@ Deno.test("Space presses the button you've come to with Tab, and plays from anyw
     await page.key(" ");
     await page.until(`${loop} !== "${before}"`, "the button to be pressed");
     assert.equal(await page.ask(playing), false);
-    await page.ask("document.activeElement.blur()");
+    // A key for the sky takes you there.
+    await page.key("Escape");
     await page.key(" ");
     await page.until(playing, "it to play");
+    assert.notEqual(await page.ask(loop), before, "the button is left alone");
   });
 });
