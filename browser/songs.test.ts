@@ -275,3 +275,19 @@ Deno.test("pressing the sky to close the song's menu only closes it", async () =
     assert.notDeepEqual(await page.ask(song), before, "the next press is for the ring");
   });
 });
+
+Deno.test("pressing beside the song's menu closes it, in a browser that leaves that to Aster", async () => {
+  await visit(async (page) => {
+    const open = "document.querySelector('#files').matches(':popover-open')";
+    await page.ask("document.querySelector('#files').popover = 'manual'");
+    await pressing(page)("#menu");
+    await pressing(page)("#song-name");
+    assert.equal(await page.ask(open), true);
+    await page.press(900, 300);
+    assert.equal(await page.ask(open), false);
+    await pressing(page)("#menu");
+    assert.equal(await page.ask(open), true);
+    await pressing(page)("#menu");
+    assert.equal(await page.ask(open), false);
+  });
+});
