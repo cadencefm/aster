@@ -17,7 +17,9 @@ interface Answer {
   readonly error?: { readonly message: string };
 }
 
-const letters: Record<string, string> = { " ": "Space", Escape: "Escape", Enter: "Enter" };
+const letters: Record<string, string> = { " ": "Space", Escape: "Escape", Enter: "Enter", Tab: "Tab" };
+const held = { alt: 1, ctrl: 2, meta: 4, shift: 8 };
+type Held = keyof typeof held;
 
 export class Page {
   /** Errors, and files that didn't arrive. */
@@ -116,10 +118,12 @@ export class Page {
     throw new Error(`Waited ${seconds} seconds for ${what}.`);
   }
 
-  async key(key: string) {
-    const code = letters[key] ?? `Key${key.toUpperCase()}`, text = key.length === 1 ? { text: key } : {};
-    await this.send("Input.dispatchKeyEvent", { type: "keyDown", key, code, ...text });
-    await this.send("Input.dispatchKeyEvent", { type: "keyUp", key, code });
+  /** Press a key. On a keyboard that isn't a US one, `code` is where it is and `key` is what's printed on it. */
+  async key(key: string, { code = letters[key] ?? `Key${key.toUpperCase()}`, holding = [] as Held[] } = {}) {
+    const modifiers = holding.reduce((all, each) => all | held[each], 0);
+    const text = key.length === 1 && !holding.length ? { text: key } : {};
+    await this.send("Input.dispatchKeyEvent", { type: "keyDown", key, code, modifiers, ...text });
+    await this.send("Input.dispatchKeyEvent", { type: "keyUp", key, code, modifiers });
   }
 
   async press(x: number, y: number) {

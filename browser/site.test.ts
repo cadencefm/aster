@@ -231,3 +231,95 @@ Deno.test("you can hear one section or one part by itself, then the song again f
     await page.until(`${playing} && ${says} === "Hear just this"`, "the song again");
   });
 });
+
+Deno.test("undo, redo and choosing everything go by the letter, wherever it is on your keyboard", async () => {
+  // Where each letter is, on a US, French, German, Dvorak and Greek keyboard. Greek has letters of its own.
+  const keyboards = {
+    us: { z: ["z", "KeyZ"], y: ["y", "KeyY"], a: ["a", "KeyA"] },
+    french: { z: ["z", "KeyW"], y: ["y", "KeyY"], a: ["a", "KeyQ"] },
+    german: { z: ["z", "KeyY"], y: ["y", "KeyZ"], a: ["a", "KeyA"] },
+    dvorak: { z: ["z", "Slash"], y: ["y", "KeyT"], a: ["a", "KeyA"] },
+    greek: { z: ["ζ", "KeyZ"], y: ["υ", "KeyY"], a: ["α", "KeyA"] },
+  } as const;
+  await visit(async (page) => {
+    await page.key("w");
+    await page.until(`${song}?.things.length > 0`, "a melody");
+    await new Promise((done) => setTimeout(done, 1500));
+    const { x, y } = await page.middle("#sky");
+    for (const [across, down] of [[0, -150], [150, 0], [0, 150]]) await page.press(x + across!, y + down!);
+    const count = `${song}?.things.find(({ kind }) => kind === "phrase")?.notes.length`;
+    await page.until(`${count} === 3`, "three notes");
+    for (const [name, { z, y, a }] of Object.entries(keyboards)) {
+      const press = (key: readonly [string, string], ...holding: ("ctrl" | "meta" | "shift" | "alt")[]) =>
+        page.key(key[0], { code: key[1], holding });
+      const notes = (wanted: number) => page.until(`${count} === ${wanted}`, `${wanted} notes, ${name}`);
+      await press(z, "ctrl");
+      await notes(2);
+      await press(z, "meta");
+      await notes(1);
+      await press(y, "ctrl");
+      await notes(2);
+      await press(z, "meta", "shift");
+      await notes(3);
+      // AltGr is Ctrl and Alt together on Windows, and types another letter.
+      await press(z, "ctrl", "alt");
+      await press(a, "ctrl");
+      await page.until(
+        "document.querySelector('#take').textContent.includes('3 notes')",
+        `all of it, ${name}`,
+      );
+      await notes(3);
+      await page.key("Escape");
+    }
+  });
+});
+
+Deno.test("once you've chosen a key or a tempo, the next key you press is for the sky", async () => {
+  await visit(async (page) => {
+    await page.key("w");
+    await page.until(`${song}?.things.length > 0`, "a melody");
+    const melodies = `${song}.things.filter(({ kind }) => kind === "phrase").length`;
+    /** Choose from a list with the pointer. What's in an open list isn't part of the page, so that step is set. */
+    const pick = async (list: string, value: string) => {
+      const { x, y } = await page.middle(list);
+      await page.press(x, y);
+      await page.ask(`(() => {
+        const list = document.querySelector("${list}");
+        list.value = "${value}";
+        list.dispatchEvent(new Event("change", { bubbles: true }));
+      })()`);
+      assert.equal(await page.ask(`document.activeElement.matches("${list}")`), true);
+    };
+    const before = await page.ask(`${song}.tonic`), chosen = (before + 3) % 12;
+    await pick("#tonic", `${chosen}`);
+    await page.until(`${song}.tonic === ${chosen}`, "another key");
+    await page.key("a");
+    await page.until(`${melodies} === 2`, "another melody");
+    assert.equal(await page.ask(`${song}.tonic`), chosen);
+
+    // Undo works from there too.
+    await pick("#scale", "minor");
+    await page.until(`${song}.scale === "minor"`, "another scale");
+    await page.key("z", { holding: ["ctrl"] });
+    await page.until(`${song}.scale !== "minor"`, "the scale from before");
+
+    // A tempo is numbers, so a letter or a space comes after it.
+    await page.ask("document.querySelector('#tempo').select()");
+    for (const digit of ["1", "3", "1"]) await page.key(digit, { code: `Digit${digit}` });
+    assert.equal(await page.ask("document.activeElement.id"), "tempo");
+    await page.key(" ");
+    await page.until(`${playing} && ${song}.tempo === 131`, "it to play at the new tempo");
+
+    // Someone who got here with Tab can still go through the list by letter.
+    await page.ask("document.querySelector('#tempo').focus()");
+    await page.key("Tab");
+    assert.equal(await page.ask("document.activeElement.id"), "tonic");
+    const had = await page.ask(melodies);
+    await page.key("a");
+    await page.until(
+      `document.querySelector("#tonic").selectedOptions[0].text.startsWith("A")`,
+      "the key of A",
+    );
+    assert.equal(await page.ask(melodies), had);
+  });
+});

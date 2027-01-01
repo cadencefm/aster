@@ -62,6 +62,26 @@ import { Player } from "./sound/player.ts";
 const by = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const button = (id: string) => by<HTMLButtonElement>(id);
 
+/** What a key does with ⌘ or Ctrl. It goes by the letter, which isn't in the same place on every keyboard. */
+function shortcut({ key, code, ctrlKey, metaKey, shiftKey, altKey }: KeyboardEvent) {
+  // Ctrl and Alt together is how Windows says AltGr, which types another letter.
+  if (altKey) return null;
+  // Greek and Russian keyboards, among others, have our letters where a US one does.
+  const letter = /^[a-z]$/i.test(key) ? key.toLowerCase() : code.replace("Key", "").toLowerCase();
+  if (letter === "a") return "all";
+  if (letter === "z") return shiftKey ? "redo" : "undo";
+  return letter === "y" && ctrlKey && !metaKey ? "redo" : null;
+}
+
+/** Whether a field has a use for a key, so nothing else should. */
+function takes(field: HTMLInputElement | HTMLSelectElement, event: KeyboardEvent, pressed: boolean): boolean {
+  const types = event.key.length === 1, shortcut = event.metaKey || event.ctrlKey;
+  // A list you pressed has done its job once you've chosen. Reached with Tab, it still goes through its choices.
+  if (field instanceof HTMLSelectElement) return !types || !pressed && !shortcut;
+  // A letter or a space can't be part of a number, so it comes after it.
+  return field.type !== "number" || shortcut || !types || /[\d.,+-]/.test(event.key);
+}
+
 const ways: Readonly<Record<string, Way>> = { KeyW: "up", KeyA: "left", KeyS: "down", KeyD: "right" };
 
 function entry(label: string, value = label): HTMLOptionElement {
@@ -609,21 +629,30 @@ class App implements Desk {
   }
 
   #keys(): void {
+    /** What you last pressed. A field you came to with Tab is another one. */
+    let pressed: EventTarget | null = null;
+    addEventListener("pointerdown", ({ target }) => pressed = target, true);
+    addEventListener("focusout", ({ target }) => {
+      if (target === pressed) pressed = null;
+    });
     addEventListener("keydown", (event) => {
-      const typing = event.target instanceof HTMLInputElement && event.target.type !== "range" ||
-        event.target instanceof HTMLSelectElement;
-      if (typing) {
-        if (event.key === "Enter" || event.key === "Escape") (event.target as HTMLElement).blur();
-        return;
+      const { target } = event;
+      if (
+        target instanceof HTMLInputElement && target.type !== "range" || target instanceof HTMLSelectElement
+      ) {
+        if (event.key === "Enter" || event.key === "Escape") return target.blur();
+        if (takes(target, event, target === pressed)) return;
+        target.blur();
       }
       if (event.metaKey || event.ctrlKey) {
-        if (event.code !== "KeyZ" && event.code !== "KeyA") return;
+        const wants = shortcut(event);
+        if (!wants) return;
         event.preventDefault();
         this.#hands.cancel();
         this.#dials.cancel();
         if (this.look.offer) return this.close();
-        if (event.code === "KeyA") return this.#chooseAll();
-        this.#travel(event.shiftKey ? "redo" : "undo");
+        if (wants === "all") return this.#chooseAll();
+        this.#travel(wants);
         return;
       }
       if (event.altKey || by("files").matches(":popover-open")) return;
