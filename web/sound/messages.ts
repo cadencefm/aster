@@ -1,5 +1,5 @@
 // What the page and the audio thread say to each other.
-import type { ByHand } from "../song/byhand.ts";
+import type { ByHand, Press } from "../song/byhand.ts";
 import type { Id } from "../song/model.ts";
 import type { Kits } from "../song/patch.ts";
 import type { Plan } from "../song/plan.ts";
@@ -21,7 +21,12 @@ export type Command =
   | { readonly do: "move"; readonly to: number }
   | { readonly do: "play"; readonly from: number }
   | { readonly do: "pause" }
-  | { readonly do: "byHand"; readonly notes: ByHand };
+  | { readonly do: "byHand"; readonly notes: ByHand }
+  /** Hold a key down, until it says that one has come up. */
+  | { readonly do: "press"; readonly key: string; readonly notes: Press }
+  | { readonly do: "release"; readonly key: string }
+  /** The song has changed, so what you last played goes this way now. */
+  | { readonly do: "steer"; readonly notes: Press };
 
 /** What an engine that has heard nothing yet needs to know, whether you're listening to it or recording it. */
 export const afresh = (

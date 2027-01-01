@@ -21,6 +21,22 @@ every repeat of the note lights up, because you wrote it once.
 | Add a run of drum hits                     | Press an empty step and drag round                                   |
 | Make a note or hit louder without choosing | Scroll over it                                                       |
 
+## Play it by hand
+
+Press **C**, or the small keyboard at the top, and there are keys along the bottom. They play the ring you're
+at, with its sound and everything that goes through. Hold as many as you have fingers for, and slide from one
+to the next. Nearer the front of a key is louder. Notes in the song's key have their names on them, and a beat
+or a kit has a pad for each drum.
+
+You can go anywhere else in the sky and go on playing the ring you were last at. Its name is beside the keys.
+
+A MIDI keyboard plays the same way. Plug it in, press **Connect a MIDI keyboard** and let your browser use it.
+After that it works whenever it's plugged in, even with the keys on the page put away. If yours shows up more
+than once, each of its ports is a button you can turn on or off. Drums start at every C. Safari can't hear a
+MIDI keyboard yet, but Chrome, Edge and Firefox can.
+
+Aster doesn't write down what you play yet.
+
 ## Give it a name
 
 Every ring has a name at the bottom when you're at it. Press it, or press **R**, and type another. From the

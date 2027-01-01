@@ -1,5 +1,14 @@
 import assert from "node:assert/strict";
-import { type ByHand, chordOn, noteOn, sampleOf, strikeOn } from "../web/song/byhand.ts";
+import {
+  type ByHand,
+  chordOn,
+  drumOn,
+  keyOn,
+  keysAt,
+  noteOn,
+  sampleOf,
+  strikeOn,
+} from "../web/song/byhand.ts";
 import { addEffect, wherePlayed } from "../web/song/effects.ts";
 import { firstLight } from "../web/song/example.ts";
 import { find, get, type Id, isEffect, isPlayed, type Song } from "../web/song/model.ts";
@@ -123,4 +132,40 @@ Deno.test("by hand, a note goes through what its part goes through", () => {
     assert.deepEqual(noteOn(made.song, each, 0, 0.5).through.map((effect) => effect.id), [made.id]);
   }
   assert.deepEqual(sampleOf(made.song, made.id)!.through.map((effect) => effect.id), [made.id]);
+});
+
+Deno.test("a key at anything in the song sounds the way that thing does, at the note you press", () => {
+  const places = [...song.things.map(({ id }) => id), ...strips(song).map(({ id }) => id)];
+  const kinds = new Set<string>();
+  for (const id of places) {
+    const sample = sampleOf(song, id), keys = keysAt(song, id);
+    assert.equal(keys === undefined, sample === undefined, id);
+    if (!sample || !keys) continue;
+    kinds.add(find(song, id)?.kind ?? "strip");
+    const { seconds: _, ...wanted } = sample;
+    const key = keys.drums ? keys.home + sample.piece : keys.home;
+    assert.deepEqual(keyOn(song, id, key, sample.force), wanted, id);
+    if (keys.drums) continue;
+    assert.deepEqual(keyOn(song, id, key + 1, 1), { ...wanted, pitches: [key + 1], force: 1 }, id);
+  }
+  assert.ok(["phrase", "follow", "chords", "beat", "kit", "sound", "strip"].every((each) => kinds.has(each)));
+});
+
+Deno.test("there's a first drum on every C, and the next ones go up from there", () => {
+  const few = ["Kick", "Snare", "Hat"] as Id[];
+  assert.deepEqual([36, 37, 38, 39, 47, 48, 24, 0].map((key) => drumOn(few, key)), [
+    0,
+    1,
+    2,
+    null,
+    null,
+    0,
+    0,
+    0,
+  ]);
+  const many = Array.from({ length: 14 }, () => few[0]!);
+  assert.deepEqual([36, 49, 50, 60, 12].map((key) => drumOn(many, key)), [0, 13, null, 0, 0]);
+  const beat = all("beat")[0]!.id;
+  assert.equal(keyOn(song, beat, 36, 1)!.piece, 0);
+  assert.equal(keyOn(song, beat, 47, 1), undefined);
 });

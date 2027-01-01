@@ -9,6 +9,11 @@
   --display: "Optima", "Avenir Next", system-ui, sans-serif;
   font: 500 14px / 1.35 "Avenir Next", system-ui, sans-serif;
   color: var(--ink);
+  /* How tall the keys along the bottom are, when they're there. */
+  --bed: 0px;
+}
+body.piano {
+  --bed: 158px;
 }
 * {
   box-sizing: border-box;
@@ -166,6 +171,7 @@ header > * {
   color: var(--soft);
 }
 #loop,
+#play-by-hand,
 #undo,
 #redo {
   padding: 7px;
@@ -175,7 +181,15 @@ header > * {
 #loop[aria-pressed="false"] {
   opacity: 0.4;
 }
+#play-by-hand .blacks {
+  stroke-width: 4;
+  stroke-linecap: butt;
+}
+#play-by-hand[aria-pressed="true"] {
+  color: var(--warm);
+}
 #loop:hover,
+#play-by-hand:hover,
 #undo:hover:enabled,
 #redo:hover:enabled {
   background: #ffffff14;
@@ -239,6 +253,7 @@ header > * {
 #whole {
   position: fixed;
   inset: 64px 0 112px;
+  margin-bottom: var(--bed);
   pointer-events: none;
 }
 #welcome {
@@ -496,7 +511,7 @@ body:not(.keys) .by-key {
 
 footer {
   position: fixed;
-  inset: auto 0 0;
+  inset: auto 0 var(--bed);
   padding: 0 18px 16px;
   display: grid;
   justify-items: center;
@@ -620,7 +635,7 @@ footer > * {
   display: grid;
   justify-items: center;
   width: 104px;
-  margin: 0 -52px -32px;
+  margin: 0 -52px calc(var(--bed) - 32px);
   color: var(--soft);
   font-size: 12px;
   line-height: 1.15;
@@ -733,6 +748,125 @@ footer > * {
   border-radius: 14px;
   background: #11172ccc;
   color: var(--soft);
+}
+/* Keys to play, along the bottom of everything. */
+#piano {
+  position: fixed;
+  inset: auto 0 0;
+  height: var(--bed);
+  display: grid;
+  grid-template-rows: auto 1fr;
+  justify-items: center;
+  gap: 8px;
+  padding: 8px 12px 10px;
+  background: #0c1122f2;
+  border-top: 1px solid var(--line);
+}
+#stand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: min(100%, 1100px);
+  min-width: 0;
+  color: var(--soft);
+}
+#plays {
+  font: 500 16px var(--display);
+  color: var(--hue);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#stand button {
+  flex: none;
+  padding: 3px 11px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  color: var(--soft);
+}
+#stand button:hover:enabled:not([aria-pressed="true"]) {
+  background: #ffffff14;
+}
+#stand button:disabled {
+  opacity: 0.28;
+  cursor: default;
+}
+#ports {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+#ports [aria-pressed="true"] {
+  color: #1b1a22;
+  background: var(--live);
+  border-color: var(--live);
+}
+#bed {
+  position: relative;
+  display: flex;
+  gap: 3px;
+  width: min(100%, 1100px);
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+#bed > * {
+  flex: 1;
+  display: grid;
+  align-items: end;
+  justify-items: center;
+  padding-bottom: 6px;
+  min-width: 0;
+  font-size: 11.5px;
+  color: var(--soft);
+  border-radius: 4px 4px 9px 9px;
+  border: 1px solid #ffffff2e;
+  background: linear-gradient(#ffffff17, #ffffff2b);
+  cursor: pointer;
+}
+#bed .outside {
+  border-color: #ffffff1a;
+  background: #ffffff0d;
+}
+#bed .home {
+  color: var(--hue);
+  font-weight: 700;
+}
+/* Between two white keys, over both of them. */
+#bed .black {
+  position: absolute;
+  top: 0;
+  left: calc((100% + 3px) * var(--after) / var(--whites) - 1.5px);
+  width: calc(100% / var(--whites) * 0.62);
+  height: 60%;
+  transform: translateX(-50%);
+  padding-bottom: 3px;
+  font-size: 10px;
+  background: #1b2442;
+  border-color: #ffffff3d;
+}
+#bed .black.outside {
+  background: #0a0f1f;
+  border-color: #ffffff24;
+}
+#bed .pad {
+  align-items: center;
+  max-width: 190px;
+  padding: 0 6px;
+  border-radius: 14px;
+  font-size: 13px;
+  text-align: center;
+}
+#bed:has(.pad) {
+  justify-content: center;
+}
+#bed > .down {
+  color: #10131f;
+  background: var(--hue);
+  border-color: var(--hue);
+  box-shadow: 0 0 18px var(--hue);
 }
 /* What Aster tells you, with what stays above what passes. */
 #says {
@@ -956,6 +1090,9 @@ footer > * {
 }
 /* On a phone, everything for a ring is under it, in reach of a thumb. */
 @media (max-width: 780px) {
+  body.piano {
+    --bed: 142px;
+  }
   #room {
     inset: 96px 0 238px;
   }
@@ -1047,6 +1184,9 @@ footer > * {
 }
 /* On a phone on its side there's hardly any height, so what would be under a ring is beside it. */
 @media (max-height: 520px) and (min-width: 560px) and (max-width: 1000px) {
+  body.piano {
+    --bed: 124px;
+  }
   #room {
     inset: 54px 210px 14px;
   }

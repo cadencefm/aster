@@ -7,7 +7,7 @@ import { liftsAt, plan } from "../web/song/plan.ts";
 import { type Playing } from "../web/song/playing.ts";
 import { drawTo } from "../web/song/shape.ts";
 import { addShape, setMove } from "../web/song/shaping.ts";
-import { type ByHand, chordOn } from "../web/song/byhand.ts";
+import { type ByHand, chordOn, keyOn } from "../web/song/byhand.ts";
 import { Player } from "../web/sound/player.ts";
 import { browser, listen, opens, rate, sounds, turn } from "./browser.ts";
 import { visitId } from "./ids.ts";
@@ -519,6 +519,43 @@ Deno.test("if the browser closes the sound before it has loaded, pressing play a
   await turn();
   assert.equal(player.state, "running");
   assert.ok(sounds(listen(1)));
+});
+
+Deno.test("keys you press before the browser lets any sound out play then, if you're still holding them", async () => {
+  const said: string[] = [], song = firstLight(), player = open((message) => said.push(message));
+  const chords = song.things.find(({ kind }) => kind === "chords")!.id;
+  const press = (key: number) => player.press(String(key), keyOn(song, chords, key, 0.8)!);
+  const held = () => [...player.sounding.values()].flat().filter((each) => each.held === Infinity);
+  const down = () => held().length;
+  player.load(song);
+  browser.starts = "suspended";
+  browser.willing = null;
+  press(60);
+  await turn();
+  player.release("60");
+  press(64);
+  assert.deepEqual(said, []);
+  browser.wait();
+  press(67);
+  browser.wait();
+  assert.equal(said.length, 2, "it says so each time you try");
+  assert.ok(player.stopped, "the song hasn't started");
+  // What you press on the page can be anything.
+  browser.willing = true;
+  player.tryResume();
+  listen(0.2);
+  assert.equal(down(), 2);
+  browser.turn("interrupted");
+  browser.turn("running");
+  listen(0.2);
+  assert.ok(held().every(({ age }) => age > 0.3), "and only once");
+  press(60);
+  listen(0.2);
+  assert.equal(down(), 3);
+  for (const key of ["60", "64", "67"]) player.release(key);
+  listen(0.2);
+  assert.equal(down(), 0);
+  assert.equal(said.length, 2);
 });
 
 Deno.test("the page knows every note you can hear, when you play it by hand and after the music stops", async () => {

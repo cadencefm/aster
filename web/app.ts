@@ -6,6 +6,8 @@ import { Frames } from "./page/frames.ts";
 import { Doing } from "./page/doing.ts";
 import { help } from "./page/help.ts";
 import { Keyboard, listen } from "./page/keys.ts";
+import { Keybed } from "./page/keybed.ts";
+import { Midi } from "./page/midi.ts";
 import { Panel } from "./page/panel.ts";
 import { pinches } from "./page/pinches.ts";
 import { Points } from "./page/points.ts";
@@ -32,7 +34,8 @@ class App {
   readonly #sky = by("sky", HTMLCanvasElement);
   readonly #layout = new Layout(matchMedia("(prefers-reduced-motion: reduce)"));
   readonly #player = new Player(() => this.#refresh(), (why) => this.#say(why));
-  readonly #desk = new Desk(Shelf.ofBrowser(), this.#layout, this.#player, {
+  readonly #shelf = Shelf.ofBrowser();
+  readonly #desk = new Desk(this.#shelf, this.#layout, this.#player, {
     leaving: () => this.#fields.leave(),
     changed: (another) => {
       if (another) this.#loudness.forget();
@@ -54,6 +57,10 @@ class App {
   readonly #points = new Points(this.#desk, this.#hands);
   readonly #keyboard = new Keyboard(() => this.#refresh());
   readonly #panel = new Panel(this.#desk, this.#fields, this.#dials, this.#keyboard);
+  readonly #keybed = new Keybed(
+    this.#desk,
+    new Midi(this.#desk.piano, this.#shelf, () => this.#refresh()),
+  );
   readonly #painter = new Painter(this.#sky);
   readonly #frames = new Frames(
     (seconds, stale) => this.#frame(seconds, stale),
@@ -69,6 +76,7 @@ class App {
     back: () => this.#desk.back(),
     fit: () => this.#desk.fit(),
     name: () => this.#name(),
+    piano: () => this.#keybed.toggle(),
     undo: () => this.#desk.undo(),
     redo: () => this.#desk.redo(),
     all: () => this.#desk.chooseAll(),
@@ -180,6 +188,7 @@ class App {
     if (stale) {
       this.#bar.show(song);
       this.#panel.show();
+      this.#keybed.show();
       this.#doing.show();
     }
     this.#points.show();

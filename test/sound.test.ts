@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import type { ByHand } from "../web/song/byhand.ts";
+import type { ByHand, Press } from "../web/song/byhand.ts";
 import { firstLight } from "../web/song/example.ts";
 import { changePart, emptySong, removePart, resize, visit } from "../web/song/edit.ts";
 import { addEffect, characters } from "../web/song/effects.ts";
@@ -412,6 +412,67 @@ Deno.test("trying something else also stops what you played by hand, and nothing
   assert.equal(engine.sounding().length, 2);
   engine.send(follow({ ...song }, "cut"));
   assert.equal(engine.sounding().length, 1);
+});
+
+/** A key held down. */
+const key = (pitch: number, like: Partial<Press> = {}) => ({
+  do: "press",
+  key: String(pitch),
+  notes: { sound: thingId("s"), piece: 0, pitches: [pitch], force: 0.7, out: out.id, through: [], ...like },
+} as const);
+
+Deno.test("each key you hold sounds until you let go of it, whatever else you play or stop", () => {
+  const engine = new Engine(rate);
+  const down = () => engine.sounding().filter(({ held }) => held === Infinity).length;
+  engine.send({ do: "tune", kits: { s: [pure()] } }, follow(onePart([{ at: 0, pitch: 69, length: 12 }])));
+  engine.send(key(60), key(64), key(67));
+  const after = (...commands: Command[]) => {
+    engine.send(...commands);
+    return [down(), loudest(render(engine, rate / 2).left) > 0.01];
+  };
+  assert.deepEqual(after(), [3, true]);
+  render(engine, rate * 30);
+  assert.deepEqual(after(), [3, true], "however long that is");
+  assert.deepEqual(after({ do: "release", key: "64" }), [2, true]);
+  assert.deepEqual(after({ do: "byHand", notes: { ...key(60).notes, seconds: 0.1 } }), [2, true], "a tap");
+  assert.deepEqual(after({ do: "play", from: 0 }), [2, true]);
+  assert.deepEqual(after({ do: "pause" }), [2, true]);
+  assert.deepEqual(after(key(60)), [2, true], "the same key again");
+  assert.deepEqual(after({ do: "release", key: "60" }, { do: "release", key: "67" }), [0, true], "its tail");
+  render(engine, rate * 5);
+  assert.deepEqual(after(), [0, false]);
+  // A note of the song's isn't any key's, even where there was one before.
+  engine.send({ do: "play", from: 0 });
+  render(engine, rate / 8);
+  engine.send({ do: "release", key: "60" });
+  render(engine, rate / 8);
+  assert.deepEqual(engine.sounding().map(({ held }) => held), [1.5]);
+  engine.send({ do: "pause" });
+  engine.send(key(60), { do: "leave" });
+  assert.equal(down(), 0, "another song");
+});
+
+Deno.test("what you're holding follows a change to where it goes, and only if it's the sound you changed", () => {
+  const warm: Effect = { ...characters.drive[0]!, id: thingId("warm") };
+  const song = {
+    ...onePart([]),
+    lanes: [{ ...out, level: 0.9 }, { ...out, id: thingId("other"), level: 0.1 }],
+  };
+  const hear = (change?: Partial<Press>) => {
+    const engine = new Engine(rate);
+    engine.send({ do: "tune", kits: { s: [plain("saw")], t: [plain("saw")] } }, follow(song), key(57));
+    render(engine, rate / 4);
+    if (change) engine.send({ do: "steer", notes: key(57, change).notes });
+    render(engine, rate / 4);
+    return render(engine, rate / 4).left;
+  };
+  const before = hear(), other = hear({ out: thingId("other") });
+  assert.ok(loudest(other) < 0.2 * loudest(before), "on a strip that's turned down");
+  assert.ok(
+    hear({ through: [warm] }).some((value, i) => Math.abs(value - before[i]!) > 0.01),
+    "through a drive",
+  );
+  same(hear({ sound: thingId("t"), through: [warm], out: thingId("other") }), before);
 });
 
 Deno.test("what you press next leaves the last thing you pressed to ring out where it was", () => {
