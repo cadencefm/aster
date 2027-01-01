@@ -369,8 +369,8 @@ Deno.test("a tempo keeps the keys you type it with, and the sky has the rest", a
     await page.key("3");
     await page.key("1");
     assert.equal(await page.ask(`document.activeElement === ${tempo} && ${tempo}.value`), "131");
-    // What you typed is still yours to take back.
-    await page.key("z", { holding: ["ctrl"] });
+    // Choosing all of it is about the number, though A by itself is for the sky.
+    await page.key("a", { holding: ["meta"] });
     assert.equal(await page.ask(`document.activeElement === ${tempo}`), true);
     assert.equal(await page.ask(count), had);
 
