@@ -1,0 +1,19 @@
+# `deno task guide` puts this together with the pages it shares with the repository. See tools/guide.ts.
+[book]
+title = "Aster"
+description = "How to write music in Aster, where everything you make is a ring."
+language = "en"
+
+[build]
+create-missing = false
+
+[output.html]
+default-theme = "navy"
+preferred-dark-theme = "navy"
+additional-css = ["aster.css"]
+git-repository-url = "https://github.com/cadencefm/aster"
+input-404 = ""
+no-section-label = true
+
+[output.html.print]
+enable = false

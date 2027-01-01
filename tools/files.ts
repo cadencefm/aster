@@ -6,6 +6,14 @@ const types: Record<string, string> = {
   svg: "image/svg+xml",
   js: "text/javascript; charset=utf-8",
   ts: "text/javascript; charset=utf-8",
+  txt: "text/plain; charset=utf-8",
+  png: "image/png",
+  webp: "image/webp",
+  jpg: "image/jpeg",
+  gif: "image/gif",
+  mp4: "video/mp4",
+  webm: "video/webm",
+  woff2: "font/woff2",
 };
 
 /** `change` turns what's in a file into what the browser gets. */

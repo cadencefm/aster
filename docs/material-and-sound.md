@@ -2,7 +2,7 @@
 
 These are working notes, not decisions. They say what already works in Aster, what it suggests for changing
 material and for designing sounds, and what we'd have to try to find out. Change them as we learn. If you
-haven't used Aster yet, start with [the README](../README.md).
+haven't used Aster yet, start with [your first song](../guide/start.md).
 
 Two words come up a lot. **Material** is what you write: melodies, chords, beats and shapes. A **visit** is
 one time the song plays a section, so a section you hear twice has two.

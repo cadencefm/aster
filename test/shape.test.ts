@@ -23,13 +23,12 @@ import {
   type Song,
   type Target,
 } from "../web/song/model.ts";
-import { heads, plan } from "../web/song/play.ts";
+import { liftsAt, plan } from "../web/song/play.ts";
 import {
   dialOf,
   dials,
   drawTo,
   levelAt,
-  lifts,
   moveCorner,
   removeCorner,
   settle,
@@ -49,8 +48,10 @@ import {
   stripFor,
   strips,
 } from "../web/song/mixing.ts";
-import { Engine, kits } from "../web/sound/engine.ts";
+import { kits } from "../web/song/patch.ts";
+import { Engine } from "../web/sound/engine.ts";
 import { same } from "./recordings.ts";
+import { begin } from "./commands.ts";
 
 const near = (a: number, b: number, off: number) =>
   assert(Math.abs(a - b) <= off, `${a} is not within ${off} of ${b}`);
@@ -83,7 +84,7 @@ function held(): { song: Song; section: string; filter: string; wave: string; so
 
 function hear(song: Song, seconds: number): Float32Array {
   const engine = new Engine(48000), left = new Float32Array(48000 * seconds);
-  engine.send({ plan: plan(song, "song"), kits: kits(song), play: 0 });
+  engine.send(...begin(kits(song), plan(song, "song")));
   engine.render(left, new Float32Array(left.length));
   return left;
 }
@@ -200,7 +201,7 @@ Deno.test("a shape can bend a wave's pitch without a click", () => {
 
 Deno.test("what you see a shape move is what you hear it move", () => {
   const { song, filter } = held(), made = addShape(song, { of: filter });
-  const at = (step: number) => lifts(made.song, heads(made.song, "song", step).all).get(filter);
+  const at = (step: number) => liftsAt(plan(made.song, "song").rides, step).get(filter);
   assert.deepEqual([0, 16, 32].map(at), [0, 1.5, 3]);
 });
 
@@ -264,7 +265,7 @@ Deno.test("a shape fades a strip smoothly, and two that move it add up", () => {
   near(20 * Math.log10(loudness(faded!, 1.95, 2.05) / loudness(plain!, 1.95, 2.05)), -12, 1);
   near(20 * Math.log10(loudness(faded!, 3.95, 4.05) / loudness(plain!, 3.95, 4.05)), -24, 1);
   const two = addShape(fading, level), both = setMove(two.song, two.id, level, 18);
-  near(lifts(both, heads(both, "song", 32).all).get(dialOf(level))!, -6, 0.001);
+  near(liftsAt(plan(both, "song").rides, 32).get(dialOf(level))!, -6, 0.001);
   const step = (all: Float32Array) =>
     all.reduce((most, each, i) => Math.max(most, Math.abs(each - (all[i - 1] ?? 0))), 0);
   assert(step(faded!) <= step(plain!) * 1.01);
@@ -278,7 +279,7 @@ Deno.test("a shape can pan a strip, or bring in a send that's off", () => {
     const engine = new Engine(48000),
       left = new Float32Array(48000 * 5),
       right = new Float32Array(left.length);
-    engine.send({ plan: plan(song, "song"), kits: kits(song), play: 0 });
+    engine.send(...begin(kits(song), plan(song, "song")));
     engine.render(left, right);
     return [left, right] as const;
   };

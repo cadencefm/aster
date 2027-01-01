@@ -1,0 +1,23 @@
+name: Build the page and the guide
+description: Leaves the whole site in dist/, after following every link in the guide.
+
+runs:
+  using: composite
+  steps:
+    - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
+      with:
+        deno-version: 2.9.x
+    - name: Get mdBook
+      shell: bash
+      env:
+        VERSION: v0.5.4
+        SHA256: 3f28de05dafca9d0f2eab99c662116b0e37b89b1d96a08f8f430b9eeae958cd7
+      run: |
+        mkdir -p "$RUNNER_TEMP/mdbook" && cd "$RUNNER_TEMP/mdbook"
+        curl -fsSL --retry 3 -o mdbook.tar.gz \
+          "https://github.com/rust-lang/mdBook/releases/download/$VERSION/mdbook-$VERSION-x86_64-unknown-linux-gnu.tar.gz"
+        echo "$SHA256  mdbook.tar.gz" | sha256sum --check
+        tar -xzf mdbook.tar.gz mdbook
+        echo "$PWD" >> "$GITHUB_PATH"
+    - shell: bash
+      run: deno task guide

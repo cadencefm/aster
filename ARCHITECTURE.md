@@ -4,14 +4,8 @@ A song is a set of things that point at each other. Some are **material**: melod
 A section plays them, and each time the song comes to a section is a **visit**. Everything else, what you see,
 what you hear and what the next key offers, is worked out from it.
 
-```mermaid
-flowchart LR
-    Hands["Hands and keys"] -->|a different song| Book["The song<br>web/book.ts"]
-    Book --> Sky["What you see<br>web/sky"]
-    Book --> Plan["What to play, and when<br>web/song/play.ts"]
-    Plan --> Engine["What you hear<br>web/sound"]
-    Engine -->|where it's got to, how loud it is| Sky
-```
+![Your hands ask for a different song. What you see is drawn from it, and what you hear is planned from it. The
+sound tells the picture where it's got to and how loud it is.](guide/pictures/how-it-fits.svg)
 
 Say you raise one note in a melody that plays in three sections. Your hand asks for the same song with that
 one note higher. The book shows it to you straight away, and keeps it when you let go. The sky draws it
@@ -35,11 +29,12 @@ worked out from a song can be kept until there's a new one.
 - `web/sound/` turns a plan of notes into sound. It runs on the audio thread, where stopping to clear up
   memory can leave a gap in the sound, so anything that runs for every sample should reuse what it has. It
   doesn't everywhere yet, and a drive leaves the most behind. `player.ts` is the page's end of it, and the
-  only place that knows what's playing, where the song is, what to go back to and whether the browser has
-  stopped it. `engine.ts` runs each part through its own effects and then its level, adds the parts up on the
-  strip their instrument comes out on, and sends strips on to returns and the main. `chain.ts` is what a part
-  or a strip goes through, one after another, and `drive.ts`, `compressor.ts` and `space.ts` are what can be
-  in it.
+  only place that knows what's playing, where the song is and what to go back to. `output.ts` is the browser's
+  way out for sound, and knows whether any is coming out. `messages.ts` is everything the page and the audio
+  thread can say to each other. The page sends the notes to play and when, and only `engine.ts` knows which
+  are sounding. It runs each part through its own effects and then its level, adds the parts up on the strip
+  their instrument comes out on, and sends strips on to returns and the main. `chain.ts` is what a part or a
+  strip goes through, one after another, and `drive.ts`, `compressor.ts` and `space.ts` are what can be in it.
 - `web/sky/` draws the song and reads your hands. `layout.ts` owns where everything is, how you're looking at
   it and which ring you're at. `orbits.ts` works out every ring's place from the song, in shells: the core,
   its sections, what they play, what makes the sound, then the strips and returns it comes out on, `paths.ts`
@@ -118,6 +113,10 @@ at it, so look at `connect` in `file.ts`, and at `movable` in `shape.ts` if a sh
 `dist/`. Everything except the page itself goes in a folder named after what's in it, so a browser never mixes
 modules from two versions. `deno task browser` builds the site, then writes and plays music in it.
 
-When a new version goes up, the folders from earlier ones have to stay for a while. A page fetches its sound
-the first time it makes one, so a page that was opened before then still needs the old files. Nothing keeps
-them yet, because [nothing is published](https://github.com/cadencefm/aster/issues/36).
+`deno task guide` adds the guide at `docs/`. Its pages are in `guide/`, and it shares a few with the
+repository, so there's one of each. It follows every link, and stops if one goes nowhere. `deno task site`
+does all of that and serves it at <http://localhost:8010>.
+
+Only a release changes what's published, so nobody's page changes in the middle of a song. A page fetches its
+sound the first time it makes one, so one that was opened before a release still needs the files it came with.
+Each release keeps its whole site, and the next few put its folder back beside theirs.
