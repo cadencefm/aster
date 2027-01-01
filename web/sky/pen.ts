@@ -156,6 +156,16 @@ export class Pen {
     }
   }
 
+  /** How wide a label comes out. */
+  wide(text: string, size = 11): number {
+    const c = this.c;
+    c.save();
+    c.font = `500 ${size}px ${PLAIN}`;
+    const { width } = c.measureText(text);
+    c.restore();
+    return width;
+  }
+
   /** Small words lying on a wire, with a little night around them so they stay readable. */
   label(text: string, at: Point, light: number, size = 11, most?: number) {
     const c = this.c;

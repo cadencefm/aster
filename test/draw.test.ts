@@ -5,8 +5,9 @@ import { compass } from "../web/sky/compass.ts";
 import { controls } from "../web/sky/controls.ts";
 import { Painter } from "../web/sky/draw.ts";
 import type { Way } from "../web/sky/fan.ts";
-import { Layout } from "../web/sky/layout.ts";
+import { Layout, type Stage } from "../web/sky/layout.ts";
 import { blank, type Moment, nowhere } from "../web/sky/look.ts";
+import type { Ring } from "../web/sky/ring.ts";
 import { firstLight } from "../web/song/example.ts";
 import { strips } from "../web/song/mixing.ts";
 import type { Id } from "../web/song/model.ts";
@@ -22,12 +23,12 @@ const quiet: Moment = {
 };
 
 /** A song in a window, at one of its rings or the whole sky. */
-function looking(at: Id | null, width = 1280, height = 800, shown = song) {
+function looking(at: Id | null, width = 1280, height = 800, shown = song, more: Partial<Stage> = {}) {
   const layout = new Layout({ matches: true }),
     look = blank(),
     sheet = new Sheet(),
     painter = new Painter(sheet.element);
-  layout.resize({ width, height, top: 64, bottom: 112, under: 112, side: 0, lined: false });
+  layout.resize({ width, height, top: 64, bottom: 112, under: 112, side: 0, lined: false, ...more });
   painter.resize(width, height, 1);
   const settle = () => {
     while (!layout.advance(shown, look.carried, 1));
@@ -52,6 +53,62 @@ Deno.test("a ring's name is there while you carry it, and until it's big enough 
     assert.ok(phone.sheet.says(name), `${name} on a phone`);
   }
 });
+
+Deno.test("on a phone, nothing beside the ring you're at has its words over another ring", () => {
+  const upright = { top: 96, bottom: 238, under: 238, lined: true };
+  const sideways = { top: 54, bottom: 14, under: 14, side: 210, lined: true };
+  const wires = [
+    "the tune",
+    "the chords",
+    "heard as",
+    "how hard",
+    "how loud",
+    "opens it",
+    "shakes it",
+    "bends it",
+  ];
+  let names = 0, short = 0;
+  for (
+    const [width, height, more] of [[390, 664, upright], [375, 548, upright], [320, 568, upright], [
+      750,
+      340,
+      sideways,
+    ]] as const
+  ) {
+    for (const { id, name: here } of song.things) {
+      const { sheet, layout, draw } = looking(id, width, height, song, more);
+      draw();
+      const near = layout.ring(id)!,
+        rings = song.things.map((each) => ({ ...each, ring: layout.ring(each.id)! }))
+          .filter(({ ring }) => ring.light > 0.5 && ring.r > 10);
+      for (const { text, x, y, wide, light } of sheet.words) {
+        const shown = text.replace(/…$/, ""), wire = wires.includes(text);
+        const named = rings.some((each) =>
+          each.id !== id && (each.name === text || text !== shown && each.name.startsWith(shown))
+        );
+        // What's in the ring, or on its rim, is about the ring itself.
+        const inside = Math.hypot(x - near.x, y - near.y) < near.r * 1.03;
+        if (!wire && !named || light < 0.1 || inside) continue;
+        assert.ok(
+          text === shown || shown.length > 2,
+          `${text}, at ${here}, ${width} wide, is too little to read`,
+        );
+        if (named) names++;
+        if (text !== shown) short++;
+        assert.ok(
+          rings.every(({ ring }) => apartFrom(ring, x, y, wide)),
+          `${text}, at ${here}, ${width} wide`,
+        );
+      }
+    }
+  }
+  assert.ok(names > 20 && short > 0, `${names} names, ${short} of them short`);
+});
+/** Whether some words, with their middle here, don't touch a ring. */
+function apartFrom(ring: Ring, x: number, y: number, wide: number): boolean {
+  const across = Math.max(0, Math.abs(ring.x - x) - wide / 2), down = Math.max(0, Math.abs(ring.y - y) - 4);
+  return Math.hypot(across, down) >= ring.r;
+}
 
 Deno.test("a strip's ring says how loud it is in the same words as its dial", () => {
   const { id } = strips(song)[0]!;

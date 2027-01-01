@@ -104,6 +104,13 @@ const VERBS: Readonly<Record<Wire["verb"], string>> = {
   pushes: "",
 };
 
+/** How far some words this wide are from a ring, or how much they cover of it when that's below zero. */
+const clear = (at: Point, wide: number, ring: Ring) =>
+  Math.hypot(Math.max(0, Math.abs(ring.x - at.x) - wide / 2), Math.max(0, Math.abs(ring.y - at.y) - 6)) -
+  ring.r;
+
+/** Less room than this is too little to say any of a name. */
+const SCRAP = 38;
 /** When more wires than this say one thing at one end, only the one you point at says it. */
 const SAID = 6;
 const saying = once((song: Song): ReadonlyMap<string, number> => {
@@ -295,7 +302,10 @@ export class Painter {
     const here = layout.gathering(ends[0]) > layout.gathering(ends[1]) ? wire.from : wire.to;
     const crowded = saying(song).get(`${wire.verb} ${here}`)! > SAID;
     if (verb && mine > 0.6 && share > 0.5 && (pointed || !crowded)) {
-      this.#pen.label(verb, along(path, 0.5), (mine - 0.6) / 0.4 * Math.min(from.light, to.light));
+      const at = along(path, 0.5), wide = this.#pen.wide(verb);
+      // On a short wire there's no room for words between the rings.
+      const room = between(Math.min(...this.#open(frame).map((ring) => clear(at, wide, ring))) / 3);
+      if (room) this.#pen.label(verb, at, room * (mine - 0.6) / 0.4 * Math.min(from.light, to.light));
     }
   }
 
@@ -747,9 +757,8 @@ export class Painter {
       if (thing.kind === "sound") drawSource(this.#pen, song, thing, ring, hex);
     }
     if (layout.turns) return this.#alongside(offer.way, near, each);
-    this.#c.font = `500 13px ${PLAIN}`;
     const names = each.map(({ choice, ring }) => {
-      const wide = this.#c.measureText(choice.label).width, far = Math.max(1, apart(near, ring));
+      const wide = this.#pen.wide(choice.label, 13), far = Math.max(1, apart(near, ring));
       const x = ring.x + (ring.x - near.x) / far * (ring.r + 10 + wide / 2);
       return { x, y: ring.y + (ring.y - near.y) / far * (ring.r + 13), wide };
     });
@@ -772,8 +781,7 @@ export class Painter {
       // Along the top or bottom, the one in the middle stands clear of its neighbours, so its name can be longer.
       const above = ring.r * 2 + 12 + between((ring.light - 0.8) / 0.2) * 120;
       const most = !upright ? above : out > 0 ? outside : 150;
-      this.#c.font = `500 ${large}px ${PLAIN}`;
-      const full = this.#c.measureText(label).width, size = Math.max(11, large * Math.min(1, most / full));
+      const full = this.#pen.wide(label, large), size = Math.max(11, large * Math.min(1, most / full));
       const wide = Math.min(most, full * size / large);
       const at = {
         x: ring.x + out * x * (ring.r + 10 + wide / 2),
@@ -783,13 +791,23 @@ export class Painter {
     }
   }
 
+  /** Everything you can see in the open sky, however small, or beside the ring you're at. */
+  #open({ song, layout }: Frame): Shown[] {
+    return song.things.flatMap(({ id }) => {
+      const ring = layout.ring(id), kept = layout.keeper(id) !== undefined;
+      const open = !kept || layout.drawn(id) > 0.5 || layout.gathering(id) > 0.5;
+      return open && ring && ring.light > 0.3 ? [ring] : [];
+    });
+  }
+
   /**
    * Names go over everything but rings. A section's sits towards the song and
    * everything else's away from it, and a name moves along that line until it's
    * clear of the ones before it. It's always nearest its own ring, so it never
    * looks like another one's name.
    */
-  #names({ song, look, layout }: Frame, things: readonly Thing[]) {
+  #names(frame: Frame, things: readonly Thing[]) {
+    const { song, look, layout } = frame;
     const c = this.#c, middle = layout.orbits!.middle, inward = song.visits.length > 0;
     const taken: { x: number; y: number; wide: number }[] = [];
     const core = layout.ring(CORE);
@@ -802,11 +820,7 @@ export class Painter {
       const keeper = layout.keeper(id), out = layout.ring(id)?.out ?? 0;
       if (keeper !== undefined) crowded.set(keeper, Math.max(crowded.get(keeper) ?? 0, out));
     }
-    // Everything in the open sky that you can see, however small.
-    const rings = song.things.flatMap(({ id }) => {
-      const ring = layout.keeper(id) === undefined ? layout.ring(id) : undefined;
-      return ring && ring.light > 0.3 ? [ring] : [];
-    });
+    const rings = this.#open(frame);
     c.save();
     c.textAlign = "center";
     c.textBaseline = "middle";
@@ -819,7 +833,7 @@ export class Painter {
       if (light <= 0) continue;
       const size = isMaterial(thing) || thing.kind === "section" ? 13 : 11.5;
       c.font = `500 ${size}px ${DISPLAY}`;
-      const wide = Math.min(150, c.measureText(thing.name).width), far = apart(ring, middle);
+      const full = c.measureText(thing.name).width, far = apart(ring, middle);
       const way = far < 1 ? 0 : (thing.kind === "section" && inward ? -1 : 1) / far;
       const side = ring.x < middle.x ? -1 : 1, aside = between((crowded.get(thing.id) ?? 0) * 4) * 2 * side;
       const angle = way
@@ -827,7 +841,18 @@ export class Painter {
         : Math.PI / 2;
       // Round the ring you're at, a name is on the far side of its own ring, where no line reaches it.
       const beyond = ring.y < layout.centre.y ? -ring.r - 13 : ring.r + 15;
-      const inside = between(ring.x, wide / 2 + 6, this.#width - wide / 2 - 6);
+      const reach = ring.r + Math.min(150, full) + 80;
+      const close = rings.filter((each) => apart(each, ring) > 0 && apart(each, ring) < reach + each.r);
+      // There it has what's left between the rings on either side. It says less when that isn't enough, and
+      // nothing when there's only room for a letter or two.
+      let left = 6, right = this.#width - 6;
+      for (const each of close) {
+        const across = Math.sqrt(Math.max(0, (each.r + 9) ** 2 - (ring.y + beyond - each.y) ** 2));
+        if (across && each.x < ring.x) left = Math.max(left, each.x + across);
+        else if (across) right = Math.min(right, each.x - across);
+      }
+      const most = mix(150, between(right - left, 20, 150), layout.gathered), wide = Math.min(most, full);
+      const inside = between(ring.x, left + wide / 2, right - wide / 2);
       const spot = (more: number, turn = 0) => {
         const x = Math.cos(angle + turn), y = Math.sin(angle + turn);
         return {
@@ -836,17 +861,12 @@ export class Painter {
           wide,
         };
       };
-      const reach = ring.r + wide + 80;
-      const close = rings.filter((each) => apart(each, ring) > 0 && apart(each, ring) < reach + each.r);
-      const gap = (at: Point, to: Ring) =>
-        Math.hypot(Math.max(0, Math.abs(to.x - at.x) - wide / 2), Math.max(0, Math.abs(to.y - at.y) - 6)) -
-        to.r;
       // How far a name is from touching anything else, or how much it overlaps when that's below zero.
       const room = (at: ReturnType<typeof spot>) => {
         const others = taken.map((each) =>
           Math.max(Math.abs(each.y - at.y) - 14, Math.abs(each.x - at.x) - (each.wide + at.wide) / 2 - 4)
         );
-        others.push(...close.map((each) => gap(at, each) - 1));
+        others.push(...close.map((each) => clear(at, wide, each) - 1));
         if (!core) return Math.min(...others);
         const across = Math.max(0, Math.abs(core.x - at.x) - wide / 2);
         const down = Math.max(0, Math.abs(core.y - at.y) - 7);
@@ -855,7 +875,7 @@ export class Painter {
       // Never so far in that it comes out on the other side of the song.
       const own = (at: Point) =>
         (at.x - middle.x) * (ring.x - middle.x) + (at.y - middle.y) * (ring.y - middle.y) > 0;
-      const mine = (at: Point) => close.every((each) => gap(at, ring) < gap(at, each));
+      const mine = (at: Point) => close.every((each) => clear(at, wide, ring) < clear(at, wide, each));
       const spots = [0, 8, 16, 24, 32, 40, 48].map((more) => spot(more));
       // In a short song a section is too close to the core for a name in between, so it goes to one side.
       if (thing.kind === "section") spots.push(spot(0, Math.PI / 2), spot(0, -Math.PI / 2));
@@ -863,12 +883,13 @@ export class Painter {
       const at = good.find((each) => room(each) > 0) ?? good.reduce((a, b) => room(b) > room(a) ? b : a);
       // What a ring keeps is close together, so its names wait until each has room.
       const roomy = layout.keeper(thing.id) === undefined ? 1 : between((ring.r - 12) / 6);
+      if (full > most && most < SCRAP) continue;
       const fits = thing.id === look.hover ? 1 : mix(between(1 + room(at) / 2), 1, layout.gathered) * roomy;
       if (light * fits > 0.5) taken.push(at);
       c.globalAlpha = light * fits;
       c.strokeStyle = sheer("#10162b", 0.8);
-      if (wide < 150) c.strokeText(thing.name, at.x, at.y);
-      this.#pen.text(thing.name, at, sheer(INK, 0.86), size, 500, DISPLAY, 150);
+      if (full <= most) c.strokeText(thing.name, at.x, at.y);
+      this.#pen.text(thing.name, at, sheer(INK, 0.86), size, 500, DISPLAY, most);
     }
     c.restore();
   }
