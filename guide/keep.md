@@ -14,7 +14,8 @@ the page closes. Save that song to a file, or remove one you're done with to mak
 
 Open the same menu and choose **Save as audio** to get a WAV file that plays anywhere. It's the whole song
 once through, to the end of its last echo, exactly as you hear it. You can carry on while it works, and it
-saves the song as it was when you asked.
+saves the song as it was when you asked. If your phone or tablet then asks, press **Download**. **View**
+leaves Aster, and can't play it.
 
 **If the song is too loud for a file**, Aster asks what to do. Your speakers cut off the peaks of a song like
 that, and **Cut off the peaks** saves it that way. **Turn it all down to fit** keeps every peak, and the whole
