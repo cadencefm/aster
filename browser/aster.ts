@@ -61,3 +61,96 @@ export const stage = (page: Page): Promise<Stage> =>
       lined: getComputedStyle(document.querySelector("#compass")).display === "flex",
     };
   })()`);
+
+export const playing = "(document.querySelector('#play').ariaLabel === 'Pause')";
+
+/** Whether you've moved from how a ring is when you come to it. Then there's a button to fit it again. */
+export const closer = "document.querySelector('#fit').checkVisibility()";
+
+/** From the whole sky of the example to the core, then the first thing round it, then into that. */
+export async function toSection(page: Page) {
+  const { x, y } = await page.middle("#sky");
+  await page.press(x, y - 24);
+  await settle(page);
+  await page.press(x + 100, y - 90);
+  await page.key("s");
+}
+
+/** Have no room for songs for as long as `window.full` is set. */
+export const full = `(() => {
+  const set = Storage.prototype.setItem;
+  Storage.prototype.setItem = function (...what) {
+    if (window.full && this === localStorage) throw new DOMException("Full", "QuotaExceededError");
+    set.apply(this, what);
+  };
+})()`;
+
+/** Take hold of a dial, move this far up, and let go. */
+export async function turn(page: Page, which: number, up: number) {
+  const { x, y } = await page.middle(`#dials .dial:nth-child(${which + 1}) svg`);
+  await page.mouse("mouseMoved", x, y);
+  await page.mouse("mousePressed", x, y);
+  await page.mouse("mouseMoved", x, y - up);
+  await page.mouse("mouseReleased", x, y - up);
+}
+
+/** Open a song from a file, as the file picker would. `made` is some JavaScript for what's in it. */
+export async function opening(page: Page, made: string, name: string) {
+  await page.ask(`(() => {
+    const chosen = new DataTransfer(), file = document.querySelector("#file");
+    chosen.items.add(new File([JSON.stringify({ ...${made}, name: ${
+    JSON.stringify(name)
+  } })], "song.aster.json"));
+    file.files = chosen.files;
+    file.dispatchEvent(new Event("change"));
+  })()`);
+  await page.until(`document.title.startsWith(${JSON.stringify(name)})`, "the song in the file");
+}
+
+export const said = "document.querySelector('#message').textContent";
+
+/** Long enough that it's nowhere near saved by the end of a test. */
+export const longer = `{ ...${song}, visits: Array.from({ length: 400 }, (_, i) =>
+  ({ ...${song}.visits[i % ${song}.visits.length], id: "v" + i })) }`;
+
+export const loud = "!document.querySelector('#loud').hidden",
+  asked = "document.querySelector('#loud span').textContent";
+
+/** A page with one melody in the sky, and what you'd do with the key list. */
+export async function melody(page: Page) {
+  await page.key("w");
+  await page.until(`${song}?.things.length > 0`, "a melody");
+  const count = `${song}.things.filter(({ kind }) => kind === "phrase").length`;
+  return {
+    count,
+    /** Press a list and choose from it. */
+    async pick(list: string, value: string) {
+      // An open list isn't part of the page, and takes the keys. So it's pressed without opening, then set.
+      await page.ask(`document.querySelector("${list}").addEventListener("mousedown", (event) => {
+        event.preventDefault();
+        event.target.focus();
+      }, { once: true })`);
+      const { x, y } = await page.middle(list);
+      await page.press(x, y);
+      await page.ask(`(() => {
+        const list = document.querySelector("${list}");
+        list.value = "${value}";
+        list.dispatchEvent(new Event("change", { bubbles: true }));
+      })()`);
+      assert.equal(await page.ask(`document.activeElement.matches("${list}")`), true);
+    },
+    /** Press A, which should give you another melody and leave the key as it is. */
+    async another(when: string) {
+      const had = await page.ask(count), tonic = await page.ask(`${song}.tonic`);
+      await page.key("a");
+      await page.until(`${count} === ${had + 1}`, `another melody, ${when}`);
+      assert.equal(await page.ask(`${song}.tonic`), tonic);
+      // There's a place to put the next one once you're there.
+      await settle(page);
+    },
+  };
+}
+
+/** Wider letters than most, for anyone whose computer or phone doesn't have the ones we chose. */
+export const wide =
+  `void document.styleSheets[0].insertRule("* { font-family: Verdana, 'DejaVu Sans', sans-serif !important }")`;
