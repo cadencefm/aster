@@ -76,7 +76,7 @@ for (
 }
 /** From the top of the repository, because mdBook doesn't know a space or an accent in a path we've encoded. */
 const made = ["build", from(root, book), "--dest-dir", from(root, out)];
-await put(new URL("theme/favicon.svg", book), await Deno.readFile(new URL("web/aster.svg", root)));
+await put(new URL("theme/favicon.svg", book), await Deno.readFile(new URL("web/tab.svg", root)));
 
 await clear(out);
 try {

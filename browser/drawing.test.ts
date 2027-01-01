@@ -16,6 +16,7 @@ import {
   opening,
   playing,
   pressing,
+  published,
   settle,
   song,
   stage,
@@ -23,6 +24,36 @@ import {
   visit,
   wide,
 } from "./aster.ts";
+
+Deno.test("a tab, a home screen and a shared link each have a picture, and it's where the page says", async () => {
+  await visit(async (page) => {
+    const seen = await page.ask(`(async () => {
+      const says = (name) => document.querySelector("meta[property='og:" + name + "']").content;
+      const size = async (at) => {
+        const picture = new Image();
+        picture.src = at;
+        await picture.decode().catch(() => { throw new Error("There's no picture at " + at); });
+        return [picture.naturalWidth, picture.naturalHeight];
+      };
+      const home = new URL(says("url")), shared = new URL(says("image"));
+      const [tab, phone] = ["icon", "apple-touch-icon"].map((rel) => document.querySelector("link[rel=" + rel + "]").href);
+      await size(tab);
+      return {
+        phone: await size(phone),
+        // That address is only for the published page, so look for the same file next to this one.
+        link: await size("." + shared.pathname),
+        says: [Number(says("image:width")), Number(says("image:height"))],
+        together: home.origin === shared.origin,
+        home: home.host + home.pathname,
+        here: location.host + location.pathname,
+      };
+    })()`);
+    assert.deepEqual([seen.phone, seen.link, seen.says], [[512, 512], [1200, 630], [1200, 630]]);
+    assert.ok(seen.together, "the picture is on another site");
+    // Only the published page is where it says it is.
+    if (published) assert.equal(seen.here, seen.home);
+  });
+});
 
 Deno.test("a slow computer, whose frames begin before they're asked for, still draws everything", async () => {
   await visit(async (page) => {

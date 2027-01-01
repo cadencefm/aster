@@ -20,7 +20,7 @@ function serve(request: Request) {
 }
 
 /** Somewhere Aster is published already, to try that instead of what's in dist/. */
-const published = Deno.env.get("SITE");
+export const published = Deno.env.get("SITE");
 
 /** Open Aster with an empty sky. Afterwards nothing may have gone wrong in the page. */
 export async function visit(use: (page: Page) => Promise<void>, how?: Parameters<typeof browse>[2]) {

@@ -113,11 +113,11 @@ header > * {
   justify-self: start;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   font: 500 19px var(--display);
   min-width: 0;
   max-width: 100%;
-  padding: 6px 10px 6px 4px;
+  padding: 3px 8px 3px 2px;
   border-radius: 12px;
 }
 #title {

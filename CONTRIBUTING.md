@@ -51,8 +51,9 @@ without sound, and with a profile of its own. The third needs [mdBook](https://r
 
 If you changed how Aster looks, run `deno task pictures` and look at what it did to `guide/pictures/`. It
 takes every picture in the guide again, by doing what the page beside it says, and stops if something has
-another name now. Keep them only if you have the letters Aster asks for first, Avenir Next and Optima, which
-come with a Mac. Anywhere else the words come out in others.
+another name now. It also draws the icon, from `tools/icon.ts`, and takes the picture a shared link shows.
+Keep them only if you have the letters Aster asks for first, Avenir Next and Optima, which come with a Mac.
+Anywhere else the words come out in others.
 
 GitHub runs all of these on every pull request, and keeps none of the pictures.
 
@@ -61,6 +62,9 @@ leave the sound alone, compare it with a recording from before. When it's meant 
 were listening for.
 
 ## Send it
+
+For now, only people we've given access can open pull requests here. If that isn't you, write an issue about
+what you ran into or what you'd like, and we'll take it from there.
 
 Open a pull request against `main`. Its title is a sentence about what's different now, because it becomes the
 commit. Keep separate changes in separate pull requests.
