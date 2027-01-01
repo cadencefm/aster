@@ -224,7 +224,7 @@ export function orbits(song: Song): Orbits {
   // Whatever comes in first travels closest in, so later ones don't cross it on their way.
   const order = parts.map((part) => part.id).toSorted((a, b) => angles.get(a)! - angles.get(b)!);
   const lanes = new Map(order.map((id, i) => [id, i]));
-  const rim = (radii[1] ?? 0) + sizes.section;
+  const outside = (radii[1] ?? 0) + sizes.section;
 
   const out = things.filter((thing) => thing.kind === "strip");
   const back = out.some(({ hears }) => !hears.length);
@@ -237,13 +237,14 @@ export function orbits(song: Song): Orbits {
     lines: playing ? order.map((id) => ({ of: id, runs: runs(id) })) : [],
     track(from, to) {
       if (from === CORE || to === CORE) return (size + radii[1]! - sizes.section) / 2;
-      const inner = Math.min(shells.get(from)!, shells.get(to)!);
-      if (inner === 1 && lanes.has(from)) return rim + 22 + lanes.get(from)! * TRACK;
-      const here = things.filter((thing) => shells.get(thing.id) === inner);
+      const shell = Math.min(shells.get(from)!, shells.get(to)!);
+      // Just outside the sections, every part has a lane of its own.
+      if (shell === 1 && lanes.has(from)) return outside + 22 + lanes.get(from)! * TRACK;
+      const here = things.filter((thing) => shells.get(thing.id) === shell);
       const wide = Math.max(...here.map((thing) => sizes[thing.kind]));
-      const next = things.filter((thing) => shells.get(thing.id) === inner + 1);
+      const next = things.filter((thing) => shells.get(thing.id) === shell + 1);
       const inward = Math.max(0, ...next.map((thing) => sizes[thing.kind]));
-      const low = radii[inner]! + wide, high = (radii[inner + 1] ?? low + ROOM + inward) - inward;
+      const low = radii[shell]! + wide, high = (radii[shell + 1] ?? low + ROOM + inward) - inward;
       return mix(low, high, 0.62);
     },
   };
