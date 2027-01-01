@@ -110,10 +110,16 @@ export class Layout {
     return { x: width / 2, y: (top + height - bottom) / 2 };
   }
 
+  /** The room there is for the sky. However small the window, there's always some. */
+  get #free(): { readonly across: number; readonly down: number } {
+    const { width, height, top, bottom } = this.#stage;
+    return { across: Math.max(width, 40), down: Math.max(height - top - bottom, 40) };
+  }
+
   /** How big a ring is when you go to it, in pixels. */
   get reach(): number {
-    const { width, height, top, bottom } = this.#stage;
-    return between(Math.min(width * 0.265, (height - top - bottom) * 0.315), 110, 340);
+    const { across, down } = this.#free;
+    return between(Math.min(across * 0.265, down * 0.315), 110, 340);
   }
 
   get view(): View {
@@ -504,15 +510,15 @@ export class Layout {
     if (!this.#rest) return null;
     const { on } = this.#rest;
     if (on === null) return this.#whole ?? this.#around();
-    const { width, height, top, bottom } = this.#stage;
-    const r = Math.min(this.reach * this.#closeness, width / 2, (height - top - bottom) / 2);
+    const { across, down } = this.#free;
+    const r = Math.min(this.reach * this.#closeness, across / 2, down / 2);
     return { ...this.#places.get(on)!, zoom: r / this.#homes.get(on)!.size };
   }
 
   /** A view with everything in it. */
   #around(): View {
     if (!this.#places.size) return { x: 0, y: 0, zoom: 1 };
-    const { width, height, top, bottom } = this.#stage;
+    const { across, down } = this.#free;
     const all = [...this.#places].map(([id, place]) => ({ ...place, home: this.#homes.get(id)! }))
       .filter(({ home }) => home.within === undefined).map(({ x, y, home }) => ({ x, y, r: home.size }));
     const rim = (this.#sky?.orbits.rim ?? 0) * this.#spread.sky;
@@ -525,7 +531,9 @@ export class Layout {
       low = Math.max(low, -high);
       [left, high] = [-right, -low];
     }
-    const zoom = Math.min((width - 130) / (right - left), (height - top - bottom - 90) / (low - high));
+    // Leave space around it, but never more than it gets itself.
+    const beside = (room: number, space: number) => Math.max(room - space, room / 2);
+    const zoom = Math.min(beside(across, 130) / (right - left), beside(down, 90) / (low - high));
     return {
       x: (left + right) / 2,
       y: (high + low) / 2,

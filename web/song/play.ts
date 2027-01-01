@@ -149,10 +149,15 @@ function chordStrikes(song: Song, chords: Chords): Strike[] {
 const byTime = (a: { at: number }, b: { at: number }) => a.at - b.at;
 const known = once((_: Song) => new Map<Id, readonly Strike[]>());
 
-/** One turn of a material, in time order. A shape never strikes. */
-export function strikes(song: Song, material: Material): readonly Strike[] {
-  let made = known(song).get(material.id);
+/**
+ * One turn of a material, in time order. A shape never strikes. It takes an id because the same material in
+ * the song before a change has other notes.
+ */
+export function strikes(song: Song, id: Id): readonly Strike[] {
+  let made = known(song).get(id);
   if (!made) {
+    const material = find(song, id);
+    if (!material || !isMaterial(material)) throw new Error(`${id} has no notes in this song.`);
     const list = material.kind === "phrase"
       ? phraseStrikes(song, material)
       : material.kind === "follow"
@@ -171,7 +176,7 @@ export function strikes(song: Song, material: Material): readonly Strike[] {
         piece: hit.piece,
         note,
       }));
-    known(song).set(material.id, made = list.sort(byTime));
+    known(song).set(id, made = list.sort(byTime));
   }
   return made;
 }
@@ -206,7 +211,7 @@ export function partStrikes(song: Song, section: Section, part: Part): readonly 
   for (const { from, to, plays } of passages(song, section, part)) {
     if (!plays) continue;
     for (let start = from; start < to; start += cycle(song, plays)) {
-      for (const strike of strikes(song, plays)) {
+      for (const strike of strikes(song, plays.id)) {
         if (start + strike.at >= to) break;
         all.push({ ...strike, at: start + strike.at, pitch: strike.pitch + 12 * part.octave });
       }
@@ -538,7 +543,7 @@ export function plan(song: Song, playing: Playing): Plan {
     const key = `alone/${material.id}`, mix = { key, visit: key, level: 1, through: way };
     const sound = soundOf(song, material);
     for (let start = 0; start < end; start += cycle(song, material)) {
-      for (const strike of strikes(song, material)) {
+      for (const strike of strikes(song, material.id)) {
         if (start + strike.at >= end) continue;
         const place = placeFor(mix, sound, strike.piece);
         if (place) cues.push(cue(strike, start, swingOf(song, material), place));
@@ -723,7 +728,9 @@ export function notesThrough(song: Song, struck: ReadonlyMap<Id, number>, sound:
     const head = struck.get(heard.id);
     if (head === undefined) return [];
     const turn = cycle(song, heard);
-    return strikes(song, heard).filter((strike) => drum === null || strike.piece === drum).map((strike) => ({
+    return strikes(song, heard.id).filter((strike) => drum === null || strike.piece === drum).map((
+      strike,
+    ) => ({
       age: ((head - strike.at + turn) % turn) / perSecond,
       gate: rings ? rise + fall : strike.length / perSecond,
     }));

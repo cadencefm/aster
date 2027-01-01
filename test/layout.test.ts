@@ -41,9 +41,10 @@ Deno.test("neighbours keep their order around the ring, however unevenly they ar
 });
 
 /** A layout that has settled on a song. Without motion, each frame arrives straight away. */
-function settled(song = firstLight()) {
+function settled(song = firstLight(), window?: Parameters<Layout["resize"]>[0]) {
   Object.assign(globalThis, { matchMedia: () => ({ matches: true }) });
   const layout = new Layout(), { places } = orbits(song);
+  if (window) layout.resize(window);
   const settle = () => {
     while (!layout.advance(song, null, 1));
   };
@@ -316,4 +317,31 @@ Deno.test("however long a song gets, you can step back far enough to see all of 
   for (let i = 0; i < 80; i++) layout.zoom(0.9, layout.centre);
   settle();
   assert.ok(inside(), "and you can get back to it by hand");
+});
+
+Deno.test("everything still has a size and a place in a window too short or narrow for it", () => {
+  for (
+    const [width, height] of [[1280, 265], [1280, 180], [1280, 60], [1280, 1], [320, 500], [90, 200], [1, 1]]
+  ) {
+    const { layout, go, song } = settled(firstLight(), {
+      width: width!,
+      height: height!,
+      top: 64,
+      bottom: 112,
+    });
+    for (const at of [null, ...song.things.map(({ id }) => id)]) {
+      go(at);
+      assert.ok(
+        layout.view.zoom > 0 && layout.view.zoom < Infinity,
+        `${width} by ${height}: ${layout.view.zoom}`,
+      );
+      for (const { id } of song.things) {
+        const ring = layout.ring(id)!;
+        assert.ok(
+          ring.r > 0 && Number.isFinite(ring.x + ring.y + ring.r),
+          `${width} by ${height}: ${ring.r}`,
+        );
+      }
+    }
+  }
 });

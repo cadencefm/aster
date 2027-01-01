@@ -33,7 +33,7 @@ export class Voice {
   /** How many notes started before it. */
   order = 0;
   patch: Patch | null = null;
-  loudness = 0;
+  #loudness = 0;
   /** The sample it got to. */
   last = 0;
   readonly out = new Float32Array(BLOCK);
@@ -65,7 +65,23 @@ export class Voice {
     this.#gate = Math.max(1, Math.round(patch.rings ? this.#course(patch) : gate));
     this.#memory.fill(0);
     this.#ended = false;
-    this.loudness = this.last = 0;
+    // Nobody has heard it yet.
+    this.#loudness = Infinity;
+    this.last = 0;
+  }
+
+  /**
+   * How much you'd miss it. One that's still rising counts for as loud as it's going to be, and one you've
+   * let go of for a tenth, because it's on its way out.
+   */
+  get worth(): number {
+    let risen = 1;
+    // Any of them can be what's holding it back: how loud it is, a sound inside it, or a filter that opens.
+    this.patch!.stages.forEach(({ kind }, i) => {
+      if (kind !== "envelope" || this.#memory[i * MEMORY + 1] !== RISING) return;
+      risen = Math.min(risen, Math.max(this.#memory[i * MEMORY]!, SILENT));
+    });
+    return this.#loudness / risen / (this.#gate > 0 ? 1 : 10);
   }
 
   /** How long a ringing sound goes on by itself. One that holds lets go once it has risen and fallen. */
@@ -117,7 +133,7 @@ export class Voice {
       if (value > peak) peak = value;
       else if (-value > peak) peak = -value;
     }
-    this.loudness = peak;
+    this.#loudness = peak;
     this.last = this.out[count - 1]!;
     this.#gate -= count;
     if (this.#over(stages, stages.length - 1, count)) this.stop();

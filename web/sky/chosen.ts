@@ -72,7 +72,7 @@ export function knobOf(ring: Ring, head: Point, force: number): Point {
 export function handled(ring: Ring, song: Song, thing: Written, span: Span, chosen: Chosen): Strike[] {
   if (!chosen.notes.length) return [];
   const picked = new Set(chosen.notes);
-  const all = strikes(song, thing).filter((strike) => picked.has(strike.note));
+  const all = strikes(song, thing.id).filter((strike) => picked.has(strike.note));
   const heads = all.map((strike) => headOf(ring, song, thing, span, strike)), room = 2 * dialSize(ring) + 6;
   const fits = all.length <= 48 &&
     heads.every((a, i) => heads.every((b, j) => i >= j || apart(a, b) >= room));

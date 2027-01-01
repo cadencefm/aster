@@ -12,6 +12,8 @@ export const turns = (count: number) => count > MANY;
 const quarters: Readonly<Record<Way, number>> = { up: 0, right: 1, down: 2, left: 3 };
 /** Between two choices, and beyond one for its name. */
 const GAP = 26, NAME = 24, EDGE = 12;
+/** The least room that can hold as many as there can be. */
+const LEAST = 45;
 /** On a wheel: how much bigger the middle one is, the gap between two, and how many you see either side. */
 const NEAREST = 1.4, CLOSE = 14, SEEN = 6;
 
@@ -20,8 +22,9 @@ export interface Seat extends Ring {
   readonly light: number;
 }
 
+/** The room there is for choices, from the middle. In a small window they go over its edge, so there's always some. */
 function room({ width, height, top, bottom }: Stage) {
-  const wide = width / 2 - EDGE, tall = (height - top - bottom) / 2 - NAME;
+  const wide = Math.max(width / 2 - EDGE, LEAST), tall = Math.max((height - top - bottom) / 2 - NAME, LEAST);
   return { wide, tall, size: between(Math.min(wide, tall) * 0.095, 20, 36) };
 }
 

@@ -47,7 +47,7 @@ function attacksOf(song: Song, material: Material): readonly { at: number; force
   const known = attacks(song).get(material.id);
   if (known) return known;
   const hardest = new Map<number, number>();
-  for (const { at, force } of strikes(song, material)) {
+  for (const { at, force } of strikes(song, material.id)) {
     hardest.set(at, Math.max(force, hardest.get(at) ?? 0));
   }
   const made = [...hardest].map(([at, force]) => ({ at, force }));

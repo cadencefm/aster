@@ -426,7 +426,7 @@ export class Hands {
     const steps = cycle(song, thing), span = spanOf(song, thing);
     const spot = where(ring, at), ends = handled(ring, song, thing, span, look.chosen);
     let best: { strike: Strike; end: boolean } | null = null, nearest = 15;
-    for (const strike of strikes(song, thing)) {
+    for (const strike of strikes(song, thing.id)) {
       const out = rowOf(song, thing, span, strike);
       const head = apart(on(ring, strike.at / steps, out), at);
       // Leave room to press the empty step beside it.
@@ -849,7 +849,7 @@ export class Hands {
       move: () => {},
       end: () => {
         const others = look.chosen.notes.filter((note) => note !== strike.note);
-        const all = strikes(song, thing).filter((each) => others.includes(each.note));
+        const all = strikes(song, thing.id).filter((each) => others.includes(each.note));
         look.chosen = choose(song, thing, others.length < look.chosen.notes.length ? all : [strike, ...all]);
       },
     };
@@ -858,7 +858,7 @@ export class Hands {
   /** Drag along the rim to choose a stretch of time, whatever's in it. Take hold of an end to change it. */
   #slice(ring: Ring, thing: Written, from: Point): Gesture {
     const { look, book: { song } } = this.#desk;
-    const before = look.chosen, steps = cycle(song, thing), all = strikes(song, thing);
+    const before = look.chosen, steps = cycle(song, thing), all = strikes(song, thing.id);
     const { turn } = where(ring, from), turned = winding(ring, from), { slice } = before;
     const holds = (step: number) => {
       const off = Math.abs(turn - (step / steps) % 1);
@@ -887,7 +887,7 @@ export class Hands {
   /** Sweep across part of the ring to add what's in it. */
   #sweep(ring: Ring, thing: Written, from: Point): Gesture {
     const { look, book: { song } } = this.#desk;
-    const before = look.chosen, steps = cycle(song, thing), all = strikes(song, thing);
+    const before = look.chosen, steps = cycle(song, thing), all = strikes(song, thing.id);
     const spot = where(ring, from), turned = winding(ring, from), span = look.span!.span;
     const already = all.filter((strike) => before.notes.includes(strike.note));
     return {
@@ -952,7 +952,7 @@ export class Hands {
           book.attempt(changeNote(made.song, phrase.id, made.index, { length: this.#length }));
           return;
         }
-        const strike = strikes(made.song, find(made.song, thing.id) as Phrase | Follow).find((each) =>
+        const strike = strikes(made.song, thing.id).find((each) =>
           each.note === made.index && each.at === at
         );
         if (strike) (across ??= this.#moveNotes(ring, thing, strike, from, made.song)).move(to);

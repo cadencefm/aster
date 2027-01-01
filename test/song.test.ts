@@ -95,7 +95,7 @@ Deno.test("following chords moves the tune, and changing a chord reaches every p
   const made = follow(song, tune, chords);
   const heard = get(made.song, made.id, "follow");
   assert.equal(cycle(made.song, heard), 32);
-  assert.deepEqual(strikes(made.song, heard).map((each) => each.degree), [0, 2, 4, 1, 3, 5, 7, 4]);
+  assert.deepEqual(strikes(made.song, heard.id).map((each) => each.degree), [0, 2, 4, 1, 3, 5, 7, 4]);
   assert.equal(
     playedBy(get(made.song, section, "section").parts[0]!)[0],
     made.id,
@@ -103,7 +103,7 @@ Deno.test("following chords moves the tune, and changing a chord reaches every p
   );
 
   const lower = changeChord(made.song, chords, 1, { root: -2 });
-  assert.deepEqual(strikes(lower, heard).slice(4).map((each) => each.degree), [-2, 0, 2, -1]);
+  assert.deepEqual(strikes(lower, heard.id).slice(4).map((each) => each.degree), [-2, 0, 2, -1]);
   assert.notDeepEqual(plan(lower, "song").cues, plan(made.song, "song").cues);
 });
 
@@ -112,7 +112,7 @@ Deno.test("bending keeps notes that fit and moves the others by the least", () =
   const made = follow(song, tune, chords);
   const bent = setHow(made.song, made.id, "bend");
   // Over D, only the E is outside. Over G, only the D fits.
-  const degrees = strikes(bent, get(bent, made.id, "follow")).map((each) => each.degree);
+  const degrees = strikes(bent, made.id).map((each) => each.degree);
   assert.deepEqual(degrees, [0, 2, 4, 0, 0, 3, 3, 0]);
 });
 
@@ -120,7 +120,7 @@ Deno.test("changing the written tune changes every copy of that note", () => {
   const { song, tune, chords } = small();
   const made = follow(song, tune, chords);
   const next = changeNote(made.song, tune, 0, { degree: 2 });
-  const degrees = strikes(next, get(next, made.id, "follow")).map((each) => each.degree);
+  const degrees = strikes(next, made.id).map((each) => each.degree);
   assert.equal(degrees[0], 2);
   assert.equal(degrees[4], 5);
 });
@@ -294,9 +294,9 @@ Deno.test("a song with fifteen sections opens, saves unchanged and plays every p
 });
 
 Deno.test("a note can sit half a step outside the key, and keeps that wherever it goes", () => {
-  const { song, tune, chords } = small(), plain = strikes(song, get(song, tune, "phrase"));
-  const sharp = alter(song, tune, [0], 1), phrase = get(sharp, tune, "phrase");
-  const [first, ...others] = strikes(sharp, phrase);
+  const { song, tune, chords } = small(), plain = strikes(song, tune);
+  const sharp = alter(song, tune, [0], 1);
+  const [first, ...others] = strikes(sharp, tune);
   assert.equal(first!.pitch, plain[0]!.pitch + 1);
   assert.equal(first!.degree, plain[0]!.degree);
   assert.deepEqual(others, plain.slice(1));
@@ -310,7 +310,7 @@ Deno.test("a note can sit half a step outside the key, and keeps that wherever i
   assert.deepEqual(alter(sharp, tune, [0], 0), song, "back in the key it's the note it was");
 
   const under = follow(song, tune, chords), over = follow(sharp, tune, chords);
-  const heard = (made: typeof over) => strikes(made.song, get(made.song, made.id, "follow"));
+  const heard = (made: typeof over) => strikes(made.song, made.id);
   heard(over).forEach((strike, i) => {
     assert.equal(strike.pitch, heard(under)[i]!.pitch + (strike.note === 0 ? 1 : 0));
   });
