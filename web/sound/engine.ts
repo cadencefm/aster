@@ -1,11 +1,11 @@
 // Plays a plan. The same code runs in the browser's audio thread and in tests,
 // and every gain between a note and the speakers is one the song set.
-import type { Effect, Id } from "../song/model.ts";
+import type { Id } from "../song/model.ts";
 import type { Kits, Patch } from "../song/patch.ts";
 import { dialOf, type Lifts } from "../song/shape.ts";
 import { aside, faded } from "../song/fader.ts";
 import { type Cue, type Lane, type LaneSend, liftsAt, type Plan, VOICES } from "../song/plan.ts";
-import type { ByHand } from "../song/byhand.ts";
+import type { ByHand, Press, Way } from "../song/byhand.ts";
 import { type Around, BLOCK, sane, Setting, type Sides } from "./block.ts";
 import { Chain } from "./chain.ts";
 import type { Command, Ending, Levels, Sounding } from "./messages.ts";
@@ -41,6 +41,8 @@ const SILENT = 1e-6;
 class Channel {
   /** The track it's for. What you play by hand has none, and nor does one the plan no longer has. Those ring out. */
   key: string;
+  /** The sound you play on it by hand, for as long as playing that again should carry on here. */
+  byHand: Id | null = null;
   readonly strip = new Float32Array(BLOCK);
   readonly sides = [this.strip];
   readonly chain: Chain;
@@ -69,12 +71,9 @@ interface Place {
   readonly began: number;
 }
 
-/** What you last played by hand: the sound, where it went, and the effects on the way. */
-interface Hand {
-  readonly sound: Id;
-  readonly channel: Channel;
-  readonly through: readonly Effect[];
-}
+/** Whether a voice can go from one of these to the other without beginning again. */
+const alike = ({ stages }: Patch, to: Patch): boolean =>
+  to.stages.length === stages.length && to.stages.every(({ kind }, i) => kind === stages[i]!.kind);
 
 /** A voice, and what it's sounding. */
 class Note {
@@ -84,6 +83,9 @@ class Note {
   visit = "";
   /** What it's playing, as the song last had it. Nothing if it was played by hand. */
   cue: Cue | null = null;
+  /** The key that played it, if one did, and whether that's still down. */
+  key: string | null = null;
+  down = false;
   began = 0;
   /** How many notes started before it. */
   order = 0;
@@ -99,6 +101,7 @@ class Note {
     this.voice.release();
     this.gone = true;
     this.cue = null;
+    this.down = false;
   }
 }
 
@@ -241,8 +244,8 @@ export class Engine {
   #tracks: readonly Channel[] = [];
   /** All of those, the one you last played by hand, and any others until they've rung out. */
   #channels: readonly Channel[] = [];
-  /** What you last played by hand. The same again goes the same way, until a compressor on it is gone. */
-  #hand: Hand | null = null;
+  /** The one you last played by hand, which stays when it has rung out. A compressor still knows what it heard. */
+  #hand: Channel | null = null;
   /** The strip for each of the plan's lanes. */
   #strips: readonly Bus[] = [];
   /** All of those, and any the plan no longer has until they've rung out. Each comes before any it sends to. */
@@ -308,7 +311,7 @@ export class Engine {
       most.loud = most.held = 0;
       for (const bus of this.#strips) bus.chain.tell(id, most);
       for (const channel of this.#channels) {
-        if (channel.key || channel === this.#hand?.channel) channel.chain.tell(id, most);
+        if (channel.key || channel.byHand !== null) channel.chain.tell(id, most);
       }
       pressed[2 * i] = most.loud;
       pressed[2 * i + 1] = most.held;
@@ -348,60 +351,137 @@ export class Engine {
         case "byHand":
           this.#byHand(command.notes);
           break;
+        case "press":
+          this.#press(command.key, command.notes);
+          break;
+        case "release":
+          this.#release(command.key);
+          break;
+        case "steer":
+          this.#steer(command.ways);
+          break;
         default:
           command satisfies never;
       }
     }
   }
 
-  /**
-   * Play something by hand, with everything where the page shows it. The same sound goes the same way as last
-   * time, so its effects have heard what you played before. Anything else leaves that to ring out where it was.
-   */
-  #byHand({ sound, piece, pitches, force, seconds, out, through }: ByHand): void {
-    for (const { voice, cue } of this.#notes) if (voice.active && !cue) voice.release();
-    const patch = this.#kits[sound]?.[piece];
+  /** Play something for as long as it says, in place of the last. What you're holding down goes on. */
+  #byHand({ seconds, ...notes }: ByHand): void {
+    for (const { voice, cue, key } of this.#notes) if (voice.active && !cue && key === null) voice.release();
+    this.#play(notes, seconds * this.#rate, null);
+  }
+
+  #press(key: string, notes: Press): void {
+    this.#release(key);
+    this.#play(notes, Infinity, key);
+  }
+
+  /** A key comes up. A sound that rings by itself goes on as long as it does in the song. */
+  #release(key: string): void {
+    for (const note of this.#notes) {
+      if (!note.voice.active || !note.down || note.key !== key) continue;
+      note.voice.hold(0);
+      note.down = false;
+    }
+  }
+
+  /** Let what you're holding follow a change to the song. Keys that went the same way until now can part here. */
+  #steer(ways: ReadonlyMap<string, Way>): void {
+    const steered = new Set<Channel>();
+    for (const note of this.#notes) {
+      const way = note.voice.active && note.down ? ways.get(note.key!) : undefined;
+      if (!way) continue;
+      if (!steered.has(note.channel)) this.#lead(note.channel, way);
+      else if (!this.#goes(note.channel, way)) {
+        note.channel = this.#channelFor(way);
+        note.channel.quiet = 0;
+      }
+      steered.add(note.channel);
+    }
+  }
+
+  /** Play something by hand, with everything where the page shows it. */
+  #play({ piece, pitches, force, ...way }: Press, gate: number, key: string | null): void {
+    const patch = this.#kits[way.sound]?.[piece];
     if (!patch) return;
     this.#held = false;
-    const bus = this.#strips.find((each) => each.id === out) ?? null, last = this.#hand;
-    const again = last?.sound === sound && last.channel.out === bus && last.channel.chain.goes(through);
-    const channel = again ? last.channel : new Channel("", this.#rate);
+    const channel = this.#hand = this.#channelFor(way);
+    for (const pitch of pitches) {
+      const note = this.#start(patch, { pitch, force }, gate, channel);
+      note.key = key;
+      note.down = key !== null;
+    }
+  }
+
+  /**
+   * Where something you play by hand goes. The same sound that goes the same way carries on where it was, so its
+   * effects have heard what you played before. Anything else leaves that to ring out.
+   */
+  #channelFor(way: Way): Channel {
+    const again = this.#channels.find((each) => this.#goes(each, way));
+    const channel = again ?? new Channel("", this.#rate);
+    this.#lead(channel, way);
+    if (again) return channel;
     channel.level.set(1);
+    this.#channels = [...this.#channels.filter((each) => each.key || this.#needs(each)), channel];
+    return channel;
+  }
+
+  /** Whether that's the way a channel goes already, however its effects are set. */
+  #goes(channel: Channel, { sound, through, out }: Way): boolean {
+    return channel.byHand === sound && channel.out === this.#stripOf(out) && channel.chain.goes(through);
+  }
+
+  #lead(channel: Channel, { sound, through, out }: Way): void {
+    channel.byHand = sound;
     channel.chain.through(through, channel.settled(this.#around));
-    channel.out = bus;
-    this.#hand = { sound, channel, through };
-    if (!again) this.#channels = [...this.#channels.filter((each) => each.key || this.#needs(each)), channel];
-    for (const pitch of pitches) this.#start(patch, { pitch, force }, seconds * this.#rate, channel);
+    channel.out = this.#stripOf(out);
+  }
+
+  #stripOf(id: Id | null): Bus | null {
+    return this.#strips.find((each) => each.id === id) ?? null;
   }
 
   /** Whether there's more to come of a channel that isn't for any track. */
   #needs(channel: Channel): boolean {
-    return channel === this.#hand?.channel || !channel.settled(this.#around);
+    return channel === this.#hand || !channel.settled(this.#around);
   }
 
   /** What's sounding rings out as it was. All it shares with the next song is that one's level and speed. */
   #leave(): void {
     const { level, speed } = this.#plan;
     this.#stop();
-    this.#hand = null;
+    for (const channel of this.#channels) this.#forget(channel);
     this.#follow({ ...still, level, speed }, "ring");
     this.#retune({});
   }
 
-  /** Notes already sounding move to the new version of their sound. */
+  /** Leave a channel to ring out. Nothing you play from now on goes there, even if it has the same names. */
+  #forget(channel: Channel): void {
+    channel.byHand = null;
+    if (this.#hand === channel) this.#hand = null;
+  }
+
+  /**
+   * Notes already sounding move to the new version of their sound. If that's made another way they can't, so they
+   * go on as they were. What you're holding begins again, because you're waiting to hear it.
+   */
   #retune(next: Kits): void {
     const swap = new Map<Patch, Patch>();
     for (const [id, pieces] of Object.entries(this.#kits)) {
       pieces.forEach((patch, i) => {
         const to = next[id]?.[i];
-        const same = to?.stages.length === patch.stages.length &&
-          to.stages.every((stage, index) => stage.kind === patch.stages[index]!.kind);
-        if (to && same) swap.set(patch, to);
+        if (to) swap.set(patch, to);
       });
     }
     for (const note of this.#notes) {
       const { patch } = note.voice, to = patch && swap.get(patch);
-      if (to) note.voice.retune(to);
+      if (to && alike(patch, to)) note.voice.retune(to);
+      else if (to && note.down) {
+        this.#end(note);
+        note.voice.again(to);
+      }
       if (patch && !next[patch.of]) note.leave();
     }
     this.#kits = next;
@@ -410,8 +490,11 @@ export class Engine {
   #follow(plan: Plan, ending: Ending): void {
     this.#around.step = this.#rate / plan.speed;
     const { compressors } = plan;
-    if (this.#hand?.through.some(({ kind, id }) => kind === "compressor" && !compressors.includes(id))) {
-      this.#hand = null;
+    for (const channel of this.#channels) {
+      const gone = channel.chain.effects.some(({ kind, id }) =>
+        kind === "compressor" && !compressors.includes(id)
+      );
+      if (gone) this.#forget(channel);
     }
     this.#ears = plan.ears.map((wanted) => {
       const ear = this.#ears.find((each) => each.by === wanted.by) ?? new Ear(wanted);
@@ -455,8 +538,10 @@ export class Engine {
       else note.voice.release();
     }
     if (ending === "ring") return;
-    if (!this.playing) return this.#silence();
-    for (const note of this.#notes) if (note.voice.active && !note.cue) this.#end(note);
+    // What you're holding is how you hear what you're trying.
+    const holding = this.#notes.some(({ voice, down }) => voice.active && down);
+    if (!this.playing && !holding) return this.#silence();
+    for (const note of this.#notes) if (note.voice.active && !note.cue && !note.down) this.#end(note);
   }
 
   /**
@@ -561,7 +646,7 @@ export class Engine {
     return firstFrom(this.#plan.cues, this.#done);
   }
 
-  /** Stop playing, and let what's sounding ring out. */
+  /** Stop playing, and let what's sounding ring out. What you're holding down is yours to let go of. */
   #stop(): void {
     if (this.playing) this.#held = true;
     this.playing = false;
@@ -569,7 +654,7 @@ export class Engine {
   }
 
   #letGo(): void {
-    for (const { voice } of this.#notes) if (voice.active) voice.release();
+    for (const { voice, key } of this.#notes) if (voice.active && key === null) voice.release();
   }
 
   /** Stop everything, echoes and all. */
@@ -602,7 +687,7 @@ export class Engine {
     channel: Channel,
     visit = "",
     cue: Cue | null = null,
-  ): void {
+  ): Note {
     let note = this.#notes.find(({ voice }) => !voice.active);
     if (!note) {
       note = this.#notes.reduce((least, each) => each.voice.worth < least.voice.worth ? each : least);
@@ -613,9 +698,12 @@ export class Engine {
     note.channel = channel;
     note.visit = visit;
     note.cue = cue;
+    note.key = null;
+    note.down = false;
     note.began = cue?.at ?? 0;
     note.gone = false;
     note.order = this.#started++;
+    return note;
   }
 
   render(left: Float32Array, right: Float32Array): void {

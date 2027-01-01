@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import type { ByHand } from "../web/song/byhand.ts";
+import type { ByHand, Press } from "../web/song/byhand.ts";
 import { firstLight } from "../web/song/example.ts";
 import { changePart, emptySong, removePart, resize, visit } from "../web/song/edit.ts";
 import { addEffect, characters } from "../web/song/effects.ts";
@@ -414,6 +414,166 @@ Deno.test("trying something else also stops what you played by hand, and nothing
   assert.equal(engine.sounding().length, 1);
 });
 
+/** A key held down. */
+const key = (pitch: number, like: Partial<Press> = {}) => ({
+  do: "press",
+  key: String(pitch),
+  notes: { sound: thingId("s"), piece: 0, pitches: [pitch], force: 0.7, out: out.id, through: [], ...like },
+} as const);
+
+Deno.test("each key you hold sounds until you let go of it, whatever else you play or stop", () => {
+  const engine = new Engine(rate);
+  const down = () => engine.sounding().filter(({ held }) => held === Infinity).length;
+  engine.send({ do: "tune", kits: { s: [pure()] } }, follow(onePart([{ at: 0, pitch: 69, length: 12 }])));
+  engine.send(key(60), key(64), key(67));
+  const after = (...commands: Command[]) => {
+    engine.send(...commands);
+    return [down(), loudest(render(engine, rate / 2).left) > 0.01];
+  };
+  assert.deepEqual(after(), [3, true]);
+  render(engine, rate * 30);
+  assert.deepEqual(after(), [3, true], "however long that is");
+  assert.deepEqual(after({ do: "release", key: "64" }), [2, true]);
+  assert.deepEqual(after({ do: "byHand", notes: { ...key(60).notes, seconds: 0.1 } }), [2, true], "a tap");
+  assert.deepEqual(after({ do: "play", from: 0 }), [2, true]);
+  assert.deepEqual(after({ do: "pause" }), [2, true]);
+  assert.deepEqual(after(key(60)), [2, true], "the same key again");
+  assert.deepEqual(
+    after({ do: "release", key: "60" }, { do: "release", key: "67" }),
+    [0, true],
+    "its tail",
+  );
+  render(engine, rate * 5);
+  assert.deepEqual(after(), [0, false]);
+  // A note of the song's isn't any key's, even where there was one before.
+  engine.send({ do: "play", from: 0 });
+  render(engine, rate / 8);
+  engine.send({ do: "release", key: "60" });
+  render(engine, rate / 8);
+  assert.deepEqual(engine.sounding().map(({ held }) => held), [1.5]);
+  engine.send({ do: "pause" });
+  engine.send(key(60), { do: "leave" });
+  assert.equal(down(), 0, "another song");
+});
+
+Deno.test("a drum you tap rings as long as it does in the song, and hitting it again doesn't stop it", () => {
+  const drum: Patch = { ...pure(0.002, 0.3), rings: true };
+  const hit = (pitch: number, up: number | null, before = 0) => {
+    const engine = new Engine(rate), left = new Float32Array(rate);
+    engine.send({ do: "tune", kits: { s: [drum] } }, follow(onePart([])));
+    const times = new Map<number, Command[]>([[before, [key(pitch)]]]);
+    if (up !== null) times.set(before + up, [{ do: "release", key: String(pitch) }]);
+    for (let at = 0; at < 100; at++) {
+      engine.send(...times.get(at) ?? []);
+      left.set(render(engine, rate / 100).left, at * rate / 100);
+    }
+    return left;
+  };
+  const held = hit(45, null);
+  assert.ok(loudest(held.subarray(rate / 5)) > 1e-3, "it's still ringing after a fifth of a second");
+  same(hit(45, 2), held);
+  const engine = new Engine(rate), again = hit(45, null, 10);
+  engine.send({ do: "tune", kits: { s: [drum] } }, follow(onePart([])), key(45));
+  render(engine, rate / 10);
+  engine.send(key(45));
+  const both = render(engine, rate / 2).left;
+  assert.ok(
+    loudest(both.map((value, i) => value - held[i + rate / 10]! - again[i + rate / 10]!)) < 1e-6,
+    "you hear both",
+  );
+});
+
+Deno.test("each key you hold goes its own way as the song changes, even if they went the same way before", () => {
+  const warm: Effect = { ...characters.drive[0]!, id: thingId("warm") }, other = thingId("other");
+  const song = { ...onePart([]), lanes: [{ ...out, level: 0.9 }, { ...out, id: other, level: 0.1 }] };
+  type Key = ReturnType<typeof key>;
+  /** What you hear once it has settled, holding these from the start and sending them another way in the middle. */
+  const hear = (start: readonly Key[], then: readonly Key[] = []) => {
+    const engine = new Engine(rate);
+    engine.send({ do: "tune", kits: { s: [plain("saw")], t: [plain("saw")] } }, follow(song), ...start);
+    render(engine, rate / 4);
+    engine.send({ do: "steer", ways: new Map(then.map(({ key, notes }) => [key, notes])) });
+    render(engine, rate / 4);
+    return render(engine, rate / 4).left;
+  };
+  const off = (a: Float32Array, b: Float32Array) => loudest(a.map((value, i) => value - b[i]!));
+  /** Two keys that have nothing to do with each other. */
+  const apart = (one: Key, two: Key) => {
+    const [a, b] = [hear([one]), hear([two])];
+    return a.map((value, i) => value + b[i]!);
+  };
+  const low = key(45), high = key(64), elsewhere = key(64, { sound: thingId("t") });
+  const changes: [string, Partial<Press>][] = [["a quieter strip", { out: other }], ["a drive", {
+    through: [warm],
+  }]];
+  for (const [name, change] of changes) {
+    const lower = key(45, change), higher = key(64, change);
+    assert.ok(off(hear([low, high]), apart(low, higher)) > 0.01, `you can hear ${name}`);
+    assert.ok(off(hear([low, high], [low, higher]), apart(low, higher)) < 1e-4, `${name}, for one of them`);
+    assert.ok(off(hear([low, high], [lower, higher]), hear([lower, higher])) < 1e-4, `${name}, for both`);
+    assert.ok(
+      off(hear([low, elsewhere], [lower, elsewhere]), apart(lower, elsewhere)) < 1e-4,
+      `${name}, for one of two sounds`,
+    );
+  }
+});
+
+Deno.test("what you hold goes on while you try one thing after another, and goes without a compressor that's gone", () => {
+  const press: Effect = { ...characters.compressor.at(-1)!, id: thingId("e") };
+  for (const playing of [false, true]) {
+    const engine = new Engine(rate), song = { ...onePart([]), compressors: [press.id] };
+    const down = key(57, { through: [press] }), tap = { ...key(69).notes, seconds: 5 };
+    engine.send({ do: "tune", kits: { s: [plain("saw")] } }, follow(song));
+    if (playing) engine.send({ do: "play", from: 0 });
+    engine.send(down, { do: "byHand", notes: tap });
+    render(engine, rate / 4);
+    assert.equal(engine.sounding().length, 2);
+    engine.send(follow({ ...song, compressors: [] }, "cut"), {
+      do: "steer",
+      ways: new Map([[down.key, key(57).notes]]),
+    });
+    render(engine, rate / 4);
+    assert.deepEqual(engine.sounding().map(({ held }) => held), [Infinity], "and what you tapped is cut");
+    const plainly = new Engine(rate);
+    plainly.send({ do: "tune", kits: { s: [plain("saw")] } }, follow(song), key(57));
+    render(plainly, rate / 2);
+    const [now, wanted] = [engine, plainly].map((each) => render(each, rate / 4).left);
+    assert.ok(loudest(now!.map((value, i) => value - wanted![i]!)) < 1e-4);
+    engine.send({ do: "release", key: down.key });
+    render(engine, rate / 100);
+    assert.equal(engine.sounding().length, 1, "it's dying away");
+    engine.send(follow(song, "cut"));
+    assert.equal(engine.sounding().length, 0, "and you aren't holding it now");
+  }
+});
+
+Deno.test("a key you hold begins again when its sound is made another way, and not when it's only turned", () => {
+  const hear = (from: Patch, to: Patch, held = true) => {
+    const engine = new Engine(rate), notes = { ...key(57).notes, seconds: 9 };
+    engine.send(
+      { do: "tune", kits: { s: [from] } },
+      follow(onePart([])),
+      held ? key(57) : { do: "byHand", notes },
+    );
+    render(engine, rate / 4);
+    engine.send({ do: "tune", kits: { s: [to] } });
+    render(engine, rate / 4);
+    return { age: engine.sounding()[0]!.age, left: render(engine, rate / 4).left };
+  };
+  const saw = plain("saw"), [envelope, wave, level] = saw.stages;
+  const second: Stage = { ...wave as Extract<Stage, { kind: "wave" }>, of: thingId("x"), ratio: 2 };
+  const fuller: Patch = {
+    ...saw,
+    stages: [envelope!, wave!, second, { ...level as Extract<Stage, { kind: "level" }>, hears: [1, 2] }],
+  };
+  const moved = hear(saw, plain("square")), again = hear(saw, fuller);
+  assert.ok(Math.abs(moved.age - 0.5) < 0.01);
+  assert.ok(Math.abs(again.age - 0.25) < 0.01);
+  const alone = hear(fuller, fuller).left;
+  assert.ok(Math.abs(loudest(again.left) - loudest(alone)) < 0.02 * loudest(alone), "it's only the new one");
+  assert.ok(Math.abs(hear(saw, fuller, false).age - 0.5) < 0.01, "a tap goes on as it was");
+});
+
 Deno.test("what you press next leaves the last thing you pressed to ring out where it was", () => {
   const warm: Effect = { ...characters.drive[0]!, id: thingId("warm") };
   const song = {
@@ -447,10 +607,14 @@ Deno.test("what you press next leaves the last thing you pressed to ring out whe
 });
 
 Deno.test("pressing something again and again sounds the way it does in the song, whatever it goes through", () => {
-  const song = onePart([0, 2, 4, 6].map((at) => ({ at, pitch: 57, length: 1, force: 0.9 })));
-  for (const like of [...characters.drive, ...characters.compressor]) {
-    const through = [{ ...like, id: thingId("e") }],
-      written = { ...song, tracks: [{ ...song.tracks[0]!, through }] };
+  const ways = [...characters.drive, ...characters.compressor];
+  // Soon enough that the last is still dying away, and so late that there has been silence in between.
+  for (const [steps, like] of [2, 4].flatMap((steps) => ways.map((like) => [steps, like] as const))) {
+    const through = [{ ...like, id: thingId("e") }], presses = [0, 1, 2, 3];
+    const song = {
+      ...onePart(presses.map((i) => ({ at: i * steps, pitch: 57, length: 1, force: 0.9 }))),
+      compressors: like.kind === "compressor" ? [thingId("e")] : [],
+    };
     const notes = {
       sound: thingId("s"),
       piece: 0,
@@ -461,13 +625,19 @@ Deno.test("pressing something again and again sounds the way it does in the song
       through,
     };
     const engines = [new Engine(rate), new Engine(rate)], [hand, inSong] = engines;
-    inSong!.send(...begin({ s: [plain("square")] }, written));
-    hand!.send({ do: "tune", kits: { s: [plain("square")] } }, follow({ ...song, cues: [] }));
-    for (let i = 0; i < 4; i++) {
-      hand!.send({ do: "byHand", notes });
-      const [pressed, played] = engines.map((each) => render(each, rate / 4).left);
+    inSong!.send(
+      ...begin({ s: [plain("square")] }, { ...song, tracks: [{ ...song.tracks[0]!, through }] }),
+    );
+    hand!.send({ do: "tune", kits: { s: [plain("square")] } });
+    for (const i of presses) {
+      // You may have changed something else in the song since the last one.
+      hand!.send(follow({ ...song, cues: [] }), { do: "byHand", notes });
+      const [pressed, played] = engines.map((each) => render(each, steps * rate / 8).left);
       const off = loudest(pressed!.map((value, n) => value - played![n]!));
-      assert.ok(off < 1e-3 * loudest(played!), `${like.name}, press ${i + 1}: ${off} out`);
+      assert.ok(
+        off < 1e-3 * loudest(played!),
+        `${like.name}, press ${i + 1} every ${steps} steps: ${off} out`,
+      );
     }
   }
 });

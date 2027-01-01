@@ -37,6 +37,7 @@ page.
 ## What Aster can't do yet
 
 - Play recorded audio
+- Write down what you play by hand
 - Open a filter on some steps and not others, the way a pattern would
 - Any effect besides a drive, a compressor, a room and an echo
 - Mix several instruments as one group

@@ -1388,9 +1388,9 @@ export class Hands {
     if (note) this.#desk.keep((song) => takeOut(song, source(song, thing).id, [note.strike.note]));
   }
 
-  /** Pinch on a trackpad, to come this much closer. Fingers on the glass are followed one by one instead. */
+  /** Pinch on a trackpad, to come this much closer. */
   pinch(by: number, event: Pick<MouseEvent, "clientX" | "clientY">): void {
-    if (this.#press || this.#fingers.size) return;
+    if (this.#press) return;
     const scroll = this.#scrolled() ?? (this.#scroll = { does: "view" });
     this.#scrolling.more();
     // What's left of a pinch that has taken you somewhere shouldn't take you any further.

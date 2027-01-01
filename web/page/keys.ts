@@ -18,6 +18,7 @@ const keys: Readonly<Record<string, Does>> = {
   KeyX: "take",
   KeyF: "alone",
   KeyR: "name",
+  KeyC: "piano",
 };
 
 /** Whether you have a keyboard. Beside a screen you touch, there's no telling until you press a key. */

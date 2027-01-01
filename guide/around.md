@@ -52,5 +52,6 @@ press ⌘Z or Ctrl+Z, with Shift to redo.
 | See the whole sky                                   | Esc                                      |
 | Remove what you're at, or chose                     | X                                        |
 | Name what you're at, or the song                    | R                                        |
+| Show keys to play, or put them away                 | C                                        |
 | Remove a note or hit                                | Right-click it, or drag it to the middle |
 | Change a ring's length                              | Drag the handle at the top of its rim    |

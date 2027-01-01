@@ -28,14 +28,14 @@ worked out from a song can be kept until there's a new one.
   `strikes.ts` says what notes a thing has and when they strike, `ways.ts` what each is heard through and
   where, `visits.ts` when the song gets to each section, `playing.ts` what's playing, from when to when, and
   where in it the music is, and `plan.ts` turns that into what the engine needs. `byhand.ts` is what you hear
-  when you press something, which goes the same way it would in the song. `patch.ts` turns a sound into the
-  list of stages a voice runs. `swing.ts` bends time between how music is written and how it's heard.
-  `shape.ts` is a shape's line and what it does to it, and `shaping.ts` wires it to what it moves.
-  `effects.ts` puts parts and strips through effects, and says which bead is on which line. `mixing.ts` works
-  out where every instrument comes out, what comes out on each strip and what it sends, and `fader.ts` how far
-  a level travels. `decibels.ts` turns levels into decibels and back, and `curves.ts` is what a drive and a
-  compressor do to a level, for the sound and the rings alike. `triggers.ts` says what sets off what and when,
-  from the core out to the sounds.
+  when you press something or play it from a keyboard, which goes the same way it would in the song.
+  `patch.ts` turns a sound into the list of stages a voice runs. `swing.ts` bends time between how music is
+  written and how it's heard. `shape.ts` is a shape's line and what it does to it, and `shaping.ts` wires it
+  to what it moves. `effects.ts` puts parts and strips through effects, and says which bead is on which line.
+  `mixing.ts` works out where every instrument comes out, what comes out on each strip and what it sends, and
+  `fader.ts` how far a level travels. `decibels.ts` turns levels into decibels and back, and `curves.ts` is
+  what a drive and a compressor do to a level, for the sound and the rings alike. `triggers.ts` says what sets
+  off what and when, from the core out to the sounds.
 - `web/sound/` turns a plan of notes into sound. It runs on the audio thread, where stopping to clear up
   memory can leave a gap in the sound, so anything that runs for every sample should reuse what it has. It
   doesn't everywhere yet. `player.ts` is the page's end of it, and the only place that knows what's playing,
@@ -68,21 +68,24 @@ worked out from a song can be kept until there's a new one.
 - `web/desk/` is what you're working on and where you are in it. It knows nothing about the page, so a test
   can sit at the same desk you do. `desk.ts` is what the sky and the page share: where you are, how you got
   there, and every way to change the song. `choosing.ts` is the choices that are open and the one you're
-  trying, and `listening.ts` is what you hear from where you are. `option.ts` is what a key can do: something
-  straight away, or a choice. `words.ts` says where you are and how far a change would be heard. `book.ts`
-  owns the current song, undo and saving. Something that changes all at once is a `change`. What you hold,
-  turn or look through first is a draft, and only whoever began it can keep it. When something else begins,
-  the draft is over, and so is whatever your hand was doing with it. What you see is either kept in this
-  browser or the book says it isn't, because there was no room or the browser keeps nothing. If another tab
-  changes a song while yours isn't kept, yours goes on as a song of its own. `shelf.ts` is where songs are
-  kept in the browser, each in a place of its own.
+  trying, `listening.ts` is what you hear from where you are, and `piano.ts` what you're playing key by key:
+  which ring the keys play, and for each one that's down, what it's playing and what holds it. Anything that
+  has keys plays through it, so they all do the same. `option.ts` is what a key can do: something straight
+  away, or a choice. `words.ts` says where you are and how far a change would be heard. `book.ts` owns the
+  current song, undo and saving. Something that changes all at once is a `change`. What you hold, turn or look
+  through first is a draft, and only whoever began it can keep it. When something else begins, the draft is
+  over, and so is whatever your hand was doing with it. What you see is either kept in this browser or the
+  book says it isn't, because there was no room or the browser keeps nothing. If another tab changes a song
+  while yours isn't kept, yours goes on as a song of its own. `shelf.ts` is where songs are kept in the
+  browser, each in a place of its own.
 - `web/page/` is everything on the page that isn't in the sky, and `elements.ts` finds it. `bar.ts` is the bar
   along the top, `panel.ts` the one along the bottom, `points.ts` the labels for the four keys, `fields.ts`
   what you type in, and `songs.ts` the menu of songs and what tells you when one isn't kept. `recordings.ts`
   saves a song as audio while you carry on, and `download.ts` hands you a file. `help.ts` opens the help,
   whose words are in `index.html`. `doing.ts` is everything you can do with a button or a key, and when you
-  can. `keys.ts` is which key does what, `pinches.ts` gives every pinch on a trackpad to the sky, wherever on
-  the page it is, and `frames.ts` knows when there's something to draw.
+  can. `midi.ts` hears the keyboards you've plugged in, and `keybed.ts` is the one along the bottom of the
+  page. `keys.ts` is which key of your computer does what, `pinches.ts` gives every pinch on a trackpad to the
+  sky, wherever on the page it is, and `frames.ts` knows when there's something to draw.
 - `web/app.ts` puts a desk on the page, and draws both.
 - `tools/serve.ts` is the server you work with, and `tools/build.ts` makes the files we publish. `browser/`
   uses those files in a real Chrome.

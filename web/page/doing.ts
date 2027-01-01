@@ -12,6 +12,7 @@ const when = {
   play: always,
   back: always,
   fit: always,
+  piano: always,
   take: toRing,
   alone: toRing,
   name: toRing,

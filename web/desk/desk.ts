@@ -15,6 +15,7 @@ import type { Made } from "../song/things.ts";
 import { whyOf } from "../why.ts";
 import { Choosing } from "./choosing.ts";
 import { Listening } from "./listening.ts";
+import { Piano } from "./piano.ts";
 import type { Shelf } from "./shelf.ts";
 
 /** How many rings back you can go. */
@@ -45,6 +46,7 @@ export class Desk {
   readonly player: Pick<Player, "stopped" | "what" | "position" | "seek">;
   readonly listening: Listening;
   readonly choosing: Choosing;
+  readonly piano: Piano;
   readonly #player: Player;
   readonly #page: Page;
   readonly #shelf: Shelf;
@@ -60,6 +62,7 @@ export class Desk {
     this.book = new Book(shelf, (song, before) => this.#changed(song, before), (why) => this.say(why));
     this.listening = new Listening(this, player);
     this.choosing = new Choosing(this, this.listening);
+    this.piano = new Piano(this, player);
   }
 
   // ---- Where you are ------------------------------------------------------
@@ -98,6 +101,7 @@ export class Desk {
     look.hover = null;
     if (id === CORE) look.item ??= spotAt(book.song, this.#player.place)?.index ?? 0;
     if (this.#player.stopped) this.#player.home();
+    this.piano.arrive();
     this.refresh();
   }
 
@@ -217,6 +221,7 @@ export class Desk {
   #changed(song: Song, before: Song | null): void {
     const { look } = this;
     if (!before) {
+      this.piano.leave();
       this.#player.leave();
       this.layout.reset();
       this.go(null);
@@ -226,6 +231,7 @@ export class Desk {
     if (before) keepUp(look, song, before);
     // With choices open you're trying one after another, so each makes way for the next.
     this.#player.load(song, this.choosing.open ? "cut" : "ring");
+    this.piano.follow(song);
     this.#page.changed(before === null);
     this.refresh();
   }
@@ -239,7 +245,7 @@ export class Desk {
 
   /** Hear what you've just changed. While something plays, you hear the change in that. */
   preview(notes: ByHand | undefined): void {
-    if (this.#player.stopped) this.hear(notes);
+    if (this.#player.stopped && !(notes && this.piano.holds(notes))) this.hear(notes);
   }
 
   say(message: string): void {

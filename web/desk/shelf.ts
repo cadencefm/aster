@@ -6,7 +6,11 @@ import { isRecord } from "../song/records.ts";
 import { whyOf } from "../why.ts";
 
 /** Every place that starts like this holds one song, just as it would be in a file. */
-const PLACE = "aster:song", WHEN = "aster:when", HERE = "aster:here", CLOSENESS = "aster:closeness";
+const PLACE = "aster:song",
+  WHEN = "aster:when",
+  HERE = "aster:here",
+  CLOSENESS = "aster:closeness",
+  PORTS = "aster:ports";
 
 /** A song that's in this browser. */
 export interface Shelved {
@@ -133,6 +137,21 @@ export class Shelf {
       this.#songs.setItem(CLOSENESS, String(closeness));
     } catch {
       // It starts as it comes next time.
+    }
+  }
+
+  /** Which MIDI ports you've turned on or off, by their names. */
+  get ports(): Readonly<Record<string, boolean>> {
+    const ports = Object.entries(parsed(this.#songs.getItem(PORTS)));
+    return Object.fromEntries(
+      ports.filter((each): each is [string, boolean] => typeof each[1] === "boolean"),
+    );
+  }
+  set ports(ports: Readonly<Record<string, boolean>>) {
+    try {
+      this.#songs.setItem(PORTS, JSON.stringify(ports));
+    } catch {
+      // They're as they come next time.
     }
   }
 

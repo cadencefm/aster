@@ -110,6 +110,11 @@ export class Voice {
     if (this.#gate > 0) this.#gate = Math.max(0, this.#left);
   }
 
+  /** Begin again as another sound, at the same pitch, just as hard and held for as long. */
+  again(patch: Patch): void {
+    this.start(patch, this.#pitch, this.#force, this.#held);
+  }
+
   /** Let go. The sound's own tail still plays out. */
   release(): void {
     this.#gate = Math.min(this.#gate, 0);
