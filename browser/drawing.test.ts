@@ -16,6 +16,7 @@ import {
   opening,
   playing,
   pressing,
+  published,
   settle,
   song,
   stage,
@@ -43,9 +44,14 @@ Deno.test("a tab, a home screen and a shared link each have a picture, and it's 
         link: await size("." + shared.pathname),
         says: [Number(says("image:width")), Number(says("image:height"))],
         together: home.origin === shared.origin,
+        home: home.host + home.pathname,
+        here: location.host + location.pathname,
       };
     })()`);
-    assert.deepEqual(seen, { phone: [512, 512], link: seen.says, says: [1200, 630], together: true });
+    assert.deepEqual([seen.phone, seen.link, seen.says], [[512, 512], [1200, 630], [1200, 630]]);
+    assert.ok(seen.together, "the picture is on another site");
+    // Only the published page is where it says it is.
+    if (published) assert.equal(seen.here, seen.home);
   });
 });
 

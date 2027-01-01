@@ -7,8 +7,8 @@ const gold = "#f3d9a4", violet = "#a897e8", blue = "#7fb4f5", coral = "#ef7f86",
 const night = "#0b1020";
 /** How much bigger the shell gets each time round, and where its mouth is. */
 const grow = 3, mouth = -0.05;
-/** Half as wide as the lines are, where the whole shell is 1. */
-const wide = { all: 0.05, little: 0.085 };
+/** Half of how thick the lines are, where the whole shell is 1. */
+const halves = { all: 0.05, little: 0.085 };
 
 /** How big things are at a place in the shell. At its mouth, on the outside, that's 100. */
 const size = (back: number, across: number) => 100 * grow ** (across - 1 - back);
@@ -55,7 +55,7 @@ function all(): string {
   const first = 0.11, apart = 0.11, chambers = 13;
   const back = (chamber: number) => first + chamber * apart;
   const tracks = lines.map(({ across, color, from }) =>
-    line(from && wall(back(from), across), 2.6, across, wide.all, color)
+    line(from && wall(back(from), across), 2.6, across, halves.all, color)
   );
   const stops = Array.from({ length: chambers }, (_, chamber) => {
     const here = lines.filter(({ from }) => chamber >= from).map(({ across }) => across),
@@ -76,7 +76,7 @@ function all(): string {
 function little(): string {
   const stops = [[0.13, violet], [0.34, blue], [0.55, coral]] as const;
   return [
-    line(0, 1.5, 1, wide.little, gold),
+    line(0, 1.5, 1, halves.little, gold),
     ...stops.map(([back, color]) =>
       dot(at(back, 1), size(back, 1) * 0.19, night) + dot(at(back, 1), size(back, 1) * 0.13, color)
     ),
@@ -84,27 +84,23 @@ function little(): string {
   ].join("");
 }
 
-/** The square round a shell whose line is this wide, with some room on each side. */
-function framed(drawing: string, half: number, room: number, behind = ""): string {
+/** The square round a shell whose line is this thick, with some room on each side. */
+function framed(drawing: string, half: number, room: number, color = ""): string {
   const end = size(0, 1) * (grow ** half - 1), [x, y] = at(0, 1);
-  const edge = [
+  const edge: readonly Point[] = [
     ...Array.from({ length: 200 }, (_, i) => at(i / 200, 1 + half)),
-    [x + end, y] as const,
-    [x, y + end] as const,
+    [x + end, y],
+    [x, y + end],
   ];
-  const across = edge.map(([x]) => x), down = edge.map(([, y]) => y);
-  const box = [Math.min(...across), Math.max(...across), Math.min(...down), Math.max(...down)] as const;
-  const [west, east, north, south] = box, side = Math.max(east - west, south - north) + 2 * room;
-  const corner = [(west + east - side) / 2, (north + south - side) / 2] as const;
-  const back = behind &&
-    `<rect x="${short(corner[0])}" y="${short(corner[1])}" width="${short(side)}" height="${
-      short(side)
-    }" fill="${behind}"/>`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${pair(corner)} ${short(side)} ${
-    short(side)
-  }">${back}${drawing}</svg>\n`;
+  const xs = edge.map(([x]) => x), ys = edge.map(([, y]) => y);
+  const west = Math.min(...xs), east = Math.max(...xs), north = Math.min(...ys), south = Math.max(...ys);
+  const side = Math.max(east - west, south - north) + 2 * room;
+  const [left, top, wide] = [(west + east - side) / 2, (north + south - side) / 2, side].map(short);
+  const sky = color && `<rect x="${left}" y="${top}" width="${wide}" height="${wide}" fill="${color}"/>`;
+  const box = `viewBox="${left} ${top} ${wide} ${wide}"`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" ${box}>${sky}${drawing}</svg>\n`;
 }
 
 const web = new URL("../web/", import.meta.url);
-await Deno.writeTextFile(new URL("aster.svg", web), framed(all(), wide.all, 2));
-await Deno.writeTextFile(new URL("tab.svg", web), framed(little(), wide.little, 16, night));
+await Deno.writeTextFile(new URL("aster.svg", web), framed(all(), halves.all, 2));
+await Deno.writeTextFile(new URL("tab.svg", web), framed(little(), halves.little, 16, night));

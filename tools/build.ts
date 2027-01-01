@@ -22,12 +22,16 @@ for (const path of (await Array.fromAsync(under())).sort()) {
     built.set(path.replace(/ts$/, "js"), encoder.encode(script(decoder.decode(file))));
   } else built.set(path, file);
 }
-/** Pages stay where they are. Everything else moves to a folder of its own. */
-const pages = new Map(["index.html", "404.html"].map((path) => [path, decoder.decode(built.get(path))]));
-for (const path of pages.keys()) built.delete(path);
+/** A file that stays where it is. Everything else moves to a folder of its own. */
+function staying(path: string) {
+  const file = built.get(path);
+  if (!file) throw new Error(`There's no ${path} in web/. Git has the last one.`);
+  built.delete(path);
+  return file;
+}
+const pages = new Map(["index.html", "404.html"].map((path) => [path, decoder.decode(staying(path))]));
 /** Other sites ask for this at the address they were given, whichever version they saw. */
-const share = built.get("share.jpg")!;
-built.delete("share.jpg");
+const share = staying("share.jpg");
 
 // Browsers keep files for a while. A folder named after what's in it means a page
 // never mixes modules from two versions of Aster.
