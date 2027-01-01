@@ -9,6 +9,7 @@ const places = [
 
 interface Answer {
   readonly id?: number;
+  readonly sessionId?: string;
   readonly method?: string;
   // deno-lint-ignore no-explicit-any
   readonly params?: any;
@@ -29,14 +30,15 @@ export class Page {
   readonly #socket: WebSocket;
   readonly #waiting = new Map<number, PromiseWithResolvers<Answer>>();
   #session: string | undefined;
-  #sent = 0;
+  /** Every page talks to Chrome on the same line, so they count together. */
+  static #sent = 0;
 
   constructor(socket: WebSocket) {
     this.#socket = socket;
-    socket.onmessage = ({ data }) => this.#hear(JSON.parse(data));
-    socket.onclose = () => {
+    socket.addEventListener("message", ({ data }) => this.#hear(JSON.parse(data)));
+    socket.addEventListener("close", () => {
       for (const { reject } of this.#waiting.values()) reject(new Error("Chrome closed."));
-    };
+    });
   }
 
   #hear(answer: Answer) {
@@ -45,6 +47,7 @@ export class Page {
       this.#waiting.delete(answer.id);
       return;
     }
+    if (answer.sessionId !== this.#session) return;
     const { method, params } = answer;
     if (method === "Runtime.exceptionThrown") {
       const { text, exception } = params.exceptionDetails;
@@ -62,7 +65,7 @@ export class Page {
   // deno-lint-ignore no-explicit-any
   async send(method: string, params: object = {}): Promise<any> {
     if (this.#socket.readyState !== WebSocket.OPEN) throw new Error("Chrome closed.");
-    const id = ++this.#sent, waiting = Promise.withResolvers<Answer>();
+    const id = ++Page.#sent, waiting = Promise.withResolvers<Answer>();
     this.#waiting.set(id, waiting);
     this.#socket.send(JSON.stringify({ id, method, params, sessionId: this.#session }));
     const { result, error } = await waiting.promise;
@@ -70,13 +73,21 @@ export class Page {
     return result;
   }
 
+  /** Open a page in a window of its own. */
   async start(url: string, width: number, height: number) {
-    const { targetId } = await this.send("Target.createTarget", { url: "about:blank" });
+    const { targetId } = await this.send("Target.createTarget", { url: "about:blank", newWindow: true });
     const { sessionId } = await this.send("Target.attachToTarget", { targetId, flatten: true });
     this.#session = sessionId;
     for (const each of ["Runtime", "Log", "Page"]) await this.send(`${each}.enable`);
     await this.size(width, height);
     await this.go(url);
+  }
+
+  /** Open another page beside this one, the way you'd have two windows open. */
+  async beside(url: string, { width = 800, height = 600 } = {}): Promise<Page> {
+    const page = new Page(this.#socket);
+    await page.start(url, width, height);
+    return page;
   }
 
   async go(url: string) {
