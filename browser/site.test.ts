@@ -274,13 +274,20 @@ Deno.test("undo, redo and choosing everything go by the letter, wherever it is o
   });
 });
 
-Deno.test("once you've chosen a key or a tempo, the next key you press is for the sky", async () => {
-  await visit(async (page) => {
-    await page.key("w");
-    await page.until(`${song}?.things.length > 0`, "a melody");
-    const melodies = `${song}.things.filter(({ kind }) => kind === "phrase").length`;
-    /** Choose from a list with the pointer. What's in an open list isn't part of the page, so that step is set. */
-    const pick = async (list: string, value: string) => {
+/** A page with one melody in the sky, and what you'd do with the key list. */
+async function melody(page: Page) {
+  await page.key("w");
+  await page.until(`${song}?.things.length > 0`, "a melody");
+  const count = `${song}.things.filter(({ kind }) => kind === "phrase").length`;
+  return {
+    count,
+    /** Press a list and choose from it. */
+    async pick(list: string, value: string) {
+      // An open list isn't part of the page, and takes the keys. So it's pressed without opening, then set.
+      await page.ask(`document.querySelector("${list}").addEventListener("mousedown", (event) => {
+        event.preventDefault();
+        event.target.focus();
+      }, { once: true })`);
       const { x, y } = await page.middle(list);
       await page.press(x, y);
       await page.ask(`(() => {
@@ -289,37 +296,87 @@ Deno.test("once you've chosen a key or a tempo, the next key you press is for th
         list.dispatchEvent(new Event("change", { bubbles: true }));
       })()`);
       assert.equal(await page.ask(`document.activeElement.matches("${list}")`), true);
-    };
-    const before = await page.ask(`${song}.tonic`), chosen = (before + 3) % 12;
-    await pick("#tonic", `${chosen}`);
-    await page.until(`${song}.tonic === ${chosen}`, "another key");
-    await page.key("a");
-    await page.until(`${melodies} === 2`, "another melody");
-    assert.equal(await page.ask(`${song}.tonic`), chosen);
+    },
+    /** Press A, which should give you another melody and leave the key as it is. */
+    async another(when: string) {
+      const had = await page.ask(count), tonic = await page.ask(`${song}.tonic`);
+      await page.key("a");
+      await page.until(`${count} === ${had + 1}`, `another melody, ${when}`);
+      assert.equal(await page.ask(`${song}.tonic`), tonic);
+      // Wait to arrive at it, so there's a place to put the next one.
+      await new Promise((done) => setTimeout(done, 1200));
+    },
+  };
+}
+
+Deno.test("once you've chosen a key or a scale, the next key you press is for the sky", async () => {
+  await visit(async (page) => {
+    const { pick, another } = await melody(page);
+    await pick("#tonic", "7");
+    await page.until(`${song}.tonic === 7`, "another key");
+    await another("straight away");
+
+    await pick("#tonic", "5");
+    await page.leave();
+    await another("after looking at another tab");
+
+    await pick("#tonic", "9");
+    const { x, y } = await page.middle("#sky");
+    await page.swipe({ x: x - 500, y }, { x: x - 440, y: y + 20 });
+    await another("after moving the sky with a finger");
 
     // Undo works from there too.
     await pick("#scale", "minor");
     await page.until(`${song}.scale === "minor"`, "another scale");
     await page.key("z", { holding: ["ctrl"] });
     await page.until(`${song}.scale !== "minor"`, "the scale from before");
+  });
+});
 
-    // A tempo is numbers, so a letter or a space comes after it.
-    await page.ask("document.querySelector('#tempo').select()");
-    for (const digit of ["1", "3", "1"]) await page.key(digit, { code: `Digit${digit}` });
-    assert.equal(await page.ask("document.activeElement.id"), "tempo");
-    await page.key(" ");
-    await page.until(`${playing} && ${song}.tempo === 131`, "it to play at the new tempo");
-
-    // Someone who got here with Tab can still go through the list by letter.
+Deno.test("someone using Tab can go through a list by letter, and undo from it", async () => {
+  await visit(async (page) => {
+    const { count, pick } = await melody(page), had = await page.ask(count);
+    const list = "document.querySelector('#tonic')", chosen = `${list}.selectedOptions[0].text`;
     await page.ask("document.querySelector('#tempo').focus()");
     await page.key("Tab");
-    assert.equal(await page.ask("document.activeElement.id"), "tonic");
-    const had = await page.ask(melodies);
     await page.key("a");
-    await page.until(
-      `document.querySelector("#tonic").selectedOptions[0].text.startsWith("A")`,
-      "the key of A",
-    );
-    assert.equal(await page.ask(melodies), had);
+    await page.until(`${chosen}.startsWith("A")`, "the key of A");
+    // Copying does nothing here, so you stay where you are.
+    await page.key("c", { holding: ["ctrl"] });
+    assert.equal(await page.ask(`document.activeElement === ${list}`), true);
+    await page.key("z", { holding: ["ctrl"] });
+    await page.until(`!${chosen}.startsWith("A")`, "the key from before");
+
+    // Leaving a list you pressed and coming back with Tab is the same as coming to it with Tab.
+    await pick("#tonic", "7");
+    await page.key("Tab");
+    await page.key("Tab", { holding: ["shift"] });
+    await page.key("b");
+    await page.until(`${chosen}.startsWith("B")`, "the key of B");
+    assert.equal(await page.ask(count), had);
+  });
+});
+
+Deno.test("a tempo keeps the keys you type it with, and the sky has the rest", async () => {
+  await visit(async (page) => {
+    const { count } = await melody(page), had = await page.ask(count);
+    const tempo = "document.querySelector('#tempo')";
+    // A slip does nothing, whether it's a letter or what a French keyboard types for 2 without Shift.
+    await page.ask(`${tempo}.select()`);
+    await page.key("1");
+    await page.key("g");
+    await page.key("é", { code: "Digit2" });
+    await page.key("3");
+    await page.key("1");
+    assert.equal(await page.ask(`document.activeElement === ${tempo} && ${tempo}.value`), "131");
+    // What you typed is still yours to take back.
+    await page.key("z", { holding: ["ctrl"] });
+    assert.equal(await page.ask(`document.activeElement === ${tempo}`), true);
+    assert.equal(await page.ask(count), had);
+
+    await page.ask(`${tempo}.select()`);
+    for (const digit of "131") await page.key(digit);
+    await page.key(" ");
+    await page.until(`${playing} && ${song}.tempo === 131`, "it to play at the new tempo");
   });
 });
