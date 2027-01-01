@@ -7,6 +7,11 @@ the order you hear them. The melodies, chords and beats they play go round outsi
 outside those, with the drives, filters and shapes that change them. The strips they're mixed on are furthest
 out, inside the edge. Aster works out where everything goes from the music, so there's nothing to arrange.
 
+![The whole sky of First light. Its two sections are beside the core, then the parts they play, their sounds, and the strips just inside the edge.](pictures/sky.webp)
+
+That's First light, a small song that comes with Aster. To look round it yourself, press your song's name at
+the top and pick **Open First light**. The song you have stays in the same menu.
+
 Every part has its own line, which stops at each section that plays it. The line is heavy while the part keeps
 playing and thin where it only passes a section, so you can see where a part drops out and comes back. Point
 at a part to light its line, or at a section to light every line that stops there.

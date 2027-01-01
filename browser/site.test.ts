@@ -1,7 +1,6 @@
 // Opens the built site in Chrome and writes some music in it.
 import { computers, phones } from "../test/windows.ts";
 import assert from "node:assert/strict";
-import { files } from "../tools/files.ts";
 import { Layout } from "../web/sky/layout.ts";
 import { visit as playAgain } from "../web/song/edit.ts";
 import { addReturn, characters } from "../web/song/effects.ts";
@@ -11,39 +10,10 @@ import { addWave } from "../web/song/making.ts";
 import { sendTo } from "../web/song/mixing.ts";
 import { get, type Id, soundOf } from "../web/song/model.ts";
 import { spotsOf } from "../web/song/visits.ts";
-import { browse, type Page } from "./chrome.ts";
-
-/** The song in the tab, as it's kept. */
-const song = "JSON.parse(localStorage.getItem(sessionStorage.getItem('aster:here')) ?? 'null')";
-const loudness = `Math.max(...[...document.querySelectorAll("#meter i")].map((bar) =>
-  parseFloat(getComputedStyle(bar).getPropertyValue("--level")) || 0))`;
+import { loudness, pressing, settle, song, stage, visit } from "./aster.ts";
+import type { Page } from "./chrome.ts";
 
 const playing = "(document.querySelector('#play').ariaLabel === 'Pause')";
-
-/** Serve the site from a folder, as some hosts do, so a path that only works from the top goes missing. */
-const folder = "/aster/", site = files(new URL("../dist/", import.meta.url));
-function serve(request: Request) {
-  const url = new URL(request.url);
-  if (!url.pathname.startsWith(folder)) return new Response("Not found", { status: 404 });
-  url.pathname = url.pathname.slice(folder.length - 1);
-  return site(new Request(url));
-}
-
-/** Somewhere Aster is published already, to try that instead of what's in dist/. */
-const published = Deno.env.get("SITE");
-
-async function visit(use: (page: Page) => Promise<void>, how?: Parameters<typeof browse>[2]) {
-  const server = Deno.serve({ hostname: "127.0.0.1", port: 0, onListen: () => {} }, serve);
-  try {
-    await browse(published ?? `http://127.0.0.1:${server.addr.port}${folder}`, async (page) => {
-      await page.until("!document.querySelector('#welcome').hidden", "an empty sky");
-      await use(page);
-      assert.deepEqual(page.wrong, []);
-    }, how);
-  } finally {
-    await server.shutdown();
-  }
-}
 
 Deno.test("you can write a melody, hear it, and find it again when you come back", async () => {
   await visit(async (page) => {
@@ -82,16 +52,6 @@ Deno.test("a slow computer, whose frames begin before they're asked for, still d
 /** Whether you've moved from how a ring is when you come to it. Then there's a button to fit it again. */
 const closer = "document.querySelector('#fit').checkVisibility()";
 
-const pressing = (page: Page) => async (what: string) => {
-  const { x, y } = await page.middle(what);
-  await page.press(x, y);
-};
-/** Wait for the view to come to rest. The sky is busy for as long as it's on its way. */
-const settle = (page: Page) =>
-  page.until(
-    "new Promise(requestAnimationFrame).then(() => document.querySelector('#sky').ariaBusy === 'false')",
-    "the view to come to rest",
-  );
 /** From the whole sky of the example to the core, then the first thing round it, then into that. */
 async function toSection(page: Page) {
   const { x, y } = await page.middle("#sky");
@@ -1633,13 +1593,7 @@ Deno.test("the page leaves the room for the sky that the quick tests say it does
       const { width, height } = window;
       await page.size(width, height);
       await settle(page);
-      const room = await page.ask(`(() => {
-        const at = document.querySelector("#room").getBoundingClientRect();
-        const under = innerHeight - document.querySelector("#whole").getBoundingClientRect().bottom;
-        const lined = getComputedStyle(document.querySelector("#compass")).display === "flex";
-        return { width: innerWidth, height: innerHeight, top: at.top, bottom: innerHeight - at.bottom, under, side: at.left, lined };
-      })()`);
-      assert.deepEqual(room, window);
+      assert.deepEqual(await stage(page), window);
     }
   });
 });

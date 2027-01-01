@@ -13,6 +13,8 @@ Where this says to press a key, you can also press the label with that letter on
 3. Press **Space**, or the button at the top, to hear it go round. Keep adding notes while it plays. Drag
    clockwise as you press to hold one for longer, or drag a note to somewhere better.
 
+![A ring with Melody in its middle. Six notes go round it, some further out than others, each with a bar showing how long it lasts.](pictures/first-melody.webp)
+
 Leave some gaps. They'll matter in a moment.
 
 ## Chords to carry it
@@ -25,6 +27,8 @@ Leave some gaps. They'll matter in a moment.
 4. Drag a chord in or out to try a different one, and the melody goes along. When you're happy, press the
    middle of the ring to let go of it.
 
+![A ring of two chords, D and B minor. The seven chords that fit the key open beside it, and B minor is the one being tried.](pictures/first-chords.webp)
+
 ## Play it twice, and change your mind
 
 1. Press **S** for **Into a section**. A section is a stretch of your song, such as a verse. This one has your
@@ -36,11 +40,15 @@ Leave some gaps. They'll matter in a moment.
    and let it come round. The first time the melody is there, then it's gone, and the chords have the room to
    themselves.
 
+![The section's ring, with 2nd lit at the bottom. The chords go round the outside, and the melody's band inside them is filled in and says silent here.](pictures/first-twice.webp)
+
 ## Where to go from here
 
 Press **Q** until you see the whole sky. That's your song: the core in the middle, your section, what it
 plays, and the sounds and effects it goes out through. Press its name at the top, or **R**, to give it one of
 your own, or press any ring to go to it.
+
+![The whole sky. Lines run from the core to the section, then to the chords and the melody, and out through their sounds to the edge.](pictures/first-sky.webp)
 
 - Press **D** in the section for **Then a new section**, and [take the song somewhere else](song.md).
 - Add a beat. Press an empty part of the sky and pick **Beat**, then press **S** to put it in your section.

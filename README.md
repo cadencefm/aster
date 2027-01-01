@@ -5,6 +5,8 @@ from it. Everything you make is a ring: a melody, a set of chords, a beat, a sou
 where the whole song comes together. Come closer to one and it shows more of itself, until you're writing in
 it with everything it's wired to gathered round.
 
+![A section in Aster. Its chords, melody, bass and beat are bands in one ring, each wired to a ring of its own, and the four keys round it say what comes next.](guide/pictures/section.webp)
+
 It's one of the [Cadence](https://github.com/cadencefm) projects, which are instruments for composing music
 and sound. Aster is new and still changing, so anything here may be different next time you look.
 

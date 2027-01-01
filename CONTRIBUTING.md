@@ -49,7 +49,12 @@ The second needs Chrome. If it isn't in the usual place, set `CHROME` to where i
 without sound, and with a profile of its own. The third needs [mdBook](https://rust-lang.github.io/mdBook/)
 0.5, and only matters if you changed a page of writing.
 
-GitHub runs all three on every pull request.
+If you changed how Aster looks, run `deno task pictures` and look at what it did to `guide/pictures/`. It
+takes every picture in the guide again, by doing what the page beside it says, and stops if something has
+another name now. Keep them only if you have the letters Aster asks for first, Avenir Next and Optima, which
+come with a Mac. Anywhere else the words come out in others.
+
+GitHub runs all of these on every pull request, and keeps none of the pictures.
 
 Test what someone would notice, through the same functions the rest of Aster uses. When a change is meant to
 leave the sound alone, compare it with a recording from before. When it's meant to sound better, say what you
