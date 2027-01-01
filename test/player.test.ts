@@ -13,7 +13,19 @@ import { same } from "./recordings.ts";
 const rate = 48000;
 
 /** The browser's side of the sound, with an engine you can listen to. Its clock only moves as you listen. */
-const browser = { engine: new Engine(rate), now: 0 };
+const browser = {
+  engine: new Engine(rate),
+  now: 0,
+  state: "running",
+  changed: () => {},
+  /** Whether it lets the sound go on when it's asked to. */
+  willing: true,
+  /** Stop the sound or let it go on, the way a call does. */
+  turn(state: string) {
+    browser.state = state;
+    browser.changed();
+  },
+};
 class Port {
   onmessage: ((event: { data: unknown }) => void) | null = null;
   postMessage(message: Message) {
@@ -22,8 +34,18 @@ class Port {
 }
 Object.assign(globalThis, {
   AudioContext: class {
-    state = "running";
     audioWorklet = { addModule: () => Promise.resolve() };
+    get state() {
+      return browser.state;
+    }
+    set onstatechange(changed: () => void) {
+      browser.changed = changed;
+    }
+    resume() {
+      if (!browser.willing) return Promise.reject(new Error("Not now."));
+      browser.turn("running");
+      return Promise.resolve();
+    }
     get currentTime() {
       return browser.now;
     }
@@ -38,12 +60,15 @@ Object.assign(globalThis, {
 function open(): Player {
   browser.engine = new Engine(rate);
   browser.now = 0;
+  browser.state = "running";
+  browser.willing = true;
   return new Player(() => {}, (message) => assert.fail(message));
 }
 
 function listen(seconds: number): Float32Array {
   const left = new Float32Array(Math.round(seconds * rate / 128) * 128),
     right = new Float32Array(left.length);
+  if (browser.state !== "running") return left;
   for (let at = 0; at < left.length; at += 128) {
     browser.engine.render(left.subarray(at, at + 128), right.subarray(at, at + 128));
   }
@@ -182,4 +207,58 @@ Deno.test("if what you're hearing is taken away, the song waits where it was", a
   player.load(removePart(song, section, part));
   assert.equal(player.playing, false);
   about(player, "song", at);
+});
+
+Deno.test("when the browser stops the sound the page says so, and it carries on from there when it can", async () => {
+  for (const state of ["suspended", "interrupted"]) {
+    const { player, section } = await halfway();
+    player.alone(section, 0);
+    listen(1);
+    const at = player.position;
+    browser.turn(state);
+    assert.equal(player.playing, false);
+    listen(2);
+    about(player, section, at);
+    // A call is still going on, so the browser says no.
+    browser.willing = false;
+    player.carryOn();
+    await new Promise((done) => setTimeout(done));
+    assert.equal(player.playing, false);
+    browser.willing = true;
+    player.carryOn();
+    assert.equal(player.playing, true);
+    about(player, section, at);
+    assert.ok(listen(1).some((value) => Math.abs(value) > 0.01), "you can hear it");
+    assert.ok(player.position > at);
+  }
+});
+
+Deno.test("a browser that won't start the sound yet is never said to be playing, and starts when it will", async () => {
+  const player = open();
+  browser.turn("suspended");
+  browser.willing = false;
+  player.load(firstLight());
+  player.play(20);
+  await new Promise((done) => setTimeout(done));
+  assert.equal(player.playing, false);
+  assert.ok(player.on);
+  browser.willing = true;
+  player.carryOn();
+  assert.ok(player.playing);
+  about(player, "song", 20);
+  assert.ok(listen(1).some((value) => Math.abs(value) > 0.01), "you can hear it");
+});
+
+Deno.test("music you had stopped yourself stays stopped when the browser lets sound go on", async () => {
+  const { player } = await halfway();
+  player.pause();
+  browser.turn("suspended");
+  player.carryOn();
+  browser.turn("running");
+  assert.equal(player.playing, false);
+  const stopped = await halfway();
+  browser.turn("suspended");
+  stopped.player.leave();
+  browser.turn("running");
+  assert.equal(stopped.player.playing, false, "nor does it follow you into another song");
 });

@@ -232,6 +232,39 @@ Deno.test("you can hear one section or one part by itself, then the song again f
   });
 });
 
+Deno.test("when the browser stops the sound, coming back to the page or pressing anything carries on", async () => {
+  await visit(async (page) => {
+    await page.ask(`(() => {
+      window.AudioContext = class extends AudioContext {
+        constructor(...how) {
+          super(...how);
+          window.context = this;
+        }
+      };
+    })()`);
+    await pressing(page)("#example");
+    await page.key(" ");
+    await page.until(`${loudness} > 5`, "sound");
+    const says = (what: string) =>
+      page.until(`document.querySelector("#play").ariaLabel === "${what}"`, what);
+    const { x, y } = await page.middle("#sky");
+    const ways: [string, () => Promise<void>][] = [
+      ["looking at another tab and coming back", () => page.leave()],
+      ["pressing the sky", () => page.press(x, y)],
+      ["pressing space", () => page.key(" ")],
+      ["pressing a ring's key", () => page.key("e")],
+    ];
+    for (const [how, comeBack] of ways) {
+      await says("Pause");
+      await page.ask("context.suspend()");
+      await says("Play");
+      await comeBack();
+      await page.until("context.state === 'running'", `sound after ${how}`);
+      await says("Pause");
+    }
+  });
+});
+
 Deno.test("undo, redo and choosing everything go by the letter, wherever it is on your keyboard", async () => {
   // Where each letter is, on a US, French, German, Dvorak and Greek keyboard. Greek has letters of its own.
   const keyboards = {

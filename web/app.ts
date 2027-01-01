@@ -3,7 +3,7 @@ import { Book } from "./book.ts";
 import type { Desk } from "./desk.ts";
 import { Shelf } from "./shelf.ts";
 import { compass, strum, takeAway } from "./sky/compass.ts";
-import { choose, isWritten, nothing, source } from "./sky/chosen.ts";
+import { choose, isWritten, leading, nothing, source } from "./sky/chosen.ts";
 import { controls } from "./sky/controls.ts";
 import { Dials } from "./sky/dials.ts";
 import { night, Painter } from "./sky/draw.ts";
@@ -148,6 +148,10 @@ class App implements Desk {
     this.#page();
     this.#keys();
     addEventListener("resize", () => this.#resize());
+    // If the browser stopped the music, it goes on when you come back or touch anything.
+    for (const each of ["visibilitychange", "pageshow", "focus", "pointerdown", "pointerup", "keydown"]) {
+      addEventListener(each, () => this.player.carryOn(), true);
+    }
     addEventListener("storage", () => {
       this.book.follow();
       this.#relist();
@@ -187,7 +191,7 @@ class App implements Desk {
     look.hover = null;
     this.#count = this.#written(this.book.song, this.look.near) ?? 0;
     if (id === CORE) look.item ??= spotAt(this.book.song, this.player.place)?.index ?? 0;
-    if (!this.player.playing) this.player.home();
+    if (!this.player.on) this.player.home();
     this.refresh();
   }
 
@@ -306,7 +310,7 @@ class App implements Desk {
     // What's playing already lets you hear it. Otherwise play it by itself.
     if (sounding(this, choice.shows)) return;
     if (isVoicing(find(choice.song, choice.shows)!)) return sample(this, choice.shows);
-    if (player.playing || this.#empty(choice.song, choice.shows)) return;
+    if (player.on || this.#empty(choice.song, choice.shows)) return;
     if (choice.item !== undefined) return strum(this, choice.shows, choice.item);
     this.#trying = true;
     // What's new is on the strip you're at, so that's what to listen to.
@@ -489,6 +493,7 @@ class App implements Desk {
     // While you're trying choices, Play puts them in the song so you hear them where they'll be.
     this.#hushed();
     if (this.player.playing) return this.player.pause();
+    if (this.player.on) return this.player.carryOn();
     const { song } = this.book, { near, visit } = this.look;
     if (!song.things.some(isMaterial)) return this.say("Make something to play first.");
     const at = this.player.place;
@@ -1039,8 +1044,8 @@ class App implements Desk {
         on: picked.every((index) => (notes[index]?.alter ?? 0) === by),
         act: () => {
           this.keep((song) => alter(song, id, picked, by));
-          const first = strikes(this.book.song, thing.id).find((strike) => strike.note === picked[0]);
-          if (first && !this.player.playing) this.hear(thing.id, [first.pitch], first.force);
+          const lead = leading(this.book.song, thing, look.chosen);
+          if (lead && !this.player.on) this.hear(thing.id, [lead.pitch], lead.force);
         },
       });
       chips = [
