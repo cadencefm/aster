@@ -1,7 +1,8 @@
 # Material and sound: where this could go
 
 These are working notes, not decisions. They say what already works in Aster, what it suggests for changing
-material and for designing sounds, and what we'd have to try to find out. Change them as we learn.
+material and for designing sounds, and what we'd have to try to find out. Change them as we learn. They use
+the words in [the README](../README.md), so start there if you haven't used Aster yet.
 
 ## What the sky already says
 
@@ -257,7 +258,8 @@ turn into sound, with a dot where it does.
   line. A melody that answers itself is the same shape, so one gesture could do both: send a line back to
   where it came from, then choose how much later.
 - Nothing hidden still applies. A filter that stops feedback building up is a bead you can see and take off.
-  Today the echo feeds a little into the room by an amount you can't see or change, and that needs a line too.
+  Today every repeat of an echo goes through a filter you can't see, and that
+  [needs a place too](https://github.com/cadencefm/aster/issues/57).
 
 ### A mixer in the same sky
 
@@ -326,8 +328,8 @@ Shapes, drives, strips and ducking are in. How they feel can only be judged by h
 
 ## What a fifteen-minute song showed
 
-We converted a 547-bar mix made in Cadence, with 32 sections and 77 patterns, to see what breaks at that size.
-It isn't in this repository, because we can't license the music.
+To see what breaks at that size, we rebuilt a fifteen-minute dance mix with 32 sections, and compared it with
+a recording of the original. The music isn't ours to share, so it isn't in this repository.
 
 - **The sky holds up.** With about three hundred things in it you can still see which patterns come back, and
   where. It needed sounds to stay inside what uses them, and lines between the same places to run together.
@@ -337,18 +339,17 @@ It isn't in this repository, because we can't license the music.
   and cymbals could share one piece of metal. Snare wires, claps and cymbals are still the furthest off.
 - **A shape does what a hand on the knob did.** One bass line rides its filter for the whole piece. Drawn as
   27 shapes, its brightness swings about as far as the original's, where one fixed setting hardly moved.
-
 - **Drive was most of what one bass line was missing.** With one drive on it in every section, its balance of
   low and high came about twice as close to the original, and its notes stand out as sharply as they should.
-  The same drive on the 808 took it further away, because in the original a compressor follows it and gives
-  the drums back their edge.
+  The same drive on the drums took them further away, because in the original a compressor follows it and
+  gives them back their edge.
 - **The whole mix fits on four strips and an echo.** The original has one distortion and one compressor, and
   switches instruments in and out of them. Here that's one drive and one compressor in the sky, with a line
   from each part that goes through.
 - **A section's mix is one flat shape.** Most of the mixing was knobs that sit somewhere else for a section
   and stay there. One shape sets them all, and only the knobs that really move need their own.
-- **Its compressor brings the level back up.** We only found that by comparing with a recording of the
-  original. With 14 dB of gain after it, our loudness from bar to bar is typically within 2 dB.
+- **A compressor has to bring the level back up.** The original's does, and we only found that by comparing
+  with the recording. With 14 dB of gain after ours, the loudness from bar to bar is typically within 2 dB.
 
 What it still couldn't say, roughly in the order you'd miss it:
 

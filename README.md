@@ -5,7 +5,7 @@ from it. Everything you make is a ring: a melody, a set of chords, a beat, a sou
 where the whole song comes together. Come closer to one and it shows more of itself, until you're writing in
 it with everything it's wired to gathered round.
 
-Aster is a working name for an experiment, so anything here may change.
+Aster is new and still changing, so anything here may be different next time you look.
 
 ## Start it
 
@@ -20,9 +20,9 @@ Then open <http://localhost:8010>.
 ## Write something
 
 1. Press **W** for a melody. Press anywhere in the ring to add a note, and drag clockwise as you do to make it
-   longer. Further out is higher.
-2. Press **W** again to hear it with chords. The melody now follows them, so change a chord and the tune goes
-   with it.
+   longer. Further out is higher. Press **Space** to hear it go round, and keep writing while it plays.
+2. Press **W** again for chords to go with it. The melody now follows them, so change a chord and the tune
+   goes too.
 3. Press **S** to put the chords in a section, then **A** and pick the melody. **A** can also add something
    new, and a new melody follows the section's chords. Press **W** to play the section again.
 4. Pick **2nd** above the bar, then press a part and change it. Only the second time changes.
