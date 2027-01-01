@@ -98,6 +98,8 @@ function at(song: Song, id: Where) {
       fire("pointerup", way.at(-1)!);
     },
     erase: (at: Point) => fire("contextmenu", at, 2),
+    /** What some browsers say once a finger has been still for a while. */
+    held: (at: Point) => fire("contextmenu", at, 0, { pointerType: "touch" }),
     /** How Safari says two fingers are moving apart or together. */
     pinch: (by: number, { x, y }: Point) => hands.pinch(by, { clientX: x, clientY: y }),
     /** Scroll with Ctrl held, which is also how a pinch on a trackpad arrives, and say how much closer you are. */
@@ -181,6 +183,19 @@ Deno.test("a right-click takes out the note it's on, right up to its end", () =>
   assert.deepEqual(notes(), [[4, 2, 1]]);
   erase(spot(4.8, 2));
   assert.deepEqual(notes(), []);
+});
+
+Deno.test("a finger can hold still for as long as it likes before it goes on", () => {
+  const { finger, held, notes, spot, book } = atMelody();
+  const start = spot(4, 2), one = finger(1, start);
+  held(start);
+  one.move(spot(7, 2));
+  one.lift(spot(7, 2));
+  assert.equal(notes().length, 1);
+  const before = book.song, next = finger(2, start);
+  held(start);
+  next.lift(start);
+  assert.equal(book.song, before, "holding a note doesn't take it out");
 });
 
 Deno.test("a note's end is there to hold once you've chosen it, and dragging it changes its length", () => {

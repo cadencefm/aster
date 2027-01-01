@@ -259,7 +259,8 @@ export class Hands {
     canvas.addEventListener("dblclick", (event) => this.#double(this.#at(event)));
     canvas.addEventListener("contextmenu", (event) => {
       event.preventDefault();
-      this.#erase(this.#at(event));
+      // Some browsers say this of a finger that holds still, which is still in the middle of its own press.
+      if (event.pointerType !== "touch") this.#erase(this.#at(event));
     });
     canvas.addEventListener("wheel", (event) => this.wheel(event), { passive: false });
   }
