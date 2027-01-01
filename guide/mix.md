@@ -1,14 +1,15 @@
-# Drive, hold down and mix
+# Drive, compress and mix
 
-## Drive a part, or hold it down
+## Drive or compress a part
 
 A **drive** pushes a part up against a ceiling until it flattens. A little warms it, and a lot turns a smooth
 bass into a buzz. A **compressor** turns down whatever gets loud, so a part sits at a steadier level.
 
-Go to a melody or beat, press **D** for **Put it through**, and try what's there. You can do it while the song
-plays. It goes on as a **bead**, sitting on the line between the melody and each section that plays it. The
-section asks for the melody through that drive, so the notes that pass it turn orange on their way to the
-sound.
+Go to a melody or beat that a section plays, press **D** for **Put it through**, and try what's there.
+**Warm**, **Crunch**, **Fuzz** and **Flat** are drives, and **Glue**, **Punch**, **Firm** and **Squash** are
+compressors. You can do it while the song plays. It goes on as a **bead**, sitting on the line between the
+melody and each section that plays it. The section asks for the melody through that drive, so the notes that
+pass it turn orange on their way to the sound.
 
 To drive a part in one section only, go to the section, press the part, then **S**. With **2nd** picked, only
 the second time is driven.

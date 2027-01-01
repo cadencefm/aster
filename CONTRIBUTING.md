@@ -71,10 +71,14 @@ The page and the guide change when there's a release, and at no other time.
 2. Once that's merged, run **Publish** from the repository's Actions on `main`. It goes through everything
    except putting the site up.
 3. Make a release on `main` with a tag like `v0.1.0`. Say what someone can do now that they couldn't before.
+   One you mark as a pre-release isn't put up until you take the mark off.
 
 That runs every check, adds the built site to the release, puts it up, and then writes and plays music on the
-published page. If that last part fails, people have a page that doesn't work, so publish the release before
-it again by running its workflow again, and then find out why.
+published page. If that last part fails, people have a page that doesn't work. Run **Publish** again on `main`
+and give it the release before, which puts that one back just as it was. Then find out why. The first release
+has nothing before it, so take the page down in the repository's Pages settings until you've fixed it.
+
+Leave old releases where they are. Someone may still have one open, and its sound comes from there.
 
 ## Music and sounds
 

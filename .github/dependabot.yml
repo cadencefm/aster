@@ -1,7 +1,8 @@
 version: 2
 updates:
   - package-ecosystem: github-actions
-    directory: /
+    # It only looks for actions of our own in the folders it's told about.
+    directories: ["/", "/.github/actions/build"]
     schedule:
       interval: monthly
     groups:

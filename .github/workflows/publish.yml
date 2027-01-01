@@ -3,24 +3,34 @@ name: Publish
 # The page and the guide only change when there's a release, so nobody's page changes in the middle of a song.
 on:
   release:
-    types: [published]
-  # Goes through everything except putting it up.
+    types: [released]
+  # Goes through everything except putting it up, or puts an older release back.
   workflow_dispatch:
+    inputs:
+      back:
+        description: A release to put back up, like v0.1.0. Leave it empty to only try everything.
+        type: string
 
 permissions:
   contents: read
 
+# Only one can wait, and a newer one takes its place. Trying things out never does.
 concurrency:
-  group: publish
+  group: ${{ (github.event_name == 'release' || inputs.back) && 'publish' || github.run_id }}
   cancel-in-progress: false
+
+env:
+  RELEASE: ${{ github.event_name == 'release' && github.ref_name || inputs.back }}
 
 jobs:
   checks:
+    if: ${{ !inputs.back }}
     uses: ./.github/workflows/checks.yml
 
   build:
     name: Build the site
     needs: checks
+    if: ${{ !cancelled() && !failure() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -30,14 +40,27 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/build
+        if: ${{ !inputs.back }}
+      - name: Get the older release as it was
+        if: ${{ inputs.back }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir dist
+          gh release download "$RELEASE" --repo "$GITHUB_REPOSITORY" --pattern aster.tar.gz --output - |
+            tar -xz -C dist
       - id: built
-        run: echo "folder=$(grep -oE '[0-9a-f]{10}' dist/index.html | head -1)" >> "$GITHUB_OUTPUT"
+        shell: bash
+        run: |
+          folder=$(grep -oE '[0-9a-f]{10}' dist/index.html | head -1)
+          echo "folder=$folder" >> "$GITHUB_OUTPUT"
       - name: See that the release and the page say the same version
         if: github.event_name == 'release'
         run: |
           version="v$(jq -r .version deno.json)"
-          if [ "$version" != "$GITHUB_REF_NAME" ]; then
-            echo "::error::The release is $GITHUB_REF_NAME and deno.json says $version."
+          if [ "$version" != "$RELEASE" ]; then
+            echo "::error::The release is $RELEASE and deno.json says $version."
             exit 1
           fi
       - run: tar -czf aster.tar.gz -C dist .
@@ -53,7 +76,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" --jq '
-            [.[] | select(.draft | not) | select(.tag_name != env.GITHUB_REF_NAME)
+            [.[] | select(.draft | not) | select(.tag_name != env.RELEASE)
               | select(any(.assets[]; .name == "aster.tar.gz")).tag_name][:5][]' |
             while read -r tag; do
               gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern aster.tar.gz --output - |
@@ -79,12 +102,12 @@ jobs:
           name: release
       - env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$GITHUB_REF_NAME" aster.tar.gz --repo "$GITHUB_REPOSITORY" --clobber
+        run: gh release upload "$RELEASE" aster.tar.gz --repo "$GITHUB_REPOSITORY" --clobber
 
   publish:
     name: Put it up
-    if: github.event_name == 'release'
-    needs: attach
+    if: ${{ !cancelled() && !failure() && (github.event_name == 'release' || inputs.back) }}
+    needs: [build, attach]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -102,11 +125,14 @@ jobs:
   try:
     name: Write and play music on the published page
     needs: [build, publish]
+    if: ${{ !cancelled() && !failure() && needs.publish.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # An older page is tried the way it was then.
+          ref: ${{ inputs.back || github.ref }}
           persist-credentials: false
       - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
         with:

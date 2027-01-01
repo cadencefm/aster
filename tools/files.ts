@@ -9,6 +9,10 @@ const types: Record<string, string> = {
   txt: "text/plain; charset=utf-8",
   png: "image/png",
   webp: "image/webp",
+  jpg: "image/jpeg",
+  gif: "image/gif",
+  mp4: "video/mp4",
+  webm: "video/webm",
   woff2: "font/woff2",
 };
 

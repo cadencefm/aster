@@ -4,14 +4,8 @@ A song is a set of things that point at each other. Some are **material**: melod
 A section plays them, and each time the song comes to a section is a **visit**. Everything else, what you see,
 what you hear and what the next key offers, is worked out from it.
 
-```mermaid
-flowchart LR
-    Hands["Hands and keys"] -->|a different song| Book["The song<br>web/book.ts"]
-    Book --> Sky["What you see<br>web/sky"]
-    Book --> Plan["What to play, and when<br>web/song/play.ts"]
-    Plan --> Engine["What you hear<br>web/sound"]
-    Engine -->|where it's got to, how loud it is| Sky
-```
+![Your hands ask for a different song. What you see is drawn from it, and what you hear is planned from it. The
+sound tells the picture where it's got to and how loud it is.](guide/pictures/how-it-fits.svg)
 
 Say you raise one note in a melody that plays in three sections. Your hand asks for the same song with that
 one note higher. The book shows it to you straight away, and keeps it when you let go. The sky draws it

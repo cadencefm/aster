@@ -6,7 +6,7 @@
 - [Write and change notes](write.md)
 - [Turn parts into a song](song.md)
 - [Shape a sound](sound.md)
-- [Drive, hold down and mix](mix.md)
+- [Drive, compress and mix](mix.md)
 - [Find your way around](around.md)
 - [Keep what you make](keep.md)
 

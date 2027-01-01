@@ -41,7 +41,8 @@ press ⌘Z or Ctrl+Z, with Shift to redo.
 | Play or pause                                       | Space                                    |
 | Hear only the ring you're at, or the part you chose | F                                        |
 | Go back to what was playing, or stop if nothing was | F again                                  |
-| Go back, or see the whole sky                       | Q, Esc                                   |
+| Go back to where you were                           | Q                                        |
+| See the whole sky                                   | Esc                                      |
 | Remove what you're at, or chose                     | X                                        |
 | Name what you're at, or the song                    | R                                        |
 | Remove a note or hit                                | Right-click it, or drag it to the middle |

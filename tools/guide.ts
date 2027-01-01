@@ -30,12 +30,33 @@ async function clear(folder: URL) {
 const inGuide = (path: string) =>
   path.startsWith("guide/") ? path.slice("guide/".length) : shared.includes(path) ? path : undefined;
 
+const lost: string[] = [];
+function isFile(file: URL): boolean {
+  try {
+    return file.href.startsWith(root.href) && Deno.statSync(file).isFile;
+  } catch {
+    return false;
+  }
+}
+/** Change where each link goes, except those to somewhere else on the web. It has to be a file we have. */
+function relink(text: string, path: string, change: (wanted: string, part: string) => string): string {
+  return text.replace(/\]\((?!\w+:|#)([^)#\s]+)(#[^)\s]*)?/g, (_, to, part = "") => {
+    const file = new URL(to, new URL(path, root));
+    if (!isFile(file)) lost.push(`${path} links to ${to}, which isn't a file in the repository.`);
+    return `](${encodeURI(change(from(root, file), part))}${part}`;
+  });
+}
+
 /** Links are written so they work in the repository. Point them at the same things from the guide. */
 function linked(text: string, path: string): string {
   const up = "../".repeat(inGuide(path)!.split("/").length - 1);
-  return text.replace(/\]\((?!\w+:|#)([^)#]+)/g, (_, to) => {
-    const wanted = from(root, new URL(to, new URL(path, root))), here = inGuide(wanted);
-    return `](${here === undefined ? repository + wanted : up + here}`;
+  return relink(text, path, (wanted) => {
+    const here = inGuide(wanted);
+    if (here !== undefined) return up + here;
+    if (/\.(svg|png|webp|jpe?g|gif|mp4|webm)$/.test(wanted)) {
+      lost.push(`${path} shows ${wanted}. The guide only has the pictures in guide/.`);
+    }
+    return repository + wanted;
   });
 }
 
@@ -71,12 +92,23 @@ const pages = new Map<string, { ids: Set<string>; links: string[] }>();
 for await (const file of under(out)) {
   if (!file.pathname.endsWith(".html")) continue;
   const text = await Deno.readTextFile(file);
+  if (/\]\(/.test(text.replace(/<(code|script)\b.*?<\/\1>/gs, ""))) {
+    lost.push(`${from(out, file)} shows a link as it was typed. A space in a file's name does that.`);
+  }
   pages.set(file.href, {
     ids: new Set([...text.matchAll(/ id="([^"]+)"/g)].map(([, id]) => id!)),
     links: [...text.matchAll(/ (?:href|src)="([^"]+)"/g)].map(([, to]) => to!),
   });
 }
-const lost: string[] = [];
+// The README isn't in the guide, but it's where most people find it.
+const readme: string[] = [];
+relink(await Deno.readTextFile(new URL("README.md", root)), "README.md", (wanted, part) => {
+  const here = inGuide(wanted);
+  if (here !== undefined) readme.push(new URL(here.replace(/\.md$/, ".html") + part, out).href);
+  return wanted;
+});
+const made = pages.size;
+pages.set(new URL("README.md", root).href, { ids: new Set(), links: readme });
 for (const [page, { links }] of pages) {
   for (const link of new Set(links)) {
     const to = new URL(link.replaceAll("&amp;", "&"), page), { hash } = to;
@@ -87,11 +119,21 @@ for (const [page, { links }] of pages) {
     if (there && (!hash || pages.get(to.href)?.ids.has(decodeURIComponent(hash.slice(1))) !== false)) {
       continue;
     }
-    lost.push(`${from(out, new URL(page))} links to ${link}, which isn't there.`);
+    lost.push(
+      `${
+        page.startsWith(out.href) ? from(out, new URL(page)) : from(root, new URL(page))
+      } links to ${link}, which isn't there.`,
+    );
+  }
+}
+for await (const file of under(new URL("guide/", root))) {
+  const page = new URL(from(new URL("guide/", root), file).replace(/\.md$/, ".html"), out);
+  if (file.pathname.endsWith(".md") && !file.pathname.endsWith("/SUMMARY.md") && !pages.has(page.href)) {
+    lost.push(`${from(root, file)} isn't in guide/SUMMARY.md, so nobody would find it.`);
   }
 }
 if (lost.length) {
   console.error(lost.join("\n"));
   Deno.exit(1);
 }
-console.log(`Built the guide: ${pages.size} pages in dist/docs/`);
+console.log(`Built the guide: ${made} pages in dist/docs/`);
