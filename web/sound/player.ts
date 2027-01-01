@@ -5,7 +5,7 @@ import { type Id, isVoicing, type Song, type Thing } from "../song/model.ts";
 import { type Kits, kits } from "../song/patch.ts";
 import { type Alone, byItself, has, type Playing, within } from "../song/playing.ts";
 import { liftsAt, plan } from "../song/plan.ts";
-import type { ByHand, Press } from "../song/byhand.ts";
+import type { ByHand, Press, Way } from "../song/byhand.ts";
 import type { Lifts } from "../song/shape.ts";
 import {
   afresh,
@@ -82,7 +82,7 @@ export class Player {
   #waiting: ByHand | null = null;
   /** The keys you've held down since before there was any sound. They play once there is. */
   readonly #held = new Map<string, Press>();
-  /** Whether you've pressed a key and nothing came of it. No page may make a sound until you press something on it. */
+  /** Whether you've pressed a key and heard nothing yet. No page may make a sound until you press something on it. */
   #unheard = false;
   /** Where the song waits while you hear something by itself. */
   #place = 0;
@@ -272,7 +272,7 @@ export class Player {
 
   /** The same, if it will. That can take a press, so try again whenever there is one. */
   tryResume(): void {
-    if (this.state === "stilled" || this.#held.size) this.#output.wake();
+    if (this.state === "stilled" || this.#unheard) this.#output.wake();
   }
 
   /** Have the sound ready for what you'll play by hand. Some browsers only allow it once a finger has come up. */
@@ -312,13 +312,13 @@ export class Player {
 
   #sayUnheard(): void {
     if (!this.#unheard) return;
-    this.#unheard = false;
     this.#onError("Press anything on this page to hear your keys. Your browser keeps it quiet until you do.");
   }
 
-  /** What you last played goes another way now, because the song changed. */
-  steer(notes: Press): void {
-    this.#output.send({ do: "steer", notes });
+  /** Keys you're holding go another way now, because the song changed. */
+  steer(ways: ReadonlyMap<string, Way>): void {
+    for (const [key, notes] of this.#held) this.#held.set(key, { ...notes, ...ways.get(key) });
+    this.#output.send({ do: "steer", ways });
   }
 
   #start(what: Playing, from: number): void {

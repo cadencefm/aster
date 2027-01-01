@@ -49,6 +49,92 @@ Deno.test("each finger on the keys holds its own, slides along to the next, and 
   }, { width: 390, height: 844 });
 });
 
+/** Open the example with the keys along the bottom, and say which is the first of them. */
+async function keysOf(page: Page): Promise<number> {
+  await pressing(page)("#example");
+  await settle(page);
+  await pressing(page)("#play-by-hand");
+  await settle(page);
+  return page.ask(`Number(document.querySelector("#bed").firstChild.dataset.key)`);
+}
+
+Deno.test("with a mouse, a key comes up when the button does, even if the page never hears about it", async () => {
+  await visit(async (page) => {
+    const first = await keysOf(page), [a, b] = [await front(page, first), await front(page, first + 12)];
+    await page.mouse("mouseMoved", a.x, a.y);
+    await page.mouse("mousePressed", a.x, a.y);
+    await holds(page, first);
+    await page.mouse("mouseMoved", b.x, b.y);
+    await holds(page, first + 12);
+    // A menu, another window or a dialog can have the button's last word.
+    await page.ask(`addEventListener("pointerup", (event) => event.stopImmediatePropagation(), true)`);
+    await page.mouse("mouseReleased", b.x, b.y);
+    await page.send("Input.dispatchMouseEvent", {
+      type: "mouseMoved",
+      x: a.x,
+      y: a.y,
+      button: "none",
+      buttons: 0,
+    });
+    await holds(page);
+    await page.mouse("mousePressed", a.x, a.y);
+    await holds(page, first);
+    await page.ask(`dispatchEvent(new Event("blur"))`);
+    await holds(page);
+    assert.ok(
+      await page.ask(`!document.querySelector("#bed").firstChild.dispatchEvent(
+        new PointerEvent("contextmenu", { bubbles: true, cancelable: true }))`),
+      "no menu opens over the keys",
+    );
+  });
+});
+
+Deno.test("the keys go up and down an octave at a time, and no further than there are notes wherever you are", async () => {
+  await visit(async (page) => {
+    const first = await keysOf(page),
+      range = `[...document.querySelectorAll("#bed > *")].map((each) =>
+      Number(each.dataset.key)).filter((_, i, all) => !i || i === all.length - 1)`;
+    const [, last] = await page.ask(range) as [number, number];
+    const until = (...wanted: number[]) =>
+      page.until(`JSON.stringify(${range}) === "${JSON.stringify(wanted)}"`, `keys from ${wanted}`);
+    await pressing(page)("#higher");
+    await until(first + 12, last + 12);
+    await pressing(page)("#lower");
+    await until(first, last);
+    for (const way of ["lower", "higher"]) {
+      const more = `!document.querySelector("#${way}").disabled`;
+      for (let i = 0; await page.ask(more); i++) {
+        assert.ok(i < 11);
+        await pressing(page)(`#${way}`);
+        await settle(page);
+      }
+      // Anything else you go to has its own place to start from.
+      const names = new Set<string>();
+      for (const key of ["Escape", "s", "s", "a", "d", "w"]) {
+        await page.key(key);
+        await settle(page);
+        names.add(await page.ask(`document.querySelector("#plays").textContent`));
+        const [low, high] = await page.ask(range) as [number, number];
+        assert.ok(low >= 0 && high <= 127, `${low} to ${high} at ${[...names].at(-1)}`);
+      }
+    }
+  });
+});
+
+Deno.test("where there's hardly any height, the keys are shorter and the ring keeps the room it needs", async () => {
+  await visit(async (page) => {
+    await keysOf(page);
+    for (const [width, height] of [[1280, 620], [780, 620], [375, 553], [320, 568], [740, 360]] as const) {
+      await page.size(width, height);
+      await settle(page);
+      const [room, keys] = await page.ask(`["#room", "#bed"].map((each) =>
+        document.querySelector(each).getBoundingClientRect().height)`) as [number, number];
+      assert.ok(keys >= 44, `${width} by ${height}: a finger fits on ${keys}`);
+      assert.ok(room >= 100, `${width} by ${height}: the ring has ${room}`);
+    }
+  });
+});
+
 /** Two keyboards, as a browser would tell the page about them. One has a second port, for working a mixer. */
 const keyboards = `
   const ports = ["Small MIDI", "Small MCU", "Piano"].map((name) => ({ id: name, name, state: "connected" }));
@@ -93,5 +179,22 @@ Deno.test("a keyboard you plug in plays what you're at, and its keys come up if 
     await press("#ports button:last-child");
     await holds(page);
     assert.deepEqual(await page.ask(ports), ["Small MIDI true", "Small MCU false"]);
+  });
+});
+
+Deno.test("if you wave your browser's question away, you can ask it again", async () => {
+  await visit(async (page) => {
+    await keysOf(page);
+    await page.ask(
+      `navigator.requestMIDIAccess = () => Promise.reject(new DOMException("No.", "NotAllowedError"))`,
+    );
+    await pressing(page)("#ports button");
+    await page.until(
+      `document.querySelector("#ports").textContent.includes("isn’t letting")`,
+      "what happened",
+    );
+    await page.ask(keyboards);
+    await pressing(page)("#ports button");
+    await page.until("document.querySelectorAll('#ports button').length === 3", "every port");
   });
 });

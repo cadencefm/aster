@@ -65,12 +65,14 @@ export class Listening {
     };
   }
 
-  /** Hear a choice. What's playing may already let you, and otherwise it plays by itself. */
+  /** Hear a choice. What's playing or what you're holding may already let you. Otherwise it plays by itself. */
   try({ song, shows, item }: Choice): void {
     const player = this.#player, { near } = this.#desk.look;
     if (isVoicing(get(song, shows))) {
-      const heard = !player.stopped && playsThrough(song, player.what, player.position, shows);
-      if (!heard) this.#desk.hear(sampleOf(song, shows));
+      const sample = sampleOf(song, shows);
+      const heard = !player.stopped && playsThrough(song, player.what, player.position, shows) ||
+        sample && this.#desk.piano.holds(sample);
+      if (!heard) this.#desk.hear(sample);
       return;
     }
     if (!player.stopped || empty(song, shows)) return;

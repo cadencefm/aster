@@ -15,6 +15,11 @@
 body.piano {
   --bed: 158px;
 }
+@media (max-width: 780px) {
+  body.piano {
+    --bed: 142px;
+  }
+}
 @media (max-height: 700px) {
   body.piano {
     --bed: 112px;
@@ -1107,9 +1112,6 @@ footer > * {
 }
 /* On a phone, everything for a ring is under it, in reach of a thumb. */
 @media (max-width: 780px) {
-  body.piano {
-    --bed: 142px;
-  }
   #room {
     inset: 96px 0 238px;
   }
@@ -1201,9 +1203,6 @@ footer > * {
 }
 /* On a phone on its side there's hardly any height, so what would be under a ring is beside it. */
 @media (max-height: 520px) and (min-width: 560px) and (max-width: 1000px) {
-  body.piano {
-    --bed: 124px;
-  }
   #room {
     inset: 54px 210px 14px;
   }

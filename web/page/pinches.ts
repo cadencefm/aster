@@ -20,10 +20,16 @@ export function pinches(sky: HTMLCanvasElement, hands: Hands): void {
     if (helping()) event.preventDefault();
     else hands.wheel(event);
   }, { passive: false });
+  // Fingers on a screen make these too, wherever they are. The sky follows its own one by one, and on the keys
+  // two fingers are two notes.
+  let fingers = 0;
+  for (const each of ["touchstart", "touchend", "touchcancel"] as const) {
+    addEventListener(each, ({ touches }) => fingers = touches.length, { capture: true, passive: true });
+  }
   let scale = 1;
   const pinch = (event: Event) => {
     event.preventDefault();
-    if (!isPinch(event) || helping()) return;
+    if (fingers || !isPinch(event) || helping()) return;
     if (event.type === "gesturechange") hands.pinch(event.scale / scale, event);
     scale = event.scale;
   };

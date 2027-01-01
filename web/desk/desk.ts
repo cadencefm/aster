@@ -245,7 +245,7 @@ export class Desk {
 
   /** Hear what you've just changed. While something plays, you hear the change in that. */
   preview(notes: ByHand | undefined): void {
-    if (this.#player.stopped) this.hear(notes);
+    if (this.#player.stopped && !(notes && this.piano.holds(notes))) this.hear(notes);
   }
 
   say(message: string): void {

@@ -24,15 +24,17 @@ every repeat of the note lights up, because you wrote it once.
 ## Play it by hand
 
 Press **C**, or the small keyboard at the top, and there are keys along the bottom. They play the ring you're
-at, with its sound and everything that goes through. Hold as many as you have fingers for, and slide from one
-to the next. Nearer the front of a key is louder. Notes in the song's key have their names on them, and a beat
-or a kit has a pad for each drum.
+at, with its sound and everything that goes through. In a section, that's the part you chose, the way it goes
+there. Hold as many as you have fingers for, and slide from one to the next. Nearer the front of a key is
+louder. Notes in the song's key have their names on them, and a beat or a kit has a pad for each drum.
 
-You can go anywhere else in the sky and go on playing the ring you were last at. Its name is beside the keys.
+What they're playing is beside the keys. Back in the whole sky, that's still the last ring you were at. A key
+you hold stays with the ring you pressed it on, and when you change something about that ring, you hear it.
 
 A MIDI keyboard plays the same way. Plug it in, press **Connect a MIDI keyboard** and let your browser use it.
 After that it works whenever it's plugged in, even with the keys on the page put away. If yours shows up more
-than once, each of its ports is a button you can turn on or off. Drums start at every C.
+than once, each of its ports is a button you can turn on or off. A kit's first drum is on every C, or on every
+other one if it has more than twelve.
 
 Chrome, Edge and Firefox on a computer can hear a MIDI keyboard. Safari can't by itself. On a Mac it can with
 an extension called Web MIDI for Safari, which someone else makes.

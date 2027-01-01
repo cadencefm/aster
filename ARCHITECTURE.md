@@ -69,14 +69,15 @@ worked out from a song can be kept until there's a new one.
   can sit at the same desk you do. `desk.ts` is what the sky and the page share: where you are, how you got
   there, and every way to change the song. `choosing.ts` is the choices that are open and the one you're
   trying, `listening.ts` is what you hear from where you are, and `piano.ts` what you're playing key by key:
-  which ring the keys play, which are down and what holds them. Anything that has keys plays through it, so
-  they all do the same. `option.ts` is what a key can do: something straight away, or a choice. `words.ts`
-  says where you are and how far a change would be heard. `book.ts` owns the current song, undo and saving.
-  Something that changes all at once is a `change`. What you hold, turn or look through first is a draft, and
-  only whoever began it can keep it. When something else begins, the draft is over, and so is whatever your
-  hand was doing with it. What you see is either kept in this browser or the book says it isn't, because there
-  was no room or the browser keeps nothing. If another tab changes a song while yours isn't kept, yours goes
-  on as a song of its own. `shelf.ts` is where songs are kept in the browser, each in a place of its own.
+  which ring the keys play, and for each one that's down, what it's playing and what holds it. Anything that
+  has keys plays through it, so they all do the same. `option.ts` is what a key can do: something straight
+  away, or a choice. `words.ts` says where you are and how far a change would be heard. `book.ts` owns the
+  current song, undo and saving. Something that changes all at once is a `change`. What you hold, turn or look
+  through first is a draft, and only whoever began it can keep it. When something else begins, the draft is
+  over, and so is whatever your hand was doing with it. What you see is either kept in this browser or the
+  book says it isn't, because there was no room or the browser keeps nothing. If another tab changes a song
+  while yours isn't kept, yours goes on as a song of its own. `shelf.ts` is where songs are kept in the
+  browser, each in a place of its own.
 - `web/page/` is everything on the page that isn't in the sky, and `elements.ts` finds it. `bar.ts` is the bar
   along the top, `panel.ts` the one along the bottom, `points.ts` the labels for the four keys, `fields.ts`
   what you type in, and `songs.ts` the menu of songs and what tells you when one isn't kept. `recordings.ts`

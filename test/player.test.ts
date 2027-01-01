@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { firstLight } from "../web/song/example.ts";
 import { removePart } from "../web/song/edit.ts";
+import { addEffect, wherePlayed } from "../web/song/effects.ts";
 import { stripOf, strips } from "../web/song/mixing.ts";
 import { get, type Id, playedBy, type Song, speedOf, type Thing } from "../web/song/model.ts";
 import { liftsAt, plan } from "../web/song/plan.ts";
@@ -524,7 +525,8 @@ Deno.test("if the browser closes the sound before it has loaded, pressing play a
 Deno.test("keys you press before the browser lets any sound out play then, if you're still holding them", async () => {
   const said: string[] = [], song = firstLight(), player = open((message) => said.push(message));
   const chords = song.things.find(({ kind }) => kind === "chords")!.id;
-  const press = (key: number) => player.press(String(key), keyOn(song, chords, key, 0.8)!);
+  const press = (key: number) =>
+    player.press(String(key), keyOn(song, { thing: chords, part: null }, key, 0.8)!);
   const held = () => [...player.sounding.values()].flat().filter((each) => each.held === Infinity);
   const down = () => held().length;
   player.load(song);
@@ -556,6 +558,47 @@ Deno.test("keys you press before the browser lets any sound out play then, if yo
   listen(0.2);
   assert.equal(down(), 0);
   assert.equal(said.length, 2);
+});
+
+Deno.test("once you've been told to press something, that wakes the sound, whatever became of the key", async () => {
+  const said: string[] = [], song = firstLight(), player = open((message) => said.push(message));
+  const at = { thing: song.things.find(({ kind }) => kind === "chords")!.id, part: null };
+  player.load(song);
+  browser.starts = "suspended";
+  browser.willing = null;
+  player.press("60", keyOn(song, at, 60, 1)!);
+  await turn();
+  player.release("60");
+  browser.wait();
+  assert.equal(said.length, 1);
+  browser.willing = true;
+  player.tryResume();
+  await turn();
+  assert.equal(browser.context!.state, "running");
+  assert.ok(!sounds(listen(0.5)), "it came up long ago");
+  player.press("62", keyOn(song, at, 62, 1)!);
+  assert.ok(sounds(listen(0.5)));
+  assert.equal(said.length, 1);
+});
+
+Deno.test("a key you press before there's any sound goes the way it does by the time there is", async () => {
+  const song = firstLight(), chords = song.things.find(({ kind }) => kind === "chords")!.id;
+  const warm = addEffect(song, wherePlayed(song, chords)).song, at = { thing: chords, part: null };
+  const hear = async (from: Song, to: Song) => {
+    const player = open();
+    player.load(from);
+    browser.arrives = null;
+    player.press("60", keyOn(from, at, 60, 1)!);
+    await turn();
+    player.load(to);
+    player.steer(new Map([["60", keyOn(to, at, 60, 1)!]]));
+    browser.arrive();
+    await turn();
+    return listen(0.5);
+  };
+  const [changed, wanted, before] = [await hear(song, warm), await hear(warm, warm), await hear(song, song)];
+  assert.ok(sounds(before) && before.some((value, i) => Math.abs(value - wanted[i]!) > 0.01));
+  assert.deepEqual(changed, wanted);
 });
 
 Deno.test("the page knows every note you can hear, when you play it by hand and after the music stops", async () => {

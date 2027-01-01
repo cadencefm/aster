@@ -293,6 +293,29 @@ Deno.test("a pinch never makes the page bigger, and on a trackpad it brings the 
   }, { width: 1180, height: 820 });
 });
 
+Deno.test("two fingers on the keys are two notes, and nowhere does the sky move twice because Safari calls them a pinch", async () => {
+  await visit(async (page) => {
+    await page.calm();
+    await pressing(page)("#example");
+    await settle(page);
+    await pressing(page)("#play-by-hand");
+    await settle(page);
+    for (const on of ["#bed > :first-child", "#sky"]) {
+      const { x, y } = await page.middle(on);
+      await page.fingers({ x, y: y + 20 }, { x: x + 90, y: y + 20 });
+      await page.ask(`["start", "change", "change", "end"].forEach((when, i) => {
+        const at = { scale: 1 + i * 0.3, clientX: ${x + 45}, clientY: ${y + 20} };
+        const event = new Event("gesture" + when, { bubbles: true, cancelable: true });
+        document.querySelector("${on}").dispatchEvent(Object.assign(event, at));
+      })`);
+      await settle(page);
+      assert.ok(!await page.ask(closer), `fingers that hold still on ${on}`);
+      await page.fingers();
+      await settle(page);
+    }
+  }, { width: 820, height: 1180 });
+});
+
 Deno.test("one finger on a label and one on a ring bring it closer, and neither writes or presses anything", async () => {
   const seen = new Set<unknown>();
   const places = {

@@ -51,10 +51,15 @@ export class Chain {
     this.#rate = rate;
   }
 
+  /** What it goes through, without what's on its way out. */
+  get effects(): readonly Effect[] {
+    return this.#links.filter((each) => each.wanted).map(({ effect }) => effect);
+  }
+
   /** Whether this is what it goes through already, however each is set. */
   goes(wanted: readonly Effect[]): boolean {
-    const now = this.#links.filter((each) => each.wanted);
-    return now.length === wanted.length && now.every(({ effect }, i) => same(effect, wanted[i]!));
+    const now = this.effects;
+    return now.length === wanted.length && now.every((effect, i) => same(effect, wanted[i]!));
   }
 
   /**

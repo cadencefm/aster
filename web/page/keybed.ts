@@ -48,8 +48,12 @@ export class Keybed {
       event.preventDefault();
       this.#touch(event);
     });
+    // On a Mac, holding Ctrl opens a menu, and then nothing here would know that the button came up.
+    this.#bed.addEventListener("contextmenu", (event) => event.preventDefault());
     addEventListener("pointermove", (event) => {
-      if (this.#fingers.has(event.pointerId)) this.#touch(event);
+      if (!this.#fingers.has(event.pointerId)) return;
+      if (event.buttons) this.#touch(event);
+      else this.#lift(event.pointerId);
     });
     for (const end of ["pointerup", "pointercancel"] as const) {
       addEventListener(end, ({ pointerId }) => this.#lift(pointerId));
@@ -114,9 +118,12 @@ export class Keybed {
     const fits = Math.floor(this.#bed.clientWidth / WIDE / 7), octaves = Math.max(1, Math.min(MOST, fits));
     // The home note is in the lowest half, because tunes go up from there more than they go down.
     const start = OCTAVE * Math.floor((home - OCTAVE * Math.floor((octaves - 1) / 2)) / OCTAVE);
-    const low = start + OCTAVE * this.#moved, count = OCTAVE * octaves + 1;
-    button("lower").disabled = low - OCTAVE < LOWEST;
-    button("higher").disabled = low + OCTAVE + count - 1 > HIGHEST;
+    const count = OCTAVE * octaves + 1, highest = OCTAVE * Math.floor((HIGHEST + 1 - count) / OCTAVE);
+    // You may have moved them somewhere that started lower, or higher.
+    const low = Math.max(LOWEST, Math.min(highest, start + OCTAVE * this.#moved));
+    this.#moved = (low - start) / OCTAVE;
+    button("lower").disabled = low === LOWEST;
+    button("higher").disabled = low === highest;
     const names = new Map(
       Array.from({ length: 7 }, (_, degree) => [pitch(song, degree) % OCTAVE, noteName(song, degree)]),
     );
@@ -158,17 +165,15 @@ export class Keybed {
     this.#ports = now;
     const pressed = (textContent: string, onclick: () => void) =>
       Object.assign(document.createElement("button"), { type: "button", textContent, onclick });
+    const connect = () => this.#midi.connect();
     by("ports").replaceChildren(
       ...ports.map((port) => {
         const each = pressed(port.name, () => this.#midi.turn(port));
         each.ariaPressed = String(port.on);
         return each;
       }),
-      ...ports.length
-        ? []
-        : state === "off"
-        ? [pressed(says.off, () => this.#midi.connect())]
-        : [says[state]],
+      ...ports.length ? [] : state === "off" ? [pressed(says.off, connect)] : [says[state]],
+      ...state === "refused" ? [pressed("Ask again", connect)] : [],
     );
   }
 }
