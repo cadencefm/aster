@@ -55,6 +55,8 @@ export const radians = (ring: Ring, turn: number) => (bent(ring, turn) - 0.25) *
 export const HUB = 0.29;
 /** The rim itself, clear of the highest note. Drag along it to choose a stretch of time. */
 export const RIM = 0.955;
+/** How far out from the rim the names that follow it reach, in pixels. Sections have theirs round the core. */
+export const NAMED = 21;
 const INNER = 0.38, OUTER = 0.9;
 
 export interface Span {

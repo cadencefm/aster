@@ -1,4 +1,5 @@
 // A canvas with nothing on it. It writes down what it's asked for, and refuses what a real one refuses.
+import type { Ring } from "../web/sky/ring.ts";
 
 export class Sheet {
   /** Everything asked of it, in order. */
@@ -44,14 +45,28 @@ export class Sheet {
 
   /** The words on it, where the middle of each is, and how faint. They're 7 wide for each letter. */
   get words(): { text: string; x: number; y: number; wide: number; light: number }[] {
-    const before: number[] = [];
-    let light = 1;
+    const before: { light: number; left: number; top: number }[] = [];
+    let now = { light: 1, left: 0, top: 0 };
     return this.asked.flatMap((each) => {
-      if (each.startsWith("save ")) before.push(light);
-      else if (each.startsWith("restore ")) light = before.pop() ?? 1;
-      else if (each.startsWith("globalAlpha = ")) light = Number(each.slice(14));
+      const [what, rest] = each.split(/ (?:= )?(.*)/);
+      if (what === "save") before.push(now);
+      else if (what === "restore") now = before.pop() ?? now;
+      else if (what === "globalAlpha") now = { ...now, light: Number(rest) };
+      else if (what === "translate") {
+        const [right, down] = rest!.split(",").map(Number);
+        now = { ...now, left: now.left + right!, top: now.top + down! };
+      }
       const [, text, x, y] = /^fillText (.*),([^,]+),([^,]+)$/.exec(each) ?? [];
-      return text ? [{ text, x: Number(x), y: Number(y), wide: text.length * 7, light }] : [];
+      return text
+        ? [{ text, x: now.left + Number(x), y: now.top + Number(y), wide: text.length * 7, light: now.light }]
+        : [];
+    });
+  }
+  /** The circles on it, big and small. */
+  get circles(): Ring[] {
+    return this.asked.flatMap((each) => {
+      const [, x, y, r] = /^arc ([^,]+),([^,]+),([^,]+),0,/.exec(each) ?? [];
+      return r ? [{ x: Number(x), y: Number(y), r: Number(r) }] : [];
     });
   }
   /** Whether some words are on it. */

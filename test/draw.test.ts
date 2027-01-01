@@ -10,7 +10,7 @@ import { blank, type Moment, nowhere } from "../web/sky/look.ts";
 import type { Ring } from "../web/sky/ring.ts";
 import { firstLight } from "../web/song/example.ts";
 import { strips } from "../web/song/mixing.ts";
-import type { Id } from "../web/song/model.ts";
+import { CORE, type Id, type Where } from "../web/song/model.ts";
 import { changeSettings } from "../web/song/settings.ts";
 import { Sheet } from "./canvas.ts";
 import { TestDesk } from "./desk.ts";
@@ -22,8 +22,12 @@ const quiet: Moment = {
   ...{ lifts: new Map(), loud: new Map(), presses: new Map() },
 };
 
+/** What the page leaves for the sky on a phone, held either way. */
+const upright = { top: 96, bottom: 238, under: 84, lined: true };
+const sideways = { top: 54, bottom: 14, under: 14, side: 210, lined: true };
+
 /** A song in a window, at one of its rings or the whole sky. */
-function looking(at: Id | null, width = 1280, height = 800, shown = song, more: Partial<Stage> = {}) {
+function looking(at: Where | null, width = 1280, height = 800, shown = song, more: Partial<Stage> = {}) {
   const layout = new Layout({ matches: true }),
     look = blank(),
     sheet = new Sheet(),
@@ -55,8 +59,6 @@ Deno.test("a ring's name is there while you carry it, and until it's big enough 
 });
 
 Deno.test("on a phone, nothing beside the ring you're at has its words over another ring", () => {
-  const upright = { top: 96, bottom: 238, under: 238, lined: true };
-  const sideways = { top: 54, bottom: 14, under: 14, side: 210, lined: true };
   const wires = [
     "the tune",
     "the chords",
@@ -104,6 +106,58 @@ Deno.test("on a phone, nothing beside the ring you're at has its words over anot
   }
   assert.ok(names > 20 && short > 0, `${names} names, ${short} of them short`);
 });
+
+Deno.test("the whole sky is rings and names you can tell apart, in a window of any size", () => {
+  const sizes = [[390, 664, upright], [750, 340, sideways], [1024, 700, {}], [1440, 900, {}]] as const;
+  for (const [width, height, more] of sizes) {
+    const { sheet, layout, draw } = looking(null, width, height, song, more);
+    draw();
+    const shown = song.things.filter(({ id }) => layout.keeper(id) === undefined);
+    const rings = shown.map(({ id }) => layout.ring(id)!),
+      name = sheet.words.find(({ text }) => text === "Core");
+    // There's room for the core's name on a big screen. On a phone it would be on a section.
+    assert.equal(!!name, width >= 1024, `${width} wide`);
+    for (const { text, x, y, wide, light } of sheet.words) {
+      const named = text === "Core" || shown.some((each) => each.name === text);
+      if (named && light > 0.1) {
+        assert.ok(rings.every((ring) => apartFrom(ring, x, y, wide)), `${text}, ${width} wide`);
+      }
+    }
+    // A wire ends in a dot on a ring's edge. Rings still look round, however small they are.
+    let dots = 0;
+    for (const dot of sheet.circles) {
+      const ring = rings.find((ring) => Math.abs(Math.hypot(dot.x - ring.x, dot.y - ring.y) - ring.r) < 0.01);
+      if (!ring) continue;
+      dots++;
+      assert.ok(dot.r < ring.r / 2, `a dot of ${dot.r} on a ring of ${ring.r}, ${width} wide`);
+    }
+    assert.ok(dots > 20, `only ${dots} dots`);
+  }
+});
+
+Deno.test("on a phone, the names that go round the core keep off the sections beside it", () => {
+  for (
+    const [width, height, more] of [[390, 664, upright], [375, 548, upright], [750, 340, sideways]] as const
+  ) {
+    const { sheet, layout, draw } = looking(CORE, width, height, song, more);
+    draw();
+    const core = layout.ring(CORE)!,
+      letters = sheet.words.filter(({ text, x, y }) => {
+        const out = Math.hypot(x - core.x, y - core.y) - core.r;
+        return text.length === 1 && out > 0 && out < 30;
+      });
+    assert.ok(letters.length >= "DawnDawnRise".length, `${letters.map(({ text }) => text)}`);
+    for (const { id, name } of song.things.filter(({ kind }) => kind === "section")) {
+      const ring = layout.ring(id)!;
+      assert.ok(ring.r >= 20, `${name} is only ${ring.r}, ${width} wide`);
+      for (const { text, x, y } of letters) {
+        const between = Math.hypot(x - ring.x, y - ring.y) - ring.r;
+        assert.ok(between >= 5, `${width} wide, ${text} is ${between} from ${name}`);
+      }
+    }
+  }
+});
+
 /** Whether some words, with their middle here, don't touch a ring. */
 function apartFrom(ring: Ring, x: number, y: number, wide: number): boolean {
   const across = Math.max(0, Math.abs(ring.x - x) - wide / 2), down = Math.max(0, Math.abs(ring.y - y) - 4);

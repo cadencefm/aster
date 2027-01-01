@@ -7,7 +7,7 @@ import { onLane, onLine } from "./beads.ts";
 import { type Around, corners, holds } from "./corners.ts";
 import { between as distance, part, type View } from "./camera.ts";
 import { fan, notch, past, reachOf, turns, type Way } from "./fan.ts";
-import { apart, between, ease, feelOf, mix, type Point, type Ring, TAU } from "./ring.ts";
+import { apart, between, ease, feelOf, mix, NAMED, type Point, type Ring, TAU } from "./ring.ts";
 import { besides, type Orbits, orbits, sizes } from "./orbits.ts";
 import { directions, type Seat, seats } from "./seats.ts";
 
@@ -624,7 +624,7 @@ export class Layout {
       core = this.#corner;
     if (!lined) return null;
     return {
-      r: this.reach,
+      r: this.reach + (id === CORE ? NAMED : 0),
       far: this.#gap,
       across: across / 2,
       down: down / 2,

@@ -13,8 +13,9 @@ const LEAST = 12;
 
 /** The room round the ring. All of it is measured from the ring's middle. */
 export interface Around {
-  /** How big the ring is, and how far beyond it anything sits when there's plenty of room. */
+  /** How big the ring is, with any names that go round it. */
   readonly r: number;
+  /** How far beyond that anything sits when there's plenty of room. */
   readonly far: number;
   /** How far it is to the sides, and to the top and bottom. */
   readonly across: number;

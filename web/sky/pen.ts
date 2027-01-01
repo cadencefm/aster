@@ -1,5 +1,5 @@
 // The marks every ring is drawn with.
-import { between, HUB, mix, on, outOfPiece, type Point, radians, type Ring, TAU } from "./ring.ts";
+import { between, HUB, mix, NAMED, on, outOfPiece, type Point, radians, type Ring, TAU } from "./ring.ts";
 
 export const DISPLAY = '"Optima", "Avenir Next", system-ui, sans-serif';
 export const PLAIN = '"Avenir Next", system-ui, sans-serif';
@@ -140,7 +140,7 @@ export class Pen {
     c.textBaseline = "middle";
     c.fillStyle = fill;
     const under = turn > 0.25 && turn < 0.75;
-    const out = ring.r + 15, letters = [...text];
+    const out = ring.r + NAMED - 6, letters = [...text];
     const total = c.measureText(text).width;
     if (total > most) return;
     let along = -total / 2;
