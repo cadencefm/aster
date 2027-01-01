@@ -1,6 +1,7 @@
 // One sounding note. A voice runs its patch stage by stage, each into its own
 // strip of samples. Nothing here allocates once the voices exist.
 import { type Patch, type Stage, STAGES } from "../song/patch.ts";
+import type { Cue } from "../song/play.ts";
 import type { Tables } from "./tables.ts";
 
 export const BLOCK = 128;
@@ -30,6 +31,10 @@ export class Voice {
   track = 0;
   /** The visit it's part of, so a change to the song can find it. A note played by hand has none. */
   visit = "";
+  /** What it's playing in the song as it is now. Nothing if it was played by hand, or the song has lost it. */
+  cue: Cue | null = null;
+  /** The last change to the song took it away. */
+  gone = false;
   /** How many notes started before it. */
   order = 0;
   patch: Patch | null = null;
@@ -88,6 +93,11 @@ export class Voice {
   #course({ stages }: Patch): number {
     const last = stages.at(-1)!, life = last.kind === "level" ? stages[last.by] : undefined;
     return life?.kind === "envelope" && life.hold >= SILENT ? (life.rise + life.fall) * this.#rate : Infinity;
+  }
+
+  /** Hold on for this much longer. One that rings by itself doesn't, and nor does one that's been let go. */
+  hold(gate: number): void {
+    if (this.#gate > 0 && !this.patch?.rings) this.#gate = Math.max(0, Math.round(gate));
   }
 
   /** Let go. The sound's own tail still plays out. */

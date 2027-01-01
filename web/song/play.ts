@@ -632,25 +632,6 @@ export function plan(song: Song, playing: Playing): Plan {
   };
 }
 
-/** The visits of a plan's tracks that play something else in the next one, or aren't in it. */
-export function replayed(before: Plan, after: Plan): string[] {
-  if (before === after) return [];
-  const played = ({ tracks, cues }: Plan) => {
-    const each = tracks.map(({ visits }) => visits.map((): number[] => []));
-    for (const { at, length, pitch, piece, track, visit } of cues) {
-      each[track]![visit]!.push(at, length, pitch, piece);
-    }
-    return new Map(
-      tracks.flatMap(({ visits }, i) => visits.map((visit, j) => [visit, each[i]![j]!] as const)),
-    );
-  };
-  const next = played(after);
-  return [...played(before)].filter(([key, notes]) => {
-    const now = next.get(key);
-    return now?.length !== notes.length || notes.some((value, i) => value !== now[i]);
-  }).map(([key]) => key);
-}
-
 export interface Spot {
   readonly index: number;
   readonly start: number;

@@ -5,7 +5,7 @@ import { addEffect, characters } from "../web/song/effects.ts";
 import { find, get, playedBy, type Song } from "../web/song/model.ts";
 import type { Patch, Stage } from "../web/song/patch.ts";
 import { strips } from "../web/song/mixing.ts";
-import { type Plan, plan, replayed } from "../web/song/play.ts";
+import { type Plan, plan } from "../web/song/play.ts";
 import { kit, presets } from "../web/song/sounds.ts";
 import { put } from "../web/song/things.ts";
 import { Engine, kits } from "../web/sound/engine.ts";
@@ -184,18 +184,58 @@ Deno.test("while music plays, trying something else cuts only the notes it takes
       each === section ? { ...section, parts: section.parts.filter((_, i) => i !== bass) } : each
     ),
   };
-  const after = plan(without, "song"), gone = replayed(before, after);
-  assert.equal(gone.length, song.visits.filter((visit) => visit.section === section.id).length);
-  assert.deepEqual(replayed(before, plan({ ...song, level: 0.5 }, "song")), []);
-  const [cut, rings] = [true, false].map((cuts) => {
+  const left = (next: Song, cuts: boolean) => {
     const engine = playing(song);
     render(engine, Math.round(perStep(song) * 1.5));
     const all = engine.voices;
-    engine.send({ plan: after, ...(cuts ? { cut: gone } : {}) });
-    return { all, left: engine.voices };
-  });
-  assert.equal(rings!.left, rings!.all);
-  assert.ok(cut!.left > 0 && cut!.left < cut!.all);
+    engine.send({ plan: plan(next, "song"), ...(cuts ? { cut: "gone" } : {}) });
+    return all - engine.voices;
+  };
+  assert.equal(left(without, false), 0);
+  assert.equal(left(without, true), 1, "only the bass stops");
+  assert.equal(left({ ...song, level: 0.5 }, true), 0);
+});
+
+Deno.test("a note that's sounding ends where the song says it does now", () => {
+  const step = rate / 8, held = { at: 2, pitch: 69 };
+  /** Whether it's sounding at each of these steps, if its length changes on the way. */
+  const sounds = (first: Held, then: Partial<Plan>, when: number, at: number[], cut = false) => {
+    const engine = new Engine(rate);
+    engine.send({ kits: { s: [pure()] }, plan: onePart([first]), play: 0 });
+    render(engine, Math.round(step * when));
+    engine.send({ plan: { ...onePart([first]), ...then }, ...(cut ? { cut: "gone" } : {}) });
+    const { left } = render(engine, step * 40);
+    return at.map((each) => {
+      const from = Math.round((each - when) * step);
+      return loudest(left.subarray(from, from + step / 2)) > 1e-3;
+    });
+  };
+  const notes = (...all: Held[]) => ({ cues: onePart(all).cues });
+  const short = { ...held, length: 4 }, long = { ...held, length: 12 };
+  assert.deepEqual(sounds(short, notes(short), 4, [5, 8, 13]), [true, false, false]);
+  assert.deepEqual(sounds(short, notes(long), 4, [5, 8, 13, 16]), [true, true, true, false], "longer");
+  assert.deepEqual(sounds(long, notes(short), 4, [5, 8, 13]), [true, false, false], "shorter");
+  assert.deepEqual(sounds(long, notes(short), 9, [11, 13]), [false, false], "already past its end");
+  // Once you've let go it can't be taken back.
+  assert.deepEqual(sounds(short, notes(long), 8, [10, 13]), [false, false], "over before it got longer");
+  // Something later in the same part changes, and this goes on through it.
+  const later = { at: 20, pitch: 72, length: 4 };
+  assert.deepEqual(sounds(long, notes(long, later), 4, [5, 13, 21], true), [true, true, true]);
+  assert.deepEqual(sounds(long, notes(later), 4, [5, 13, 21], true), [false, false, true], "taken away");
+  // At half the speed, what's left of it lasts twice as long.
+  assert.deepEqual(sounds(long, { tempo: 60 }, 8, [18, 22]), [true, false], "slower");
+});
+
+Deno.test("a note still held from the last time round gets longer from when it started", () => {
+  const step = rate / 8, short = { at: 60, pitch: 69, length: 8 };
+  const engine = new Engine(rate);
+  engine.send({ kits: { s: [pure()] }, plan: onePart([short]), loop: true, play: 56 });
+  render(engine, step * 10);
+  assert.ok(engine.position < 4, "the song has come round");
+  engine.send({ plan: onePart([{ ...short, length: 16 }]) });
+  const { left } = render(engine, step * 16);
+  const at = (each: number) => loudest(left.subarray((each - 2) * step, (each - 1.5) * step)) > 1e-3;
+  assert.deepEqual([3, 6, 10, 14].map(at), [true, true, true, false]);
 });
 
 Deno.test("an edit while playing keeps the place and every sounding note", () => {

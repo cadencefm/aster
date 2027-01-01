@@ -4,7 +4,7 @@ import type { Effect, Id, Song } from "../song/model.ts";
 import { type Patch, patchOf } from "../song/patch.ts";
 import { dialOf, levelAt } from "../song/shape.ts";
 import { aside, faded } from "../song/fader.ts";
-import type { Lane, LaneSend, Plan } from "../song/play.ts";
+import type { Cue, Lane, LaneSend, Plan } from "../song/play.ts";
 import { type Around, Chain, type Sides } from "./chain.ts";
 import { Tables } from "./tables.ts";
 import { BLOCK, Voice } from "./voice.ts";
@@ -36,8 +36,8 @@ export interface Command {
   /** Start from this step. */
   readonly play?: number;
   readonly pause?: true;
-  /** Stop at once instead of ringing out: everything, or what's on these visits and played by hand. */
-  readonly cut?: "all" | readonly string[];
+  /** Stop at once instead of ringing out: everything, or what you played by hand and the last change took away. */
+  readonly cut?: "all" | "gone";
   readonly touch?: Touch;
 }
 
@@ -51,6 +51,31 @@ export function kits(song: Pick<Song, "things">): Kits {
         : []
     ),
   );
+}
+
+/** The first note from a step on, in the order they start. */
+function firstFrom(cues: readonly Cue[], step: number): number {
+  let low = 0, high = cues.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (cues[middle]!.at < step) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
+
+/** The same note in another plan. It can be longer or shorter there. */
+function sameNote({ cues, tracks }: Plan, { at, pitch, piece, length }: Cue, visit: string): Cue | null {
+  let found: Cue | null = null;
+  for (let i = firstFrom(cues, at); cues[i]?.at === at; i++) {
+    const cue = cues[i]!;
+    if (cue.pitch !== pitch || cue.piece !== piece || tracks[cue.track]!.visits[cue.visit] !== visit) {
+      continue;
+    }
+    if (cue.length === length) return cue;
+    found ??= cue;
+  }
+  return found;
 }
 
 /** A gain nobody could hear anything through. */
@@ -316,7 +341,7 @@ export class Engine {
       this.#letGo();
     }
     if (command.cut === "all") this.#silence();
-    else if (command.cut) this.#cut(command.cut);
+    else if (command.cut) this.#cut();
     if (command.play !== undefined) {
       this.#letGo();
       this.#go(this.#plan.steps > 0 ? command.play % this.#plan.steps : 0);
@@ -329,7 +354,7 @@ export class Engine {
       hand.out = this.#buses.findLast((each) => each.id === out) ?? null;
       for (const voice of this.#voices) if (voice.active && voice.track === 0) voice.release();
       const patch = this.#kits[sound]?.[piece];
-      if (patch) { for (const pitch of pitches) this.#start(patch, pitch, force, seconds * this.#rate); }
+      if (patch) { for (const pitch of pitches) this.#start(patch, { pitch, force }, seconds * this.#rate); }
     }
   }
 
@@ -381,6 +406,7 @@ export class Engine {
     for (const voice of notes) {
       voice.track = this.#channels.indexOf(before[voice.track]!);
       if (!wanted.has(voice.visit)) voice.release();
+      this.#match(voice, plan);
     }
     this.#plan = plan;
     // In a shorter song the place comes round, and so does what has had its turn. Less than a sample past the
@@ -391,6 +417,17 @@ export class Engine {
       this.#done -= turns;
     }
     this.#cursor = this.#next();
+  }
+
+  /** Find a note that's sounding in a new plan. It ends where it does there, so it can still get longer. */
+  #match(voice: Voice, plan: Plan): void {
+    const { cue } = voice, now = cue && sameNote(plan, cue, voice.visit);
+    voice.gone = cue !== null && now === null;
+    voice.cue = now;
+    if (!now || now.length === cue!.length && plan.tempo === this.#plan.tempo) return;
+    // One that started before the song came round has been going since the last time.
+    const since = this.position - cue!.at, lasted = since < -1e-3 ? since + this.#plan.steps : since;
+    voice.hold((now.length - lasted) * this.#around.step);
   }
 
   /**
@@ -449,18 +486,17 @@ export class Engine {
   }
   /** The first note that hasn't had its turn. */
   #next(): number {
-    const at = this.#plan.cues.findIndex((cue) => cue.at >= this.#done);
-    return at < 0 ? this.#plan.cues.length : at;
+    return firstFrom(this.#plan.cues, this.#done);
   }
 
   #letGo(): void {
     for (const voice of this.#voices) if (voice.active) voice.release();
   }
 
-  /** Stop the notes on some visits and those played by hand. Everything else goes on. */
-  #cut(visits: readonly string[]): void {
+  /** Stop the notes the last change took away and those played by hand. Everything else goes on. */
+  #cut(): void {
     for (const voice of this.#voices) {
-      if (voice.active && (voice.track === 0 || visits.includes(voice.visit))) this.#end(voice);
+      if (voice.active && (voice.track === 0 || voice.gone)) this.#end(voice);
     }
   }
   /** Stop everything, echoes and all. */
@@ -484,7 +520,14 @@ export class Engine {
     voice.stop();
   }
 
-  #start(patch: Patch, pitch: number, force: number, gate: number, track = 0, visit = ""): void {
+  #start(
+    patch: Patch,
+    { pitch, force }: { pitch: number; force: number },
+    gate: number,
+    track = 0,
+    visit = "",
+    cue: Cue | null = null,
+  ): void {
     let voice = this.#voices.find((each) => !each.active);
     if (!voice) {
       voice = this.#voices.reduce((least, each) => each.worth < least.worth ? each : least);
@@ -493,6 +536,8 @@ export class Engine {
     voice.start(patch, pitch, force, gate);
     voice.track = track;
     voice.visit = visit;
+    voice.cue = cue;
+    voice.gone = false;
     voice.order = this.#started++;
   }
 
@@ -524,7 +569,7 @@ export class Engine {
       const cue = cues[this.#cursor++]!;
       const { sound, visits } = tracks[cue.track]!, patch = this.#kits[sound]?.[cue.piece];
       if (!patch) continue;
-      this.#start(patch, cue.pitch, cue.force, cue.length / perSample, cue.track + 1, visits[cue.visit]);
+      this.#start(patch, cue, cue.length / perSample, cue.track + 1, visits[cue.visit], cue);
     }
     const next = this.#cursor < cues.length ? cues[this.#cursor]!.at : steps;
     const count = Math.max(1, Math.min(most, Math.round((next - this.position) / perSample)));

@@ -17,7 +17,7 @@ import {
 } from "../web/song/edit.ts";
 import { get, limits, type Song } from "../web/song/model.ts";
 import { strikes } from "../web/song/play.ts";
-import { choose, handled, inSlice, leading, nothing } from "../web/sky/chosen.ts";
+import { carried, choose, handled, inSlice, leading, nothing } from "../web/sky/chosen.ts";
 import { spanOf } from "../web/sky/ring.ts";
 
 type Row = readonly [at: number, degree: number, length?: number];
@@ -149,4 +149,47 @@ Deno.test("a note you chose over a later chord is the one over that chord, befor
   const short = removeChord(made.song, chords.id, 1);
   assert.equal(leading(short, thing, chosen)?.at, 0);
   assert.equal(leading(made.song, thing, nothing), undefined);
+});
+
+Deno.test("the note you chose stays the one that leads when you drag it over another chord", () => {
+  const { song, id } = tune([13, 0], [4, 2]), chords = addChords(song);
+  const made = follow(addChord(chords.song, chords.id, 0, 3), id, chords.id);
+  const thing = get(made.song, made.id, "follow"), steps = 32;
+  const [first] = strikes(made.song, thing.id).filter(({ note }) => note === 0);
+  const chosen = choose(made.song, thing, [first!]);
+  for (const later of [5, -14, 32, 40]) {
+    const moved = shift(made.song, id, chosen.notes, { steps: later });
+    const at = (((13 + later) % steps) + steps) % steps;
+    assert.equal(
+      leading(moved.song, thing, carried(made.song, thing, chosen, moved, later))?.at,
+      at,
+      `${later} steps later`,
+    );
+  }
+});
+
+Deno.test("when a hit you drag takes another's place, the one that leads is still one you chose", () => {
+  const { song, id } = drums([6, 0], [4, 0], [5, 0], [12, 0]), beat = get(song, id, "beat");
+  const two = strikes(song, id).filter(({ at }) => at === 4 || at === 5);
+  for (const picked of [two, two.toReversed()]) {
+    const chosen = choose(song, beat, picked), moved = shift(song, id, chosen.notes, { steps: 1 });
+    const after = carried(song, beat, chosen, moved, 1);
+    assert.equal(leading(moved.song, get(moved.song, id, "beat"), after)?.at, picked[0]!.at + 1);
+  }
+});
+
+Deno.test("the copy you hold after playing something again leads from the chord it's over", () => {
+  const { song, id } = tune([0, 0], [4, 2]), chords = addChords(song);
+  const made = follow(addChord(chords.song, chords.id, 0, 3), id, chords.id);
+  const thing = get(made.song, made.id, "follow");
+  const [first, second] = strikes(made.song, thing.id).filter(({ note }) => note === 0);
+  const copy = (lead: typeof first, long?: number) => {
+    const chosen = choose(made.song, thing, [lead!]), next = again(made.song, id, chosen.notes, long)!;
+    return leading(next.song, thing, carried(made.song, thing, chosen, next, next.later))?.at;
+  };
+  assert.deepEqual([copy(first), copy(second)], [4, 20]);
+  // Everything played again makes the melody twice as long, so it only goes round once.
+  const all = choose(made.song, thing, strikes(made.song, thing.id).filter(({ at }) => at < 16));
+  const next = again(made.song, id, all.notes, 16)!;
+  assert.equal(leading(next.song, thing, carried(made.song, thing, all, next, next.later))?.at, 16);
 });

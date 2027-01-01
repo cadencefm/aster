@@ -528,9 +528,14 @@ export function takeOut(song: Song, id: Id, notes: readonly number[]): Song {
 /**
  * Play these again straight after themselves. How long they last is counted in
  * whole beats unless you say. Repeating everything doubles the round. Anything
- * else that would run past the end returns null.
+ * else that would run past the end returns null. `later` is how many steps after the first they start.
  */
-export function again(song: Song, id: Id, notes: readonly number[], long?: number): Moved | null {
+export function again(
+  song: Song,
+  id: Id,
+  notes: readonly number[],
+  long?: number,
+): Moved & { readonly later: number } | null {
   const thing = writing(song, id), list = thing.kind === "phrase" ? thing.notes : thing.hits;
   if (!notes.length) return null;
   const picked = notes.map((index) => list[index]!);
@@ -558,6 +563,7 @@ export function again(song: Song, id: Id, notes: readonly number[], long?: numbe
         : { ...thing, steps, hits: next as Hit[] },
     ),
     notes: where,
+    later: by,
   };
 }
 

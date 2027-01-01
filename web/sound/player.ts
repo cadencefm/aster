@@ -1,9 +1,12 @@
 // The page's side of the sound. It holds what should be playing, so the audio
 // can start late, stall or reconnect without losing the song.
 import { isVoicing, type Song, type Thing } from "../song/model.ts";
-import { byItself, has, type Plan, plan, type Playing, replayed, within } from "../song/play.ts";
+import { byItself, has, type Plan, plan, type Playing, within } from "../song/play.ts";
 import { type Command, type Kits, kits, type Touch } from "./engine.ts";
 import type { Message, Report } from "./worklet.ts";
+
+/** How long a browser gets to start the sound before we say it hasn't. Most take a few hundredths of a second. */
+const MOMENT = 1000;
 
 export class Player {
   loop = true;
@@ -25,9 +28,9 @@ export class Player {
   /** The sounds, kits and what they're made from, as the engine last heard of them. */
   #sounds: readonly Thing[] = [];
   #song: Song | null = null;
-  #on = false;
-  /** The browser isn't letting any sound out. It can be a call, or a computer that slept. Its clock stops as well. */
-  #stilled = false;
+  #playing = false;
+  /** When you last asked to hear something, unless the browser has stopped it since. */
+  #asked = -Infinity;
   #what: Playing = "song";
   /** Where the song waits while you hear something by itself. */
   #place = 0;
@@ -61,14 +64,17 @@ export class Player {
     this.#send({ plan: this.#plan, ...(changed ? { kits: this.#kits } : {}) });
   }
 
-  /** Whether you've pressed play and haven't stopped it since. The browser may have. */
-  get on(): boolean {
-    return this.#on;
+  /** Whether you've pressed play and haven't stopped it since. */
+  get playing(): boolean {
+    return this.#playing;
   }
 
-  /** Whether it's really playing. */
-  get playing(): boolean {
-    return this.#on && !this.#stilled;
+  /**
+   * Whether the browser has stopped what's playing, or won't start it. It can be a call, or a computer that
+   * slept. The place stays where it was until the sound goes on.
+   */
+  get stilled(): boolean {
+    return this.#playing && this.#context?.state !== "running" && performance.now() - this.#asked > MOMENT;
   }
 
   get what(): Playing {
@@ -90,7 +96,7 @@ export class Player {
   }
 
   get position(): number {
-    if (!this.#on || !this.#context || !this.#node || !this.#plan?.steps) return this.#position;
+    if (!this.#playing || !this.#context || !this.#node || !this.#plan?.steps) return this.#position;
     const ran = Math.max(0, this.#context.currentTime - this.#time) * this.#plan.tempo * 4 / 60;
     const at = this.#position + ran;
     return this.loop ? at % this.#plan.steps : Math.min(at, this.#plan.steps);
@@ -104,7 +110,7 @@ export class Player {
 
   /** Hear one thing by itself, and remember what was playing if this is part of it. */
   alone(what: Playing, from: number): void {
-    const song = this.#song!, last = this.#on ? [{ what: this.#what, at: this.position }] : [];
+    const song = this.#song!, last = this.#playing ? [{ what: this.#what, at: this.position }] : [];
     this.#before = [...this.#before, ...last].filter((each) => within(song, what, each.what));
     this.#start(what, from);
   }
@@ -119,7 +125,7 @@ export class Player {
 
   /** Stop, with the song where it was. */
   home(): void {
-    if (this.#on) this.pause();
+    if (this.#playing) this.pause();
     if (this.#what === "song") return;
     this.#position = this.place;
     this.#what = "song";
@@ -128,7 +134,7 @@ export class Player {
 
   /** Stop, and be at the start of whatever song comes next. */
   leave(): void {
-    if (this.#on) this.pause();
+    if (this.#playing) this.pause();
     this.#what = "song";
     this.#position = 0;
     this.#onChange();
@@ -137,14 +143,13 @@ export class Player {
   #start(what: Playing, from: number): void {
     this.#place = this.place;
     this.#what = what;
-    this.#on = true;
+    this.#playing = true;
     if (this.#song) this.#plan = plan(this.#song, what);
     this.#position = this.steps ? from % this.steps : 0;
     this.#time = this.#context?.currentTime ?? 0;
     this.#take++;
     this.#send({ plan: this.#plan!, loop: this.loop, play: this.#position });
-    this.#wake();
-    this.#onChange();
+    this.resume();
   }
 
   pause(): void {
@@ -157,19 +162,33 @@ export class Player {
 
   /** Go somewhere in what you're hearing, or in the song when nothing is playing. */
   seek(step: number): void {
-    if (this.#on) return this.#start(this.#what, step);
+    if (this.#playing) return this.#start(this.#what, step);
     this.home();
     this.#position = step;
     this.#onChange();
   }
 
-  /** Go on from where the browser stopped it. That can take a press, so ask again whenever there is one. */
+  /** Go on from where the browser stopped it, because you pressed play. If it won't, that's the end of it. */
+  resume(): void {
+    const context = this.#wake();
+    this.#asked = performance.now();
+    if (context.state !== "running") {
+      context.resume().catch(() => {
+        if (!this.#playing || context.state === "running") return;
+        this.pause();
+        this.#onError("Your browser isn't letting any sound out. Press play to try again.");
+      });
+    }
+    this.#onChange();
+  }
+
+  /** The same, if it will. That can take a press, so ask again whenever there is one. */
   carryOn(): void {
-    if (this.#on && this.#stilled) this.#context!.resume().catch(() => {});
+    if (this.stilled) this.#wake().resume().catch(() => {});
   }
 
   #stopped(): void {
-    this.#on = false;
+    this.#playing = false;
     this.#before = [];
   }
 
@@ -178,9 +197,8 @@ export class Player {
    * While music plays, that's only the notes the change takes away.
    */
   swap(change: () => void): void {
-    const before = this.#plan;
     change();
-    this.#send({ cut: !this.#on ? "all" : before && this.#plan ? replayed(before, this.#plan) : [] });
+    this.#send({ cut: this.#playing ? "gone" : "all" });
   }
 
   setLoop(loop: boolean): void {
@@ -191,25 +209,29 @@ export class Player {
 
   touch(touch: Touch): void {
     this.#send({ touch });
-    this.#wake(touch);
+    const context = this.#wake(touch);
+    if (context.state !== "running") context.resume().catch(() => {});
   }
 
   #send(command: Command): void {
     this.#node?.port.postMessage({ take: this.#take, command } satisfies Message);
   }
 
-  /** Browsers only allow sound after a press, so this runs inside one. */
-  #wake(touch?: Touch): void {
+  /** Browsers only allow sound after a press, so this runs inside one. One that has closed can't start again. */
+  #wake(touch?: Touch): AudioContext {
+    if (this.#context?.state === "closed") {
+      this.#position = this.position;
+      this.#context = this.#node = null;
+    }
     const context = this.#context ??= this.#open();
-    if (context.state !== "running") context.resume().catch(() => {});
-    if (this.#node || this.#starting) return;
+    if (this.#node || this.#starting) return context;
     this.#starting = this.#connect(context).then(() => {
       this.#time = context.currentTime;
       this.#send({
         kits: this.#kits,
         loop: this.loop,
         ...(this.#plan ? { plan: this.#plan } : {}),
-        ...(this.#on ? { play: this.#position } : {}),
+        ...(this.#playing ? { play: this.#position } : {}),
         ...(touch ? { touch } : {}),
       });
     }).catch((error) => {
@@ -217,16 +239,15 @@ export class Player {
       this.#onError(`Sound couldn't start. ${error instanceof Error ? error.message : error}`);
       this.#onChange();
     }).finally(() => this.#starting = null);
+    return context;
   }
 
   #open(): AudioContext {
     const context = new AudioContext({ latencyHint: "interactive" });
-    const look = () => this.#stilled = context.state !== "running";
     context.onstatechange = () => {
-      look();
+      if (context.state !== "running") this.#asked = -Infinity;
       this.#onChange();
     };
-    look();
     return context;
   }
 
@@ -238,6 +259,7 @@ export class Player {
       this.#hear(data);
     };
     node.onprocessorerror = () => {
+      this.#position = this.position;
       node.disconnect();
       this.#node = null;
       this.#stopped();
@@ -271,7 +293,7 @@ export class Player {
         held: Math.max(held, report.meters[after + 2 * i + 1] ?? 0),
       });
     });
-    if (this.#on) {
+    if (this.#playing) {
       this.#position = report.position;
       this.#time = report.time;
       if (!report.playing) {

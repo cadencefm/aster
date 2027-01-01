@@ -46,6 +46,7 @@ import { drawTo, moveCorner, removeCorner, settle } from "../song/shape.ts";
 import { chordTones, pitch } from "../song/pitch.ts";
 import { byItself, chordAt, chordSteps, cycle, spots, type Strike, strikes } from "../song/play.ts";
 import {
+  carried,
   choose,
   DIAL_TURN,
   handled,
@@ -981,14 +982,7 @@ export class Hands {
         const next = shift(kept, id, notes, { steps: later, up: row - start });
         book.attempt(next.song);
         look.held = { notes: next.notes, doing: leaving ? "leaving" : "moving" };
-        if (group) {
-          const { slice } = before;
-          look.chosen = {
-            ...before,
-            notes: next.notes,
-            slice: slice && { ...slice, from: (((slice.from + later) % steps) + steps) % steps },
-          };
-        }
+        if (group) look.chosen = carried(kept, thing, before, next, later);
         if (row !== heard && !leaving) this.#hearNote(thing, heard = row, strike.force, strike.alter);
       },
       end: () => {
