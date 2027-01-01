@@ -997,9 +997,10 @@ Deno.test("in a small window, nothing you can press is on the ring you're at or 
       await page.key("Escape");
       await settle(page);
       // Down from the core to a section, to what it plays, and to the sound of that, then with something chosen.
-      const { x, y } = await page.middle("#room");
+      const { x, y } = await page.middle("#whole");
       await page.press(x, y);
       await settle(page);
+      assert.equal(await page.ask("document.querySelector('#kind').textContent"), "Core");
       for (const [at, go] of [["the core", ""], ["a section", "s"], ["all of it", ""]] as const) {
         if (go) await page.key(go);
         else if (at === "all of it") await page.key("a", { holding: ["ctrl"] });
