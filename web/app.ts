@@ -16,7 +16,7 @@ import { between, type Point } from "./sky/ring.ts";
 import { CORE } from "./sky/seats.ts";
 import { sample, sounding, voiceOf } from "./sky/workshop.ts";
 import { goingThrough } from "./song/effects.ts";
-import { alter, emptySong, heardAs, type Made, NEW, rename, title } from "./song/edit.ts";
+import { alter, emptySong, heardAs, type Made, NEW } from "./song/edit.ts";
 import { firstLight } from "./song/example.ts";
 import { read, write } from "./song/file.ts";
 import { unused } from "./song/things.ts";
@@ -28,7 +28,6 @@ import {
   isMaking,
   isMaterial,
   isVoicing,
-  limits,
   type Phrase,
   sectionOn,
   type Song,
@@ -58,9 +57,8 @@ import {
   usual,
 } from "./song/play.ts";
 import { Player } from "./sound/player.ts";
-
-const by = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
-const button = (id: string) => by<HTMLButtonElement>(id);
+import { Fields } from "./fields.ts";
+import { button, by } from "./page.ts";
 
 /** How many frames in a row can fail before you're told. */
 const TRIES = 20;
@@ -96,8 +94,10 @@ function takes(field: HTMLInputElement | HTMLSelectElement, event: KeyboardEvent
   const held = event.metaKey || event.ctrlKey, types = event.key.length === 1;
   if (event.altKey) return true;
   if (field instanceof HTMLSelectElement) return held ? !shortcut(event) : !types || !pressed;
-  // None of the sky's keys can be part of a number, so they come after it.
-  return field.type !== "number" || held || !(event.code in ways || event.code in keys);
+  // None of the sky's keys can be part of a number, so they come after it. Except that one of them opens a
+  // name, which would get the rest of the number if you'd only slipped.
+  return field.type !== "number" || held || keys[event.code] === "name" ||
+    !(event.code in ways || event.code in keys);
 }
 
 function entry(label: string, value = label): HTMLOptionElement {
@@ -114,6 +114,7 @@ class App implements Desk {
     (song) => this.#changed(song),
     (message) => this.say(message),
   );
+  readonly #fields = new Fields(() => this.book.song, (change) => this.keep(change));
   readonly #hands = new Hands(by<HTMLCanvasElement>("sky"), this);
   readonly #dials = new Dials(by("dials"), {
     free: () => !this.#hands.busy,
@@ -177,6 +178,7 @@ class App implements Desk {
   /** You're somewhere else now, whether you pressed a ring or moved the view there yourself. */
   #arrive(id: Id | null, inside: { item?: number; visit?: number | null } = {}): void {
     const { look } = this;
+    this.#fields.leave();
     this.close();
     if (id === null) this.#trail = [];
     look.near = id;
@@ -576,7 +578,9 @@ class App implements Desk {
       this.say(`${name} is gone. Undo brings it back until you close this page.`);
     };
     by("files").addEventListener("beforetoggle", (event) => {
-      if (event.newState === "open") this.#songs();
+      if (event.newState !== "open") return;
+      by("songs").replaceChildren();
+      this.#songs();
     });
     const wayOf = (event: Event) =>
       (event.target as Element).closest("button")?.dataset["way"] as Way | undefined;
@@ -589,22 +593,7 @@ class App implements Desk {
       const way = wayOf(event);
       if (way && !this.look.offer) this.#point(way);
     });
-    const scale = by<HTMLSelectElement>("scale"), tonic = by<HTMLSelectElement>("tonic");
-    scale.append(...scales.map((name) => entry(name)));
-    scale.onchange = () => this.keep((song) => ({ ...song, scale: scale.value as Song["scale"] }));
-    tonic.onchange = () => this.keep((song) => ({ ...song, tonic: Number(tonic.value) }));
-    const tempo = by<HTMLInputElement>("tempo");
-    tempo.onchange = () => {
-      const [low, high] = limits.tempo;
-      const value = Math.min(high, Math.max(low, Number(tempo.value) || this.book.song.tempo));
-      this.keep((song) => ({ ...song, tempo: value }));
-    };
-    const name = by<HTMLInputElement>("name"), song = by<HTMLInputElement>("song-name");
-    name.onchange = () => {
-      const { near } = this.look;
-      if (near) this.keep((song) => near === CORE ? title(song, name.value) : rename(song, near, name.value));
-    };
-    song.onchange = () => this.keep((was) => title(was, song.value));
+    by("scale").append(...scales.map((name) => entry(name)));
     const file = by<HTMLInputElement>("file");
     file.onchange = async () => {
       const chosen = file.files?.[0];
@@ -623,34 +612,49 @@ class App implements Desk {
     if (by("files").matches(":popover-open")) this.#songs();
   }
 
-  /** List every song in this browser in the menu, with the one you changed last first. */
+  /**
+   * List every song in this browser in the menu, with the one you changed last first. While you're looking,
+   * they keep their places, so the one you're about to press is still there when you do.
+   */
   #songs(): void {
-    const songs = this.book.songs, today = new Date().toDateString();
+    const { songs } = this.book, list = by("songs"), today = new Date().toDateString();
     // One there was no room for isn't in the list, and you can still be done with it.
     button("discard").hidden = !this.book.song.things.length &&
       !songs.some(({ place }) => place === this.book.place);
-    by("songs").hidden = !songs.length;
-    by("songs").replaceChildren(...songs.map(({ place, name, when }) => {
-      const each = document.createElement("button"), changed = new Date(when);
+    list.hidden = !songs.length;
+    const listed = new Map(
+      Array.from(list.children, (each) => [(each as HTMLElement).dataset["place"]!, each]),
+    );
+    for (const { place, name, when } of songs.toReversed()) {
+      let each = listed.get(place);
+      if (!each) list.prepend(each = this.#listing(place));
+      listed.delete(place);
+      const changed = new Date(when);
       const time = changed.toDateString() === today
         ? changed.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
         : changed.toLocaleDateString([], { day: "numeric", month: "short" });
-      each.type = "button";
-      each.append(
-        Object.assign(document.createElement("span"), { textContent: name ?? "A song Aster can't read" }),
-        Object.assign(document.createElement("small"), { textContent: when ? time : "" }),
-      );
-      if (place === this.book.place) each.ariaCurrent = "true";
-      each.onclick = () => {
-        by("files").hidePopover();
-        try {
-          this.book.open(place);
-        } catch (error) {
-          this.say(error instanceof Error ? error.message : String(error));
-        }
-      };
-      return each;
-    }));
+      each.querySelector("span")!.textContent = name ?? "A song Aster can't read";
+      each.querySelector("small")!.textContent = when ? time : "";
+      each.ariaCurrent = place === this.book.place ? "true" : null;
+    }
+    for (const gone of listed.values()) gone.remove();
+  }
+
+  /** A song in the menu, to go to when you press it. */
+  #listing(place: string): HTMLButtonElement {
+    const each = document.createElement("button");
+    each.type = "button";
+    each.dataset["place"] = place;
+    each.append(document.createElement("span"), document.createElement("small"));
+    each.onclick = () => {
+      by("files").hidePopover();
+      try {
+        this.book.open(place);
+      } catch (error) {
+        this.say(error instanceof Error ? error.message : String(error));
+      }
+    };
+    return each;
   }
 
   #save(): void {
@@ -675,13 +679,8 @@ class App implements Desk {
   #keys(): void {
     /** The list you're in, if you pressed it. */
     let pressed: HTMLSelectElement | null = null;
-    /** What the field you're in goes back to if you change your mind. */
-    let was = "";
-    for (const when of ["focusin", "change"]) {
-      addEventListener(when, ({ target }) => {
-        if (target instanceof HTMLInputElement) was = target.value;
-      });
-    }
+    /** The key that brought you to a name. Until you let go of it, it isn't a letter you're typing. */
+    let brought = "";
     addEventListener("pointerdown", ({ target }) => {
       if (target instanceof HTMLSelectElement) pressed = target;
     }, true);
@@ -691,10 +690,15 @@ class App implements Desk {
     });
     addEventListener("keydown", (event) => {
       const { target } = event;
+      // These keys choose a character, in Japanese and other languages that need more than one for each. Safari
+      // says so with the number.
+      if (event.isComposing || event.keyCode === 229) return;
       if (
         target instanceof HTMLInputElement && target.type !== "range" || target instanceof HTMLSelectElement
       ) {
-        if (event.key === "Escape" && target instanceof HTMLInputElement) target.value = was;
+        if (event.code !== brought || !event.repeat) brought = "";
+        else return event.preventDefault();
+        if (event.key === "Escape" && target instanceof HTMLInputElement) this.#fields.putBack(target);
         if (event.key === "Enter" || event.key === "Escape") {
           target.blur();
           return by("files").hidePopover();
@@ -733,8 +737,10 @@ class App implements Desk {
       else if (this.look.offer) return;
       else if (does === "take") takeAway(this);
       else if (does === "alone") this.#alone();
-      else if (does === "name") this.#name();
-      else return;
+      else if (does === "name") {
+        brought = event.code;
+        this.#name();
+      } else return;
       event.preventDefault();
       this.refresh();
     });
@@ -752,10 +758,9 @@ class App implements Desk {
   #name(): void {
     // You may have only just got here, and the next key you press is the first letter.
     this.#words(this.book.song);
-    const field = by<HTMLInputElement>(this.look.near ? "name" : "song-name");
-    if (!this.look.near) by("files").showPopover();
-    field.focus();
-    field.select();
+    if (this.look.near) return this.#fields.over("name");
+    by("files").showPopover();
+    this.#fields.over("song-name");
   }
 
   #fit(): void {
@@ -899,22 +904,19 @@ class App implements Desk {
   #words(song: Song): void {
     const { look, player } = this;
     by("title").textContent = song.name;
-    this.#value("song-name", song.name);
     document.title = `${song.name} · Aster`;
     by("welcome").hidden = song.things.length > 0;
     button("undo").disabled = !this.book.canUndo;
     button("redo").disabled = !this.book.canRedo;
     button("loop").setAttribute("aria-pressed", String(player.loop));
     button("play").setAttribute("aria-label", player.playing ? "Pause" : "Play");
-    this.#value("tempo", String(Math.round(song.tempo)));
     const tonic = by<HTMLSelectElement>("tonic");
     const names = Array.from({ length: 12 }, (_, i) => tonicName({ tonic: i, scale: song.scale }));
     if (tonic.dataset["names"] !== names.join()) {
       tonic.dataset["names"] = names.join();
       tonic.replaceChildren(...names.map((name, i) => entry(name, String(i))));
     }
-    this.#value("tonic", String(song.tonic));
-    this.#value("scale", song.scale);
+    this.#fields.show(song, look.near);
 
     const thing = look.near && look.near !== CORE ? find(song, look.near) : undefined;
     const holding = by("holding");
@@ -933,7 +935,6 @@ class App implements Desk {
     button("fit").hidden = !this.layout.moved;
     const kind = thing ? kindName(thing) : "Core";
     by("kind").textContent = (thing?.name ?? song.name).startsWith(kind) ? "" : kind;
-    this.#value("name", thing?.name ?? song.name);
     by("reach").textContent = look.offer ? this.#asked(look.offer) : this.#reach(song);
     button("alone").querySelector("span")!.textContent = this.#hearing()
       ? player.aside ? "Hear the rest" : "Stop"
@@ -956,11 +957,6 @@ class App implements Desk {
 
   #counted(count: number, what: string): string {
     return count === 1 ? `Remove ${what}` : `Remove ${count} ${what}s`;
-  }
-
-  #value(id: string, value: string): void {
-    const field = by<HTMLInputElement | HTMLSelectElement>(id);
-    if (document.activeElement !== field && field.value !== value) field.value = value;
   }
 
   /** Does this key turn through choices, so that holding it goes on turning? */

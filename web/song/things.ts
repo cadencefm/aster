@@ -29,10 +29,13 @@ export function fresh(taken: Iterable<Id>, prefix: string): Id {
 /** As much of a name as fits, with what has to come at the end of it. */
 const fitted = (name: string, end = "") => name.slice(0, limits.name - end.length).trimEnd() + end;
 
+/** A name without the number `unused` gave it. */
+export const unnumbered = (name: string) => name.replace(/ \d+$/, "");
+
 /** A name that isn't taken. Another "Beat 2" is "Beat 3". */
 export function unused(taken: ReadonlySet<string>, base: string): string {
   if (!taken.has(fitted(base))) return fitted(base);
-  const stem = base.replace(/ \d+$/, "");
+  const stem = unnumbered(base);
   for (let n = 2;; n++) if (!taken.has(fitted(stem, ` ${n}`))) return fitted(stem, ` ${n}`);
 }
 
@@ -186,8 +189,8 @@ export function title(song: Song, name: string): Song {
 }
 
 export function rename(song: Song, id: Id, name: string): Song {
-  const clean = fitted(name.trim()), thing = find(song, id)!;
-  if (!clean || clean === thing.name) return song;
+  const clean = fitted(name.trim()), thing = find(song, id);
+  if (!thing || !clean || clean === thing.name) return song;
   const next = put(song, { ...thing, name: clean });
   const strip = song.things.find((each) =>
     each.kind === "strip" && each.hears.includes(id) && each.name === thing.name

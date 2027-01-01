@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { Book } from "../web/book.ts";
 import { Pocket, Shelf } from "../web/shelf.ts";
-import { addPhrase, emptySong, rename, title } from "../web/song/edit.ts";
+import { addPhrase, emptySong, NEW, rename, title } from "../web/song/edit.ts";
 import { firstLight } from "../web/song/example.ts";
 import { write } from "../web/song/file.ts";
 import type { Song } from "../web/song/model.ts";
+import { unused } from "../web/song/things.ts";
 
 /** Somewhere to keep things, as a browser has. It can be full. */
 class Drawer extends Pocket {
@@ -90,7 +91,7 @@ Deno.test("what you changed last comes first, even if the clock is set back", ()
 
 Deno.test("a new song isn't listed until there's something to keep", () => {
   const browser = new Browser(), { book, own } = browser.tab();
-  book.begin(emptySong("New song 2"));
+  book.begin(emptySong(unused(new Set([NEW]), NEW)));
   assert.deepEqual(book.songs, []);
   // A tempo and a scale to start from are something.
   book.keep({ ...book.song, tempo: 90, scale: "minor" });

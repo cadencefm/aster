@@ -1,0 +1,83 @@
+// The fields you type and choose in: what each one shows, and what it changes. What's in one
+// comes from the song, until you're in it. Then it's yours until you leave.
+import { rename, title } from "./song/edit.ts";
+import { find, type Id, limits, type Song } from "./song/model.ts";
+import { by } from "./page.ts";
+import { CORE } from "./sky/seats.ts";
+
+interface Field {
+  readonly says: (song: Song) => string;
+  /** The song with something else in it. If that's no different it's the same song, and nothing to undo. */
+  readonly to: (song: Song, typed: string) => Song;
+}
+
+/** Fields with a name in them. */
+type Name = "name" | "song-name";
+
+export class Fields {
+  readonly #song: () => Song;
+  /** What the name at the bottom belongs to. While you're typing it stays the same, wherever you go. */
+  #naming: Id = CORE;
+  readonly #fields: Readonly<Record<string, Field>> = {
+    name: {
+      says: (song) => (this.#naming === CORE ? song : find(song, this.#naming))?.name ?? "",
+      to: (song, typed) => this.#naming === CORE ? title(song, typed) : rename(song, this.#naming, typed),
+    },
+    "song-name": { says: ({ name }) => name, to: title },
+    tempo: {
+      says: ({ tempo }) => String(Math.round(tempo)),
+      to: (song, typed) => {
+        const [low, high] = limits.tempo;
+        const tempo = Math.min(high, Math.max(low, Number(typed) || song.tempo));
+        return tempo === song.tempo ? song : { ...song, tempo };
+      },
+    },
+    tonic: { says: ({ tonic }) => String(tonic), to: (song, typed) => ({ ...song, tonic: Number(typed) }) },
+    scale: { says: ({ scale }) => scale, to: (song, typed) => ({ ...song, scale: typed as Song["scale"] }) },
+  };
+
+  constructor(song: () => Song, keep: (change: (song: Song) => Song) => void) {
+    this.#song = song;
+    for (const [id, { to }] of Object.entries(this.#fields)) {
+      const field = by<HTMLInputElement | HTMLSelectElement>(id);
+      field.onchange = () => keep((song) => to(song, field.value));
+    }
+    for (const id of ["name", "song-name"] as const) {
+      const field = by<HTMLInputElement>(id);
+      field.maxLength = limits.name;
+      // The first press takes the whole name, so you can type another. After that you can press inside it.
+      field.closest("label")!.onmousedown = (event) => {
+        if (document.activeElement === field) return;
+        event.preventDefault();
+        this.over(id);
+      };
+    }
+  }
+
+  /** Show what the song says now, and the name of where you are. */
+  show(song: Song, near: Id | null): void {
+    if (near && document.activeElement !== by("name")) this.#naming = near;
+    for (const [id, { says }] of Object.entries(this.#fields)) {
+      const field = by<HTMLInputElement | HTMLSelectElement>(id), value = says(song);
+      if (document.activeElement !== field && field.value !== value) field.value = value;
+    }
+  }
+
+  /** Type over a name. */
+  over(id: Name): void {
+    const field = by<HTMLInputElement>(id);
+    field.focus();
+    field.select();
+  }
+
+  /** You're going somewhere else, so what you've typed is the name. */
+  leave(): void {
+    by("name").blur();
+  }
+
+  /** Change your mind about what you've typed. */
+  putBack(field: HTMLInputElement): void {
+    const { says } = this.#fields[field.id] ?? {};
+    if (says) field.value = says(this.#song());
+  }
+}
