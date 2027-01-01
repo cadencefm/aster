@@ -106,11 +106,14 @@ export function drawSource(
   if (first) across(pen, first, ring, ring.r * 0.62, sheer(hex, 0.8 * ring.light));
 }
 
+/** How wide the wave under a name is, and how tall half of one is for its width. */
+const WAVE = 34, TALL = 0.18;
+
 /** Two turns of a wave, laid out flat. */
 function across({ c }: Pen, { shape }: Wave, at: Point, width: number, stroke: string) {
   c.beginPath();
   for (let i = 0; i <= 48; i++) {
-    c.lineTo(at.x + (i / 48 - 0.5) * width, at.y - shapeAt(shape, i / 24) * width * 0.18);
+    c.lineTo(at.x + (i / 48 - 0.5) * width, at.y - shapeAt(shape, i / 24) * width * TALL);
   }
   c.strokeStyle = stroke;
   c.lineWidth = 1.4;
@@ -201,16 +204,11 @@ function sound(scene: Scene, thing: Sound) {
     pen.knob(ring, 0, brightOut(through.cutoff), "Bright", colour(song, through), (open - 0.5) * 2);
   }
   const first = firstWave(song, thing), count = thing.hears.length;
-  pen.hub(
-    ring,
-    hex,
-    open,
-    thing.name,
-    count > 1 ? counted(count, "layer") : first?.shape ?? "noise",
-  );
-  if (open > 0.6 && first) {
-    across(pen, first, { x: ring.x, y: ring.y + ring.r * HUB * 0.62 }, 34, sheer(hex, 0.8));
-  }
+  const what = count > 1 ? counted(count, "layer") : first?.shape ?? "noise";
+  const words = pen.hub(ring, hex, open, thing.name, what);
+  // Its first wave goes under the words, if the ring is big enough for both.
+  const at = { x: ring.x, y: ring.y + ring.r * HUB * 0.62 };
+  if (open > 0.6 && first && at.y - words > WAVE * TALL) across(pen, first, at, WAVE, sheer(hex, 0.8));
 }
 
 /** Each drum on its own circle, as wide as it is loud. */

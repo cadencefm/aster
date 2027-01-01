@@ -98,6 +98,8 @@ function at(song: Song, id: Where) {
       fire("pointerup", way.at(-1)!);
     },
     erase: (at: Point) => fire("contextmenu", at, 2),
+    /** How Safari says two fingers are moving apart or together. */
+    pinch: (by: number, { x, y }: Point) => hands.pinch(by, { clientX: x, clientY: y }),
     /** Scroll with Ctrl held, which is also how a pinch on a trackpad arrives, and say how much closer you are. */
     closer(deltaY: number): number {
       const before = layout.view.zoom;
@@ -534,6 +536,36 @@ Deno.test("the rings for pitches stay where they are for as long as you're there
   desk.go(made.id);
   const again = spanAt(look, book.song, thing());
   assert.ok(all.every(({ degree }) => degree >= again.low && degree <= again.high));
+});
+
+Deno.test("the rings for pitches wait for you to let go of notes before they make room for where those went", () => {
+  const hand = atMelody(), { desk, look, book, spot, press, down, move, up, notes } = hand;
+  const near = look.near as Id, span = () => spanAt(look, book.song, get(book.song, near, "phrase"));
+  const before = span();
+  press(spot(0, before.low + 1));
+  press(spot(8, before.high));
+  desk.chooseAll();
+  const from = spot(0, before.low + 1), to = spot(0, before.low + 4);
+  down(from);
+  move(to);
+  assert.ok(notes().some(([, degree]) => degree! > before.high), "one of them went past the edge");
+  assert.deepEqual(span(), before);
+  up(to);
+  assert.ok(span().high > before.high);
+});
+
+Deno.test("two fingers on the glass move the sky once, though Safari says what they do in two ways", () => {
+  const apart = (says: boolean) => {
+    const { finger, pinch, desk } = at(firstLight(), CORE), { layout } = desk, { x, y } = layout.centre;
+    const before = layout.view.zoom, one = finger(1, { x: x - 50, y }), other = finger(2, { x: x + 50, y });
+    other.move({ x: x + 70, y });
+    if (says) pinch(1.2, { x, y });
+    other.lift({ x: x + 70, y });
+    one.lift({ x: x - 50, y });
+    return layout.view.zoom / before;
+  };
+  assert.ok(apart(false) > 1.1);
+  assert.equal(apart(true), apart(false));
 });
 
 /** A number in something, by the names on the way to it. */

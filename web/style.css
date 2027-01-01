@@ -370,10 +370,15 @@ footer > * {
   flex-wrap: wrap;
   justify-content: center;
   gap: 6px;
-  max-height: 88px;
+  max-height: 94px;
+  /* Room for the outline round one you've reached with Tab. */
+  margin: -3px;
+  padding: 3px;
+  scroll-padding: 3px;
   overflow: auto;
   overscroll-behavior: contain;
-  scrollbar-width: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
 }
 #chips button {
   padding: 5px 13px;
@@ -725,6 +730,12 @@ footer > * {
   #dials:has(:nth-child(9)) span {
     top: var(--face);
   }
+  #dials:has(:nth-child(9)) b {
+    font-size: 10px;
+  }
+  #dials:has(:nth-child(9)) b:not(:empty) + small {
+    display: none;
+  }
   #dials:has(:nth-child(9)) .dial:not(.held) span {
     max-width: 100%;
     overflow: hidden;
@@ -819,6 +830,11 @@ footer > * {
   .does button {
     padding: 7px 4px;
     font-size: 13px;
+  }
+}
+@media (max-width: 360px) {
+  #compass kbd {
+    display: none;
   }
 }
 /* On a phone on its side there's hardly any height, so what would be under a ring is beside it. */

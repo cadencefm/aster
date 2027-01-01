@@ -7,11 +7,12 @@ import { Painter } from "../web/sky/draw.ts";
 import type { Way } from "../web/sky/fan.ts";
 import { Layout, type Stage } from "../web/sky/layout.ts";
 import { blank, type Moment, nowhere } from "../web/sky/look.ts";
-import type { Ring } from "../web/sky/ring.ts";
-import { andThenEmpty } from "../web/song/edit.ts";
+import { HUB, type Ring } from "../web/sky/ring.ts";
+import { addPhrase, andThenEmpty, emptySong } from "../web/song/edit.ts";
+import { addReturn, characters } from "../web/song/effects.ts";
 import { firstLight } from "../web/song/example.ts";
-import { strips } from "../web/song/mixing.ts";
-import { CORE, type Id, sections, type Where } from "../web/song/model.ts";
+import { sendTo, strips } from "../web/song/mixing.ts";
+import { CORE, get, type Id, limits, sections, type Song, type Where } from "../web/song/model.ts";
 import { changeSettings } from "../web/song/settings.ts";
 import { Sheet } from "./canvas.ts";
 import { TestDesk } from "./desk.ts";
@@ -135,6 +136,127 @@ Deno.test("on a phone, a name beside the ring you're at keeps off the other ring
     }
   }
   assert.ok(names > 20 && short > 0, `${names} names, ${short} of them short`);
+});
+
+Deno.test("what's written inside a ring never goes over anything else that is, however much there is", () => {
+  let full = song;
+  const strip = full.things.find((each) => each.kind === "strip" && each.hears.length)!.id;
+  const inside = (id: Id, window: Stage, shown: Song) => {
+    const { sheet, layout, draw } = looking(id, window, shown), { x, y, r } = layout.ring(id)!;
+    draw();
+    return sheet.words.filter((each) => each.light > 0.5 && Math.hypot(each.x - x, each.y - y) < r * 1.05);
+  };
+  const before = get(song, strip, "strip").sends.length;
+  while (get(full, strip, "strip").sends.length < limits.sends) {
+    const made = addReturn(full, characters.room[0]!);
+    full = sendTo(made.song, strip, made.id, 0.5);
+  }
+  for (const [name, window] of [...Object.entries(phones), ...Object.entries(computers)]) {
+    for (const [sends, shown] of [[before, song], [limits.sends, full]] as const) {
+      const words = inside(strip, window, shown), names = words.map(({ text }) => text);
+      assert.ok(names.includes("Level"), name);
+      if (sends === before) {
+        for (const { to } of get(song, strip, "strip").sends) {
+          assert.ok(names.includes(get(song, to).name), name);
+        }
+      }
+      for (const [i, one] of words.entries()) {
+        for (const other of words.slice(i + 1)) {
+          const over = Math.abs(one.x - other.x) < (one.wide + other.wide) / 2 &&
+            Math.abs(one.y - other.y) < 11;
+          assert.ok(!over, `${one.text} is on ${other.text}, with ${sends} sends in a ${name} window`);
+        }
+      }
+    }
+  }
+});
+
+Deno.test("what it says in the middle of a ring is all there, on two lines when one is too long", () => {
+  const empty = addPhrase(emptySong()), lines = new Set<number>();
+  for (const name of ["small", "usual", "huge"] as const) {
+    const { sheet, layout, draw } = looking(empty.id, computers[name], empty.song);
+    draw();
+    const { x, y, r } = layout.ring(empty.id)!;
+    const words = sheet.words.filter((each) =>
+      each.light > 0.5 && Math.hypot(each.x - x, each.y - y) < r * HUB
+    );
+    assert.equal(words.map(({ text }) => text).join(" "), "Melody press to add a note", name);
+    for (const each of words) {
+      assert.ok(
+        Math.hypot(each.wide / 2, each.y - y) < r * HUB,
+        `${each.text} goes past the middle, ${name}`,
+      );
+    }
+    lines.add(words.length - 1);
+  }
+  assert.deepEqual([...lines].sort(), [1, 2]);
+});
+
+Deno.test("a sound's wave is under its name, and only where there's room for both", () => {
+  const sound = song.things.find((each) => each.kind === "sound")!.id, seen = new Set<boolean>();
+  for (const [name, window] of [...Object.entries(phones), ...Object.entries(computers)]) {
+    const { sheet, layout, draw } = looking(sound, window), { x, y, r } = layout.ring(sound)!;
+    draw();
+    const within = (at: { x: number; y: number }) => Math.hypot(at.x - x, at.y - y) < r * HUB - 2;
+    const wave = sheet.lines.filter(within),
+      words = sheet.words.filter((each) => each.light > 0.5 && within(each));
+    assert.ok(words.length > 1, name);
+    for (const { text, y } of words) {
+      assert.ok(wave.every((at) => Math.abs(at.y - y) > 5), `a line goes through ${text}, ${name}`);
+    }
+    seen.add(wave.length > 0);
+  }
+  assert.equal(seen.size, 2, "some have room and some don't");
+});
+
+Deno.test("in the whole sky, other names make way for the one you're pointing at", () => {
+  for (const window of [phones.upright, computers.usual]) {
+    const { sheet, look, layout, draw } = looking(null, window);
+    for (const { id, name } of song.things) {
+      const ring = layout.ring(id);
+      if (!ring || ring.light < 0.9 || ring.r > 30) continue;
+      look.hover = id;
+      sheet.asked = [];
+      draw();
+      const words = sheet.words.filter(({ light }) => light > 0.5),
+        own = words.filter(({ text }) => text === name)
+          .sort((a, b) => Math.hypot(a.x - ring.x, a.y - ring.y) - Math.hypot(b.x - ring.x, b.y - ring.y))[0];
+      assert.ok(own, `${name} isn't there`);
+      for (const other of words) {
+        const over = Math.abs(own.x - other.x) < (own.wide + other.wide) / 2 &&
+          Math.abs(own.y - other.y) < 11;
+        assert.ok(other === own || !over, `${other.text} is on ${name}`);
+      }
+    }
+  }
+});
+
+Deno.test("whatever you point at says its name, even where there's no room for the others'", () => {
+  let full = song;
+  const strip = full.things.find((each) => each.kind === "strip" && each.hears.length)!.id;
+  while (get(full, strip, "strip").sends.length < limits.sends) {
+    const made = addReturn(full, characters.room[0]!);
+    full = sendTo(made.song, strip, made.id, 0.5);
+  }
+  const { sheet, look, layout, draw } = looking(strip, phones.upright, full);
+  let hidden = 0;
+  for (const { to } of get(full, strip, "strip").sends) {
+    const { x, y, r } = layout.ring(to)!, middle = layout.ring(strip)!;
+    const said = () => {
+      sheet.asked = [];
+      draw();
+      return sheet.words.some((each) =>
+        each.light > 0.5 && Math.abs(each.x - x) < 60 && Math.abs(Math.abs(each.y - y) - r - 14) < 2 &&
+        Math.hypot(each.x - middle.x, each.y - middle.y) > middle.r &&
+        get(full, to).name.startsWith(each.text[0]!)
+      );
+    };
+    look.hover = null;
+    if (!said()) hidden++;
+    look.hover = to;
+    assert.ok(said(), to);
+  }
+  assert.ok(hidden > 0, "some have no room");
 });
 
 Deno.test("the whole sky is rings and names you can tell apart, in a window of any size", () => {

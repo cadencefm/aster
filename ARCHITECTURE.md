@@ -77,8 +77,8 @@ worked out from a song can be kept until there's a new one.
   along the top, `panel.ts` the one along the bottom, `points.ts` the labels for the four keys, `fields.ts`
   what you type in, and `songs.ts` the menu of songs and what tells you when one isn't kept. `doing.ts` is
   everything you can do with a button or a key, and when you can. `keys.ts` is which key does what,
-  `pinches.ts` gives every pinch to the sky, wherever on the page it is, and `frames.ts` knows when there's
-  something to draw.
+  `pinches.ts` gives every pinch on a trackpad to the sky, wherever on the page it is, and `frames.ts` knows
+  when there's something to draw.
 - `web/app.ts` puts a desk on the page, and draws both.
 - `tools/serve.ts` is the server you work with, and `tools/build.ts` makes the files we publish. `browser/`
   uses those files in a real Chrome.
