@@ -12,7 +12,7 @@ import {
   turn,
   visit,
 } from "./aster.ts";
-import type { Page } from "./chrome.ts";
+import type { Page } from "./page.ts";
 
 Deno.test("a dial turns what you have, and not the choice you were trying", async () => {
   await visit(async (page) => {

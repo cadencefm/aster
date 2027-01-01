@@ -2,7 +2,7 @@
 // page says, in the real Chrome the page tests use, so a picture is always of something you can make by
 // following along. It stops if Aster calls something by another name than the guide does.
 import { pressing, settle, song, stage, visit } from "../browser/aster.ts";
-import type { Page } from "../browser/chrome.ts";
+import type { Page } from "../browser/page.ts";
 import { kind } from "../web/desk/words.ts";
 import { Layout } from "../web/sky/layout.ts";
 import type { Point } from "../web/sky/ring.ts";

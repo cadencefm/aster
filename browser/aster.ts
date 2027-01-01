@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { files } from "../tools/files.ts";
 import type { Stage } from "../web/sky/layout.ts";
-import { browse, type Page } from "./chrome.ts";
+import { browse, type Page } from "./page.ts";
 
 /** The song in the tab, as it's kept. */
 export const song = "JSON.parse(localStorage.getItem(sessionStorage.getItem('aster:here')) ?? 'null')";

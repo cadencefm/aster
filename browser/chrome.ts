@@ -1,5 +1,7 @@
-// Uses a page the way a person would, in a real Chrome with nothing on screen. It talks to
-// Chrome the way its own developer tools do, so there's no package to install.
+// A real Chrome with nothing on screen, from when it starts until it's gone with everything it kept. It's told
+// what to do the way its own developer tools tell it, so there's no package to install.
+import { type ChildProcess, spawn } from "node:child_process";
+import type { Readable, Writable } from "node:stream";
 
 const places = [
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
@@ -7,312 +9,241 @@ const places = [
   "/usr/bin/chromium",
 ];
 
-interface Answer {
-  readonly id?: number;
-  readonly sessionId?: string;
-  readonly method?: string;
-  // deno-lint-ignore no-explicit-any
-  readonly params?: any;
-  // deno-lint-ignore no-explicit-any
-  readonly result?: any;
-  readonly error?: { readonly message: string };
-}
-
-const letters: Record<string, string> = { " ": "Space", Escape: "Escape", Enter: "Enter", Tab: "Tab" };
-/** Where a key is on a US keyboard. */
-const placeOf = (key: string) => letters[key] ?? `${/\d/.test(key) ? "Digit" : "Key"}${key.toUpperCase()}`;
-const held = { alt: 1, ctrl: 2, meta: 4, shift: 8 };
-type Held = keyof typeof held;
-
-interface Window {
-  readonly width: number;
-  readonly height: number;
-  readonly density?: number;
-}
-
-export class Page {
-  /** Errors, and files that didn't arrive. */
-  readonly wrong: string[] = [];
-  readonly #socket: WebSocket;
-  readonly #waiting = new Map<number, PromiseWithResolvers<Answer>>();
-  #session: string | undefined;
-  /** How many dots the screen has for each one the page asks for, across and down. */
-  #density = 1;
-  /** Every page talks to Chrome on the same line, so they count together. */
-  static #sent = 0;
-
-  constructor(socket: WebSocket) {
-    this.#socket = socket;
-    socket.addEventListener("message", ({ data }) => this.#hear(JSON.parse(data)));
-    socket.addEventListener("close", () => {
-      for (const { reject } of this.#waiting.values()) reject(new Error("Chrome closed."));
-    });
-  }
-
-  #hear(answer: Answer) {
-    if (answer.id !== undefined) {
-      this.#waiting.get(answer.id)?.resolve(answer);
-      this.#waiting.delete(answer.id);
-      return;
-    }
-    if (answer.sessionId !== this.#session) return;
-    const { method, params } = answer;
-    if (method === "Runtime.exceptionThrown") {
-      const { text, exception } = params.exceptionDetails;
-      this.wrong.push(exception?.description ?? text);
-    } else if (method === "Log.entryAdded" && params.entry.level === "error") {
-      this.wrong.push(`${params.entry.text} ${params.entry.url ?? ""}`);
-    } else if (method === "Runtime.consoleAPICalled" && params.type === "error") {
-      this.wrong.push(
-        params.args.map((each: { value?: unknown; description?: string }) => each.value ?? each.description)
-          .join(" "),
-      );
-    }
-  }
-
-  // deno-lint-ignore no-explicit-any
-  async send(method: string, params: object = {}): Promise<any> {
-    if (this.#socket.readyState !== WebSocket.OPEN) throw new Error("Chrome closed.");
-    const id = ++Page.#sent, waiting = Promise.withResolvers<Answer>();
-    this.#waiting.set(id, waiting);
-    this.#socket.send(JSON.stringify({ id, method, params, sessionId: this.#session }));
-    const { result, error } = await waiting.promise;
-    if (error) throw new Error(`${method}: ${error.message}`);
-    return result;
-  }
-
-  /** Open a page in a window of its own. */
-  async start(url: string, { width, height, density = 1 }: Window) {
-    const { targetId } = await this.send("Target.createTarget", { url: "about:blank", newWindow: true });
-    const { sessionId } = await this.send("Target.attachToTarget", { targetId, flatten: true });
-    this.#session = sessionId;
-    this.#density = density;
-    for (const each of ["Runtime", "Log", "Page"]) await this.send(`${each}.enable`);
-    await this.size(width, height);
-    await this.go(url);
-  }
-
-  /** Open another page beside this one, the way you'd have two windows open. */
-  async beside(url: string, window: Window = { width: 800, height: 600 }): Promise<Page> {
-    const page = new Page(this.#socket);
-    await page.start(url, window);
-    return page;
-  }
-
-  async go(url: string) {
-    await this.send("Page.navigate", { url });
-    await this.until(
-      "document.readyState === 'complete' && location.href !== 'about:blank'",
-      "the page to load",
-    );
-  }
-
-  async reload() {
-    await this.ask("window.before = true");
-    await this.send("Page.reload");
-    await this.until("!window.before && document.readyState === 'complete'", "the page to load again");
-  }
-
-  async size(width: number, height: number) {
-    const mobile = width < 768;
-    const how = { width, height, deviceScaleFactor: this.#density, mobile };
-    await this.send("Emulation.setDeviceMetricsOverride", how);
-    await this.send("Emulation.setTouchEmulationEnabled", { enabled: mobile });
-  }
-
-  /** What some JavaScript comes to in the page. */
-  // deno-lint-ignore no-explicit-any
-  async ask(expression: string): Promise<any> {
-    const { result, exceptionDetails } = await this.send("Runtime.evaluate", {
-      expression,
-      awaitPromise: true,
-      returnByValue: true,
-    });
-    if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
-    return result.value;
-  }
-
-  async until(expression: string, what: string, seconds = 10) {
-    for (const end = Date.now() + seconds * 1000; Date.now() < end;) {
-      if (await this.ask(expression)) return;
-      if (this.wrong.length) throw new Error(`While waiting for ${what}: ${this.wrong.join("\n")}`);
-      await new Promise((done) => setTimeout(done, 50));
-    }
-    throw new Error(`Waited ${seconds} seconds for ${what}.`);
-  }
-
-  /** Press a key. On a keyboard that isn't a US one, `code` is where it is and `key` is what's printed on it. */
-  async key(key: string, { code = placeOf(key), holding = [] as Held[] } = {}) {
-    const modifiers = holding.reduce((all, each) => all | held[each], 0);
-    // What a key types, which for Enter is a new line. Without that it presses nothing.
-    const typed = key === "Enter" ? "\r" : key.length === 1 ? key : "";
-    const text = typed && !holding.length ? { text: typed } : {};
-    // Chrome closes what's open over the page and scrolls by itself, and knows the keys for it by number.
-    const windowsVirtualKeyCode = { Escape: 27, PageDown: 34 }[key];
-    const number = windowsVirtualKeyCode ? { windowsVirtualKeyCode } : {};
-    await this.send("Input.dispatchKeyEvent", { type: "keyDown", key, code, modifiers, ...text, ...number });
-    await this.send("Input.dispatchKeyEvent", { type: "keyUp", key, code, modifiers });
-  }
-
-  /** Press the mouse, and let go after this many milliseconds. A person takes about a hundred. */
-  async press(x: number, y: number, held = 0) {
-    for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) {
-      if (held && type === "mouseReleased") await new Promise((done) => setTimeout(done, held));
-      await this.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
-    }
-  }
-
-  /** Move the mouse somewhere, with its button down or up. */
-  async mouse(type: "mousePressed" | "mouseMoved" | "mouseReleased", x: number, y: number) {
-    await this.send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: 1, clickCount: 1 });
-  }
-
-  /** Ask for less movement, as some people do, so everything is there as soon as you go to it. */
-  async calm() {
-    const features = [{ name: "prefers-reduced-motion", value: "reduce" }];
-    await this.send("Emulation.setEmulatedMedia", { features });
-  }
-
-  /** Turn the wheel somewhere, with Ctrl held if you like, which is how a pinch on a trackpad arrives. */
-  async wheel(x: number, y: number, deltaY: number, { ctrl = false } = {}) {
-    const modifiers = ctrl ? 2 : 0;
-    await this.send("Input.dispatchMouseEvent", { type: "mouseWheel", x, y, deltaX: 0, deltaY, modifiers });
-  }
-
-  #down = 0;
-  /** Where your fingers are on the glass. More than before puts the new ones down, and none lifts them all. */
-  async fingers(...at: readonly { x: number; y: number }[]) {
-    const type = !at.length ? "touchEnd" : at.length > this.#down ? "touchStart" : "touchMove";
-    this.#down = at.length;
-    await this.send("Input.dispatchTouchEvent", {
-      type,
-      touchPoints: at.map((each, id) => ({ ...each, id })),
-    });
-  }
-
-  async tap(x: number, y: number) {
-    await this.fingers({ x, y });
-    await this.fingers();
-  }
-
-  /** Move a finger across the page. */
-  async swipe(from: { x: number; y: number }, to: { x: number; y: number }) {
-    const steps = 8;
-    await this.fingers(from);
-    for (let i = 1; i <= steps; i++) {
-      const x = from.x + (to.x - from.x) * i / steps, y = from.y + (to.y - from.y) * i / steps;
-      await this.fingers({ x, y });
-    }
-    await this.fingers();
-  }
-
-  /** Look at another tab, then come back. */
-  async leave(meanwhile = async () => {}) {
-    const { targetId } = await this.send("Target.createTarget", { url: "about:blank" });
-    await this.send("Target.activateTarget", { targetId });
-    await this.until("!document.hasFocus()", "another tab to be in front");
-    await meanwhile();
-    await this.send("Target.closeTarget", { targetId });
-    await this.send("Page.bringToFront");
-    await this.until("document.hasFocus()", "this tab to be in front again");
-  }
-
-  /** The middle of something on the page that you can see. */
-  async middle(selector: string): Promise<{ x: number; y: number }> {
-    const middle = await this.ask(`(() => {
-      const found = document.querySelector(${JSON.stringify(selector)});
-      if (!found?.checkVisibility()) return null;
-      const { x, y, width, height } = found.getBoundingClientRect();
-      return { x: x + width / 2, y: y + height / 2 };
-    })()`);
-    if (!middle) throw new Error(`${selector} isn't there to press`);
-    return middle;
-  }
-}
-
-/** Open a page in a Chrome of its own, which goes when you're done with it. */
-export async function browse(
-  url: string,
-  use: (page: Page) => Promise<void>,
-  window: Window = { width: 1280, height: 800 },
-): Promise<void> {
-  const chrome = Deno.env.get("CHROME") ?? places.find((each) => {
-    try {
-      return Deno.statSync(each).isFile;
-    } catch {
-      return false;
-    }
-  });
-  if (!chrome) throw new Error("Couldn't find Chrome. Set CHROME to where it is.");
-  const home = await Deno.makeTempDir({ prefix: "aster-chrome-" });
-  try {
-    await run(chrome, home, async (socket) => {
-      const page = new Page(socket);
-      await page.start(url, window);
-      await use(page);
-    });
-  } finally {
-    await Deno.remove(home, { recursive: true }).catch(() => {});
-  }
-}
-
 /** How long Chrome has to start. A machine that has never run it can need more than twenty seconds. */
 const STARTING = 60_000;
+
+/** How long Chrome has to quit. It takes a moment, and longer when the computer is busy. */
+const QUITTING = 20_000;
+
+/** How much to remember of what Chrome says, in letters. The end of it is what says why it stopped. */
+const SAID = 2000;
 
 /** Somebody's computer has a mouse. One that only runs tests may not, and then a page is told there's only touch. */
 const mouse =
   "--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4";
 
-/** Start Chrome, talk to it, and see that it's gone afterwards however that went. */
-async function run(chrome: string, home: string, use: (socket: WebSocket) => Promise<void>): Promise<void> {
-  const running = new Deno.Command(chrome, {
-    args: [
+// deno-lint-ignore no-explicit-any
+type Said = any;
+
+/** An answer to what we sent, or news of something that happened. */
+interface Message {
+  readonly id?: number;
+  /** Which page it's from. Without one, it's from Chrome itself. */
+  readonly sessionId?: string;
+  readonly method?: string;
+  readonly params?: Said;
+  readonly result?: Said;
+  readonly error?: { readonly message: string };
+}
+
+/** Something a page is saving, or has. */
+interface Save {
+  readonly name: string;
+  /** Whether all of it is there. */
+  readonly whole: boolean;
+}
+
+export class Chrome {
+  readonly #running: ChildProcess;
+  /** The folder for everything it keeps, and for what its pages save. */
+  readonly #home: string;
+  readonly #to: Writable;
+  readonly #gone: Promise<void>;
+  /** The last of what it has said. */
+  #said = "";
+  /** Why it had to be stopped, if it did. */
+  #stopped: string | undefined;
+  #here = true;
+  #sent = 0;
+  readonly #waiting = new Map<number, PromiseWithResolvers<Said>>();
+  /** Who hears what happens in each page. */
+  readonly #pages = new Map<string, (method: string, params: Said) => void>();
+  /** The profile its pages are in. Nothing that's in it outlives it, not even what a page is in the middle of. */
+  #profile: string | undefined;
+  /** What its pages have saved and nobody has asked for yet, by what Chrome calls each. */
+  readonly #saves = new Map<string, Save>();
+
+  private constructor(home: string) {
+    const own = Deno.env.get("CHROME"),
+      program = (own === undefined ? places : [own]).find((each) => {
+        try {
+          return Deno.statSync(each).isFile;
+        } catch {
+          return false;
+        }
+      });
+    if (!program) throw new Error("Couldn't find Chrome. Set CHROME to where it is.");
+    this.#home = home;
+    // The shell outlives us if we're interrupted, so it's what clears up.
+    this.#running = spawn("/bin/sh", [
+      "-c",
+      '"$@"; rm -rf "$0"',
+      home,
+      program,
       "--headless=new",
       "--mute-audio",
       "--no-first-run",
       "--no-default-browser-check",
       "--disable-extensions",
+      // Looking for updates to its own parts leaves a folder behind each time.
+      "--disable-component-update",
       mouse,
-      "--remote-debugging-port=0",
+      // When nobody holds the other end of this any more, Chrome quits by itself. So it goes however we do.
+      "--remote-debugging-pipe",
       `--user-data-dir=${home}`,
       "about:blank",
-    ],
-    stdin: "null",
-    stdout: "null",
-    stderr: "piped",
-  }).spawn();
-  const stop = () => {
+    ], { detached: true, stdio: ["ignore", "ignore", "pipe", "pipe", "pipe"] });
+    const [, , says, to, from] = this.#running.stdio as unknown as [null, null, Readable, Writable, Readable];
+    this.#to = to;
+    // If it has gone there's nobody to tell. Whoever is waiting for an answer hears that it has.
+    to.on("error", () => {});
+    // Chrome stops and waits when nobody reads what it says.
+    says.setEncoding("utf8").on("data", (text: string) => this.#said = (this.#said + text).slice(-SAID));
+    let message = "";
+    from.setEncoding("utf8").on("data", (text: string) => {
+      const [end, ...more] = text.split("\0");
+      message += end;
+      for (const next of more) {
+        this.#hear(JSON.parse(message));
+        message = next;
+      }
+    });
+    this.#gone = new Promise((gone) => {
+      const end = () => {
+        this.#here = false;
+        for (const each of [says, to, from]) each.destroy();
+        for (const { reject } of this.#waiting.values()) reject(this.#over());
+        this.#waiting.clear();
+        gone();
+      };
+      this.#running.once("exit", end);
+    });
+  }
+
+  static async start(): Promise<Chrome> {
+    const home = await Deno.makeTempDir({ prefix: "aster-chrome-" });
+    let chrome: Chrome | undefined;
     try {
-      running.kill();
-    } catch {
-      // It had already gone.
+      chrome = new Chrome(home);
+      const starting = chrome, late = setTimeout(() => starting.#stop("start", STARTING), STARTING);
+      try {
+        await chrome.#settle();
+      } finally {
+        clearTimeout(late);
+      }
+      return chrome;
+    } catch (error) {
+      await (chrome?.quit() ?? Deno.remove(home)).catch(console.error);
+      throw error;
     }
-  };
-  const said = running.stderr.pipeThrough(new TextDecoderStream()).getReader();
-  const late = setTimeout(() => {
-    stop();
-    said.cancel();
-  }, STARTING);
-  try {
-    let text = "", address: string | undefined;
-    while (!(address = text.match(/DevTools listening on (ws:\S+)/)?.[1])) {
-      const { value, done } = await said.read();
-      if (done) throw new Error(`Chrome didn't start. ${text}`);
-      text += value;
+  }
+
+  /** Get ready for pages. */
+  async #settle(): Promise<void> {
+    const { browserContextId } = await this.send("Target.createBrowserContext", { disposeOnDetach: true });
+    this.#profile = browserContextId;
+    // Anywhere else, what a page saves would stay there, and Chrome might wait for somebody to let it.
+    await this.send("Browser.setDownloadBehavior", {
+      browserContextId,
+      behavior: "allowAndName",
+      downloadPath: this.#home,
+      eventsEnabled: true,
+    });
+  }
+
+  #hear({ id, sessionId, method, params, result, error }: Message): void {
+    if (id !== undefined) {
+      const waiting = this.#waiting.get(id);
+      this.#waiting.delete(id);
+      if (error) waiting?.reject(new Error(error.message));
+      else waiting?.resolve(result);
+    } else if (sessionId !== undefined) this.#pages.get(sessionId)?.(method!, params);
+    else if (method === "Browser.downloadWillBegin") {
+      this.#saves.set(params.guid, { name: params.suggestedFilename, whole: false });
+    } else if (method === "Browser.downloadProgress" && params.state === "completed") {
+      const save = this.#saves.get(params.guid);
+      if (save) this.#saves.set(params.guid, { ...save, whole: true });
     }
-    const socket = new WebSocket(address), ready = Promise.withResolvers<void>();
-    socket.onopen = () => ready.resolve();
-    socket.onerror = () => ready.reject(new Error("Couldn't talk to Chrome."));
-    await ready.promise;
+  }
+
+  /** Have Chrome do something, or one of its pages. */
+  async send(method: string, params: object = {}, sessionId?: string): Promise<Said> {
+    if (!this.#here) throw this.#over();
+    const id = ++this.#sent, waiting = Promise.withResolvers<Said>();
+    this.#waiting.set(id, waiting);
+    this.#to.write(`${JSON.stringify({ id, method, params, sessionId })}\0`);
+    try {
+      return await waiting.promise;
+    } catch (error) {
+      throw new Error(`${method}: ${(error as Error).message}`);
+    }
+  }
+
+  /** Open an empty page in a window of its own, and hear what happens in it. It gives what to call the page. */
+  async open(heard: (method: string, params: Said) => void): Promise<string> {
+    const targetId = await this.#tab(true);
+    const { sessionId } = await this.send("Target.attachToTarget", { targetId, flatten: true });
+    this.#pages.set(sessionId, heard);
+    return sessionId;
+  }
+
+  /** Have an empty tab in front, beside the last page that was in front, for as long as something takes. */
+  async beside(meanwhile: () => Promise<void>): Promise<void> {
+    const targetId = await this.#tab(false);
+    await this.send("Target.activateTarget", { targetId });
+    await meanwhile();
+    await this.send("Target.closeTarget", { targetId });
+  }
+
+  async #tab(newWindow: boolean): Promise<string> {
+    const where = { url: "about:blank", newWindow, browserContextId: this.#profile };
+    return (await this.send("Target.createTarget", where)).targetId;
+  }
+
+  /** What's in the next file that was saved with this name, once all of it is there. Each is only given once. */
+  async saved(name: string): Promise<string | undefined> {
+    const [id] = [...this.#saves].find(([, save]) => save.name === name && save.whole) ?? [];
+    if (id === undefined) return undefined;
+    this.#saves.delete(id);
+    return await Deno.readTextFile(`${this.#home}/${id}`);
+  }
+
+  /** Chrome won't quit while a page is saving something, so its pages go first. */
+  async #close(): Promise<void> {
+    if (this.#profile) await this.send("Target.disposeBrowserContext", { browserContextId: this.#profile });
+    await this.send("Browser.close");
+  }
+
+  /**
+   * Have Chrome quit, and wait until it has gone with everything it kept. If it's stopped while it plays something,
+   * the computer can go on holding the sound open for it. Enough of those, and nothing else gets to play without
+   * clicking.
+   */
+  async quit(): Promise<void> {
+    let stuck = false;
+    const late = setTimeout(() => {
+      stuck = true;
+      this.#stop("quit", QUITTING);
+    }, QUITTING);
+    await this.#close().catch(() => {
+      // It had gone already, or it goes before it has answered.
+    });
+    await this.#gone;
     clearTimeout(late);
-    await use(socket);
-    const closed = new Promise((done) => socket.addEventListener("close", done));
-    socket.close();
-    await closed;
-  } finally {
-    clearTimeout(late);
-    await said.cancel();
-    stop();
-    await running.status;
+    // That stopped the shell as well, so there's nobody else to clear up.
+    if (this.#stopped) await Deno.remove(this.#home, { recursive: true });
+    if (stuck) throw this.#over();
+  }
+
+  #stop(what: string, after: number): void {
+    this.#stopped = `It didn't ${what} in ${after / 1000} seconds, so it was stopped.`;
+    Deno.kill(-this.#running.pid!, "SIGKILL");
+  }
+
+  #over(): Error {
+    const last = this.#said.trim();
+    return new Error(
+      ["Chrome has gone.", this.#stopped, last && `The last it said was:\n${last}`].filter(Boolean).join(" "),
+    );
   }
 }
