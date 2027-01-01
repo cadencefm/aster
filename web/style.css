@@ -178,6 +178,7 @@ header > * {
 }
 #undo:disabled,
 #redo:disabled,
+#files button:disabled,
 #holding button:disabled {
   opacity: 0.28;
   cursor: default;
@@ -304,7 +305,7 @@ header > * {
   text-align: left;
   border-radius: 10px;
 }
-#files button:hover,
+#files button:hover:enabled,
 #files button:focus-visible {
   background: #ffffff17;
 }
@@ -594,17 +595,17 @@ footer > * {
   inset: 74px 12px auto;
   display: grid;
   justify-items: center;
-  gap: 8px;
   pointer-events: none;
 }
 #says p {
-  margin: 0;
+  margin: 0 0 8px;
   padding: 9px 16px;
   border-radius: 14px;
   background: #1c2136f5;
   border: 1px solid #f3d9a466;
 }
 #message {
+  grid-row: 4;
   pointer-events: auto;
   transition: opacity 0.25s;
 }
@@ -613,7 +614,8 @@ footer > * {
   pointer-events: none;
 }
 #unkept:not([hidden]),
-#recording:not([hidden]) {
+#recording:not([hidden]),
+#loud:not([hidden]) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -629,13 +631,31 @@ footer > * {
   accent-color: #f3d9a4;
 }
 #unkept button,
-#recording button {
+#recording button,
+#loud button {
   pointer-events: auto;
   margin: -4px -4px;
   padding: 4px 11px;
   border-radius: 11px;
   background: #ffffff14;
   color: #f3d9a4;
+}
+
+/* Where there's a corner for these, they aren't in front of what you're doing. */
+@media (min-width: 781px) and (min-height: 521px), (min-width: 1001px) {
+  #recording,
+  #loud {
+    position: absolute;
+    inset: 0 0 auto auto;
+    grid-row: 4;
+  }
+  #loud {
+    width: 250px;
+  }
+  #loud:not([hidden]) {
+    display: grid;
+    justify-items: start;
+  }
 }
 
 /* No corners to spare beside the bar, so it's two lines tall and only as wide as it has to be. */

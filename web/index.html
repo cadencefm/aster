@@ -101,11 +101,15 @@
     <div id="says">
       <p id="unkept" role="alert" hidden><span></span><button type="button">Save it to a file</button></p>
       <p id="recording" hidden>
-        <span role="status"></span>
-        <progress id="through" aria-label="How far it's got" hidden></progress>
-        <button type="button" id="quieter" hidden>Turn it all down to fit</button>
-        <button type="button" id="cut" hidden>Cut off the peaks</button>
+        <span role="alert"></span>
+        <progress id="through" aria-label="How far it's got"></progress>
         <button type="button" id="stop">Stop</button>
+      </p>
+      <p id="loud" hidden>
+        <span role="alert"></span>
+        <button type="button" id="quieter">Turn it all down to fit</button>
+        <button type="button" id="cut">Cut off the peaks</button>
+        <button type="button" id="never">Don't save it</button>
       </p>
       <p id="message" role="status"></p>
     </div>

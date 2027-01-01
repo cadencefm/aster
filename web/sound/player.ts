@@ -7,7 +7,16 @@ import { type Alone, byItself, has, type Playing, within } from "../song/playing
 import { liftsAt, plan } from "../song/plan.ts";
 import type { ByHand } from "../song/byhand.ts";
 import type { Lifts } from "../song/shape.ts";
-import type { Command, Ending, Heard, Loud, Pressed, Report, Sounding } from "./messages.ts";
+import {
+  afresh,
+  type Command,
+  type Ending,
+  type Heard,
+  type Loud,
+  type Pressed,
+  type Report,
+  type Sounding,
+} from "./messages.ts";
 import { Output } from "./output.ts";
 
 /**
@@ -296,10 +305,12 @@ export class Player {
     const notes = this.#waiting;
     this.#waiting = null;
     return [
-      { do: "tune", kits: this.#kits },
-      { do: "follow", plan: this.#plan, ending: "ring" },
-      { do: "loop", loop: this.#loop },
-      this.#wanted ? { do: "play", from: this.position } : { do: "move", to: this.position },
+      ...afresh(
+        this.#kits,
+        this.#plan,
+        this.#loop,
+        this.#wanted ? { do: "play", from: this.position } : { do: "move", to: this.position },
+      ),
       ...(notes ? [{ do: "byHand", notes } as const] : []),
     ];
   }
