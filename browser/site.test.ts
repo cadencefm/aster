@@ -322,6 +322,7 @@ Deno.test("a song saved as audio opens as sound, and you're asked first if it's 
     await save();
     await page.until(`${recording} && !${notice("#quieter")}.hidden`, "it to ask");
     assert.match(await page.ask(`${notice("span")}.textContent`), /^Loud goes \d+(\.\d)? dB over what/);
+    assert.equal(await page.ask(`${notice("progress")}.checkVisibility()`), false);
     assert.equal(await page.ask("kept.length"), 1);
     await press("#quieter");
     await page.until("kept.length === 2", "a quieter one");
@@ -422,13 +423,14 @@ Deno.test("you can carry on while a long song is saved as audio, and stop it", a
     await opening(page, long, "Long");
     await press("#menu");
     await press("#audio");
-    await page.until(`${notice("progress")}.value > 0`, "it to get somewhere");
+    const far = `(${notice("progress")}.checkVisibility() && ${notice("progress")}.value)`;
+    await page.until(`${far} > 0`, "it to get somewhere");
     assert.equal(await page.ask("document.querySelector('#audio').disabled"), true);
-    const before = await page.ask(`${notice("progress")}.value`);
+    const before = await page.ask(far);
     await page.key("n");
     await press("#play");
     await page.until(playing, "it to play meanwhile");
-    await page.until(`${notice("progress")}.value > ${before}`, "it to get further");
+    await page.until(`${far} > ${before}`, "it to get further");
     await press("#stop");
     assert.deepEqual(await page.ask(`[${recording}, kept.length]`), [false, 0]);
     assert.equal(await page.ask("workers[0].over"), true);
