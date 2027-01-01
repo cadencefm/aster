@@ -1,55 +1,156 @@
 import assert from "node:assert/strict";
 import { firstLight } from "../web/song/example.ts";
 import { removePart } from "../web/song/edit.ts";
-import { get, type Id, playedBy, type Song } from "../web/song/model.ts";
-import type { Playing } from "../web/song/play.ts";
+import { stripOf, strips } from "../web/song/mixing.ts";
+import { get, type Id, playedBy, type Song, type Thing } from "../web/song/model.ts";
+import { plan, type Playing } from "../web/song/play.ts";
 import { drawTo } from "../web/song/shape.ts";
 import { addShape, setMove } from "../web/song/shaping.ts";
-import { Engine } from "../web/sound/engine.ts";
+import type { Touch } from "../web/sound/messages.ts";
 import { Player } from "../web/sound/player.ts";
-import type { Message } from "../web/sound/worklet.ts";
 import { same } from "./recordings.ts";
 
 const rate = 48000;
 
-/** The browser's side of the sound, with an engine you can listen to. Its clock only moves as you listen. */
-const browser = { engine: new Engine(rate), now: 0 };
+/** One way between the page and the audio thread. What's sent waits until it's delivered. */
 class Port {
   onmessage: ((event: { data: unknown }) => void) | null = null;
-  postMessage(message: Message) {
-    if (message !== "read") browser.engine.send(structuredClone(message.command));
+  readonly #waiting: unknown[] = [];
+  other!: Port;
+  postMessage(message: unknown) {
+    this.other.#waiting.push(structuredClone(message));
+  }
+  deliver() {
+    for (const data of this.#waiting.splice(0)) this.onmessage?.({ data });
   }
 }
+interface Processor {
+  process(inputs: [], outputs: Float32Array[][]): boolean;
+}
+/** The engine, as the audio thread runs it. */
+class Thread {
+  readonly page = new Port();
+  readonly audio = new Port();
+  readonly processor: Processor;
+  broken = () => {};
+  constructor() {
+    this.page.other = this.audio;
+    this.audio.other = this.page;
+    made = this.audio;
+    this.processor = new Aster();
+  }
+}
+let made: Port, Aster: new () => Processor;
+
+class Context {
+  state = browser.starts;
+  currentTime = 0;
+  onstatechange = () => {};
+  readonly audioWorklet = {
+    addModule: () =>
+      browser.arrives === null
+        ? new Promise<void>((done) => browser.arrive = done)
+        : browser.arrives
+        ? Promise.resolve()
+        : Promise.reject(new Error("No network.")),
+  };
+  constructor() {
+    browser.context = this;
+    browser.thread = null;
+  }
+  turn(state: string) {
+    this.state = state;
+    this.onstatechange();
+  }
+  resume() {
+    if (browser.willing === null) return new Promise(() => {});
+    if (!browser.willing || this.state === "closed") return Promise.reject(new Error("Not now."));
+    this.turn("running");
+    return Promise.resolve();
+  }
+  close() {
+    this.turn("closed");
+    return Promise.resolve();
+  }
+}
+
+/** The browser's side of the sound, with the real engine in it. Its clock only moves as you listen. */
+const browser = {
+  context: null as Context | null,
+  thread: null as Thread | null,
+  /** How many times the page has been told to look again. */
+  told: 0,
+  /** What a new way out for sound starts as. */
+  starts: "running",
+  /** Whether it lets the sound go on when it's asked to. It can also take its time to answer. */
+  willing: true as boolean | null,
+  /** Whether the engine arrives when the page sends for it. It can take its time over that too. */
+  arrives: true as boolean | null,
+  arrive: () => {},
+  waits: new Map<number, () => void>(),
+  /** Stop the sound or let it go on, the way a call does. */
+  turn: (state: string) => browser.context!.turn(state),
+  /** Let whatever the page is waiting for have its time. */
+  wait() {
+    const all = [...browser.waits.values()];
+    browser.waits.clear();
+    for (const each of all) each();
+  },
+};
+const { setTimeout: soon, clearTimeout: forget } = globalThis;
+let waits = 0;
 Object.assign(globalThis, {
-  AudioContext: class {
-    state = "running";
-    audioWorklet = { addModule: () => Promise.resolve() };
-    get currentTime() {
-      return browser.now;
+  setTimeout: (run: () => void, after?: number) => {
+    if (!after) return soon(run);
+    browser.waits.set(--waits, run);
+    return waits;
+  },
+  clearTimeout: (id?: number) => browser.waits.delete(id ?? 0) || forget(id),
+  sampleRate: rate,
+  currentTime: 0,
+  registerProcessor: (_: string, processor: typeof Aster) => Aster = processor,
+  AudioWorkletProcessor: class {
+    readonly port = made;
+  },
+  AudioContext: Context,
+  AudioWorkletNode: class {
+    readonly port: Port;
+    constructor() {
+      this.port = (browser.thread = new Thread()).page;
+    }
+    connect() {}
+    set onprocessorerror(broken: () => void) {
+      browser.thread!.broken = broken;
     }
   },
-  AudioWorkletNode: class {
-    port = new Port();
-    connect() {}
-  },
 });
+await import("../web/sound/worklet.ts");
+const turn = () => new Promise<void>((done) => soon(done));
 
 /** A page that has just opened, and hasn't made a sound yet. */
-function open(): Player {
-  browser.engine = new Engine(rate);
-  browser.now = 0;
-  return new Player(() => {}, (message) => assert.fail(message));
+function open(say: (message: string) => void = (message) => assert.fail(message)): Player {
+  browser.waits.clear();
+  browser.starts = "running";
+  browser.willing = browser.arrives = true;
+  return new Player(() => browser.told++, say);
 }
 
-function listen(seconds: number): Float32Array {
-  const left = new Float32Array(Math.round(seconds * rate / 128) * 128),
-    right = new Float32Array(left.length);
+/** Listen for a while. Unless you hold them up, messages arrive between one block of sound and the next. */
+function listen(seconds: number, deliver = true): Float32Array {
+  const left = new Float32Array(Math.round(seconds * rate / 128) * 128), right = new Float32Array(128);
+  const { context, thread } = browser;
+  if (!thread || context?.state !== "running") return left;
   for (let at = 0; at < left.length; at += 128) {
-    browser.engine.render(left.subarray(at, at + 128), right.subarray(at, at + 128));
+    if (deliver) thread.audio.deliver();
+    Object.assign(globalThis, { currentTime: context.currentTime });
+    thread.processor.process([], [[left.subarray(at, at + 128), right]]);
+    context.currentTime += 128 / rate;
+    if (deliver) thread.page.deliver();
   }
-  browser.now += left.length / rate;
+  if (deliver) thread.audio.deliver();
   return left;
 }
+const sounds = (heard: Float32Array) => heard.some((value) => Math.abs(value) > 0.01);
 
 /** The small song with a shape that opens the filter its chords go through. */
 function opened(song: Song): Song {
@@ -67,7 +168,7 @@ Deno.test("a shape you draw while the song is open sounds the same as it will wh
     const player = open();
     player.load(songs[0]!);
     player.play(0);
-    await new Promise((done) => setTimeout(done));
+    await turn();
     for (const song of songs.slice(1)) player.load(song);
     player.play(0);
     return listen(3);
@@ -78,11 +179,11 @@ Deno.test("a shape you draw while the song is open sounds the same as it will wh
 });
 
 /** The small song playing, some way into its second bar, and what its first section plays. */
-async function halfway() {
-  const song = firstLight(), player = open(), section = song.visits[0]!.section;
+async function halfway(say?: (message: string) => void) {
+  const song = firstLight(), player = open(say), section = song.visits[0]!.section;
   player.load(song);
   player.play(20);
-  await new Promise((done) => setTimeout(done));
+  await turn();
   listen(1);
   const { parts } = get(song, section, "section"), [first, second] = parts.map((part) => playedBy(part)[0]!);
   return { song, player, section, part: parts[0]!.id, first: first!, second: second! };
@@ -100,7 +201,7 @@ Deno.test("after hearing one thing by itself, the song goes on from where it was
     assert.ok(player.position < at, "it has a clock of its own");
     assert.equal(player.place, at);
     player.back();
-    assert.ok(player.playing);
+    assert.equal(player.state, "running");
     about(player, "song", at);
   }
 });
@@ -162,17 +263,61 @@ Deno.test("stopping while you hear one thing by itself stops for good, with the 
   assert.equal(player.place, at);
   player.alone(first, 0);
   player.back();
-  assert.equal(player.playing, false);
+  assert.equal(player.state, "stopped");
   about(player, "song", at);
 });
 
 Deno.test("going somewhere in the song while nothing plays leaves what you were hearing by itself", async () => {
-  const { player, first } = await halfway();
+  const { song, player, first } = await halfway();
   player.alone(first, 0);
   player.pause();
   player.seek(32);
   about(player, "song", 32);
-  assert.equal(player.playing, false);
+  assert.equal(player.steps, plan(song, "song").steps);
+  assert.equal(player.state, "stopped");
+});
+
+Deno.test("going somewhere in the song while you hear one thing by itself changes neither", async () => {
+  const { player, first } = await halfway(), { place } = player;
+  player.alone(first, 0);
+  listen(0.5);
+  const at = player.position;
+  player.seek(32);
+  about(player, first, at);
+  assert.equal(player.place, place);
+});
+
+Deno.test("if the song gets shorter than where you were, its place comes round", async () => {
+  const { song, player } = await halfway();
+  player.pause();
+  player.seek(player.steps - 10);
+  const at = player.place, shorter = { ...song, visits: song.visits.slice(0, 1) };
+  player.load(shorter);
+  assert.ok(at > player.steps);
+  about(player, "song", at % player.steps);
+  const hear = (from: number) => {
+    player.pause();
+    listen(10);
+    player.play(from);
+    return listen(0.5);
+  };
+  const [past, within] = [hear(player.steps + 4), hear(4)];
+  assert.ok(past.every((value, i) => Math.abs(value - within[i]!) < 1e-3), "and so does where you play from");
+});
+
+Deno.test("turning a sound while it plays is heard at once", async () => {
+  const { song, player } = await halfway();
+  const hear = (song: Song) => {
+    player.pause();
+    listen(10);
+    player.play(0);
+    listen(0.5);
+    player.load(song);
+    return listen(0.5);
+  };
+  const shut = (each: Thing): Thing => each.kind === "filter" ? { ...each, cutoff: 100 } : each;
+  const before = hear(song), after = hear({ ...song, things: song.things.map(shut) });
+  assert.ok(before.some((value, i) => Math.abs(value - after[i]!) > 0.01));
 });
 
 Deno.test("if what you're hearing is taken away, the song waits where it was", async () => {
@@ -180,6 +325,407 @@ Deno.test("if what you're hearing is taken away, the song waits where it was", a
   player.alone({ section, part }, 0);
   listen(1);
   player.load(removePart(song, section, part));
-  assert.equal(player.playing, false);
+  assert.equal(player.state, "stopped");
   about(player, "song", at);
+});
+
+Deno.test("when the browser stops the sound the page says so, and it carries on from there when it can", async () => {
+  for (const state of ["suspended", "interrupted"]) {
+    const { player, section } = await halfway();
+    player.alone(section, 0);
+    listen(1);
+    const at = player.position, told = browser.told;
+    browser.turn(state);
+    assert.ok(browser.told > told, "the page hears about it");
+    assert.equal(player.state, "stilled");
+    listen(2);
+    about(player, section, at);
+    // A call is still going on, so the browser says no. You didn't ask for anything, so nothing changes.
+    browser.willing = false;
+    player.carryOn();
+    await turn();
+    assert.equal(player.state, "stilled");
+    browser.willing = true;
+    player.carryOn();
+    assert.equal(player.state, "running");
+    about(player, section, at);
+    assert.ok(sounds(listen(1)), "you can hear it");
+    assert.ok(player.position > at);
+    player.back();
+    assert.equal(player.what, "song", "and there's still a way back");
+  }
+});
+
+Deno.test("when you press play and the browser refuses, it stays stopped until you press it again", async () => {
+  const said: string[] = [];
+  const fresh = () => {
+    const player = open((message) => said.push(message));
+    player.load(firstLight());
+    browser.starts = "suspended";
+    browser.willing = false;
+    player.play(20);
+    return player;
+  };
+  const during = async () => {
+    const { player } = await halfway((message) => said.push(message));
+    browser.turn("interrupted");
+    browser.willing = false;
+    player.goOn();
+    return player;
+  };
+  for (const press of [fresh, during]) {
+    const player = await press(), at = player.position;
+    await turn();
+    assert.equal(player.state, "stopped");
+    assert.match(said.pop() ?? "", /isn't letting any sound out/);
+    browser.willing = true;
+    browser.turn("running");
+    listen(1);
+    assert.equal(player.state, "stopped", "it doesn't start by itself once it could");
+    about(player, "song", at);
+    player.play(player.place);
+    await turn();
+    assert.equal(player.state, "running");
+    assert.ok(sounds(listen(1)), "you can hear it");
+  }
+});
+
+Deno.test("a browser can take a moment to start, and you can stop it before it has", async () => {
+  const player = open();
+  browser.starts = "suspended";
+  browser.willing = null;
+  player.load(firstLight());
+  player.play(20);
+  await turn();
+  assert.equal(player.state, "starting", "it's on its way");
+  player.pause();
+  player.play(20);
+  assert.equal(browser.waits.size, 1, "each press gets a whole moment");
+  browser.wait();
+  assert.equal(player.state, "stilled", "it has had long enough");
+  assert.ok(player.goOn());
+  assert.equal(player.state, "starting");
+  player.pause();
+  browser.turn("running");
+  assert.equal(player.state, "stopped");
+  assert.ok(listen(1).every((value) => value === 0), "nothing starts once you've stopped it");
+});
+
+Deno.test("music you had stopped yourself stays stopped when the browser lets sound go on", async () => {
+  const { player } = await halfway();
+  player.pause();
+  browser.turn("suspended");
+  player.carryOn();
+  assert.equal(browser.context!.state, "suspended", "it isn't even asked");
+  browser.turn("running");
+  assert.equal(player.state, "stopped");
+  assert.equal(player.goOn(), false, "there's nothing to go on with");
+  assert.equal(player.state, "stopped");
+  const stopped = await halfway();
+  browser.turn("suspended");
+  stopped.player.leave();
+  browser.turn("running");
+  assert.equal(stopped.player.state, "stopped", "nor does it follow you into another song");
+});
+
+Deno.test("when the engine doesn't arrive or breaks, it says so, and pressing play starts it again", async () => {
+  const said: string[] = [];
+  const player = open((message) => said.push(message));
+  player.load(firstLight());
+  browser.arrives = false;
+  player.play(20);
+  await turn();
+  assert.equal(player.state, "stopped");
+  assert.match(said.pop() ?? "", /couldn't start/);
+  browser.arrives = true;
+  player.play(player.place);
+  await turn();
+  listen(1);
+  const at = player.position;
+  assert.equal(player.state, "running");
+  assert.ok(at > 20);
+  const { context } = browser;
+  browser.thread!.broken();
+  assert.equal(context!.state, "closed", "a page can only have a few of these open");
+  assert.equal(player.state, "stopped");
+  assert.match(said.pop() ?? "", /sound stopped/);
+  about(player, "song", at);
+  player.play(player.place);
+  await turn();
+  assert.ok(sounds(listen(1)), "you can hear it");
+  assert.deepEqual(said, []);
+});
+
+Deno.test("if the browser closes the sound for good, pressing anything opens it again where it was", async () => {
+  for (const press of [(player: Player) => player.carryOn(), (player: Player) => player.goOn()]) {
+    const { player } = await halfway(), at = player.position;
+    browser.turn("closed");
+    assert.equal(player.state, "stilled");
+    about(player, "song", at);
+    press(player);
+    await turn();
+    about(player, "song", at);
+    assert.equal(player.state, "running");
+    assert.ok(sounds(listen(1)), "you can hear it");
+    const { tempo } = firstLight();
+    about(player, "song", at + Math.round(rate / 128) * 128 / rate * tempo * 4 / 60);
+  }
+});
+
+Deno.test("trying something while the song plays cuts only what it takes away, and once it's stopped, every tail", async () => {
+  const { song, player, section, part } = await halfway(), without = removePart(song, section, part);
+  const hear = (ending: "ring" | "cut") => {
+    player.load(song);
+    player.pause();
+    listen(10);
+    player.play(0);
+    listen(0.2);
+    player.load(without, ending);
+    return listen(0.3);
+  };
+  const rung = hear("ring"), cut = hear("cut");
+  assert.ok(sounds(cut), "the rest goes on");
+  assert.ok(rung.some((value, i) => Math.abs(value - cut[i]!) > 0.01), "what's gone doesn't");
+  player.pause();
+  player.load(song, "cut");
+  assert.ok(listen(1).subarray(rate / 50).every((value) => Math.abs(value) < 1e-4));
+});
+
+Deno.test("while nothing plays, shapes hold where the page shows them", async () => {
+  const plain = firstLight(), filter = plain.things.find(({ name }) => name === "Halo filter")!.id;
+  const made = addShape(plain, { of: filter }), half = get(made.song, made.id, "shape").steps / 2;
+  const rising = drawTo(made.song, made.id, { at: 0, height: 0 }, { at: half, height: 1 });
+  const song = setMove(rising, made.id, { of: filter }, 4);
+  const pad = song.things.find((each) => each.kind === "sound" && each.through.includes(filter))!.id;
+  /** A note by hand with the song at a step, whatever it has done until then. */
+  const hear = async (at: number, before: (player: Player) => void) => {
+    const player = open(), touch = { sound: pad, piece: 0, pitches: [60], seconds: 0.5, through: [] };
+    const out = stripOf(song, pad, 0)!.id;
+    player.load(song);
+    player.touch({ ...touch, out, force: 0 });
+    await turn();
+    listen(1);
+    before(player);
+    player.seek(at);
+    listen(12);
+    assert.equal(player.position, at);
+    player.touch({ ...touch, out, force: 0.8 });
+    return { heard: listen(0.5), lift: player.lifts.get(filter) ?? 0 };
+  };
+  const play = (player: Player) => {
+    player.play(half);
+    listen(0.5);
+    player.pause();
+  };
+  /** The bass doesn't go through what the shape moves, so by itself it leaves that where it rests. */
+  const aside = (player: Player) => {
+    player.alone(song.things.find(({ name }) => name.startsWith("Bass"))!.id, 0);
+    listen(0.5);
+    player.home();
+  };
+  const [rested, played, later, back] = [
+    await hear(0, () => {}),
+    await hear(0, play),
+    await hear(half, () => {}),
+    await hear(half, aside),
+  ];
+  assert.ok(rested.heard.every((value, i) => Math.abs(value - played.heard[i]!) < 1e-4));
+  assert.ok(later.heard.every((value, i) => Math.abs(value - back.heard[i]!) < 1e-4), "after one by itself");
+  assert.notEqual(rested.lift, later.lift);
+  assert.ok(rested.heard.some((value, i) => Math.abs(value - later.heard[i]!) > 1e-3), "and you can hear it");
+});
+
+Deno.test("what you press while the sound is still loading plays once it's there, and only the last of it", async () => {
+  const song = firstLight(), kit = song.things.find(({ kind }) => kind === "kit")!.id;
+  const touch = (piece: number): Touch => {
+    const out = stripOf(song, kit, piece)!.id;
+    return { sound: kit, piece, pitches: [60], seconds: 0.5, force: 0.8, out, through: [] };
+  };
+  const hear = async (...all: Touch[]) => {
+    const player = open();
+    browser.arrives = null;
+    player.load(song);
+    for (const each of all) player.touch(each);
+    browser.arrive();
+    await turn();
+    return listen(0.5);
+  };
+  const both = await hear(touch(0), touch(1));
+  assert.ok(sounds(both));
+  same(both, await hear(touch(1)));
+});
+
+Deno.test("if the sound takes long to load it says so, and the song waits until it's there", async () => {
+  const said: string[] = [], player = open((message) => said.push(message));
+  browser.arrives = null;
+  player.load(firstLight());
+  player.play(20);
+  browser.context!.currentTime += 3;
+  browser.wait();
+  assert.match(said.pop() ?? "", /still loading/);
+  assert.equal(player.state, "starting");
+  about(player, "song", 20);
+  browser.arrive();
+  await turn();
+  assert.equal(player.state, "running");
+  about(player, "song", 20);
+  assert.ok(sounds(listen(1)));
+  player.seek(40);
+  browser.wait();
+  assert.equal(player.state, "running");
+  assert.deepEqual(said, [], "it has nothing to say once you can hear it");
+});
+
+Deno.test("once you've stopped it, you don't hear about what would have gone wrong", async () => {
+  const player = open();
+  browser.starts = "suspended";
+  browser.willing = false;
+  browser.arrives = null;
+  player.load(firstLight());
+  player.play(20);
+  player.pause();
+  await turn();
+  browser.context!.turn("running");
+  browser.wait();
+  assert.equal(player.state, "stopped");
+});
+
+Deno.test("what you pressed when the sound couldn't load doesn't play later on", async () => {
+  const song = firstLight(), pad = song.things.find(({ kind }) => kind === "sound")!.id;
+  const hear = async (touched: boolean) => {
+    const player = open(() => {});
+    player.load(song);
+    browser.arrives = false;
+    const out = stripOf(song, pad, 0)!.id;
+    if (touched) {
+      player.touch({ sound: pad, piece: 0, pitches: [72], seconds: 2, force: 0.8, out, through: [] });
+    }
+    await turn();
+    browser.arrives = true;
+    player.play(0);
+    await turn();
+    return listen(1);
+  };
+  same(await hear(true), await hear(false));
+});
+
+Deno.test("if the browser closes the sound before it has loaded, pressing play again opens another", async () => {
+  const player = open();
+  browser.arrives = null;
+  player.load(firstLight());
+  player.play(20);
+  const { arrive, context } = browser;
+  browser.turn("closed");
+  assert.equal(player.state, "stilled");
+  browser.arrives = true;
+  assert.ok(player.goOn());
+  // The first one's news is out of date.
+  context!.onstatechange();
+  arrive();
+  assert.equal(player.state, "starting");
+  await turn();
+  assert.equal(player.state, "running");
+  assert.ok(sounds(listen(1)));
+});
+
+Deno.test("what the engine said before you moved on doesn't pull you back", async () => {
+  const { song, player } = await halfway();
+  // It reports, and before that gets here you go somewhere else.
+  listen(0.1, false);
+  player.seek(100);
+  browser.thread!.page.deliver();
+  about(player, "song", 100);
+  listen(0.1);
+  assert.ok(player.position > 100);
+
+  // The same with a change that moves every strip along by one.
+  player.pause();
+  player.play(0);
+  listen(1);
+  const [top, ...rest] = strips(song), names = plan(song, "song").lanes.map(({ id }) => id);
+  assert.ok(top && rest.length);
+  const silent = names.find((id) => !player.loud.get(id)?.left)!;
+  assert.ok(silent, "something isn't playing yet");
+  const moved = { ...song, things: song.things.toReversed() };
+  const now = plan(moved, "song").lanes.map(({ id }) => id);
+  assert.notDeepEqual(names, now);
+  player.loud.clear();
+  listen(0.1, false);
+  player.load(moved);
+  browser.thread!.page.deliver();
+  assert.ok(!player.loud.get(silent)?.left, "nothing is lit that isn't playing");
+});
+
+Deno.test("making the song shorter while it plays brings its place round once, and it stays there", async () => {
+  const { song, player } = await halfway();
+  player.loop = false;
+  const last = song.visits.length - 1, shorter = { ...song, visits: song.visits.slice(0, last) };
+  const { steps } = plan(shorter, "song");
+  player.play(steps + 8);
+  listen(0.1);
+  // It reports from the longer song, and that only gets here once it's shorter.
+  listen(0.1, false);
+  const at = player.position;
+  player.load(shorter);
+  about(player, "song", at - steps);
+  browser.thread!.page.deliver();
+  about(player, "song", at - steps);
+  listen(0.5);
+  assert.ok(player.position > at - steps && player.position < steps / 2);
+});
+
+Deno.test("sound the browser has closed has no more say in where you are or how loud it is", async () => {
+  const { player } = await halfway(), { thread } = browser;
+  listen(0.1, false);
+  browser.turn("closed");
+  assert.ok(player.goOn());
+  await turn();
+  player.seek(100);
+  listen(0.1);
+  const { position } = player;
+  player.left = player.right = 0;
+  player.loud.clear();
+  thread!.page.deliver();
+  assert.equal(player.position, position);
+  assert.deepEqual([player.left, player.right, player.loud.size], [0, 0, 0]);
+});
+
+Deno.test("a page that falls behind gets one report to catch up with, and not all it missed", async () => {
+  await halfway();
+  const { page } = browser.thread!, hear = page.onmessage!;
+  listen(2, false);
+  let reports = 0;
+  page.onmessage = (event) => {
+    reports++;
+    hear(event);
+  };
+  page.deliver();
+  assert.equal(reports, 1);
+});
+
+Deno.test("if the sound has started by the time the browser says no, it goes on", async () => {
+  const player = open();
+  browser.starts = "suspended";
+  browser.willing = false;
+  player.load(firstLight());
+  player.play(0);
+  browser.turn("running");
+  await turn();
+  assert.equal(player.state, "running");
+  assert.ok(sounds(listen(1)));
+});
+
+Deno.test("a song that doesn't loop stops when it ends, and goes back to the start", async () => {
+  const player = open();
+  player.load(firstLight());
+  player.loop = false;
+  player.play(player.steps - 4);
+  await turn();
+  listen(1);
+  assert.equal(player.state, "stopped");
+  about(player, "song", 0);
+  player.play();
+  listen(0.1);
+  assert.equal(player.state, "running");
+  assert.ok(player.position < 2);
 });

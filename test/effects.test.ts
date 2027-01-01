@@ -32,7 +32,9 @@ import { read, write } from "../web/song/file.ts";
 import { type Drive, find, get, type Id, keepers, limits, type Song } from "../web/song/model.ts";
 import { plan } from "../web/song/play.ts";
 import { Driven } from "../web/sound/drive.ts";
-import { Engine, kits } from "../web/sound/engine.ts";
+import { kits } from "../web/song/patch.ts";
+import { Engine } from "../web/sound/engine.ts";
+import { begin, follow } from "./commands.ts";
 
 const rate = 48000, block = 128;
 const warm: Drive = { kind: "drive", id: "d", name: "Warm", push: 22, edge: 0.35, level: 0.26 };
@@ -189,7 +191,7 @@ Deno.test("the order of two drives is something you can hear", () => {
 
 function sounding(song: Song): Engine {
   const engine = new Engine(rate);
-  engine.send({ kits: kits(song), plan: plan(song, "song"), loop: true, play: 0 });
+  engine.send(...begin(kits(song), plan(song, "song")));
   return engine;
 }
 function render(engine: Engine, frames: number): Float32Array {
@@ -222,21 +224,17 @@ function drones(onStrip: boolean): void {
     cues: [{ at: 0, length: 250, pitch: 40, force: 0.7, piece: 0, track: 0, visit: 0 }],
   });
   const engine = new Engine(rate);
-  engine.send({
-    kits: {
-      s: [{
-        of: "s",
-        rings: false,
-        stages: [
-          { kind: "envelope", rise: 0.05, fall: 1, hold: 1, tail: 0.1 },
-          { kind: "wave", of: "w", shape: "sine", ratio: 1, cents: 0, level: 0.3 },
-          { kind: "level", hears: [1], by: 0, level: 1 },
-        ],
-      }],
-    },
-    plan: drone([]),
-    play: 0,
-  });
+  engine.send(...begin({
+    s: [{
+      of: "s",
+      rings: false,
+      stages: [
+        { kind: "envelope", rise: 0.05, fall: 1, hold: 1, tail: 0.1 },
+        { kind: "wave", of: "w", shape: "sine", ratio: 1, cents: 0, level: 0.3 },
+        { kind: "level", hears: [1], by: 0, level: 1 },
+      ],
+    }],
+  }, drone([])));
   render(engine, 24064);
   const soft = { ...warm, id: "a", push: 6, edge: 0, level: 0.5 };
   const flat = { ...warm, id: "b", push: 9, edge: 0, level: 0.6 };
@@ -250,7 +248,7 @@ function drones(onStrip: boolean): void {
   const harder = { ...flat, push: 12, edge: 1 };
   const steps = [[soft], [soft, flat], [flat, soft], [harder, soft], [harder], []];
   for (const [i, all] of steps.entries()) {
-    engine.send({ plan: drone(all) });
+    engine.send(follow(drone(all)));
     const change = steepest(render(engine, 4096)), rest = steepest(render(engine, 8192));
     assert.ok(
       change < Math.max(rest * 4, 2e-4),
@@ -278,7 +276,7 @@ Deno.test("two parts through one drive never mix inside it, and what stops is si
   const drums = quick.things.find((each) => each.kind === "beat")!;
   const engine = sounding(addEffect(quick, wherePlayed(quick, drums.id)).song);
   render(engine, 96000);
-  engine.send({ pause: true });
+  engine.send({ do: "pause" });
   render(engine, 48000 * 25);
   assert.ok(render(engine, 4800).every((each) => each === 0));
 });

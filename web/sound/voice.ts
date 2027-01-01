@@ -26,12 +26,6 @@ export function touchGain(force: number): number {
 }
 
 export class Voice {
-  /** Index of the channel this note goes to. */
-  track = 0;
-  /** The visit it's part of, so a change to the song can find it. A note played by hand has none. */
-  visit = "";
-  /** How many notes started before it. */
-  order = 0;
   patch: Patch | null = null;
   #loudness = 0;
   /** The sample it got to. */
@@ -43,6 +37,9 @@ export class Voice {
   #pitch = 60;
   #hz = 261.6;
   #force = 1;
+  /** How long it has been sounding, how long it was to be held, and how long until it lets go, in samples. */
+  #age = 0;
+  #held = 0;
   #gate = 0;
   #seed = 1;
   #ended = true;
@@ -62,7 +59,9 @@ export class Voice {
     this.#pitch = pitch;
     this.#hz = 440 * 2 ** ((pitch - 69) / 12);
     this.#force = force;
-    this.#gate = Math.max(1, Math.round(patch.rings ? this.#course(patch) : gate));
+    this.#age = 0;
+    this.#held = gate;
+    this.#gate = Math.max(1, this.#left);
     this.#memory.fill(0);
     this.#ended = false;
     // Nobody has heard it yet.
@@ -88,6 +87,24 @@ export class Voice {
   #course({ stages }: Patch): number {
     const last = stages.at(-1)!, life = last.kind === "level" ? stages[last.by] : undefined;
     return life?.kind === "envelope" && life.hold >= SILENT ? (life.rise + life.fall) * this.#rate : Infinity;
+  }
+
+  /** How much longer until it lets go. One that rings by itself doesn't mind how long it was to be held. */
+  get #left(): number {
+    const patch = this.patch!;
+    return Math.round((patch.rings ? this.#course(patch) : this.#held) - this.#age);
+  }
+
+  /** Hold on for this much longer. Once it's been let go, that can't be taken back. */
+  hold(gate: number): void {
+    this.#held = this.#age + gate;
+    if (this.#gate > 0) this.#gate = Math.max(0, this.#left);
+  }
+
+  /** Go on as another version of the same sound. */
+  retune(patch: Patch): void {
+    this.patch = patch;
+    if (this.#gate > 0) this.#gate = Math.max(0, this.#left);
   }
 
   /** Let go. The sound's own tail still plays out. */
@@ -136,6 +153,7 @@ export class Voice {
     this.#loudness = peak;
     this.last = this.out[count - 1]!;
     this.#gate -= count;
+    this.#age += count;
     if (this.#over(stages, stages.length - 1, count)) this.stop();
   }
 

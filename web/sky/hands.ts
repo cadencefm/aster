@@ -43,8 +43,9 @@ import { changeMaking } from "../song/making.ts";
 import { changeStrip, sendTo } from "../song/mixing.ts";
 import { drawTo, moveCorner, removeCorner, settle } from "../song/shape.ts";
 import { chordTones, pitch } from "../song/pitch.ts";
-import { byItself, chordAt, chordSteps, cycle, spots, type Strike, strikes } from "../song/play.ts";
+import { chordAt, chordSteps, cycle, spots, type Strike, strikes } from "../song/play.ts";
 import {
+  carried,
   choose,
   DIAL_TURN,
   handled,
@@ -981,14 +982,7 @@ export class Hands {
         const next = shift(kept, id, notes, { steps: later, up: row - start });
         book.attempt(next.song);
         look.held = { notes: next.notes, doing: leaving ? "leaving" : "moving" };
-        if (group) {
-          const { slice } = before;
-          look.chosen = {
-            ...before,
-            notes: next.notes,
-            slice: slice && { ...slice, from: (((slice.from + later) % steps) + steps) % steps },
-          };
-        }
+        if (group) look.chosen = carried(kept, thing, before, next, later);
         if (row !== heard && !leaving) this.#hearNote(thing, heard = row, strike.force, strike.alter);
       },
       end: () => {
@@ -1038,7 +1032,7 @@ export class Hands {
       end: () => {
         book.keep();
         const row = thing.kind === "beat" ? strike.piece : strike.degree;
-        if (this.#desk.player.playing) return;
+        if (this.#desk.player.state !== "stopped") return;
         this.#hearNote(thing, row, between(strike.force + louder, 0.05, 1), strike.alter);
       },
     };
@@ -1167,11 +1161,7 @@ export class Hands {
         book.attempt(moveVisit(kept, start, to));
       },
       end: () => {
-        if (!dragged) {
-          if (byItself(this.#desk.book.song, player.what).song || !player.playing) {
-            player.seek(all[start]!.start);
-          }
-        }
+        if (!dragged) player.seek(all[start]!.start);
         book.keep();
       },
       cancel: () => look.item = start,
@@ -1189,7 +1179,7 @@ export class Hands {
       move: (to) => book.attempt(held.set(turned(to), where(ring, to).out)),
       end: () => {
         book.keep();
-        if (!player.playing) sample(this.#desk, id);
+        if (player.state === "stopped") sample(this.#desk, id);
       },
     };
   }
@@ -1268,7 +1258,7 @@ export class Hands {
         })),
       end: () => {
         book.keep();
-        if (!player.playing) sample(this.#desk, thing.id);
+        if (player.state === "stopped") sample(this.#desk, thing.id);
       },
     };
   }

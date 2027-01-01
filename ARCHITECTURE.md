@@ -29,10 +29,12 @@ worked out from a song can be kept until there's a new one.
 - `web/sound/` turns a plan of notes into sound. It runs on the audio thread, where stopping to clear up
   memory can leave a gap in the sound, so anything that runs for every sample should reuse what it has. It
   doesn't everywhere yet, and a drive leaves the most behind. `player.ts` is the page's end of it, and the
-  only place that knows what's playing, where the song is and what to go back to. `engine.ts` runs each part
-  through its own effects and then its level, adds the parts up on the strip their instrument comes out on,
-  and sends strips on to returns and the main. `chain.ts` is what a part or a strip goes through, one after
-  another, and `drive.ts`, `compressor.ts` and `space.ts` are what can be in it.
+  only place that knows what's playing, where the song is and what to go back to. `output.ts` is the browser's
+  way out for sound, and knows whether any is coming out. `messages.ts` is everything the page and the audio
+  thread can say to each other. The page sends the notes to play and when, and only `engine.ts` knows which
+  are sounding. It runs each part through its own effects and then its level, adds the parts up on the strip
+  their instrument comes out on, and sends strips on to returns and the main. `chain.ts` is what a part or a
+  strip goes through, one after another, and `drive.ts`, `compressor.ts` and `space.ts` are what can be in it.
 - `web/sky/` draws the song and reads your hands. `layout.ts` owns where everything is, how you're looking at
   it and which ring you're at. `orbits.ts` works out every ring's place from the song, in shells: the core,
   its sections, what they play, what makes the sound, then the strips and returns it comes out on, `paths.ts`
@@ -94,8 +96,10 @@ at it, so look at `connect` in `file.ts`, and at `movable` in `shape.ts` if a sh
 
 1. `play.ts` reads the song and writes a plan: every note in time order, which part it's on, and what that
    part goes through.
-2. The page sends the plan to the audio thread. The engine carries on from where it was, so notes that are
-   already sounding aren't cut off.
+2. The page sends the plan to the audio thread. The engine carries on from where it was, and it alone knows
+   what's sounding. It looks for each of those notes in the new plan: the same pitch in the same visit, held
+   where you are now. If it's there, it ends where the plan says. If it isn't, it's let go and its tail rings
+   out, or it stops at once if you're trying a choice.
 3. A note starts a voice, which runs its sound's stages one after another: waves, noise, filters, and the
    envelopes that open and close them. There are 64. When they're all busy, the one you'd miss least makes
    room.

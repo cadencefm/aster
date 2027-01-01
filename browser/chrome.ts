@@ -139,8 +139,10 @@ export class Page {
     await this.send("Input.dispatchKeyEvent", { type: "keyUp", key, code, modifiers });
   }
 
-  async press(x: number, y: number) {
+  /** Press the mouse, and let go after this many milliseconds. A person takes about a hundred. */
+  async press(x: number, y: number, held = 0) {
     for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) {
+      if (held && type === "mouseReleased") await new Promise((done) => setTimeout(done, held));
       await this.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
     }
   }
@@ -162,10 +164,11 @@ export class Page {
   }
 
   /** Look at another tab, then come back. */
-  async leave() {
+  async leave(meanwhile = async () => {}) {
     const { targetId } = await this.send("Target.createTarget", { url: "about:blank" });
     await this.send("Target.activateTarget", { targetId });
     await this.until("!document.hasFocus()", "another tab to be in front");
+    await meanwhile();
     await this.send("Target.closeTarget", { targetId });
     await this.send("Page.bringToFront");
     await this.until("document.hasFocus()", "this tab to be in front again");

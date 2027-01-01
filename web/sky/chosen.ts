@@ -1,5 +1,6 @@
 // The notes or hits you've chosen in a ring, and the handles they show. The
 // hands and the painter both read this, so a handle is always where you see it.
+import type { Moved } from "../song/edit.ts";
 import { type Beat, type Follow, get, type Phrase, type Song, type Thing } from "../song/model.ts";
 import { cycle, type Strike, strikes } from "../song/play.ts";
 import { apart, between, on, outOf, outOfPiece, type Point, type Ring, type Span } from "./ring.ts";
@@ -68,6 +69,38 @@ export function knobOf(ring: Ring, head: Point, force: number): Point {
   return on({ ...head, r: dialSize(ring) }, (force - 0.5) * DIAL_TURN, 1);
 }
 
+/** The lead where you chose it. A melody over chords plays the same note once for each time round, at other pitches. */
+export function leading(song: Song, thing: Written, { lead }: Chosen): Strike | undefined {
+  if (!lead) return undefined;
+  const { steps } = source(song, thing),
+    all = strikes(song, thing.id).filter(({ note }) => note === lead.note);
+  // There are fewer times round once the melody is longer or its chords are shorter.
+  return all.find(({ at }) => Math.floor(at / steps) === lead.round) ?? all[0];
+}
+
+/** What you've chosen once its notes have moved or been played again, this many steps later. */
+export function carried(
+  song: Song,
+  thing: Written,
+  chosen: Chosen,
+  { song: next, notes }: Moved,
+  later: number,
+): Chosen {
+  const lead = leading(song, thing, chosen), { slice } = chosen;
+  const now = get(next, thing.id, thing.kind) as Written, steps = cycle(next, now);
+  const to = (at: number) => (((at + later) % steps) + steps) % steps;
+  return {
+    notes,
+    lead: lead
+      ? {
+        note: notes[chosen.notes.indexOf(lead.note)]!,
+        round: Math.floor(to(lead.at) / source(next, now).steps),
+      }
+      : null,
+    slice: slice && { ...slice, from: to(slice.from) },
+  };
+}
+
 /** The chosen strikes that show handles: all of them, or the lead when they'd run into each other. */
 export function handled(ring: Ring, song: Song, thing: Written, span: Span, chosen: Chosen): Strike[] {
   if (!chosen.notes.length) return [];
@@ -77,6 +110,6 @@ export function handled(ring: Ring, song: Song, thing: Written, span: Span, chos
   const fits = all.length <= 48 &&
     heads.every((a, i) => heads.every((b, j) => i >= j || apart(a, b) >= room));
   if (fits) return all;
-  const { steps } = source(song, thing), { lead } = chosen;
-  return all.filter((strike) => strike.note === lead?.note && Math.floor(strike.at / steps) === lead.round);
+  const lead = leading(song, thing, chosen);
+  return lead ? [lead] : [];
 }

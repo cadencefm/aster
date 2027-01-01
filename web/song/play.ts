@@ -1,6 +1,6 @@
 // What a thing sounds like, and where in it the music is. The rings, the meters
 // and the sound engine all read the same strikes.
-import { dialOf } from "./shape.ts";
+import { dialOf, levelAt } from "./shape.ts";
 import {
   type Chords,
   type Effect,
@@ -201,7 +201,10 @@ export function passages(song: Song, section: Section, part: Part): Passage[] {
 
 const rows = once((_: Song) => new Map<Part["stretches"], Map<string, readonly Strike[]>>());
 
-/** A part's strikes across its whole section, on the steps they're written. What it plays starts over with each stretch. */
+/**
+ * A part's strikes across its whole section, on the steps they're written. What it plays starts over with each
+ * stretch, and is let go where that ends.
+ */
 export function partStrikes(song: Song, section: Section, part: Part): readonly Strike[] {
   let known = rows(song).get(part.stretches);
   if (!known) rows(song).set(part.stretches, known = new Map());
@@ -212,8 +215,10 @@ export function partStrikes(song: Song, section: Section, part: Part): readonly 
     if (!plays) continue;
     for (let start = from; start < to; start += cycle(song, plays)) {
       for (const strike of strikes(song, plays.id)) {
-        if (start + strike.at >= to) break;
-        all.push({ ...strike, at: start + strike.at, pitch: strike.pitch + 12 * part.octave });
+        const at = start + strike.at;
+        if (at >= to) break;
+        const length = Math.min(strike.length, to - at);
+        all.push({ ...strike, at, length, pitch: strike.pitch + 12 * part.octave });
       }
     }
   }
@@ -277,6 +282,20 @@ export interface Ride {
 }
 function ride(shape: Shape, from: number, to: number): Ride {
   return { from, to, shape, moves: shape.moves.map((move) => ({ dial: dialOf(move), by: move.by })) };
+}
+
+/**
+ * How far shapes have moved each thing from where it rests at a step, by the names of what they move. What
+ * moves the same thing adds up. Anything that asks often can have the answer put in a map it already has.
+ */
+export function liftsAt(rides: readonly Ride[], step: number, into = new Map<string, number>()) {
+  into.clear();
+  for (const { from, to, shape, moves } of rides) {
+    if (step < from || step >= to) continue;
+    const height = levelAt(shape, (step - from) % shape.steps);
+    for (const { dial, by } of moves) into.set(dial, (into.get(dial) ?? 0) + by * height);
+  }
+  return into;
 }
 
 export interface Ear {
@@ -587,25 +606,6 @@ export function plan(song: Song, playing: Playing): Plan {
     compressors: compressors.map(({ id }) => id),
     ears,
   };
-}
-
-/** The visits of a plan's tracks that play something else in the next one, or aren't in it. */
-export function replayed(before: Plan, after: Plan): string[] {
-  if (before === after) return [];
-  const played = ({ tracks, cues }: Plan) => {
-    const each = tracks.map(({ visits }) => visits.map((): number[] => []));
-    for (const { at, length, pitch, piece, track, visit } of cues) {
-      each[track]![visit]!.push(at, length, pitch, piece);
-    }
-    return new Map(
-      tracks.flatMap(({ visits }, i) => visits.map((visit, j) => [visit, each[i]![j]!] as const)),
-    );
-  };
-  const next = played(after);
-  return [...played(before)].filter(([key, notes]) => {
-    const now = next.get(key);
-    return now?.length !== notes.length || notes.some((value, i) => value !== now[i]);
-  }).map(([key]) => key);
 }
 
 export interface Spot {

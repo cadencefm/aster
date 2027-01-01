@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { kits } from "../web/sound/engine.ts";
+import { kits } from "../web/song/patch.ts";
 import {
   addBeat,
   addChord,
