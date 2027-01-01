@@ -19,6 +19,12 @@ every repeat of the note lights up, because you wrote it once.
 | Add a run of drum hits                     | Press an empty step and drag round                                   |
 | Make a note or hit louder without choosing | Scroll over it                                                       |
 
+## Give it a name
+
+Every ring has a name at the bottom when you're at it. Press it, or press **R**, and type another. From the
+whole sky, **R** names the song, and so does the top of its menu. **Enter** keeps what you typed and **Esc**
+puts the old name back.
+
 ## Make it swing
 
 The core has a **Swing** dial that brings every second step of the song in late. You see it as well as hear

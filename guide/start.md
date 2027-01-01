@@ -37,7 +37,8 @@ Leave some gaps. They'll matter in a moment.
 ## Where to go from here
 
 Press **Q** until you see the whole sky. That's your song: the core in the middle, your section, what it
-plays, and the sounds and effects it goes out through. Press any ring to go to it.
+plays, and the sounds and effects it goes out through. Press **R** to give it a name, or press any ring to go
+to it.
 
 - Press **D** in the section for **Then a new section**, and [take the song somewhere else](song.md).
 - Add a beat. In an empty part of the sky, press and pick **Beat**.

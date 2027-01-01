@@ -59,6 +59,7 @@
       <button type="button" data-way="right"><kbd>D</kbd><span></span></button>
     </nav>
     <div id="files" popover>
+      <label>Song name<input id="song-name" spellcheck="false" autocomplete="off"></label>
       <button type="button" id="new" popovertarget="files">New song</button>
       <button type="button" id="first" popovertarget="files">Open First light</button>
       <button type="button" id="open" popovertarget="files">Open a file…</button>
@@ -73,7 +74,13 @@
       <div id="holding">
         <div class="who">
           <span id="kind"></span>
-          <input id="name" aria-label="Name" maxlength="40" spellcheck="false">
+          <label class="named">
+            <kbd>R</kbd>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M5 19l1-4L16.5 4.5l3 3L9 18zM14 7l3 3" />
+            </svg>
+            <input id="name" aria-label="Name" spellcheck="false" autocomplete="off">
+          </label>
           <span id="reach" aria-live="polite"></span>
         </div>
         <div class="does">
