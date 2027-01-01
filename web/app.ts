@@ -187,7 +187,9 @@ class App implements Desk {
   #chooseAll(): void {
     const { look, layout } = this, { song } = this.book;
     const thing = look.near ? find(song, look.near) : undefined;
-    if (isWritten(thing) && layout.within(thing.id)) look.chosen = choose(song, thing, strikes(song, thing));
+    if (isWritten(thing) && layout.within(thing.id)) {
+      look.chosen = choose(song, thing, strikes(song, thing.id));
+    }
     this.refresh();
   }
 
@@ -964,7 +966,7 @@ class App implements Desk {
         on: picked.every((index) => (notes[index]?.alter ?? 0) === by),
         act: () => {
           this.keep((song) => alter(song, id, picked, by));
-          const first = strikes(this.book.song, thing).find((strike) => strike.note === picked[0]);
+          const first = strikes(this.book.song, thing.id).find((strike) => strike.note === picked[0]);
           if (first && !this.player.playing) this.hear(thing.id, [first.pitch], first.force);
         },
       });

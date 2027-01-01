@@ -888,7 +888,7 @@ export class Painter {
         if (alpha > 0.02) this.#pen.circle(ring, outOf(span, degree) * ring.r, sheer(hex, alpha));
       }
     }
-    const notes = strikes(song, thing);
+    const notes = strikes(song, thing.id);
     this.#contour(ring, notes, steps, span, hex, open);
     this.#choosing(frame, ring, thing, steps, hex, open);
     const mark = this.#marks(frame, ring, thing, span, open);
@@ -1182,7 +1182,7 @@ export class Painter {
     });
     if (open > 0.4) this.#pen.rows(ring, drums, sheer("#dfe4f6", open * 0.7));
     this.#choosing(frame, ring, thing, thing.steps, hex, open);
-    const span = spanOf(song, thing), hits = strikes(song, thing);
+    const span = spanOf(song, thing), hits = strikes(song, thing.id);
     const mark = this.#marks(frame, ring, thing, span, open);
     for (const hit of hits) {
       const at = on(ring, hit.at / thing.steps, outOfPiece(drums.length, hit.piece));

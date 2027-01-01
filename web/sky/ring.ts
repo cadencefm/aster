@@ -70,7 +70,7 @@ export interface Span {
 export function spanOf(song: Song, thing: Thing): Span {
   if (thing.kind === "chords") return { low: -3, high: 5 };
   if (thing.kind !== "phrase" && thing.kind !== "follow") return { low: 0, high: 1 };
-  const degrees = strikes(song, thing).map((each) => each.degree);
+  const degrees = strikes(song, thing.id).map((each) => each.degree);
   let low = -2, high = 9;
   if (thing.kind === "follow" && thing.how === "move") {
     const roots = get(song, thing.chords, "chords").chords.map((chord) => chord.root);
