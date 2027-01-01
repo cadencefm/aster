@@ -13,9 +13,12 @@ export class Wav {
   /** How many samples are in those, and how much silence there has been since. It's only kept if it ends. */
   #length = 0;
   #silence = 0;
+  /** A second of nothing. */
+  readonly #still: Blob;
 
   constructor(rate: number) {
     this.#rate = rate;
+    this.#still = new Blob([new Uint8Array(rate * FRAME)]);
   }
 
   /** Say so now if this many more samples are too many. */
@@ -47,9 +50,11 @@ export class Wav {
     this.#silence += left.length - heard;
   }
 
-  /** Keep this much of the silence there has been. */
+  /** Keep this much of the silence there has been. However long it is, it's the same second again and again. */
   #rest(samples: number): void {
-    this.#parts.push(new Blob([new Uint8Array(samples * FRAME)]));
+    for (let left = samples; left > 0; left -= this.#rate) {
+      this.#parts.push(left < this.#rate ? this.#still.slice(0, left * FRAME) : this.#still);
+    }
     this.#length += samples;
     this.#silence -= samples;
   }
