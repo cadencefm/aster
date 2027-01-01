@@ -231,7 +231,10 @@ export class Engine {
   /** Each comes before any it sends to. Those the plan no longer has come first, until they've rung out. */
   #buses: Bus[] = [];
   #loop = true;
+  /** The next note to start. */
   #cursor = 0;
+  /** Every note before this step has had its turn. It's half a sample past the last one that started. */
+  #done = 0;
   /** How many notes there have been. */
   #started = 0;
   /** How far each thing a shape moves is from where it rests. */
@@ -309,8 +312,7 @@ export class Engine {
     else if (command.cut) this.#cut(command.cut);
     if (command.play !== undefined) {
       this.#letGo();
-      this.position = this.#plan.steps > 0 ? command.play % this.#plan.steps : 0;
-      this.#cursor = this.#find(this.position);
+      this.#go(this.#plan.steps > 0 ? command.play % this.#plan.steps : 0);
       this.playing = true;
     }
     if (command.touch) {
@@ -374,8 +376,14 @@ export class Engine {
       if (!wanted.has(voice.visit)) voice.release();
     }
     this.#plan = plan;
-    if (plan.steps > 0) this.position %= plan.steps;
-    this.#cursor = this.#find(this.position);
+    // In a shorter song the place comes round, and so does what has had its turn. Less than a sample past the
+    // end is only rounding, and it's about to end or start over.
+    if (plan.steps > 0 && this.position - plan.steps >= 1 / this.#around.step) {
+      const turns = Math.floor(this.position / plan.steps) * plan.steps;
+      this.position -= turns;
+      this.#done -= turns;
+    }
+    this.#cursor = this.#next();
   }
 
   /**
@@ -426,8 +434,15 @@ export class Engine {
     return buses;
   }
 
-  #find(step: number): number {
-    const at = this.#plan.cues.findIndex((cue) => cue.at >= step - 1e-9);
+  /** Move to a step, with everything from there on still to come. */
+  #go(step: number): void {
+    this.position = step;
+    this.#done = step - 1e-9;
+    this.#cursor = this.#next();
+  }
+  /** The first note that hasn't had its turn. */
+  #next(): number {
+    const at = this.#plan.cues.findIndex((cue) => cue.at >= this.#done);
     return at < 0 ? this.#plan.cues.length : at;
   }
 
@@ -465,7 +480,7 @@ export class Engine {
   #start(patch: Patch, pitch: number, force: number, gate: number, track = 0, visit = ""): void {
     let voice = this.#voices.find((each) => !each.active);
     if (!voice) {
-      voice = this.#voices.reduce((quietest, each) => each.loudness < quietest.loudness ? each : quietest);
+      voice = this.#voices.reduce((least, each) => each.worth < least.worth ? each : least);
       this.#end(voice);
     }
     voice.start(patch, pitch, force, gate);
@@ -497,7 +512,8 @@ export class Engine {
       this.position = Math.max(0, this.position - steps);
       this.#cursor = 0;
     }
-    while (this.#cursor < cues.length && cues[this.#cursor]!.at < this.position + perSample / 2) {
+    this.#done = this.position + perSample / 2;
+    while (this.#cursor < cues.length && cues[this.#cursor]!.at < this.#done) {
       const cue = cues[this.#cursor++]!;
       const { sound, visits } = tracks[cue.track]!, patch = this.#kits[sound]?.[cue.piece];
       if (!patch) continue;

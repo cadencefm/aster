@@ -149,6 +149,7 @@ export class Painter {
   readonly #pen: Pen;
   #width = 0;
   #height = 0;
+  #density = 1;
 
   constructor(canvas: HTMLCanvasElement) {
     this.#c = canvas.getContext("2d")!;
@@ -158,17 +159,28 @@ export class Painter {
   resize(width: number, height: number, density: number): void {
     this.#width = width;
     this.#height = height;
+    this.#density = density;
     const { canvas } = this.#c;
     canvas.width = Math.round(width * density);
     canvas.height = Math.round(height * density);
-    this.#c.setTransform(density, 0, 0, density, 0, 0);
-    this.#c.lineCap = "round";
-    this.#c.lineJoin = "round";
+  }
+
+  /** Start with nothing drawn and nothing waiting to be, even if the last frame failed half way. */
+  #clean(): void {
+    const c = this.#c;
+    c.reset();
+    // Safari leaves parts of the last frame on the screen unless it's told to clear them too.
+    c.clearRect(0, 0, c.canvas.width, c.canvas.height);
+    c.scale(this.#density, this.#density);
+    c.lineCap = "round";
+    c.lineJoin = "round";
+    this.#threads.clear();
+    this.#pours.length = this.#turns.length = 0;
   }
 
   draw(frame: Frame): void {
     const { song, look, layout } = frame;
-    this.#c.clearRect(0, 0, this.#width, this.#height);
+    this.#clean();
     const lines = wires(song);
     // A crowded sky softens its wires a little, so the ones you point at or hear stand out.
     const rest = Math.max(0.52, Math.min(0.66, 20 / lines.length)) * (look.hover && !look.near ? 0.8 : 1);
@@ -180,17 +192,15 @@ export class Painter {
     this.#visitWires(frame, rest);
     this.#weave();
     this.#beads(frame);
-    const last = look.carried?.id ?? look.near;
+    const last = look.carried?.id ?? look.near, top = last === null ? undefined : find(song, last);
     const light = (thing: Thing) => layout.ring(thing.id)?.light ?? 0;
     // What's faint goes behind what's gathered around the ring you're at.
-    for (const thing of song.things.toSorted((a, b) => light(a) - light(b))) {
-      if (thing.id !== last) this.#thing(frame, thing);
-    }
-    this.#names(frame);
-    const top = last && find(song, last);
+    const others = song.things.filter((thing) => thing !== top).sort((a, b) => light(a) - light(b));
+    for (const thing of others) this.#thing(frame, thing);
+    this.#names(frame, top ? [top, ...others] : others);
     if (top) {
       const trying = look.offer?.choices[look.offer.aim ?? -1];
-      const item = trying?.shows === last ? trying.item : undefined;
+      const item = trying?.shows === top.id ? trying.item : undefined;
       this.#thing(item === undefined ? frame : { ...frame, look: { ...look, item } }, top);
     }
     this.#offered(frame);
@@ -625,15 +635,18 @@ export class Painter {
     if (ring) this.#ring(frame, thing, ring);
   }
 
+  /** Whether any of a ring, or what's just around it, is in the window. */
+  #inView({ x, y, r }: Ring): boolean {
+    const over = r * 1.7 + 30;
+    return x >= -over && x <= this.#width + over && y >= -over && y <= this.#height + over;
+  }
+
   /** `offered` is a ring you could have but don't yet. */
   #ring(frame: Frame, thing: Thing, ring: Shown, offered = false) {
+    if (!this.#inView(ring)) return;
     const { song, look, moment } = frame;
-    const { r } = ring, over = r * 1.7 + 30;
-    if (ring.x < -over || ring.x > this.#width + over || ring.y < -over || ring.y > this.#height + over) {
-      return;
-    }
     const c = this.#c;
-    const open = detail(r);
+    const open = detail(ring.r);
     const hex = colour(song, thing);
     const head = moment.playing ? moment.heads.get(thing.id) : undefined;
     c.save();
@@ -672,10 +685,6 @@ export class Painter {
         break;
       default:
         drawVoicing({ pen: this.#pen, song, look, moment, ring, hex, open }, thing);
-    }
-    const size = isMaterial(thing) || thing.kind === "section" ? 13 : 11.5;
-    if (open < 0.6 && !offered && (ring.r > 7 || look.hover === thing.id)) {
-      this.#named.push({ thing, ring, size, light: ring.light * (1 - open / 0.6) });
     }
     c.restore();
   }
@@ -759,28 +768,25 @@ export class Painter {
     }
   }
 
-  readonly #named: { thing: Thing; ring: Ring; size: number; light: number }[] = [];
-
   /**
    * Names go over everything but rings. A section's sits towards the song and
    * everything else's away from it, and a name moves along that line until it's
    * clear of the ones before it. It's always nearest its own ring, so it never
    * looks like another one's name.
    */
-  #names({ song, look, layout }: Frame) {
+  #names({ song, look, layout }: Frame, things: readonly Thing[]) {
     const c = this.#c, middle = layout.orbits!.middle, inward = song.visits.length > 0;
     const taken: { x: number; y: number; wide: number }[] = [];
     const core = layout.ring(CORE);
     if (core) taken.push({ x: core.x, y: core.y + core.r + 17, wide: 32 });
     // What you're pointing at always gets its name, and the others make way.
-    const pointed = (each: { thing: Thing }) => Number(each.thing.id === look.hover);
+    const pointed = (thing: Thing) => Number(thing.id === look.hover);
     // What a ring keeps comes out on its far side, so its own name slides round underneath while that's still faint.
     const crowded = new Map<Id, number>();
     for (const { id } of song.things) {
       const keeper = layout.keeper(id), out = layout.ring(id)?.out ?? 0;
       if (keeper !== undefined) crowded.set(keeper, Math.max(crowded.get(keeper) ?? 0, out));
     }
-    this.#named.sort((a, b) => pointed(b) - pointed(a));
     // Everything in the open sky that you can see, however small.
     const rings = song.things.flatMap(({ id }) => {
       const ring = layout.keeper(id) === undefined ? layout.ring(id) : undefined;
@@ -790,7 +796,13 @@ export class Painter {
     c.textAlign = "center";
     c.textBaseline = "middle";
     c.lineWidth = 5;
-    for (const { thing, ring, size, light } of this.#named) {
+    for (const thing of things.toSorted((a, b) => pointed(b) - pointed(a))) {
+      const ring = layout.ring(thing.id);
+      if (!ring || !this.#inView(ring) || ring.r <= 7 && !pointed(thing)) continue;
+      // Close enough to read, a ring says its name inside.
+      const light = ring.light * (1 - detail(ring.r) / 0.6);
+      if (light <= 0) continue;
+      const size = isMaterial(thing) || thing.kind === "section" ? 13 : 11.5;
       c.font = `500 ${size}px ${DISPLAY}`;
       const wide = Math.min(150, c.measureText(thing.name).width), far = apart(ring, middle);
       const way = far < 1 ? 0 : (thing.kind === "section" && inward ? -1 : 1) / far;
@@ -843,7 +855,6 @@ export class Painter {
       this.#pen.text(thing.name, at, sheer(INK, 0.86), size, 500, DISPLAY, 150);
     }
     c.restore();
-    this.#named.length = 0;
   }
 
   #clock(ring: Ring, steps: number, hex: string, open: number, numbered = true) {
@@ -888,7 +899,7 @@ export class Painter {
         if (alpha > 0.02) this.#pen.circle(ring, outOf(span, degree) * ring.r, sheer(hex, alpha));
       }
     }
-    const notes = strikes(song, thing);
+    const notes = strikes(song, thing.id);
     this.#contour(ring, notes, steps, span, hex, open);
     this.#choosing(frame, ring, thing, steps, hex, open);
     const mark = this.#marks(frame, ring, thing, span, open);
@@ -1182,7 +1193,7 @@ export class Painter {
     });
     if (open > 0.4) this.#pen.rows(ring, drums, sheer("#dfe4f6", open * 0.7));
     this.#choosing(frame, ring, thing, thing.steps, hex, open);
-    const span = spanOf(song, thing), hits = strikes(song, thing);
+    const span = spanOf(song, thing), hits = strikes(song, thing.id);
     const mark = this.#marks(frame, ring, thing, span, open);
     for (const hit of hits) {
       const at = on(ring, hit.at / thing.steps, outOfPiece(drums.length, hit.piece));

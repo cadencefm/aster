@@ -34,7 +34,10 @@ sounds in this sky. Read it before adding either, and add what you learn.
   length of note and size of ring you had in mind.
 - When you split one thing into several, or share one between several, ask what else it was carrying. An
   effect remembers what it has heard, so each copy of one starts from nothing.
-- See a new test fail before you trust it. Break what it guards, watch it fail, then put it back.
+- See a new test fail before you trust it, and read why it failed. Break what it guards, watch it fail, then
+  put it back. A mistake in the test looks just like the one you're hunting until you read it.
+- Music doesn't wait for a good moment. Make your change just as a note starts, as the song comes round and as
+  it ends, because that's where things go missing. Trying it somewhere in the middle proves very little.
 - Measure before you pick a limit, somewhere as slow as it has to work. A guess that's fine on your computer
   can fail on someone else's.
 - Git is for history. Name code and tests for what they do in Aster, not for the fix, step, issue or review
@@ -51,6 +54,8 @@ sounds in this sky. Read it before adding either, and add what you learn.
 
 - Run `deno task check`, and `deno task browser` when you change the page, the sound or the build.
 - Try it in the browser while a song plays, at a small size too. Then try undoing it.
+- Browsers disagree most about drawing, sound and touch. If you changed how one of those works, look at it in
+  Safari as well, because the checks only open Chrome.
 - Ask what a musician would. Does what I see match what I hear? If I closed this song and opened it again,
   would it sound the same? Can I get back to where I was?
 - Have someone who didn't write it read all of it once, and try to break it. They pick the change someone is
