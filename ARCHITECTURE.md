@@ -103,7 +103,8 @@ at it, so look at `connect` in `file.ts`, and at `movable` in `shape.ts` if a sh
 2. The page sends the plan to the audio thread. The engine carries on from where it was, so notes that are
    already sounding aren't cut off.
 3. A note starts a voice, which runs its sound's stages one after another: waves, noise, filters, and the
-   envelopes that open and close them.
+   envelopes that open and close them. There are 64. When they're all busy, the one you'd miss least makes
+   room.
 4. Voices on the same part add up and go through the part's effects. Parts add up on the strip their
    instrument comes out on. Strips go on to the returns they send to, and to the main.
 5. Sixty times a second at most, the engine says where it is and how loud each strip has been. The lights and
