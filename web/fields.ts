@@ -56,10 +56,12 @@ export class Fields {
 
   /** Show what the song says now, and the name of where you are. */
   show(song: Song, near: Id | null): void {
-    if (near && document.activeElement !== by("name")) this.#naming = near;
     for (const [id, { says }] of Object.entries(this.#fields)) {
-      const field = by<HTMLInputElement | HTMLSelectElement>(id), value = says(song);
-      if (document.activeElement !== field && field.value !== value) field.value = value;
+      const field = by<HTMLInputElement | HTMLSelectElement>(id);
+      if (document.activeElement === field) continue;
+      if (id === "name" && near) this.#naming = near;
+      const value = says(song);
+      if (field.value !== value) field.value = value;
     }
   }
 

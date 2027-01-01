@@ -442,6 +442,16 @@ Deno.test("R names the ring you're at, and then the keys are for the sky again",
       "the sky to have the keys",
     );
     assert.equal(await page.ask(`${field}.value.includes("a") && ${field}.value !== "Melody"`), false);
+
+    // Moving the view until you're somewhere else is another way to finish.
+    await page.key("r");
+    await type("Low");
+    const { x, y } = await page.middle("#sky"), far = "document.querySelector('#holding').hidden";
+    for (let i = 0; i < 60 && !(await page.ask(far)); i++) {
+      await page.send("Input.dispatchMouseEvent", { type: "mouseWheel", x, y, deltaX: -60, deltaY: 0 });
+      await page.ask("new Promise(requestAnimationFrame).then(() => 0)");
+    }
+    await page.until(`${far} && ${tunes}.split(",").includes("Low")`, "the name to be kept");
   });
 });
 
@@ -525,14 +535,17 @@ Deno.test("pressing another song while you're typing this one's name keeps the n
 Deno.test("a long name for a song leaves room for everything beside it", async () => {
   await visit(async (page) => {
     await page.key("r");
-    for (const letter of "Driving home through the rain at night") await page.key(letter);
+    const long = "Driving home through the rain at night";
+    for (const letter of long) await page.key(letter);
     await page.key("Enter");
-    for (const width of [1280, 700, 390]) {
+    await page.until(`document.querySelector("#title").textContent === "${long}"`, "the new name");
+    for (const width of [1280, 800, 700, 390]) {
       await page.size(width, 800);
-      const [menu, play, line] = await page.ask(`(() => {
+      const [menu, play, line, title] = await page.ask(`(() => {
         const at = (what) => document.querySelector(what).getBoundingClientRect();
-        return [at("#menu").right, at("#play").left, at("#title").height];
+        return [at("#menu").right, at("#play").left, at("#title").height, at("#title").width];
       })()`);
+      assert.ok(title > 90, `there's room for ${title} of it, ${width} wide`);
       assert.ok(menu <= play, `it ends at ${menu}, and Play begins at ${play}, ${width} wide`);
       assert.ok(line < 40, `it's ${line} tall, ${width} wide`);
     }
