@@ -645,6 +645,26 @@ footer > * {
     gap: 7px;
   }
 }
+/* Where there's no height for two rows of visits, there's one, and you slide along it. Margins at its ends put a
+   short one in the middle, because centring a long one would cut off the first. */
+@media (max-width: 920px), (max-height: 620px) {
+  #chips {
+    flex-wrap: nowrap;
+    justify-content: start;
+    gap: 5px;
+    max-width: 100%;
+  }
+  #chips button {
+    flex-shrink: 0;
+    padding-inline: 11px;
+  }
+  #chips button:first-child {
+    margin-left: auto;
+  }
+  #chips button:last-child {
+    margin-right: auto;
+  }
+}
 /* Where there isn't room for the corners, the dials are in a row. */
 @media (max-width: 780px), (max-height: 520px) and (min-width: 560px) and (max-width: 1000px) {
   #compass {
@@ -675,23 +695,6 @@ footer > * {
   }
   #tools > * {
     pointer-events: auto;
-  }
-  /* One row, and your finger moves it along. Only the ends can be in the middle, or the first would be cut off. */
-  #chips {
-    flex-wrap: nowrap;
-    justify-content: start;
-    gap: 5px;
-    max-width: 100%;
-  }
-  #chips button {
-    flex-shrink: 0;
-    padding-inline: 11px;
-  }
-  #chips button:first-child {
-    margin-left: auto;
-  }
-  #chips button:last-child {
-    margin-right: auto;
   }
   #dials {
     --face: 54px;

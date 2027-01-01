@@ -1398,7 +1398,7 @@ Deno.test("in a small window, nothing you can press is on the ring you're at or 
   });
 });
 
-Deno.test("however often a section is heard, the time you've chosen is in sight, and on a phone they're in one row", async () => {
+Deno.test("however often a section is heard, the time you've chosen is in sight, and in a short window they're in one row", async () => {
   let made = firstLight();
   const { id } = made.things.find(({ name }) => name === "Dawn")!;
   for (let i = spotsOf(made, id).length; i < 60; i++) made = playAgain(made, id, 1);
@@ -1407,7 +1407,7 @@ Deno.test("however often a section is heard, the time you've chosen is in sight,
     await opening(page, write(made), "Often");
     await settle(page);
     await toSection(page);
-    for (const [width, height] of [[1280, 720], [390, 664], [750, 340]] as const) {
+    for (const [width, height] of [[1280, 720], [1440, 500], [390, 664], [750, 340]] as const) {
       await page.size(width, height);
       await settle(page);
       for (const which of [59, 0, 30]) {
@@ -1422,7 +1422,7 @@ Deno.test("however often a section is heard, the time you've chosen is in sight,
         })()`);
         assert.equal(lit, which + 1);
         assert.ok(seen, `${which + 1} at ${width} by ${height}`);
-        assert.equal(rows === 1, width < 1000);
+        assert.equal(rows === 1, height < 700);
       }
     }
   });
