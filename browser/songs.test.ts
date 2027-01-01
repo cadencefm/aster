@@ -39,16 +39,6 @@ Deno.test("a new song leaves the last one in the menu, and you can go back to it
   });
 });
 
-/** Keep what the page saves to files, where a test can read it. */
-const filing = `(() => {
-  const make = URL.createObjectURL;
-  window.filed = [];
-  URL.createObjectURL = (blob) => {
-    blob.text().then((text) => filed.push(text));
-    return make.call(URL, blob);
-  };
-})()`;
-
 /** Whether the browser would ask before it closed the page. */
 const asks = "!dispatchEvent(new Event('beforeunload', { cancelable: true }))";
 
@@ -61,7 +51,6 @@ Deno.test("a song there's no room for says so until it's kept or in a file", asy
         field.value = "${to}";
         field.dispatchEvent(new Event("change"));
       })()`);
-    await page.ask(filing);
     await page.ask(full);
     await page.key("w");
     await page.until(`${song}?.things.length > 0`, "a melody");
@@ -78,8 +67,7 @@ Deno.test("a song there's no room for says so until it's kept or in a file", asy
     );
     // What passes is under what stays, and doesn't cover it.
     await press("#unkept button");
-    await page.until("filed.length", "a file");
-    assert.equal(await page.ask("JSON.parse(filed[0]).tempo"), 111);
+    assert.equal(JSON.parse(await page.saved("New song.aster.json")).tempo, 111);
     assert.deepEqual(await page.ask(`[${notice}.hidden, ${asks}]`), [true, false]);
 
     // It's only as safe as the file until you change it again.
@@ -111,15 +99,13 @@ const listed = "[...document.querySelectorAll('#songs span')].map((each) => each
 Deno.test("a song Aster can't open can still be saved to a file", async () => {
   await visit(async (page) => {
     const press = pressing(page), text = '{ "format": "aster", "version": 9000, "name": "From later" }';
-    await page.ask(filing);
     await page.key("w");
     await page.until(`${song}?.things.length > 0`, "a melody");
     await page.ask(`localStorage.setItem("aster:song:later", ${JSON.stringify(text)})`);
     await press("#menu");
     await page.until(`${listed} === "New song,From later"`, "both songs");
     await press("#songs button:last-child");
-    await page.until("filed.length", "a file");
-    assert.equal(await page.ask("filed[0]"), text);
+    assert.equal(await page.saved("From later.aster.json"), text);
     assert.match(await page.ask("document.querySelector('#message').textContent"), /newer Aster/);
     assert.equal(await page.ask("document.querySelector('#title').textContent"), "New song");
   });
@@ -128,7 +114,6 @@ Deno.test("a song Aster can't open can still be saved to a file", async () => {
 Deno.test("saving while you're trying a choice saves your song, without the choice", async () => {
   await visit(async (page) => {
     const press = pressing(page), asked = "document.querySelector('#reach').textContent";
-    await page.ask(filing);
     await page.key("a");
     await page.until(`${song}?.things.length > 0`, "some chords");
     await settle(page);
@@ -139,8 +124,7 @@ Deno.test("saving while you're trying a choice saves your song, without the choi
     await page.until(`${asked} !== ${JSON.stringify(asking)}`, "one of them to try");
     await press("#menu");
     await press("#save");
-    await page.until("filed.length", "a file");
-    assert.deepEqual(JSON.parse(await page.ask("filed[0]")), await page.ask(song));
+    assert.deepEqual(JSON.parse(await page.saved("New song.aster.json")), await page.ask(song));
   });
 });
 
@@ -199,13 +183,13 @@ Deno.test("in a browser that won't keep songs, you can still make one and save i
       }`,
     });
     await page.reload();
-    await page.ask(filing);
     await page.key("w");
     const notice = "document.querySelector('#unkept')";
     await page.until(`!${notice}.hidden && ${asks}`, "a warning");
     assert.match(await page.ask(`${notice}.textContent`), /This browser won't keep it/);
     await pressing(page)("#unkept button");
-    await page.until(`filed.length && ${notice}.hidden && !${asks}`, "a file");
+    assert.ok(JSON.parse(await page.saved("New song.aster.json")).things.length);
+    await page.until(`${notice}.hidden && !${asks}`, "the warning to go");
   });
 });
 
