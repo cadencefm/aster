@@ -17,6 +17,10 @@
     <canvas id="night" aria-hidden="true"></canvas>
     <canvas id="sky" tabindex="0" aria-label="The song, as rings you can open"></canvas>
 
+    <!-- The part of the window that's left for the sky, when you're at a ring and when you aren't. -->
+    <div id="room"></div>
+    <div id="whole"></div>
+
     <header>
       <button type="button" id="menu" popovertarget="files">
         <img src="./aster.svg" alt="" width="24" height="24"><span id="title">New song</span>
@@ -52,12 +56,6 @@
       <button type="button" id="example">or open a small song</button>
     </div>
 
-    <nav id="compass" aria-label="What next">
-      <button type="button" data-way="up"><kbd>W</kbd><span></span></button>
-      <button type="button" data-way="left"><kbd>A</kbd><span></span></button>
-      <button type="button" data-way="down"><kbd>S</kbd><span></span></button>
-      <button type="button" data-way="right"><kbd>D</kbd><span></span></button>
-    </nav>
     <div id="files" popover>
       <label>Song name<input id="song-name" spellcheck="false" autocomplete="off"></label>
       <button type="button" id="new" popovertarget="files">New song</button>
@@ -69,11 +67,19 @@
     </div>
 
     <footer>
-      <div id="dials" role="group" aria-label="Dials"></div>
-      <div id="chips"></div>
+      <nav id="compass" aria-label="What next">
+        <button type="button" data-way="up"><kbd>W</kbd><span></span></button>
+        <button type="button" data-way="left"><kbd>A</kbd><span></span></button>
+        <button type="button" data-way="down"><kbd>S</kbd><span></span></button>
+        <button type="button" data-way="right"><kbd>D</kbd><span></span></button>
+      </nav>
+      <div id="tools">
+        <div id="dials" role="group" aria-label="Dials"></div>
+        <div id="chips"></div>
+      </div>
       <div id="holding">
-        <div class="who">
-          <span id="kind"></span>
+        <div id="who">
+          <div id="about"><span id="kind"></span><span id="reach" aria-live="polite"></span></div>
           <label class="named">
             <kbd>R</kbd>
             <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -81,7 +87,6 @@
             </svg>
             <input id="name" aria-label="Name" spellcheck="false" autocomplete="off">
           </label>
-          <span id="reach" aria-live="polite"></span>
         </div>
         <div class="does">
           <button type="button" id="fit" data-does="fit" hidden><kbd>E</kbd><span>Fit</span></button>

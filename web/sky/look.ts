@@ -20,7 +20,7 @@ import type { Spot } from "../song/visits.ts";
 import type { Loud, Pressed, Sounding } from "../sound/messages.ts";
 import { type Chosen, nothing, stillChosen } from "./chosen.ts";
 import type { Way } from "./fan.ts";
-import type { Point, Slot, Span } from "./ring.ts";
+import { type Point, type Slot, type Span, spanOf } from "./ring.ts";
 
 /** Choices open beside the ring you're at. */
 export interface Offer {
@@ -58,7 +58,12 @@ export interface Look {
   sweep: { from: number; to: number; inner: number; outer: number } | null;
   /** Where on the rim you're pointing, in turns. */
   rim: number | null;
-  /** The pitches a ring made room for when the gesture began, so it stays still. */
+  /**
+   * The range that ring's notes were written in when you came to it. Nothing you write in it moves the others. It
+   * only grows when you take a note out of it altogether, so you can still see that note.
+   */
+  written: { id: Id; range: Span } | null;
+  /** The pitches it has room for while your hand is on it, whatever your hand does. */
   span: { id: Id; span: Span } | null;
   offer: Offer | null;
 }
@@ -78,6 +83,7 @@ export function blank(): Look {
     held: null,
     sweep: null,
     rim: null,
+    written: null,
     span: null,
     offer: null,
   };
@@ -88,6 +94,12 @@ export function inside(song: Song, near: Where | null): number {
   if (near === CORE) return song.visits.length;
   const thing = find(song, near);
   return thing?.kind === "chords" ? thing.chords.length : thing?.kind === "section" ? thing.parts.length : 0;
+}
+
+/** The degrees a ring has room for, which at the ring you're at stay as they were when you came. */
+export function spanAt({ written, span }: Look, song: Song, thing: Thing): Span {
+  if (span?.id === thing.id) return span.span;
+  return spanOf(song, thing, written?.id === thing.id ? written.range : null);
 }
 
 /** Let go of whatever a change to the song took away, or moved from where you chose it. */

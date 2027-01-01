@@ -1,6 +1,6 @@
 // What a drive and a compressor do to what goes through them, each as one curve. The
 // sound goes by these and so do the rings, so what you see is what you hear.
-import type { Compressor } from "./model.ts";
+import { clamp, type Compressor, limits } from "./model.ts";
 
 /** As sharp as a corner gets. Straight off would have no curve to work from. */
 const SHARPEST = 0.98;
@@ -30,8 +30,11 @@ export function heldBack(loud: number, { over, ratio }: Pick<Compressor, "over" 
   return past >= KNEE ? slope * past : slope * (past + KNEE) ** 2 / (4 * KNEE);
 }
 
-/** How firm it has to be to hold the loudest things this far down. */
-export function ratioFor(held: number, over: number): number {
-  const most = Math.max(1, -over);
-  return 1 / Math.max(0.05, 1 - Math.min(held, most) / most);
+/**
+ * How firm it has to be to hold the loudest things down this much more than it does, in dB. If it only starts
+ * near the top there's hardly anything to hold down, so there it takes more than it says, or you couldn't set it.
+ */
+export function firmer({ over, ratio }: Pick<Compressor, "over" | "ratio">, by: number): number {
+  const slope = 1 - 1 / ratio + by / Math.max(6, -over);
+  return 1 / (1 - clamp(slope, 0, 1 - 1 / limits.squeeze[1]));
 }

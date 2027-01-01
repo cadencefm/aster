@@ -76,13 +76,13 @@ export function strip(
       );
     }
     fader(face, sideTurn(turned), nowAt, hex, alpha, moved);
-    sends.forEach(({ to, level }, i) => {
+    const sent = sends.map(({ to, level }, i) => {
       const other = get(song, to, "strip"), tint = colour(song, other), turn = sendTurn(i, sends.length);
       const lift = by({ sends: to });
       fader(face, turn, faded(level, lift ?? 0), tint, alpha, lift !== undefined);
-      pen.knob(ring, turn, faderOut(level), other.name, tint, alpha);
+      return { turn, out: faderOut(level), name: other.name, hex: tint };
     });
-    pen.knob(ring, sideTurn(side), faderOut(level), "Level", hex, alpha);
+    pen.knobs(ring, [{ turn: sideTurn(side), out: faderOut(level), name: "Level", hex }, ...sent], alpha);
   } else if (back) {
     // From far off, a return looks like what it does.
     if (back.kind === "room") reflections(face, back);

@@ -1,5 +1,5 @@
 // The marks every ring is drawn with.
-import { between, HUB, mix, on, outOfPiece, type Point, radians, type Ring, TAU } from "./ring.ts";
+import { between, HUB, mix, NAMED, on, outOfPiece, type Point, radians, type Ring, TAU } from "./ring.ts";
 
 export const DISPLAY = '"Optima", "Avenir Next", system-ui, sans-serif';
 export const PLAIN = '"Avenir Next", system-ui, sans-serif';
@@ -10,6 +10,9 @@ export const INK = "#eef1fb";
 export function sheer(hex: string, alpha: number): string {
   return hex + Math.round(between(alpha) * 255).toString(16).padStart(2, "0");
 }
+
+/** Where the name of something inside a ring goes. */
+const past = (ring: Ring, turn: number, out: number): Point => on(ring, turn, out + 23 / ring.r);
 
 export class Pen {
   readonly c: CanvasRenderingContext2D;
@@ -102,6 +105,22 @@ export class Pen {
     return `${shown.trimEnd()}…`;
   }
 
+  /** Some words on one line, or on two if they're too wide for it in the size the pen is set to. */
+  #lines(text: string, most: number): string[] {
+    if (this.c.measureText(text).width <= most) return [text];
+    const words = text.split(" ");
+    const wide = (from: number, to?: number) => this.c.measureText(words.slice(from, to).join(" ")).width;
+    // Break it where the wider of the two is narrowest.
+    const ends = words.slice(1).map((_, i) => i + 1);
+    const end = ends.reduce(
+      (a, b) => Math.max(wide(0, b), wide(b)) < Math.max(wide(0, a), wide(a)) ? b : a,
+      1,
+    );
+    return [words.slice(0, end), words.slice(end)].filter((each) => each.length).map((each) =>
+      each.join(" ")
+    );
+  }
+
   /** What each circle in a ring is for, just before the top, once they're far enough apart to read. */
   rows(ring: Ring, names: readonly string[], fill: string) {
     const gap = names.length > 1 ? ring.r * (outOfPiece(names.length, 1) - outOfPiece(names.length, 0)) : 12;
@@ -124,7 +143,7 @@ export class Pen {
     c.textBaseline = "middle";
     c.fillStyle = fill;
     const under = turn > 0.25 && turn < 0.75;
-    const out = ring.r + 15, letters = [...text];
+    const out = ring.r + NAMED - 6, letters = [...text];
     const total = c.measureText(text).width;
     if (total > most) return;
     let along = -total / 2;
@@ -138,6 +157,16 @@ export class Pen {
       c.restore();
       along += width;
     }
+  }
+
+  /** How wide a label comes out. */
+  wide(text: string, size = 11): number {
+    const c = this.c;
+    c.save();
+    c.font = `500 ${size}px ${PLAIN}`;
+    const { width } = c.measureText(text);
+    c.restore();
+    return width;
   }
 
   /** Small words lying on a wire, with a little night around them so they stay readable. */
@@ -173,7 +202,20 @@ export class Pen {
     const at = on(ring, turn, out);
     this.disc(at, 7.5, sheer("#0b1020", alpha));
     this.circle(at, 7.5, sheer(hex, alpha), 2);
-    this.text(name, on(ring, turn, out + 23 / ring.r), sheer(INK, alpha * 0.86), 12, 600);
+    this.text(name, past(ring, turn, out), sheer(INK, alpha * 0.86), 12, 600);
+  }
+
+  /** Many of those. Each has its name for as long as that's clear of the ones before it. */
+  knobs(ring: Ring, all: readonly { turn: number; out: number; name: string; hex: string }[], alpha: number) {
+    const said: { at: Point; wide: number }[] = [];
+    for (const { turn, out, name, hex } of all) {
+      const at = past(ring, turn, out), wide = this.wide(name, 12);
+      const clear = said.every((each) =>
+        Math.abs(each.at.x - at.x) > (each.wide + wide) / 2 + 5 || Math.abs(each.at.y - at.y) > 13
+      );
+      if (clear) said.push({ at, wide });
+      this.knob(ring, turn, out, clear ? name : "", hex, alpha);
+    }
   }
 
   /** The grip on the rim. Turn it to make a ring longer or shorter. */
@@ -186,9 +228,9 @@ export class Pen {
     }
   }
 
-  /** The name in the middle, once there's room for it. */
-  hub(ring: Ring, hex: string, open: number, name: string, detail: string) {
-    if (open < 0.25) return;
+  /** The name in the middle, once there's room for it. Says how far down the words go. */
+  hub(ring: Ring, hex: string, open: number, name: string, detail: string): number {
+    if (open < 0.25) return ring.y;
     const alpha = between((open - 0.25) / 0.75);
     this.disc(ring, ring.r * HUB, sheer("#080c18", 0.72 * alpha));
     this.circle(ring, ring.r * HUB, sheer(hex, 0.35 * alpha), 1);
@@ -197,15 +239,13 @@ export class Pen {
     this.c.font = `500 ${size}px ${DISPLAY}`;
     const fit = Math.max(13, size * Math.min(1, most / this.c.measureText(name).width));
     this.text(name, { x: ring.x, y: ring.y - size * 0.36 }, sheer(INK, alpha), fit, 500, DISPLAY, most);
-    this.text(
-      detail,
-      { x: ring.x, y: ring.y + size * 0.78 },
-      sheer(hex, 0.92 * alpha),
-      11.5,
-      500,
-      PLAIN,
-      most,
-    );
+    this.c.font = `500 11.5px ${PLAIN}`;
+    const lines = this.#lines(detail, most), first = ring.y + size * 0.78;
+    lines.forEach((line, i) => {
+      const at = { x: ring.x, y: first + i * 13 };
+      this.text(line, at, sheer(hex, 0.92 * alpha), 11.5, 500, PLAIN, most);
+    });
+    return first + (lines.length - 1) * 13 + 6;
   }
 
   hand(ring: Ring, turn: number, open: number) {

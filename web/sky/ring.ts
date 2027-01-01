@@ -29,9 +29,6 @@ export const between = (value: number, low = 0, high = 1) => Math.min(high, Math
 export const ease = (t: number) => t * t * (3 - 2 * t);
 export const apart = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 
-/** How much of itself a ring shows at this size, from its shape alone to every detail. */
-export const detail = (r: number) => ease(between((r - 70) / 90));
-
 /** `turn` runs from 0 to 1, clockwise from the top. `out` is 0 at the centre and 1 at the rim. */
 export function on(ring: Ring, turn: number, out: number): Point {
   const angle = bent(ring, turn) * TAU;
@@ -56,6 +53,10 @@ export const radians = (ring: Ring, turn: number) => (bent(ring, turn) - 0.25) *
 
 /** The middle of every ring is kept clear for its name. */
 export const HUB = 0.29;
+/** The rim itself, clear of the highest note. Drag along it to choose a stretch of time. */
+export const RIM = 0.955;
+/** How far out from the rim the names that follow it reach, in pixels. Sections have theirs round the core. */
+export const NAMED = 21;
 const INNER = 0.38, OUTER = 0.9;
 
 export interface Span {
@@ -63,28 +64,46 @@ export interface Span {
   readonly high: number;
 }
 
+/** The range a melody is written in, until it has notes past it. */
+const USUAL: Span = { low: -2, high: 9 };
+
+/** How far its chords take a melody down and up. */
+function carried(song: Song, thing: Thing): Span {
+  if (thing.kind !== "follow" || thing.how !== "move") return { low: 0, high: 0 };
+  const roots = get(song, thing.chords, "chords").chords.map((chord) => chord.root);
+  return { low: Math.min(0, ...roots), high: Math.max(0, ...roots) };
+}
+
 /**
- * The degrees a ring makes room for. It grows a whole octave at a time and
- * already allows for where the chords will take a tune, so adding a note
- * never moves the others from under your hand.
+ * The degrees a ring makes room for, a whole octave at a time. It allows for where the chords will take a tune.
+ * At the ring you're at, the range its notes are `written` in was settled when you came. What you write there
+ * can be past the edge over another chord. So then it's enough to have room for each note once.
  */
-export function spanOf(song: Song, thing: Thing): Span {
+export function spanOf(song: Song, thing: Thing, written: Span | null): Span {
   if (thing.kind === "chords") return { low: -3, high: 5 };
   if (thing.kind !== "phrase" && thing.kind !== "follow") return { low: 0, high: 1 };
-  const degrees = strikes(song, thing.id).map((each) => each.degree);
-  let low = -2, high = 9;
-  if (thing.kind === "follow" && thing.how === "move") {
-    const roots = get(song, thing.chords, "chords").chords.map((chord) => chord.root);
-    low += Math.min(0, ...roots);
-    high += Math.max(0, ...roots);
-  }
-  while (degrees.some((each) => each < low)) low -= 7;
-  while (degrees.some((each) => each > high)) high += 7;
+  const all = strikes(song, thing.id), far = carried(song, thing);
+  const each = written ? [...Map.groupBy(all, ({ note }) => note).values()] : all.map((strike) => [strike]);
+  let { low, high } = written ?? USUAL;
+  low += far.low;
+  high += far.high;
+  while (each.some((heard) => heard.every(({ degree }) => degree < low))) low -= 7;
+  while (each.some((heard) => heard.every(({ degree }) => degree > high))) high += 7;
   return { low, high };
 }
 
-export function outOf(span: Span, degree: number): number {
-  return mix(INNER, OUTER, (degree - span.low) / (span.high - span.low));
+/** The range a ring's notes are written in, with room for all of them over every chord. */
+export function writtenIn(song: Song, thing: Thing): Span {
+  const { low, high } = spanOf(song, thing, null), far = carried(song, thing);
+  return { low: low - far.low, high: high - far.high };
+}
+
+/** How far out a degree is. Past the edge they're closer and closer together, so there's always somewhere to see one. */
+export function outOf({ low, high }: Span, degree: number): number {
+  const past = Math.max(low - degree, degree - high, 0), closer = past / (past + 1);
+  if (degree < low) return INNER - 0.05 * closer;
+  if (degree > high) return OUTER + 0.035 * closer;
+  return mix(INNER, OUTER, (degree - low) / (high - low));
 }
 
 export function degreeAt(span: Span, out: number): number {

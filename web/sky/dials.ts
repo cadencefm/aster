@@ -54,6 +54,10 @@ export function turned(value: number, [low, high]: Control["range"]): number {
   return ROUND * Math.min(1, Math.max(0, (value - low) / (high - low)));
 }
 
+/** As far as it goes. A value from a file can be past what a dial shows, and turning it starts from there. */
+const ends = ({ range: [low, high], value }: Control) =>
+  [Math.min(low, value), Math.max(high, value)] as const;
+
 /** A number, and what it counts, so the number can be the bigger of the two. */
 export function said(text: string): [number: string, unit: string] {
   const parts = /^([+−]?[\d.:]+%?)(?: (.+))?$/.exec(text);
@@ -145,7 +149,7 @@ export class Dials {
   /** Show what there is, each in the colour of what it changes. */
   show(hue: (of: Id | undefined) => string): void {
     const controls = this.#controls = this.#turning.controls();
-    const key = controls.map(({ name, range }) => `${name} ${range}`).join();
+    const key = controls.map(({ name }) => name).join();
     if (this.#row.dataset["key"] !== key) {
       this.#row.dataset["key"] = key;
       const places = moons(controls.length);
@@ -156,7 +160,9 @@ export class Dials {
       const label = this.#dials[i]!, { range, value } = control;
       const input = label.querySelector("input")!, text = control.show(value), [number, unit] = said(text);
       const at = turned(value, range), from = turned(control.from ?? range[0], range);
+      const [least, most] = ends(control);
       label.style.setProperty("--hue", hue(control.of));
+      Object.assign(input, { min: String(least), max: String(most), step: String(range[2]) });
       input.value = String(value);
       input.setAttribute("aria-valuetext", text);
       const amount = label.querySelector(".amount")!;
@@ -234,7 +240,8 @@ export class Dials {
 
   #scroll(event: WheelEvent): void {
     const index = this.#index(event.target);
-    if (!this.#controls[index]) return;
+    // With Ctrl it's a pinch, and those are for the sky.
+    if (!this.#controls[index] || event.ctrlKey) return;
     event.preventDefault();
     if (this.#grip && this.#grip.pointer !== null || !this.#turning.free()) return;
     if (this.#grip && (this.#grip.index !== index || !this.#grip.draft.open)) this.#let();
@@ -260,9 +267,10 @@ export class Dials {
     // Another tab changed the song before you'd moved it, so this isn't the dial you took hold of.
     if (!grip.draft.open) return this.#release();
     const { control, draft } = grip, [low, high, step] = control.range;
-    grip.value = Math.min(high, Math.max(low, grip.value + share * (high - low)));
+    const [least, most] = ends(control);
+    grip.value = Math.min(most, Math.max(least, grip.value + share * (high - low)));
     // Whole steps from the low end, without the dust that adding small numbers leaves.
-    const value = Math.min(high, Number((low + Math.round((grip.value - low) / step) * step).toFixed(6)));
+    const value = Math.min(most, Number((low + Math.round((grip.value - low) / step) * step).toFixed(6)));
     if (value === grip.set) return;
     grip.set = value;
     draft.show(control.set(draft.from, value));
@@ -283,7 +291,7 @@ export class Dials {
   }
 }
 
-function dial({ name, range: [low, high, step] }: Control, { side, x, y }: Moon): HTMLElement {
+function dial({ name }: Control, { side, x, y }: Moon): HTMLElement {
   const label = document.createElement("label"), says = document.createElement("output");
   const input = document.createElement("input"), called = document.createElement("span");
   label.className = `dial ${side}`;
@@ -292,7 +300,6 @@ function dial({ name, range: [low, high, step] }: Control, { side, x, y }: Moon)
   label.innerHTML = FACE;
   // A dial is a slider to a keyboard or a screen reader.
   input.type = "range";
-  Object.assign(input, { min: String(low), max: String(high), step: String(step) });
   says.append(document.createElement("b"), document.createElement("small"));
   called.textContent = name;
   label.append(input, says, called);

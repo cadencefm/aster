@@ -14,9 +14,9 @@ export class TestDesk extends Desk {
   readonly shelf: Shelf;
   declare readonly player: Player;
 
-  /** A desk with a song on it, somewhere in the sky. */
-  constructor(song: Song, at: Partial<Look> = {}) {
-    const heard: ByHand[] = [], said: string[] = [], shelf = new Shelf(new Pocket(), new Pocket());
+  /** A desk with a song on it, somewhere in the sky. Give it another's shelf to come back to what was kept there. */
+  constructor(song: Song, at: Partial<Look> = {}, shelf = new Shelf(new Pocket(), new Pocket())) {
+    const heard: ByHand[] = [], said: string[] = [];
     const player = new class extends Player {
       override byHand(notes: ByHand): void {
         heard.push(notes);
@@ -38,7 +38,7 @@ export class TestDesk extends Desk {
   /** Let everything get where it's going, in a window of an ordinary size. */
   settle(): void {
     const { look, layout, book } = this;
-    layout.resize({ width: 1280, height: 800, top: 64, bottom: 112 });
+    layout.resize({ width: 1280, height: 800, top: 64, bottom: 112, under: 112, side: 0, lined: false });
     while (!layout.advance(look.offer?.draft.from ?? book.song, look.carried, 0.05, look.visit));
   }
 }

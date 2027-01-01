@@ -134,7 +134,9 @@ export class Page {
   /** Press a key. On a keyboard that isn't a US one, `code` is where it is and `key` is what's printed on it. */
   async key(key: string, { code = placeOf(key), holding = [] as Held[] } = {}) {
     const modifiers = holding.reduce((all, each) => all | held[each], 0);
-    const text = key.length === 1 && !holding.length ? { text: key } : {};
+    // What a key types, which for Enter is a new line. Without that it presses nothing.
+    const typed = key === "Enter" ? "\r" : key.length === 1 ? key : "";
+    const text = typed && !holding.length ? { text: typed } : {};
     await this.send("Input.dispatchKeyEvent", { type: "keyDown", key, code, modifiers, ...text });
     await this.send("Input.dispatchKeyEvent", { type: "keyUp", key, code, modifiers });
   }
@@ -152,20 +154,43 @@ export class Page {
     await this.send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: 1, clickCount: 1 });
   }
 
+  /** Ask for less movement, as some people do, so everything is there as soon as you go to it. */
+  async calm() {
+    const features = [{ name: "prefers-reduced-motion", value: "reduce" }];
+    await this.send("Emulation.setEmulatedMedia", { features });
+  }
+
+  /** Turn the wheel somewhere, with Ctrl held if you like, which is how a pinch on a trackpad arrives. */
+  async wheel(x: number, y: number, deltaY: number, { ctrl = false } = {}) {
+    const modifiers = ctrl ? 2 : 0;
+    await this.send("Input.dispatchMouseEvent", { type: "mouseWheel", x, y, deltaX: 0, deltaY, modifiers });
+  }
+
+  #down = 0;
+  /** Where your fingers are on the glass. More than before puts the new ones down, and none lifts them all. */
+  async fingers(...at: readonly { x: number; y: number }[]) {
+    const type = !at.length ? "touchEnd" : at.length > this.#down ? "touchStart" : "touchMove";
+    this.#down = at.length;
+    await this.send("Input.dispatchTouchEvent", {
+      type,
+      touchPoints: at.map((each, id) => ({ ...each, id })),
+    });
+  }
+
   async tap(x: number, y: number) {
-    await this.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
-    await this.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await this.fingers({ x, y });
+    await this.fingers();
   }
 
   /** Move a finger across the page. */
   async swipe(from: { x: number; y: number }, to: { x: number; y: number }) {
     const steps = 8;
-    await this.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [from] });
+    await this.fingers(from);
     for (let i = 1; i <= steps; i++) {
       const x = from.x + (to.x - from.x) * i / steps, y = from.y + (to.y - from.y) * i / steps;
-      await this.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y }] });
+      await this.fingers({ x, y });
     }
-    await this.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await this.fingers();
   }
 
   /** Look at another tab, then come back. */
@@ -179,14 +204,16 @@ export class Page {
     await this.until("document.hasFocus()", "this tab to be in front again");
   }
 
-  /** The middle of something on the page. */
-  middle(selector: string): Promise<{ x: number; y: number }> {
-    return this.ask(`(() => {
-      const { x, y, width, height } = document.querySelector(${
-      JSON.stringify(selector)
-    }).getBoundingClientRect();
+  /** The middle of something on the page that you can see. */
+  async middle(selector: string): Promise<{ x: number; y: number }> {
+    const middle = await this.ask(`(() => {
+      const found = document.querySelector(${JSON.stringify(selector)});
+      if (!found?.checkVisibility()) return null;
+      const { x, y, width, height } = found.getBoundingClientRect();
       return { x: x + width / 2, y: y + height / 2 };
     })()`);
+    if (!middle) throw new Error(`${selector} isn't there to press`);
+    return middle;
   }
 }
 

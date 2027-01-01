@@ -2,14 +2,27 @@ import { Book } from "../web/desk/book.ts";
 import type { Way } from "../web/sky/fan.ts";
 import assert from "node:assert/strict";
 import { Hands } from "../web/sky/hands.ts";
-import { inside } from "../web/sky/look.ts";
-import { on, outOf, type Point, spanOf } from "../web/sky/ring.ts";
+import { inside, spanAt } from "../web/sky/look.ts";
+import { HUB, on, outOf, type Point, spanOf } from "../web/sky/ring.ts";
 import { taking } from "../web/sky/taking.ts";
-import { addPhrase, emptySong, removeChord, removePart, removeVisit, resize } from "../web/song/edit.ts";
+import {
+  addChord,
+  addChords,
+  addPhrase,
+  emptySong,
+  follow,
+  removeChord,
+  removePart,
+  removeVisit,
+  resize,
+} from "../web/song/edit.ts";
+import { addEffect, characters } from "../web/song/effects.ts";
 import { firstLight } from "../web/song/example.ts";
 import { read } from "../web/song/file.ts";
-import { CORE, get, type Song, type Where } from "../web/song/model.ts";
-import { cycle } from "../web/song/strikes.ts";
+import { CORE, get, type Id, limits, type Song, type Thing, type Where } from "../web/song/model.ts";
+import { isRecord } from "../web/song/records.ts";
+import { changeMove, changeSettings, type Turn, type Turnable } from "../web/song/settings.ts";
+import { cycle, strikes } from "../web/song/strikes.ts";
 import { addShape } from "../web/song/shaping.ts";
 import { TestDesk } from "./desk.ts";
 
@@ -22,7 +35,7 @@ function at(song: Song, id: Where) {
     getBoundingClientRect: () => ({ left: 0, top: 0 }),
   });
   const hands = new Hands(canvas as unknown as HTMLCanvasElement, desk);
-  layout.resize({ width: 1280, height: 800, top: 64, bottom: 112 });
+  layout.resize({ width: 1280, height: 800, top: 64, bottom: 112, under: 112, side: 0, lined: false });
   layout.go(id);
   while (!layout.advance(book.song, null, 1));
 
@@ -57,6 +70,19 @@ function at(song: Song, id: Where) {
     move: (at: Point) => fire("pointermove", at),
     up: (at: Point) => fire("pointerup", at),
     escape: () => hands.cancel(),
+    /** Put a finger down, and move it. It can go down on the label for a key, which opens what that offers. */
+    finger(pointerId: number, at: Point, way?: Way) {
+      const more = { pointerId, pointerType: "touch" };
+      if (way) {
+        const where = { ...more, clientX: at.x, clientY: at.y };
+        const event = Object.assign(new Event("pointerdown"), where) as PointerEvent;
+        if (hands.onlyFinger(event) && desk.choosing.offer(way)) hands.choose(event, true);
+      } else fire("pointerdown", at, 0, more);
+      return {
+        move: (to: Point) => fire("pointermove", to, 0, more),
+        lift: (from: Point) => fire("pointerup", from, 0, more),
+      };
+    },
     /** Tap the label for a key, which opens what it offers. */
     tap(way: Way) {
       desk.choosing.offer(way);
@@ -72,6 +98,10 @@ function at(song: Song, id: Where) {
       fire("pointerup", way.at(-1)!);
     },
     erase: (at: Point) => fire("contextmenu", at, 2),
+    /** What some browsers say once a finger has been still for a while. */
+    held: (at: Point) => fire("contextmenu", at, 0, { pointerType: "touch" }),
+    /** How Safari says two fingers are moving apart or together. */
+    pinch: (by: number, { x, y }: Point) => hands.pinch(by, { clientX: x, clientY: y }),
     /** Scroll with Ctrl held, which is also how a pinch on a trackpad arrives, and say how much closer you are. */
     closer(deltaY: number): number {
       const before = layout.view.zoom;
@@ -97,7 +127,7 @@ function atMelody(bars = 1) {
     /** Where a note is written, or would be. */
     spot(at: number, degree: number): Point {
       const phrase = get(book.song, id, "phrase");
-      return hand.inside(at / cycle(book.song, phrase), outOf(spanOf(book.song, phrase), degree));
+      return hand.inside(at / cycle(book.song, phrase), outOf(spanOf(book.song, phrase, null), degree));
     },
   };
 }
@@ -153,6 +183,19 @@ Deno.test("a right-click takes out the note it's on, right up to its end", () =>
   assert.deepEqual(notes(), [[4, 2, 1]]);
   erase(spot(4.8, 2));
   assert.deepEqual(notes(), []);
+});
+
+Deno.test("a finger can hold still for as long as it likes before it goes on", () => {
+  const { finger, held, notes, spot, book } = atMelody();
+  const start = spot(4, 2), one = finger(1, start);
+  held(start);
+  one.move(spot(7, 2));
+  one.lift(spot(7, 2));
+  assert.equal(notes().length, 1);
+  const before = book.song, next = finger(2, start);
+  held(start);
+  next.lift(start);
+  assert.equal(book.song, before, "holding a note doesn't take it out");
 });
 
 Deno.test("a note's end is there to hold once you've chosen it, and dragging it changes its length", () => {
@@ -351,3 +394,206 @@ Deno.test("a tap that opens choices leaves them there to try", () => {
   desk.choosing.decide();
   assert.deepEqual(book.song, choice!.song);
 });
+
+Deno.test("a pinch that starts on a label puts its choices away and moves the sky, and the song stays as it was", () => {
+  const song = firstLight(), section = song.things.find((each) => each.kind === "section")!.id;
+  const { finger, desk, book, look } = at(song, section), { layout, choosing } = desk;
+  const before = book.song, label = { x: 300, y: 400 }, sky = { x: 420, y: 400 };
+  const one = finger(1, label, "left");
+  assert.ok(choosing.open);
+  const other = finger(2, sky);
+  assert.ok(!choosing.open);
+  other.move({ x: 560, y: 400 });
+  one.move({ x: 200, y: 400 });
+  assert.ok(layout.moved);
+  other.lift({ x: 560, y: 400 });
+  one.lift({ x: 200, y: 400 });
+  assert.equal(book.song, before);
+  assert.equal(look.near, section);
+
+  // The next finger is only one again.
+  const next = finger(3, label, "left");
+  assert.ok(choosing.open && choosing.offer("left"));
+  next.lift(label);
+  assert.ok(choosing.open);
+});
+
+Deno.test("take hold of any knob wherever you like, and if you put your hand back it's where it was", () => {
+  let song = firstLight();
+  const first = (kind: Thing["kind"]) => song.things.find((each) => each.kind === kind)!.id;
+  for (const kind of ["drive", "compressor"] as const) {
+    song = addEffect(song, [{ strip: first("strip") }], characters[kind][0]!).song;
+  }
+  const sends = song.things.find((each) => each.kind === "strip" && each.sends.length > 1)!.id;
+  const knobs: readonly (readonly [Id, readonly string[]])[] = [
+    [first("sound"), ["cutoff", "fall", "hold", "rise", "tail"]],
+    [first("envelope"), ["fall", "hold", "rise", "tail"]],
+    [first("filter"), ["cutoff", "sweep.octaves"]],
+    [first("drive"), ["level", "push"]],
+    [first("compressor"), ["over", "ratio"]],
+    [sends, ["level", "sends.0.level", "sends.1.level", "side"]],
+    [first("room"), ["seconds"]],
+    [first("echo"), ["again", "steps"]],
+  ];
+  for (const [id, all] of knobs) {
+    const { down, move, up, inside, desk } = at(song, id), was = desk.book.song, turned = new Set<string>();
+    const { kind } = get(song, id);
+    for (let turn = 0.02; turn < 1; turn += 0.02) {
+      for (let out = 0.1; out < 0.98; out += 0.04) {
+        const from = inside(turn, out);
+        down(from);
+        move(inside(turn + 0.05, out - 0.08));
+        for (const each of differences(was, desk.book.song)) turned.add(each.replace(/^things\.\d+\./, ""));
+        move(from);
+        const left = differences(was, desk.book.song);
+        up(from);
+        assert.deepEqual(left, [], `${kind}, held ${turn.toFixed(2)} round and ${out.toFixed(2)} out`);
+      }
+    }
+    assert.deepEqual([...turned].sort(), all, `what you can take hold of in a ${kind}`);
+  }
+});
+
+Deno.test("a knob moves on from what it's set to, even when that's past what its ring can show", () => {
+  let base = firstLight();
+  const first = (kind: Thing["kind"]) => base.things.find((each) => each.kind === kind)!.id;
+  for (const kind of ["drive", "compressor"] as const) {
+    base = addEffect(base, [{ strip: first("strip") }], characters[kind][0]!).song;
+  }
+  const seconds = limits.seconds,
+    set = <K extends Turnable>(kind: K, to: Turn<K>) => ({
+      id: first(kind),
+      song: changeSettings(base, first(kind), kind, to),
+    });
+  const filter = first("filter"),
+    sweep = (octaves: number) => ({
+      id: filter,
+      song: changeMove(base, filter, "sweep", octaves),
+    });
+  const cases = [
+    ...seconds.flatMap((time) => [
+      set("envelope", { rise: time }),
+      set("envelope", { fall: time }),
+      set("envelope", { tail: time }),
+    ]),
+    set("envelope", { hold: 0.01 }),
+    ...limits.cutoff.map((cutoff) => set("filter", { cutoff })),
+    ...limits.sweep.map(sweep),
+    ...[0.001, 1].map((level) => set("drive", { level })),
+    ...[0.001, limits.level[1]].map((level) => set("strip", { level, side: 0.5 })),
+    ...limits.over.map((over) => set("compressor", { over })),
+    set("compressor", { over: limits.over[0], ratio: limits.squeeze[1] }),
+    ...limits.echo.map((steps) => set("echo", { steps })),
+    ...limits.room.map((seconds) => set("room", { seconds })),
+  ];
+  for (const { id, song } of cases) {
+    const { down, move, up, escape, inside, desk } = at(song, id), was = get(song, id);
+    const ring = desk.layout.ring(id)!, touched = new Set<string>();
+    for (let turn = 0.02; turn < 1; turn += 0.04) {
+      for (let out = 0.3; out < 1; out += 0.05) {
+        const from = inside(turn, out), past = { x: from.x + 1, y: from.y + 1 };
+        down(from);
+        move(past);
+        for (const name of differences(was, get(desk.book.song, id))) {
+          touched.add(name);
+          const [old, now] = [was, get(desk.book.song, id)].map((each) => number(each, name));
+          const near = Math.abs(now! - old!) < 0.3 || Math.abs(Math.log2(now! / old!)) < 0.3;
+          assert.ok(near, `the ${was.kind}'s ${name} went from ${old} to ${now}, at ${ring.r.toFixed()}`);
+        }
+        move(from);
+        assert.deepEqual(differences(was, get(desk.book.song, id)), []);
+        escape();
+        up(from);
+      }
+    }
+    assert.ok(touched.size > 0, `nothing to take hold of in a ${was.kind}`);
+  }
+});
+
+Deno.test("the rings for pitches stay where they are for as long as you're there, whatever you write", () => {
+  // A bass that goes down with its chords, so what you write over one of them is lower over another.
+  const phrase = addPhrase(emptySong(), "bass"), chords = addChords(phrase.song);
+  const made = follow(addChord(chords.song, chords.id, 0, -3), phrase.id, chords.id);
+  const { desk, look, press, cursor, book } = at(made.song, made.id);
+  const thing = () => get(book.song, made.id, "follow"), ring = desk.layout.ring(made.id)!;
+  const before = spanAt(look, book.song, thing()), steps = cycle(book.song, thing());
+  const spot = (at: number, degree: number) => on(ring, at / steps, outOf(before, degree));
+  for (const at of [0, 4, steps / 2 + 8]) {
+    for (const degree of [before.low, before.high]) press(spot(at + (degree < 0 ? 0 : 2), degree));
+  }
+  const all = strikes(book.song, made.id), span = spanAt(look, book.song, thing());
+  assert.equal(book.song.things.find((each) => each.kind === "phrase")!.notes.length, 6);
+  assert.deepEqual(span, before);
+  desk.go(made.id);
+  assert.deepEqual(spanAt(look, book.song, thing()), before, "going to the ring you're at is staying there");
+
+  // Some of them don't fit over the other chord. They're past the last ring, where you can still take hold of them.
+  const past = all.filter(({ degree }) => degree < span.low || degree > span.high);
+  assert.ok(past.length > 0);
+  for (const strike of past) {
+    const out = outOf(span, strike.degree);
+    assert.ok(
+      out > HUB + 0.02 && out < 0.95 && (out < outOf(span, span.low) || out > outOf(span, span.high)),
+    );
+    const head = on(ring, strike.at / steps, out);
+    assert.equal(cursor(head), "grab");
+    press(head, on(ring, (strike.at + 1) / steps, out), on(ring, (strike.at + 1) / steps, out));
+    const now = strikes(book.song, made.id).filter(({ note }) => note === strike.note);
+    assert.ok(
+      now.some(({ at, degree }) => at === strike.at + 1 && degree === strike.degree),
+      "it moved along only",
+    );
+    book.undo();
+  }
+
+  // Somewhere else and back, there's room for all of it.
+  desk.go(null);
+  desk.go(made.id);
+  const again = spanAt(look, book.song, thing());
+  assert.ok(all.every(({ degree }) => degree >= again.low && degree <= again.high));
+});
+
+Deno.test("the rings for pitches wait for you to let go of notes before they make room for where those went", () => {
+  const hand = atMelody(), { desk, look, book, spot, press, down, move, up, notes } = hand;
+  const near = look.near as Id, span = () => spanAt(look, book.song, get(book.song, near, "phrase"));
+  const before = span();
+  press(spot(0, before.low + 1));
+  press(spot(8, before.high));
+  desk.chooseAll();
+  const from = spot(0, before.low + 1), to = spot(0, before.low + 4);
+  down(from);
+  move(to);
+  assert.ok(notes().some(([, degree]) => degree! > before.high), "one of them went past the edge");
+  assert.deepEqual(span(), before);
+  up(to);
+  assert.ok(span().high > before.high);
+});
+
+Deno.test("two fingers on the glass move the sky once, though Safari says what they do in two ways", () => {
+  const apart = (says: boolean) => {
+    const { finger, pinch, desk } = at(firstLight(), CORE), { layout } = desk, { x, y } = layout.centre;
+    const before = layout.view.zoom, one = finger(1, { x: x - 50, y }), other = finger(2, { x: x + 50, y });
+    other.move({ x: x + 70, y });
+    if (says) pinch(1.2, { x, y });
+    other.lift({ x: x + 70, y });
+    one.lift({ x: x - 50, y });
+    return layout.view.zoom / before;
+  };
+  assert.ok(apart(false) > 1.1);
+  assert.equal(apart(true), apart(false));
+});
+
+/** A number in something, by the names on the way to it. */
+function number(inside: unknown, name: string): number {
+  const found = name.split(".").reduce((at, each) => isRecord(at) ? at[each] : undefined, inside);
+  assert.ok(typeof found === "number", name);
+  return found;
+}
+
+/** Every number that isn't the same in two songs with the same things in them. */
+function differences(one: unknown, other: unknown, name = ""): string[] {
+  if (typeof one === "number" && typeof other === "number") return Math.abs(one - other) < 1e-6 ? [] : [name];
+  if (!isRecord(one) || !isRecord(other)) return one === other ? [] : [name];
+  return [...new Set([...Object.keys(one), ...Object.keys(other)])]
+    .flatMap((key) => differences(one[key], other[key], name ? `${name}.${key}` : key));
+}

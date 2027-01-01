@@ -9,6 +9,7 @@ import type { Player } from "../sound/player.ts";
 import { CORE, find, type Id, type Song, type Where } from "../song/model.ts";
 import type { Layout } from "../sky/layout.ts";
 import { blank, keepUp, type Look } from "../sky/look.ts";
+import { writtenIn } from "../sky/ring.ts";
 import type { ByHand } from "../song/byhand.ts";
 import type { Made } from "../song/things.ts";
 import { whyOf } from "../why.ts";
@@ -46,6 +47,7 @@ export class Desk {
   readonly choosing: Choosing;
   readonly #player: Player;
   readonly #page: Page;
+  readonly #shelf: Shelf;
   /** The rings you came through, so you can go back the way you came. */
   #trail: { readonly id: Where; readonly visit: number | null }[] = [];
 
@@ -53,6 +55,8 @@ export class Desk {
     this.layout = layout;
     this.player = this.#player = player;
     this.#page = page;
+    this.#shelf = shelf;
+    layout.closeness = shelf.closeness;
     this.book = new Book(shelf, (song, before) => this.#changed(song, before), (why) => this.say(why));
     this.listening = new Listening(this, player);
     this.choosing = new Choosing(this, this.listening);
@@ -81,6 +85,10 @@ export class Desk {
     this.#page.leaving();
     this.close();
     if (id === null) this.#trail = [];
+    const near = find(book.song, id);
+    if (look.written?.id !== id) {
+      look.written = near ? { id: near.id, range: writtenIn(book.song, near) } : null;
+    }
     look.near = id;
     look.item = item ?? null;
     look.bar = 0;
@@ -127,6 +135,12 @@ export class Desk {
   fit(): void {
     this.layout.fit();
     this.refresh();
+  }
+
+  /** You're looking at something else now, and may not be back. */
+  leave(): void {
+    this.book.leave();
+    this.#shelf.closeness = this.layout.closeness;
   }
 
   #there(id: Where): boolean {

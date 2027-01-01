@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { nth, reach, whereabouts } from "../web/desk/words.ts";
+import { asked, hint, nth, reach, whereabouts } from "../web/desk/words.ts";
 import { blank } from "../web/sky/look.ts";
 import { visit } from "../web/song/edit.ts";
 import { firstLight } from "../web/song/example.ts";
@@ -31,6 +31,25 @@ Deno.test("you're told how far a change goes, wherever you are", () => {
   let many = song;
   for (let i = 0; i < 19; i++) many = visit(many, named("Dawn"), many.visits.length);
   assert.equal(at(named("Dawn"), { visit: many.visits.length - 1 }, many), "Only the 21st time");
+});
+
+Deno.test("you're only told to do what you can with what you have", () => {
+  const offer = {
+    ...{ way: "up", asks: "What should it be?", aim: null },
+    choices: ["One", "Two"].map((label) => ({ label, run: assert.fail })),
+  } as unknown as Parameters<typeof asked>[0];
+  const all = (keyboard: boolean) =>
+    [
+      ...[false, true].map((moved) => hint(song, blank(), moved, keyboard)),
+      ...[false, true].map((turns) => asked(offer, keyboard ? "W" : null, turns)),
+      asked({ ...offer, aim: 1 }, keyboard ? "W" : null, false),
+    ].join("\n");
+  assert.match(
+    all(true),
+    /Scroll to look around[^]*Shift[^]*Scroll or drag through all 2[^]*Press it or W to keep it/,
+  );
+  assert.match(all(false), /Drag to look around[^]*Drag through all 2[^]*Press it to keep it/);
+  assert.doesNotMatch(all(false), /scroll|Shift|\bW\b/i);
 });
 
 Deno.test("the place in the song is the section you're in, and the bar and beat of that", () => {

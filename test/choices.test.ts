@@ -74,7 +74,7 @@ Deno.test("a key that has nothing to choose from isn't there", () => {
 
 Deno.test("choices stay in the window and clear of each other, wherever the ring is", () => {
   for (const [width, height] of windows) {
-    const stage = { width, height, top: 64, bottom: 112 };
+    const stage = { width, height, top: 64, bottom: 112, under: 112, side: 0, lined: false };
     const middle = { x: width / 2, y: (64 + height - 112) / 2 };
     const around = [
       { ...middle, r: Math.min(width, height) * 0.27 },
@@ -104,7 +104,8 @@ Deno.test("choices stay in the window and clear of each other, wherever the ring
 });
 
 Deno.test("choices read left to right or top to bottom, whichever side they open on", () => {
-  const stage = { width: 1124, height: 979, top: 64, bottom: 112 }, ring = { x: 562, y: 465, r: 253 };
+  const stage = { width: 1124, height: 979, top: 64, bottom: 112, under: 112, side: 0, lined: false },
+    ring = { x: 562, y: 465, r: 253 };
   for (const way of ways) {
     const along = fan(way, 5, ring, stage).map((seat) => way === "up" || way === "down" ? seat.x : seat.y);
     assert.deepEqual(along, along.toSorted((a, b) => a - b), way);
@@ -115,7 +116,7 @@ Deno.test("opening choices moves nothing else, and you can press each one while 
   const layout = new Layout({ matches: false }),
     song = firstLight(),
     { id } = song.things.find((each) => each.kind === "chords")!;
-  layout.resize({ width: 1124, height: 979, top: 64, bottom: 112 });
+  layout.resize({ width: 1124, height: 979, top: 64, bottom: 112, under: 112, side: 0, lined: false });
   const settle = () => {
     for (let i = 0; i < 2000 && !layout.advance(song, null, 1 / 120); i++);
   };
@@ -124,7 +125,15 @@ Deno.test("opening choices moves nothing else, and you can press each one while 
   const before = song.things.map((each) => ({ ...layout.ring(each.id)! }));
   layout.open("right", 7);
   layout.advance(song, null, 1 / 120);
-  const seats = fan("right", 7, layout.ring(id)!, { width: 1124, height: 979, top: 64, bottom: 112 });
+  const seats = fan("right", 7, layout.ring(id)!, {
+    width: 1124,
+    height: 979,
+    top: 64,
+    bottom: 112,
+    under: 112,
+    side: 0,
+    lined: false,
+  });
   assert.deepEqual(seats.map((seat) => layout.choiceAt(seat)), [0, 1, 2, 3, 4, 5, 6]);
   assert.equal(layout.choiceAt(layout.ring(id)!), null);
   settle();
@@ -307,7 +316,7 @@ Deno.test("what fits is offered in the order you made it, however near it plays"
 
 Deno.test("a wheel shows a few choices at a time, biggest in the middle, and they stay clear of each other", () => {
   for (const [width, height] of windows) {
-    const stage = { width, height, top: 64, bottom: 112 };
+    const stage = { width, height, top: 64, bottom: 112, under: 112, side: 0, lined: false };
     const middle = { x: width / 2, y: (64 + height - 112) / 2 };
     for (const ring of [{ ...middle, r: Math.min(width, height) * 0.27 }, { x: 0, y: height, r: 140 }]) {
       for (const way of ways) {
@@ -336,7 +345,7 @@ Deno.test("a wheel shows a few choices at a time, biggest in the middle, and the
 
 Deno.test("a wheel goes round, and comes to rest on one choice", () => {
   const layout = new Layout({ matches: false }), { song, id } = addBeat(emptySong());
-  layout.resize({ width: 1124, height: 979, top: 64, bottom: 112 });
+  layout.resize({ width: 1124, height: 979, top: 64, bottom: 112, under: 112, side: 0, lined: false });
   const settle = () => {
     for (let i = 0; i < 400; i++) layout.advance(song, null, 1 / 60);
   };

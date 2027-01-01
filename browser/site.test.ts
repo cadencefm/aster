@@ -1,6 +1,16 @@
 // Opens the built site in Chrome and writes some music in it.
+import { computers, phones } from "../test/windows.ts";
 import assert from "node:assert/strict";
 import { files } from "../tools/files.ts";
+import { Layout } from "../web/sky/layout.ts";
+import { visit as playAgain } from "../web/song/edit.ts";
+import { addReturn, characters } from "../web/song/effects.ts";
+import { firstLight } from "../web/song/example.ts";
+import { write } from "../web/song/file.ts";
+import { addWave } from "../web/song/making.ts";
+import { sendTo } from "../web/song/mixing.ts";
+import { get, type Id, soundOf } from "../web/song/model.ts";
+import { spotsOf } from "../web/song/visits.ts";
 import { browse, type Page } from "./chrome.ts";
 
 /** The song in the tab, as it's kept. */
@@ -68,6 +78,9 @@ Deno.test("a slow computer, whose frames begin before they're asked for, still d
     await new Promise((done) => setTimeout(done, 500));
   });
 });
+
+/** Whether you've moved from how a ring is when you come to it. Then there's a button to fit it again. */
+const closer = "document.querySelector('#fit').checkVisibility()";
 
 const pressing = (page: Page) => async (what: string) => {
   const { x, y } = await page.middle(what);
@@ -244,6 +257,19 @@ Deno.test("saving while you're trying a choice saves your song, without the choi
   });
 });
 
+/** Open a song from a file, as the file picker would. `made` is some JavaScript for what's in it. */
+async function opening(page: Page, made: string, name: string) {
+  await page.ask(`(() => {
+    const chosen = new DataTransfer(), file = document.querySelector("#file");
+    chosen.items.add(new File([JSON.stringify({ ...${made}, name: ${
+    JSON.stringify(name)
+  } })], "song.aster.json"));
+    file.files = chosen.files;
+    file.dispatchEvent(new Event("change"));
+  })()`);
+  await page.until(`document.title.startsWith(${JSON.stringify(name)})`, "the song in the file");
+}
+
 Deno.test("whichever way you open a song, the one you had is still there", async () => {
   await visit(async (page) => {
     const press = pressing(page);
@@ -258,14 +284,7 @@ Deno.test("whichever way you open a song, the one you had is still there", async
       "the small song, from its start",
     );
 
-    await page.ask(`(() => {
-      const chosen = new DataTransfer(), file = document.querySelector("#file");
-      const text = JSON.stringify({ ...${song}, name: "From a file" });
-      chosen.items.add(new File([text], "song.aster.json"));
-      file.files = chosen.files;
-      file.dispatchEvent(new Event("change"));
-    })()`);
-    await page.until("document.title.startsWith('From a file')", "the song in the file");
+    await opening(page, song, "From a file");
     await press("#menu");
     assert.equal(await page.ask(listed), "From a file,First light,New song");
   });
@@ -418,6 +437,133 @@ Deno.test("a dial in your hand isn't the arrow keys' to turn, and a scroll is ke
   });
 });
 
+Deno.test("a dial turns on from what it's set to, even when that's past what it shows", async () => {
+  await visit(async (page) => {
+    await page.calm();
+    await melody(page);
+    await settle(page);
+    const { x, y } = await page.middle("#sky");
+    const cents = `Math.min(...${song}.things.map(({ cents }) => cents ?? Infinity))`;
+    const tuned = `{ ...${song}, things: ${song}.things.map((each) =>
+      each.kind === "wave" ? { ...each, cents: 300 } : each) }`;
+    await opening(page, tuned, "Out of tune");
+    await settle(page);
+    await page.press(x - 29, y - 46);
+    await settle(page);
+    await page.press(x + 200, y + 176);
+    await settle(page);
+    await page.press(x + 148, y + 214);
+    await settle(page);
+    assert.equal(await page.ask("document.querySelector('#dials span').textContent"), "Tune");
+    await turn(page, 0, -22);
+    assert.equal(await page.ask(cents), 290);
+    await page.key("ArrowDown");
+    await page.until(`${cents} === 289`, "one step more");
+  });
+});
+
+Deno.test("undo while you're in the middle of something only puts that back, and a scroll is there to undo straight away", async () => {
+  await visit(async (page) => {
+    await page.calm();
+    await melody(page);
+    await settle(page);
+    const held = `JSON.stringify(${song})`, undo = () => page.key("z", { holding: ["ctrl"] });
+    const turning = "Boolean(document.querySelector('.dial.held'))";
+    const shown = "document.querySelector('#dials b').textContent";
+    const before = await page.ask(held), number = await page.ask(shown);
+    const dial = await page.middle("#dials .dial svg");
+
+    await page.mouse("mouseMoved", dial.x, dial.y);
+    await page.mouse("mousePressed", dial.x, dial.y);
+    await page.mouse("mouseMoved", dial.x, dial.y - 120);
+    await page.until(`${shown} !== ${JSON.stringify(number)}`, "the dial to turn");
+    await undo();
+    assert.equal(await page.ask(turning), false);
+    await page.until(`${shown} === ${JSON.stringify(number)}`, "the dial to go back");
+    await page.mouse("mouseReleased", dial.x, dial.y - 120);
+    assert.equal(await page.ask(held), before, "a dial in your hand");
+
+    await page.wheel(dial.x, dial.y, -400);
+    await page.until(`${shown} !== ${JSON.stringify(number)}`, "the scroll");
+    await undo();
+    await page.until(`${shown} === ${JSON.stringify(number)}`, "the scroll to be undone");
+    assert.equal(await page.ask(held), before, "a scroll");
+
+    // A label you're pressing says something else once there's nothing here, and that isn't what you pressed.
+    const things = `(${song}?.things.length ?? 0)`;
+    const label = async (which: string) => {
+      const { x, y } = await page.middle(which);
+      await page.mouse("mouseMoved", x, y);
+      await page.mouse("mousePressed", x, y);
+      await undo();
+      await page.mouse("mouseReleased", x, y);
+      await settle(page);
+    };
+    await label("[data-way=up]:not([data-opens])");
+    assert.equal(await page.ask(things), 0, "a label that does something straight away");
+
+    await pressing(page)("#example");
+    await settle(page);
+    await toSection(page);
+    await settle(page);
+    const example = await page.ask(held);
+    await label("[data-opens]:not([hidden])");
+    assert.equal(await page.ask(held), example, "a label that opens choices");
+    assert.ok(await page.ask(things));
+  });
+});
+
+Deno.test("a label you've reached with Tab does what it says when you press Enter", async () => {
+  await visit(async (page) => {
+    await page.calm();
+    await melody(page);
+    await settle(page);
+    const things = `${song}.things.length`, before = await page.ask(things);
+    await page.ask("document.querySelector('[data-way=up]').focus()");
+    await page.key("Enter");
+    await page.until(`${things} > ${before}`, "chords for it");
+  });
+});
+
+Deno.test("pinching over a dial brings the sky closer, and turns nothing", async () => {
+  await visit(async (page) => {
+    await page.calm();
+    await melody(page);
+    await settle(page);
+    // Swing goes in small steps, so this is far enough to turn it.
+    const shown = "document.querySelector('.dial:last-child output').textContent",
+      before = await page.ask(shown);
+    const { x, y } = await page.middle(".dial:last-child svg");
+    await page.wheel(x, y, -40, { ctrl: true });
+    await page.until(closer, "the sky to come closer");
+    assert.equal(await page.ask(shown), before);
+  });
+});
+
+Deno.test("a finger that has slid along a label is where it is now when another comes down", async () => {
+  await visit(async (page) => {
+    await page.calm();
+    await pressing(page)("#example");
+    await settle(page);
+    await pressing(page)("#whole");
+    await settle(page);
+    const close = "Number(localStorage.getItem('aster:closeness') ?? 1)";
+    const straight = "[data-way]:not([hidden]):not([data-opens])";
+    const label = await page.middle(straight), { x, y } = await page.middle("#room");
+    await page.fingers(label);
+    for (let i = 1; i <= 8; i++) await page.fingers({ x: label.x, y: label.y + 11 * i });
+    const first = { x: label.x, y: label.y + 88 };
+    await page.fingers(first, { x, y });
+    await page.fingers({ x: first.x + 2, y: first.y }, { x: x + 2, y });
+    await page.fingers();
+    await settle(page);
+    // How close you are is kept as you leave.
+    await page.reload();
+    const now = await page.ask(close);
+    assert.ok(Math.abs(Math.log2(now)) < 0.1, `it's ${now} times as close`);
+  }, { width: 390, height: 664 });
+});
+
 Deno.test("while music plays, each choice you try takes the place of the last, and the one you keep rings on", async () => {
   await visit(async (page) => {
     await page.ask(`(() => {
@@ -462,6 +608,244 @@ Deno.test("the small song opens and plays on a phone, by touch", async () => {
     await page.tap(play.x, play.y);
     await page.until(`${loudness} > 5`, "sound");
   }, { width: 390, height: 844 });
+});
+
+Deno.test("a finger can slide from a label to one of its choices and keep it, in one movement", async () => {
+  for (const [width, height] of [[1180, 820], [390, 664]] as const) {
+    await visit(async (page) => {
+      await pressing(page)("#example");
+      await settle(page);
+      await pressing(page)("#whole");
+      await settle(page);
+      await page.key("s");
+      await settle(page);
+      const before = await page.ask(`${song}.things.length`) as number;
+      const from = await page.middle("[data-way=left]"), to = await page.middle("#room");
+      // What it says is as old as the last picture, so wait for the next.
+      const frame = "new Promise(requestAnimationFrame).then(() => new Promise(requestAnimationFrame))";
+      const says = () =>
+        page.ask(`${frame}.then(() => document.querySelector("#reach").textContent)`) as Promise<string>;
+      await page.fingers(from);
+      // They open beside the ring or on it, to the left. So go to the middle, then out that way.
+      let on = "";
+      for (let x = to.x; x > 0 && !/to keep it/.test(on); x -= 12) {
+        await page.fingers({ x, y: to.y });
+        on = await says();
+      }
+      assert.match(on, /to keep it/, `${width} wide`);
+      await page.fingers();
+      await settle(page);
+      assert.ok(await page.ask(`${song}.things.length`) as number > before, `${width} wide: ${on}`);
+      assert.doesNotMatch(await says(), /to keep it/);
+    }, { width, height });
+  }
+});
+
+Deno.test("a pinch never makes the page bigger, and on a trackpad it brings the sky closer whatever is under it", async () => {
+  const things = ["#sky", "[data-way=up]", "#play", "#title", "#who", ".dial", "#reach"];
+  type Pinch = (page: Page, at: { x: number; y: number }) => Promise<void>;
+  /** Safari says it its own way, and only for itself. Chrome passes on whatever it's given. */
+  const safari: Pinch = async (page, { x, y }) => {
+    const clear = await page.ask(`["start", "change", "change", "end"].map((when, i) => {
+      const at = { scale: 1 + i * 0.15, clientX: ${x}, clientY: ${y} };
+      const event = new Event("gesture" + when, { bubbles: true, cancelable: true });
+      document.elementFromPoint(${x}, ${y}).dispatchEvent(Object.assign(event, at));
+      return when === "end" || event.defaultPrevented;
+    })`);
+    assert.deepEqual(clear, [true, true, true, true], "Safari would have made the page bigger");
+  };
+  const trackpad: Pinch = async (page, { x, y }) => {
+    await page.ask(
+      `window.wheels = [], addEventListener("wheel", (event) => wheels.push(event.defaultPrevented))`,
+    );
+    for (let i = 0; i < 6; i++) await page.wheel(x, y, -6, { ctrl: true });
+    await page.until("wheels.length", "the wheel");
+    assert.ok(
+      (await page.ask("wheels") as boolean[]).every(Boolean),
+      "Chrome would have made the page bigger",
+    );
+  };
+  const fingers: Pinch = async (page, { x, y }) => {
+    await page.fingers({ x, y });
+    for (let i = 0; i <= 10; i++) await page.fingers({ x, y }, { x: x + 20 + 12 * i, y: y + 10 + 6 * i });
+    await page.fingers();
+  };
+  await visit(async (page) => {
+    await page.calm();
+    await pressing(page)("#example");
+    await settle(page);
+    for (const [how, pinch] of Object.entries({ safari, trackpad, fingers })) {
+      for (const on of things) {
+        await page.key("Escape");
+        await page.key("Escape");
+        await settle(page);
+        await pressing(page)("#whole");
+        await settle(page);
+        if (await page.ask(closer)) await pressing(page)("#fit");
+        await settle(page);
+        await pinch(page, await page.middle(on));
+        await settle(page);
+        assert.equal(await page.ask("visualViewport.scale"), 1, `${how} on ${on}`);
+        // Fingers on the glass bring the sky closer from the sky itself or its labels. Each finger on a bar or the
+        // panel belongs to what it's on.
+        const moves = how !== "fingers" || on === "#sky" || on === "[data-way=up]";
+        if (moves) {
+          assert.ok(await page.ask(closer), `${how} on ${on}`);
+        }
+      }
+    }
+  }, { width: 1180, height: 820 });
+});
+
+Deno.test("one finger on a label and one on a ring bring it closer, and neither writes or presses anything", async () => {
+  const seen = new Set<unknown>();
+  const places = {
+    melody,
+    async section(page: Page) {
+      await pressing(page)("#example");
+      await settle(page);
+      await pressing(page)("#whole");
+      await settle(page);
+      await page.key("s");
+    },
+  };
+  const clamp = (at: number, most: number) => Math.min(Math.max(at, 2), most);
+  for (const [place, go] of Object.entries(places)) {
+    await visit(async (page) => {
+      await page.calm();
+      await go(page);
+      await settle(page);
+      const before = await page.ask(`JSON.stringify(${song})`),
+        labels = await page.ask(
+          `Array.from(document.querySelectorAll("[data-way]")).filter((each) => each.checkVisibility())
+          .map((each) => each.dataset.way)`,
+        ) as string[];
+      for (const way of labels) {
+        for (const [first, moves] of [["label", "ring"], ["label", "label"], ["ring", "label"]] as const) {
+          const on = await page.middle(`[data-way=${way}]`), { x, y } = await page.middle("#room");
+          seen.add(await page.ask(`document.querySelector("[data-way=${way}]").hasAttribute("data-opens")`));
+          // One is where it would write a note by itself.
+          const inside = { x: x + (on.x - x) * 0.3, y: y + (on.y - y) * 0.3 };
+          const at = { label: on, ring: inside }, other = first === "label" ? "ring" : "label";
+          await page.fingers(at[first]);
+          const [from, still] = moves === "label" ? [on, inside] : [inside, on];
+          for (let i = 0; i <= 10; i++) {
+            const far = 1 + i / 25;
+            const to = { x: still.x + (from.x - still.x) * far, y: still.y + (from.y - still.y) * far };
+            at[moves] = { x: clamp(to.x, 388), y: clamp(to.y, 662) };
+            await page.fingers(at[first], at[other]);
+          }
+          await page.fingers();
+          await settle(page);
+          const which = `${place}, ${way}, the ${first} first, and the ${moves} moves`;
+          assert.ok(await page.ask(closer), which);
+          assert.equal(await page.ask(`JSON.stringify(${song})`), before, which);
+          await pressing(page)("#fit");
+          await settle(page);
+        }
+      }
+    }, { width: 390, height: 664 });
+  }
+  assert.equal(seen.size, 2, "some labels open choices and some do something straight away");
+});
+
+Deno.test("after a finger has tapped a label, the next one is only one finger", async () => {
+  await visit(async (page) => {
+    await page.calm();
+    await melody(page);
+    await settle(page);
+    const label = await page.middle("[data-way=left]");
+    await page.tap(label.x, label.y);
+    await page.until(`${song}.things.filter(({ kind }) => kind === "phrase").length === 2`, "another melody");
+    await settle(page);
+    const { x, y } = await page.middle("#room");
+    await page.tap(x + 90, y);
+    await page.until(`${song}.things.some(({ notes }) => notes?.length)`, "a note");
+    assert.equal(await page.ask(closer), false);
+  }, { width: 390, height: 664 });
+});
+
+Deno.test("with a finger only names can be picked out, and with a mouse you can copy what the page says", async () => {
+  await visit(async (page) => {
+    await page.calm();
+    await pressing(page)("#example");
+    await settle(page);
+    const said = "document.querySelector('#hint').textContent";
+    const picked = "(document.execCommand('selectAll'), String(getSelection()).trim())";
+    assert.ok((await page.ask(picked)).includes(await page.ask(said)));
+
+    await page.size(390, 664);
+    await page.ask("getSelection().empty()");
+    await settle(page);
+    assert.ok(await page.ask(said));
+    assert.equal(await page.ask(picked), "");
+    await pressing(page)("#whole");
+    await settle(page);
+    const name = await page.ask(`(() => {
+      const field = document.querySelector("#name");
+      field.focus();
+      field.setSelectionRange(0, 0);
+      document.execCommand("selectAll");
+      return field.value.slice(field.selectionStart, field.selectionEnd);
+    })()`);
+    assert.equal(name, await page.ask("document.querySelector('#name').value"));
+    assert.ok(name);
+  });
+});
+
+Deno.test("how close you like to be to a ring is how you see it when you come back another day", async () => {
+  await visit(async (page) => {
+    await page.calm();
+    const toCore = async () => {
+      await settle(page);
+      await pressing(page)("#whole");
+      await settle(page);
+    };
+    await pressing(page)("#example");
+    await toCore();
+    assert.equal(await page.ask(closer), false);
+    const { x, y } = await page.middle("#sky");
+    await page.wheel(x, y, -40, { ctrl: true });
+    await page.until(closer, "a way to fit it again");
+    await page.reload();
+    const close = Number(await page.ask("localStorage.getItem('aster:closeness')"));
+    assert.ok(Math.abs(close - 1.25) < 0.01, `one notch of a pinch came ${close} times closer`);
+    await page.until("document.querySelector('#welcome')?.hidden", "the song to come back");
+    await toCore();
+    await page.until(closer, "the same view of it");
+  });
+});
+
+Deno.test("however close you come to a ring, its labels stay clear of the bars, or make way", async () => {
+  await visit(async (page) => {
+    await page.calm();
+    await pressing(page)("#example");
+    await settle(page);
+    await toSection(page);
+    await settle(page);
+    const { x, y } = await page.middle("#sky");
+    let seen = 0;
+    for (let step = 0; step < 24; step++) {
+      const { labels, under } = await page.ask(`(() => {
+        const shown = (what) => [...document.querySelectorAll(what)].filter((each) => each.checkVisibility());
+        const at = (each) => (({ left, right, top, bottom }) => ({ left, right, top, bottom }))(each.getBoundingClientRect());
+        const labels = shown("#compass button").map((each) => ({ text: each.textContent, ...at(each) }));
+        const bars = shown("header, footer button:not(#compass *), #holding").map(at);
+        return {
+          labels: labels.length,
+          under: labels.filter((one) => bars.some((bar) =>
+            one.left < bar.right && one.right > bar.left && one.top < bar.bottom && one.bottom > bar.top
+          )).map(({ text }) => text),
+        };
+      })()`);
+      assert.deepEqual(under, [], `${step} steps closer`);
+      seen += labels;
+      await page.wheel(x, y, -4, { ctrl: true });
+      await settle(page);
+    }
+    assert.ok(seen > 20, `only ${seen} labels`);
+    assert.ok(await page.ask(closer));
+  }, { width: 1180, height: 670 });
 });
 
 Deno.test("you can hear one section or one part by itself, then the song again from where it was", async () => {
@@ -963,4 +1347,181 @@ Deno.test("a window too short for the sky still draws, and so does a taller one 
       await page.until("window.drawn > 0", `a window ${height} pixels tall to draw`);
     }
   });
+});
+
+Deno.test("the page leaves the room for the sky that the quick tests say it does", async () => {
+  await visit(async (page) => {
+    await pressing(page)("#example");
+    await settle(page);
+    const { x, y } = await page.middle("#whole");
+    await page.press(x, y);
+    for (const window of [...Object.values(phones), ...Object.values(computers)]) {
+      const { width, height } = window;
+      await page.size(width, height);
+      await settle(page);
+      const room = await page.ask(`(() => {
+        const at = document.querySelector("#room").getBoundingClientRect();
+        const under = innerHeight - document.querySelector("#whole").getBoundingClientRect().bottom;
+        const lined = getComputedStyle(document.querySelector("#compass")).display === "flex";
+        return { width: innerWidth, height: innerHeight, top: at.top, bottom: innerHeight - at.bottom, under, side: at.left, lined };
+      })()`);
+      assert.deepEqual(room, window);
+    }
+  });
+});
+
+/** Wider letters than most, for anyone whose computer or phone doesn't have the ones we chose. */
+const wide =
+  `void document.styleSheets[0].insertRule("* { font-family: Verdana, 'DejaVu Sans', sans-serif !important }")`;
+/** Everything that's cut off, or lands on the ring or on something else you can press. */
+const clashes = ({ centre: { x, y }, reach }: Layout) =>
+  `(() => {
+    const x = ${x}, y = ${y}, r = ${reach};
+    const all = [...document.querySelectorAll(
+      "header button, header input, header select, footer button, #name, #about, .dial",
+    )].filter((each) => each.checkVisibility()).flatMap((each) => {
+      const name = each.id || each.textContent.trim(), { left, right, top, bottom } = each.getBoundingClientRect();
+      // Some of a long row is out of sight, past the ends of what it scrolls in.
+      const row = each.closest("#chips, #dials");
+      if (!row) return [[name, { left, right, top, bottom }]];
+      const in_ = row.getBoundingClientRect(), seen = {
+        left: Math.max(left, in_.left), right: Math.min(right, in_.right),
+        top: Math.max(top, in_.top), bottom: Math.min(bottom, in_.bottom),
+      };
+      return seen.left < seen.right && seen.top < seen.bottom ? [[name, seen]] : [];
+    });
+    const inside = (at, from, to) => Math.min(Math.max(at, from), to);
+    return all.flatMap(([name, a], i) => [
+      ...(a.left < 0 || a.right > innerWidth || a.top < 0 || a.bottom > innerHeight ? [name + " is cut off"] : []),
+      ...(Math.hypot(inside(x, a.left, a.right) - x, inside(y, a.top, a.bottom) - y) < r ? [name + " is on the ring"] : []),
+      ...all.slice(i + 1).filter(([, b]) =>
+        Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 &&
+        Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1
+      ).map(([other]) => name + " is on " + other),
+    ]);
+  })()`;
+
+Deno.test("in a small window, nothing you can press is on the ring you're at or on anything else you can press", async () => {
+  await visit(async (page) => {
+    await page.calm();
+    await pressing(page)("#example");
+    await settle(page);
+    for (const [name, window] of [...Object.entries(phones), ["wide", phones.smallest] as const]) {
+      if (name === "wide") await page.ask(wide);
+      const layout = new Layout({ matches: true });
+      layout.resize(window);
+      await page.size(window.width, window.height);
+      await page.key("Escape");
+      await settle(page);
+      // Down from the core to a section, to what it plays, and to the sound of that, then with something chosen.
+      const { x, y } = await page.middle("#whole");
+      await page.press(x, y);
+      await settle(page);
+      assert.equal(await page.ask("document.querySelector('#kind').textContent"), "Core");
+      for (const [at, go] of [["the core", ""], ["a section", "s"], ["all of it", ""]] as const) {
+        if (go) await page.key(go);
+        else if (at === "all of it") await page.key("a", { holding: ["ctrl"] });
+        await settle(page);
+        assert.deepEqual(await page.ask(clashes(layout)), [], `${name}, at ${at}`);
+      }
+    }
+  });
+});
+
+Deno.test("however often a section is heard, the time you've chosen is in sight, and in a short window they're in one row", async () => {
+  let made = firstLight();
+  const { id } = made.things.find(({ name }) => name === "Dawn")!;
+  for (let i = spotsOf(made, id).length; i < 60; i++) made = playAgain(made, id, 1);
+  await visit(async (page) => {
+    await page.calm();
+    await opening(page, write(made), "Often");
+    await settle(page);
+    await toSection(page);
+    for (const [width, height] of [[1280, 720], [1440, 500], [390, 664], [750, 340]] as const) {
+      await page.size(width, height);
+      await settle(page);
+      for (const which of [59, 0, 30]) {
+        await page.ask(`document.querySelectorAll("#chips button")[${which + 1}].click()`);
+        await settle(page);
+        const { lit, seen, rows } = await page.ask(`(() => {
+          const all = [...document.querySelectorAll("#chips button")], box = chips.getBoundingClientRect();
+          const lit = all.findIndex((each) => each.getAttribute("aria-pressed") === "true");
+          const { left, right, top, bottom } = all[lit].getBoundingClientRect();
+          const seen = left > box.left && right < box.right && top > box.top && bottom < box.bottom;
+          return { lit, seen, rows: new Set(all.map((each) => each.offsetTop)).size };
+        })()`);
+        assert.equal(lit, which + 1);
+        assert.ok(seen, `${which + 1} at ${width} by ${height}`);
+        assert.equal(rows === 1, height < 700);
+      }
+    }
+  });
+});
+
+Deno.test("with as much on a ring as it can have, a small window still shows all of the ring", async () => {
+  const visits = 60, layers = 8, sends = 16;
+  let made = firstLight();
+  const named = (name: string) => made.things.find((each) => each.name === name)!.id;
+  const section = named("Dawn"), chords = named("Chords"), sound = soundOf(made, get(made, chords, "chords"));
+  for (let i = spotsOf(made, section).length; i < visits; i++) made = playAgain(made, section, 1);
+  for (let i = get(made, sound, "sound").hears.length; i < layers; i++) {
+    made = addWave(made, sound, "sine").song;
+  }
+  const strip = made.things.find((each) => each.kind === "strip" && each.hears.includes(sound))!.id;
+  for (let i = get(made, strip, "strip").sends.length; i < sends; i++) {
+    const { song, id } = addReturn(made, characters.room[0]!);
+    made = sendTo(song, strip, id, 0.5);
+  }
+  const places = [[section, "button", visits + 1], [chords], [sound, ".dial", layers], [
+    strip,
+    ".dial",
+    sends + 2,
+  ]];
+  await visit(async (page) => {
+    await page.calm();
+    await opening(page, write(made), "Full");
+    for (const [name, window] of [...Object.entries(phones), ["wide", phones.smallest] as const]) {
+      if (name === "wide") await page.ask(wide);
+      await page.size(window.width, window.height);
+      await page.key("Escape");
+      await settle(page);
+      const layout = new Layout({ matches: true });
+      layout.resize(window);
+      const rest = () => {
+        while (!layout.advance(made, null, 1));
+      };
+      for (const [id, what, count] of places as [Id, string?, number?][]) {
+        rest();
+        const { x, y } = layout.ring(id)!;
+        await page.press(x, y);
+        await settle(page);
+        layout.go(id);
+        rest();
+        const at = `${name}, at ${get(made, id).name}`;
+        assert.equal(await page.ask("document.querySelector('#name').value"), get(made, id).name, at);
+        if (what) {
+          assert.equal(await page.ask(`document.querySelectorAll("#tools ${what}").length`), count, at);
+        }
+        assert.deepEqual(await page.ask(clashes(layout)), [], at);
+      }
+    }
+  });
+});
+
+Deno.test("a phone says what its buttons do, and a key's letter is there once you've pressed one", async () => {
+  await visit(async (page) => {
+    const { x, y } = await page.middle("[data-way=up]");
+    await page.tap(x, y);
+    await settle(page);
+    const shown = (what: string) =>
+      page.ask(
+        `[...document.querySelectorAll("${what}")].filter((each) => each.checkVisibility() && each.offsetWidth)
+        .map((each) => each.textContent)`,
+      );
+    assert.deepEqual(await shown("kbd"), []);
+    assert.deepEqual(await shown(".does span"), ["Hear just this", "Remove", "Back"]);
+    await page.key("e");
+    await settle(page);
+    assert.ok((await shown("kbd")).includes("A"));
+  }, { width: 390, height: 664 });
 });

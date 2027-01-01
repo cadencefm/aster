@@ -6,7 +6,7 @@ import { isRecord } from "../song/records.ts";
 import { whyOf } from "../why.ts";
 
 /** Every place that starts like this holds one song, just as it would be in a file. */
-const PLACE = "aster:song", WHEN = "aster:when", HERE = "aster:here";
+const PLACE = "aster:song", WHEN = "aster:when", HERE = "aster:here", CLOSENESS = "aster:closeness";
 
 /** A song you have, as the menu lists it. */
 export interface Listed {
@@ -120,6 +120,18 @@ export class Shelf {
       this.#tab.setItem(HERE, place);
     } catch {
       // The song is safe. All that's lost is which one this tab comes back to.
+    }
+  }
+
+  /** How close you like to be to a ring, where 1 is as it comes. */
+  get closeness(): number {
+    return Number(this.#songs.getItem(CLOSENESS)) || 1;
+  }
+  set closeness(closeness: number) {
+    try {
+      this.#songs.setItem(CLOSENESS, String(closeness));
+    } catch {
+      // It starts as it comes next time.
     }
   }
 

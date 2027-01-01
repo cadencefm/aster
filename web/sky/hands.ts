@@ -42,7 +42,7 @@ import { sendTo } from "../song/mixing.ts";
 import { drawTo, moveCorner, removeCorner, settle } from "../song/shape.ts";
 import { chordAt, chordSteps, cycle, type Strike, strikes } from "../song/strikes.ts";
 import { chordOn, noteOn, sampleOf } from "../song/byhand.ts";
-import { heldBack, ratioFor } from "../song/curves.ts";
+import { firmer, heldBack } from "../song/curves.ts";
 import { changeMove, changeSettings, type Turn } from "../song/settings.ts";
 import { lengthOf, spotAt, spots } from "../song/visits.ts";
 import { whyOf } from "../why.ts";
@@ -62,7 +62,7 @@ import {
 } from "./chosen.ts";
 import { offLine, placeAt } from "./beads.ts";
 import { join } from "./join.ts";
-import type { Look } from "./look.ts";
+import { type Look, spanAt } from "./look.ts";
 import type { Hung } from "./layout.ts";
 import {
   apart,
@@ -89,12 +89,12 @@ import {
   pieceAt,
   type Point,
   pushFor,
+  RIM,
   type Ring,
   secondsFor,
   type Slot,
   slotAt,
   type Span,
-  spanOf,
   STEP_TURN,
   TAU,
   THROUGH_OUT,
@@ -151,8 +151,6 @@ const CLICK = Math.log(1.25);
 /** How far off its line you pull a bead to take it off. */
 const OFF = 30;
 const REMOVE_INSIDE = HUB - 0.04, REMOVE_OUTSIDE = 1.16;
-/** The rim itself, clear of the highest note. Drag along it to choose a stretch of time. */
-const RIM = 0.955;
 
 /** The corner of a shape under a point, the closest first. */
 function cornerAt(ring: Ring, shape: Shape, at: Point): number | null {
@@ -166,6 +164,15 @@ interface Knob {
   readonly turn: number;
   readonly out: number;
   readonly set: (by: number, out: number) => Song;
+}
+
+/**
+ * What a knob is set to once it has gone from one place to another, when twice as much is always as far along.
+ * Some settings are past what a ring can show. They move on from where they really are, and not from its end.
+ */
+function moved(value: number, at: (place: number) => number, from: number, to: number): number {
+  const was = at(from), now = at(to);
+  return now === was ? value : was ? value * now / was : now;
 }
 
 /** Whether a ring's rim can be turned, to make a round longer or a wave faster. */
@@ -222,7 +229,7 @@ export class Hands {
     canvas.addEventListener("pointerdown", (event) => this.#down(event));
     canvas.addEventListener("pointermove", (event) => {
       if (!this.#grip) this.#aim = null;
-      if (this.#fingers.has(event.pointerId)) this.#fingers.set(event.pointerId, this.#at(event));
+      this.follow(event);
       if (this.#grip) return this.#regrip();
       const press = this.#pressed();
       if (!press) this.#hover(this.#at(event));
@@ -230,7 +237,7 @@ export class Hands {
       desk.refresh();
     });
     canvas.addEventListener("pointerup", (event) => {
-      this.#lift(event);
+      this.lift(event);
       const press = this.#pressed();
       if (event.pointerId !== press?.pointer) return;
       this.#press = null;
@@ -240,7 +247,7 @@ export class Hands {
       if (event.pointerType !== "touch") this.#hover(this.#at(event));
     });
     canvas.addEventListener("pointercancel", (event) => {
-      this.#lift(event);
+      this.lift(event);
       this.cancel();
     });
     canvas.addEventListener("pointerleave", () => {
@@ -252,9 +259,10 @@ export class Hands {
     canvas.addEventListener("dblclick", (event) => this.#double(this.#at(event)));
     canvas.addEventListener("contextmenu", (event) => {
       event.preventDefault();
-      this.#erase(this.#at(event));
+      // Some browsers say this of a finger that holds still, which is still in the middle of its own press.
+      if (event.pointerType !== "touch") this.#erase(this.#at(event));
     });
-    canvas.addEventListener("wheel", (event) => this.#wheel(event), { passive: false });
+    canvas.addEventListener("wheel", (event) => this.wheel(event), { passive: false });
   }
 
   get busy(): boolean {
@@ -299,7 +307,7 @@ export class Hands {
     this.#desk.refresh();
   }
 
-  #at(event: MouseEvent): Point {
+  #at(event: Pick<MouseEvent, "clientX" | "clientY">): Point {
     const box = this.#canvas.getBoundingClientRect();
     return { x: event.clientX - box.left, y: event.clientY - box.top };
   }
@@ -379,7 +387,7 @@ export class Hands {
         if (meant && this.#desk.layout.choiceAt(at) !== null) this.#desk.choosing.decide();
         else if (!stays) this.#desk.close();
       },
-      cancel: () => this.#desk.choosing.consider(null),
+      cancel: () => opened ? this.#desk.close() : this.#desk.choosing.consider(null),
     };
   }
 
@@ -464,7 +472,7 @@ export class Hands {
    */
   #noteAt(ring: Ring, thing: Written, at: Point, spare = 0.5): { strike: Strike; end: boolean } | null {
     const { book: { song }, look } = this.#desk;
-    const steps = cycle(song, thing), span = spanOf(song, thing);
+    const steps = cycle(song, thing), span = spanAt(look, song, thing);
     const spot = where(ring, at), ends = handled(ring, song, thing, span, look.chosen);
     let best: { strike: Strike; end: boolean } | null = null, nearest = 15;
     for (const strike of strikes(song, thing.id)) {
@@ -489,7 +497,7 @@ export class Hands {
   /** The chosen note whose loudness is under your hand. */
   #knobAt(ring: Ring, thing: Written, at: Point): Strike | null {
     const { look, book: { song } } = this.#desk;
-    const span = spanOf(song, thing);
+    const span = spanAt(look, song, thing);
     let best: Strike | null = null, nearest = 11;
     for (const strike of handled(ring, song, thing, span, look.chosen)) {
       const knob = apart(knobOf(ring, headOf(ring, song, thing, span, strike), strike.force), at);
@@ -539,24 +547,37 @@ export class Hands {
     return true;
   }
 
-  #lift(event: PointerEvent) {
+  /** Say when a finger moves. */
+  follow(event: PointerEvent): void {
+    if (this.#fingers.has(event.pointerId)) this.#fingers.set(event.pointerId, this.#at(event));
+  }
+
+  lift(event: PointerEvent): void {
     this.#fingers.delete(event.pointerId);
     if (!this.#fingers.size) this.#grip = null;
   }
 
   // ---- Starting a gesture -----------------------------------------------
 
-  #down(event: PointerEvent) {
-    if (event.pointerType === "touch") {
-      this.#fingers.set(event.pointerId, this.#at(event));
-      if (this.#fingers.size === 2) {
-        this.cancel();
-        this.#grip = this.#gripped();
-        this.#aim = null;
-      }
-      if (this.#fingers.size > 1) return;
+  /**
+   * Whether this is the only finger down, on the sky or on a label that's part of it. A second one means you're
+   * moving the view, whatever the first was doing. Say when it moves and when it lifts.
+   */
+  onlyFinger(event: PointerEvent): boolean {
+    if (event.pointerType !== "touch") return true;
+    this.#fingers.set(event.pointerId, this.#at(event));
+    if (this.#fingers.size === 2) {
+      this.cancel();
+      // From here on they're both for the sky, whatever they came down on.
+      for (const finger of this.#fingers.keys()) this.#canvas.setPointerCapture(finger);
+      this.#grip = this.#gripped();
+      this.#aim = null;
     }
-    if (event.button !== 0 || this.#press) return;
+    return this.#fingers.size === 1;
+  }
+
+  #down(event: PointerEvent) {
+    if (!this.onlyFinger(event) || event.button !== 0 || this.#press) return;
     if (this.#desk.look.offer) return this.choose(event);
     const { look, layout, book } = this.#desk, before = this.#chosen();
     const draft = book.draft(), at = this.#at(event);
@@ -720,12 +741,15 @@ export class Hands {
       case "filter":
         return this.#knobs(draft, ring, thing.id, at, this.#brightness(thing.id));
       case "drive": {
-        const flat = flatTurn(thing.push);
+        const flat = flatTurn(thing.push), from = ceilingOut(thing.level);
         return this.#knobs(draft, ring, thing.id, at, [{
           turn: flat,
-          out: ceilingOut(thing.level),
+          out: from,
           set: (by, out) =>
-            changeSettings(song, thing.id, "drive", { push: pushFor(flat + by), level: ceilingAt(out) }),
+            changeSettings(song, thing.id, "drive", {
+              push: pushFor(flat + by),
+              level: moved(thing.level, ceilingAt, from, out),
+            }),
         }]);
       }
       case "compressor": {
@@ -736,7 +760,7 @@ export class Hands {
           {
             turn: loudTurn(0),
             out: most,
-            set: (_, out) => change({ ratio: ratioFor(heldAt(out), thing.over) }),
+            set: (_, out) => change({ ratio: firmer(thing, heldAt(out) - heldAt(most)) }),
           },
         ]);
       }
@@ -760,11 +784,11 @@ export class Hands {
         return this.#knobs(draft, ring, thing.id, at, [{
           turn,
           out: againOut(thing.again),
-          set: (by, out) =>
-            changeSettings(song, thing.id, "echo", {
-              steps: between(Math.round((turn + by) * ECHO_TURN), 1, ECHO_TURN - 1),
-              again: againAt(out),
-            }),
+          set: (by, out) => {
+            const { steps } = thing, more = Math.round(by * ECHO_TURN);
+            const to = between(Math.round(steps + more), Math.min(1, steps), Math.max(ECHO_TURN - 1, steps));
+            return changeSettings(song, thing.id, "echo", { steps: more ? to : steps, again: againAt(out) });
+          },
         }]);
       }
       case "wave":
@@ -861,7 +885,7 @@ export class Hands {
 
   #write(draft: Draft, ring: Ring, thing: Written, from: Point, adding: boolean): Gesture {
     const { book: { song }, look } = this.#desk;
-    look.span = { id: thing.id, span: spanOf(song, thing) };
+    look.span = { id: thing.id, span: spanAt(look, song, thing) };
     look.rim = null;
     const knob = adding ? null : this.#knobAt(ring, thing, from);
     if (knob) return this.#turn(draft, ring, thing, knob, from);
@@ -929,7 +953,7 @@ export class Hands {
   #sweep(ring: Ring, thing: Written, from: Point): Gesture {
     const { look, book: { song } } = this.#desk;
     const before = look.chosen, steps = cycle(song, thing), all = strikes(song, thing.id);
-    const spot = where(ring, from), turned = winding(ring, from), span = spanOf(song, thing);
+    const spot = where(ring, from), turned = winding(ring, from), span = spanAt(look, song, thing);
     const already = all.filter((strike) => before.notes.includes(strike.note));
     return {
       move: (at) => {
@@ -952,7 +976,7 @@ export class Hands {
 
   #drawNote(draft: Draft, ring: Ring, thing: Phrase | Follow, from: Point): Gesture {
     const { look } = this.#desk, { from: kept } = draft;
-    const steps = cycle(kept, thing), span = spanOf(kept, thing);
+    const steps = cycle(kept, thing), span = spanAt(look, kept, thing);
     const phrase = get(kept, thing.kind === "follow" ? thing.phrase : thing.id, "phrase");
     const spot = where(ring, from);
     const at = Math.round(spot.turn * steps) % steps;
@@ -1013,9 +1037,11 @@ export class Hands {
   ): Gesture {
     const { look } = this.#desk;
     const { id } = source(kept, thing), notes = this.#together(strike), before = look.chosen;
-    const group = notes === before.notes, steps = cycle(kept, thing), span = spanOf(kept, thing);
+    const group = notes === before.notes, steps = cycle(kept, thing), span = spanAt(look, kept, thing);
     const start = thing.kind === "beat" ? strike.piece : strike.degree;
-    const grip = where(ring, from).out - rowOf(kept, thing, span, { ...strike, alter: 0 });
+    const middle = rowOf(kept, thing, span, { ...strike, alter: 0 }), grip = where(ring, from).out - middle;
+    // One past the edge is drawn closer than it is, so go by how many rings your hand has crossed.
+    const edge = this.#rowAt(thing, span, middle);
     const turned = winding(ring, from), fresh = kept !== draft.from;
     let heard = start, leaving = false, moved = false;
     look.held = { notes, doing: "moving" };
@@ -1026,7 +1052,7 @@ export class Hands {
         if (!moved) return;
         const { out } = where(ring, at), later = Math.round(turned(at) * steps);
         leaving = out < REMOVE_INSIDE || out > REMOVE_OUTSIDE;
-        const row = this.#rowAt(thing, span, out - grip);
+        const row = start + this.#rowAt(thing, span, out - grip) - edge;
         const next = shift(kept, id, notes, { steps: later, up: row - start });
         draft.show(next.song);
         look.held = { notes: next.notes, doing: leaving ? "leaving" : "moving" };
@@ -1072,7 +1098,7 @@ export class Hands {
   #turn(draft: Draft, ring: Ring, thing: Written, strike: Strike, from: Point): Gesture {
     const { look } = this.#desk, { from: kept } = draft;
     const notes = this.#together(strike), { id } = source(kept, thing);
-    const turned = winding({ ...headOf(ring, kept, thing, spanOf(kept, thing), strike), r: 1 }, from);
+    const turned = winding({ ...headOf(ring, kept, thing, spanAt(look, kept, thing), strike), r: 1 }, from);
     let louder = 0;
     look.held = { notes, doing: "loudness" };
     return {
@@ -1091,7 +1117,7 @@ export class Hands {
 
   /** Press an empty step to add a hit, and keep going round to add more on the same drum. */
   #paint(draft: Draft, ring: Ring, thing: Beat, from: Point): Gesture {
-    const piece = this.#rowAt(thing, spanOf(draft.from, thing), where(ring, from).out);
+    const piece = this.#rowAt(thing, spanAt(this.#desk.look, draft.from, thing), where(ring, from).out);
     const stepAt = (at: Point) => Math.round(where(ring, at).turn * thing.steps) % thing.steps;
     let last = -1;
     const paint = (step: number) => {
@@ -1212,9 +1238,10 @@ export class Hands {
     const far = (knob: Knob) => apart(on(ring, knob.turn, knob.out), from);
     const held = knobs.reduce((best, each) => far(each) < far(best) ? each : best, knobs[0]!);
     if (far(held) > 26) return { move: () => {}, end: () => this.#sample(id) };
-    const turned = winding(ring, on(ring, held.turn, 1));
+    // It moves as far as your hand does, from wherever you took hold of it.
+    const turned = winding(ring, from), { out } = where(ring, from);
     return {
-      move: (to) => draft.show(held.set(turned(to), where(ring, to).out)),
+      move: (to) => draft.show(held.set(turned(to), held.out + (where(ring, to).out - out))),
       end: () => {
         draft.keep();
         this.#desk.preview(sampleOf(this.#desk.book.song, id));
@@ -1224,15 +1251,15 @@ export class Hands {
 
   /** Its level and its side are one knob, and each send is another. */
   #strip({ id, level, side, sends }: Strip): Knob[] {
-    const { song } = this.#desk.book;
+    const { song } = this.#desk.book, from = faderOut(level);
     return [
       {
         turn: sideTurn(side),
-        out: faderOut(level),
+        out: from,
         set: (by, out) => {
           const to = sideFor(sideTurn(side) + by);
           return changeSettings(song, id, "strip", {
-            level: faderAt(out),
+            level: moved(level, faderAt, from, out),
             side: Math.abs(to) < 0.04 ? 0 : to,
           });
         },
@@ -1240,7 +1267,7 @@ export class Hands {
       ...sends.map(({ to, level }, i): Knob => ({
         turn: sendTurn(i, sends.length),
         out: faderOut(level),
-        set: (_, out) => sendTo(song, id, to, faderAt(out)),
+        set: (_, out) => sendTo(song, id, to, moved(level, faderAt, faderOut(level), out)),
       })),
     ];
   }
@@ -1249,24 +1276,28 @@ export class Hands {
   #life(id: Id): Knob[] {
     const song = this.#desk.book.song, envelope = get(song, id, "envelope"), life = lifeOf(envelope);
     const shape = (change: Turn<"envelope">) => changeSettings(song, id, "envelope", change);
+    const held = loudOut(envelope.hold);
+    const lasts = (stage: "rise" | "fall" | "tail", turn: number, by: number) => ({
+      [stage]: moved(envelope[stage], (at) => secondsFor(at, stage), turn, turn + by),
+    });
     return [
       {
         turn: life.top,
         out: loudOut(1),
-        set: (by) => shape({ rise: secondsFor(life.top + by, "rise") }),
+        set: (by) => shape(lasts("rise", life.top, by)),
       },
       {
         turn: life.held,
-        out: loudOut(envelope.hold),
+        out: held,
         set: (by, out) => {
-          const hold = loudAt(out);
-          return shape({ fall: secondsFor(life.held - life.top + by, "fall"), hold: hold < 0.02 ? 0 : hold });
+          const hold = moved(envelope.hold, loudAt, held, out), off = hold < 0.02 && hold !== envelope.hold;
+          return shape({ ...lasts("fall", life.held - life.top, by), hold: off ? 0 : hold });
         },
       },
       {
         turn: life.end,
         out: loudOut(0),
-        set: (by) => shape({ tail: secondsFor(life.end - life.off + by, "tail") }),
+        set: (by) => shape(lasts("tail", life.end - life.off, by)),
       },
     ];
   }
@@ -1277,13 +1308,16 @@ export class Hands {
     const bright: Knob = {
       turn: turn ?? brightTurn(filter),
       out: brightOut(cutoff),
-      set: (_, out) => changeSettings(song, id, "filter", { cutoff: brightAt(out) }),
+      set: (_, out) =>
+        changeSettings(song, id, "filter", { cutoff: moved(cutoff, brightAt, brightOut(cutoff), out) }),
     };
     if (!sweep || turn !== undefined) return [bright];
+    const opened = brightOut(cutoff * 2 ** sweep.octaves);
     return [bright, {
       turn: openest(song, filter),
-      out: brightOut(cutoff * 2 ** sweep.octaves),
-      set: (_, out) => changeMove(song, id, "sweep", Math.log2(brightAt(out) / cutoff)),
+      out: opened,
+      set: (_, out) =>
+        changeMove(song, id, "sweep", sweep.octaves + Math.log2(brightAt(out) / brightAt(opened))),
     }];
   }
 
@@ -1354,31 +1388,45 @@ export class Hands {
     if (note) this.#desk.keep((song) => takeOut(song, source(song, thing).id, [note.strike.note]));
   }
 
-  #wheel(event: WheelEvent) {
+  /** Pinch on a trackpad, to come this much closer. Fingers on the glass are followed one by one instead. */
+  pinch(by: number, event: Pick<MouseEvent, "clientX" | "clientY">): void {
+    if (this.#press || this.#fingers.size) return;
+    const scroll = this.#scrolled() ?? (this.#scroll = { does: "view" });
+    this.#scrolling.more();
+    // What's left of a pinch that has taken you somewhere shouldn't take you any further.
+    if (scroll.does === "view" && this.#closer(by, this.#at(event))) this.#scroll = { does: "nothing" };
+    this.#desk.refresh();
+  }
+
+  /** What the wheel is in the middle of. If something else has happened since, what comes now is another change. */
+  #scrolled() {
+    if (this.#scroll?.does === "loudness" && !this.#scroll.draft.open) this.#scroll = null;
+    return this.#scroll;
+  }
+
+  wheel(event: WheelEvent): void {
     event.preventDefault();
+    if (event.ctrlKey || event.metaKey) {
+      return this.pinch(Math.exp(between(-event.deltaY * 0.012, -CLICK, CLICK)), event);
+    }
     if (this.#press) return;
-    const { look, layout, book } = this.#desk;
-    const at = this.#at(event), closer = event.ctrlKey || event.metaKey, wider = event.shiftKey;
-    if (look.offer && layout.turns && !closer) {
+    const { look, layout, book } = this.#desk, at = this.#at(event), wider = event.shiftKey;
+    if (look.offer && layout.turns) {
       const { deltaX, deltaY } = event;
       return this.#past((Math.abs(deltaX) > Math.abs(deltaY) ? deltaX : deltaY) / layout.notch);
     }
     const thing = look.near !== null && look.near !== CORE && !look.offer && layout.within(look.near)
       ? find(book.song, look.near)
       : undefined;
-    // Something else has happened since, so what comes now is another change.
-    if (this.#scroll?.does === "loudness" && !this.#scroll.draft.open) this.#scroll = null;
-    const note = !closer && !wider && this.#scroll?.does !== "view" && isWritten(thing)
+    const before = this.#scrolled();
+    const note = !wider && before?.does !== "view" && isWritten(thing)
       ? this.#noteAt(layout.ring(thing.id)!, thing, at, 0)
       : null;
-    const scroll = this.#scroll ??= note ? { does: "loudness", draft: book.draft("keep") } : { does: "view" };
+    const scroll = before ??
+      (this.#scroll = note ? { does: "loudness", draft: book.draft("keep") } : { does: "view" });
     this.#scrolling.more();
     if (scroll.does === "view") {
-      if (closer) {
-        // What's left of a pinch that has taken you somewhere shouldn't take you any further.
-        const by = Math.exp(between(-event.deltaY * 0.012, -CLICK, CLICK));
-        if (this.#closer(by, at)) this.#scroll = { does: "nothing" };
-      } else if (wider) {
+      if (wider) {
         // Holding Shift turns a mouse's wheel sideways, so take whichever way it moved.
         layout.spread(Math.exp(-(event.deltaY || event.deltaX) * 0.004), at);
       } else layout.pan({ x: -event.deltaX, y: -event.deltaY });

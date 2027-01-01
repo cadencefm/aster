@@ -16,7 +16,7 @@ import {
 import { alongOne, goingThrough } from "../song/effects.ts";
 import { strips } from "../song/mixing.ts";
 import { lengthOf, spots } from "../song/visits.ts";
-import { type Point, TAU } from "./ring.ts";
+import { type Point, type Ring, TAU } from "./ring.ts";
 
 /** Everything directly wired to a thing, and everything it keeps to itself. */
 export function neighbours(song: Song, id: Where): Id[] {
@@ -79,18 +79,30 @@ function outOf(song: Song, id: Id): Id[] {
 export interface Seat {
   readonly angle: number;
   readonly room: number;
+  /** Where it is from the middle of the ring, when the window has no room beside one. */
+  readonly tucked?: Ring;
 }
 
 /**
  * Seat neighbours in the four corners, because the compass needs the sides. They
  * keep their order around the ring, each near the angle it came from, and a full
- * corner leaves each of them less room.
+ * corner leaves each of them less room. `holds` is how many
+ * each corner has room for, when that isn't the same for all of them.
  */
-export function seats(near: readonly { id: Id; angle: number }[], out: number): Map<Id, Seat> {
+export function seats(
+  near: readonly { id: Id; angle: number }[],
+  out: number,
+  holds: readonly number[] = [Infinity, Infinity, Infinity, Infinity],
+): Map<Id, Seat> {
   const around = near.toSorted((a, b) => a.angle - b.angle);
   const counts = [0, 0, 0, 0];
   for (const { angle } of around) {
-    const cost = (corner: number) => off(angle, (corner + 0.5) * TAU / 4) + counts[corner]! * 1.4;
+    const most = Math.max(...holds);
+    const cost = (corner: number) => {
+      const count = counts[corner]!, room = holds[corner]!;
+      if (count >= room) return 100 + count;
+      return off(angle, (corner + 0.5) * TAU / 4) + count * 1.4 * (room === most ? 1 : most / room);
+    };
     counts[[0, 1, 2, 3].reduce((a, b) => cost(b) < cost(a) ? b : a)]!++;
   }
   const places = counts.flatMap((count, corner) => {
