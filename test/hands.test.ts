@@ -17,7 +17,7 @@ function at(song: Song, id: Id) {
     getBoundingClientRect: () => ({ left: 0, top: 0 }),
   });
   const hands = new Hands(canvas as unknown as HTMLCanvasElement, desk);
-  layout.resize({ width: 1280, height: 800, top: 64, bottom: 112 });
+  layout.resize({ width: 1280, height: 800, top: 64, bottom: 112, under: 112, side: 0, lined: false });
   layout.go(id);
   while (!layout.advance(book.song, null, 1));
 

@@ -21,9 +21,6 @@ import { Fields } from "./page/fields.ts";
 import { Songs } from "./page/songs.ts";
 import { button, by } from "./page/elements.ts";
 
-/** The room along the bottom for the panel. */
-const BOTTOM = 112;
-
 class App {
   readonly #sky = by("sky", HTMLCanvasElement);
   readonly #layout = new Layout(matchMedia("(prefers-reduced-motion: reduce)"));
@@ -96,11 +93,12 @@ class App {
       this.#songs.refresh();
     });
     addEventListener("visibilitychange", () => {
-      if (document.hidden) book.leave();
+      if (document.hidden) this.#desk.leave();
     });
     this.#resize();
     // What stays on the screen above the sky takes some of its room.
-    new ResizeObserver(() => this.#stage()).observe(by("unkept"));
+    const sizes = new ResizeObserver(() => this.#stage());
+    for (const each of ["room", "whole", "unkept"]) sizes.observe(by(each));
     book.restore();
   }
 
@@ -146,11 +144,19 @@ class App {
     this.#stage();
   }
 
-  /** Give the sky the room between what's above it and what's below. */
+  /** Give the sky the room the page leaves for it. */
   #stage(): void {
-    const notice = by("unkept"), under = notice.hidden ? 0 : notice.getBoundingClientRect().bottom + 8;
-    const top = Math.max(document.querySelector("header")!.offsetHeight, under);
-    this.#layout.resize({ width: innerWidth, height: innerHeight, top, bottom: BOTTOM });
+    const room = by("room").getBoundingClientRect(), notice = by("unkept");
+    const under = notice.hidden ? 0 : notice.getBoundingClientRect().bottom + 8;
+    this.#layout.resize({
+      width: innerWidth,
+      height: innerHeight,
+      top: Math.max(room.top, under),
+      bottom: innerHeight - room.bottom,
+      under: innerHeight - by("whole").getBoundingClientRect().bottom,
+      side: room.left,
+      lined: this.#points.lined,
+    });
     this.#refresh();
   }
 

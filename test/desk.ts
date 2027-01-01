@@ -37,7 +37,7 @@ export class TestDesk extends Desk {
   /** Let everything get where it's going, in a window of an ordinary size. */
   settle(): void {
     const { look, layout, book } = this;
-    layout.resize({ width: 1280, height: 800, top: 64, bottom: 112 });
+    layout.resize({ width: 1280, height: 800, top: 64, bottom: 112, under: 112, side: 0, lined: false });
     while (!layout.advance(look.offer?.draft.from ?? book.song, look.carried, 0.05, look.visit));
   }
 }

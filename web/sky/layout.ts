@@ -4,6 +4,7 @@
 import { CORE, find, isMaterial, type Song, type Where } from "../song/model.ts";
 import { alongOne, type Bead, beadsOn } from "../song/effects.ts";
 import { onLane, onLine } from "./beads.ts";
+import { type Around, corners, holds } from "./corners.ts";
 import { between as distance, part, type View } from "./camera.ts";
 import { fan, notch, past, reachOf, turns, type Way } from "./fan.ts";
 import { apart, between, ease, feelOf, mix, type Point, type Ring, TAU } from "./ring.ts";
@@ -15,6 +16,12 @@ export interface Stage {
   readonly height: number;
   readonly top: number;
   readonly bottom: number;
+  /** How much of the bottom is still taken when you aren't at a ring. */
+  readonly under: number;
+  /** What's beside a ring takes this much of each side. The whole sky goes behind it. */
+  readonly side: number;
+  /** Whether the labels are in a row of their own, which leaves more of the room to the ring you're at. */
+  readonly lined: boolean;
 }
 
 /** A ring in the window. */
@@ -102,7 +109,7 @@ export class Layout {
     | { readonly song: Song; readonly orbits: Orbits; feels: ReadonlyMap<Where, Pick<Ring, "feel">> }
     | null = null;
 
-  #stage: Stage = { width: 800, height: 600, top: 64, bottom: 100 };
+  #stage: Stage = { width: 800, height: 600, top: 64, bottom: 100, under: 100, side: 0, lined: false };
   readonly #calm: Calm;
 
   /** `calm` says whether everything should be where it's going straight away, for anyone who doesn't want motion. */
@@ -114,6 +121,16 @@ export class Layout {
     this.#stage = stage;
   }
 
+  /** How much of itself a ring this big shows, from its shape alone to every detail. It's all there once you arrive. */
+  detail(r: number): number {
+    const all = Math.min(160, this.reach * 0.98);
+    return ease(between((r - all * 0.44) / (all * 0.56)));
+  }
+  /** Whether the labels for a ring have a row of their own. */
+  get lined(): boolean {
+    return this.#stage.lined;
+  }
+
   get centre(): Point {
     const { width, height, top, bottom } = this.#stage;
     return { x: width / 2, y: (top + height - bottom) / 2 };
@@ -121,14 +138,15 @@ export class Layout {
 
   /** The room there is for the sky. However small the window, there's always some. */
   get #free(): { readonly across: number; readonly down: number } {
-    const { width, height, top, bottom } = this.#stage;
-    return { across: Math.max(width, 40), down: Math.max(height - top - bottom, 40) };
+    const { width, height, top, bottom, side } = this.#stage;
+    return { across: Math.max(width - 2 * side, 40), down: Math.max(height - top - bottom, 40) };
   }
 
   /** How big a ring is when you go to it, in pixels. */
   get reach(): number {
     const { across, down } = this.#free;
-    return between(Math.min(across * 0.265, down * 0.315), 110, 340);
+    if (!this.#stage.lined) return between(Math.min(across * 0.265, down * 0.315), 110, 340);
+    return between(Math.min(across * 0.4, down * 0.42), 60, 340);
   }
 
   get view(): View {
@@ -287,11 +305,19 @@ export class Layout {
 
   // ---- Looking around ---------------------------------------------------
 
+  /** How close you like to be to a ring, going by the one you're at if you've moved nearer to it or further off. */
+  get closeness(): number {
+    return !this.#rest && this.arrived ? this.#fullness(this.#near!) : this.#closeness;
+  }
+  set closeness(closeness: number) {
+    this.#closeness = between(closeness, ARRIVED, 8);
+  }
+
   /** Go to a ring, or step back to the whole sky with null. */
   go(id: Where | null): void {
     // However you were looking just now is how you'll look next time, unless you were still on the way.
     if (!this.#rest) {
-      if (this.arrived) this.#closeness = this.#fullness(this.#near!);
+      if (this.arrived) this.#closeness = this.closeness;
       else if (this.#near === null && this.#camera.zoom * sizes.section < this.reach / 2) {
         this.#whole = this.#camera;
       }
@@ -312,7 +338,11 @@ export class Layout {
   zoom(by: number, at: Point, onto: Where | null = null): void {
     const { zoom } = this.#camera, { centre, reach } = this;
     const size = (this.#near === null ? undefined : this.#homes.get(this.#near))?.size ?? sizes.section;
-    const next = between(zoom * by, Math.min(0.15, this.#around().zoom), Math.max(zoom, 8 * reach / size));
+    const next = between(
+      zoom * by,
+      Math.min(0.15, this.#everything().zoom),
+      Math.max(zoom, 8 * reach / size),
+    );
     const grew = next / zoom;
     const ring = onto === null || grew <= 1 ? undefined : this.#home(onto);
     if (!ring) return this.#take(this.#keeping(this.#under(at), at, next));
@@ -517,16 +547,17 @@ export class Layout {
   #goal(): View | null {
     if (!this.#rest) return null;
     const { on } = this.#rest;
-    if (on === null) return this.#whole ?? this.#around();
+    if (on === null) return this.#whole ?? this.#everything();
     const { across, down } = this.#free;
     const r = Math.min(this.reach * this.#closeness, across / 2, down / 2);
     return { ...this.#places.get(on)!, zoom: r / this.#homes.get(on)!.size };
   }
 
   /** A view with everything in it. */
-  #around(): View {
+  #everything(): View {
     if (!this.#places.size) return { x: 0, y: 0, zoom: 1 };
-    const { across, down } = this.#free;
+    const { width, height, top, under } = this.#stage;
+    const across = Math.max(width, 40), down = Math.max(height - top - under, 40);
     const all = [...this.#places].map(([id, place]) => ({ ...place, home: this.#homes.get(id)! }))
       .filter(({ home }) => home.within === undefined).map(({ x, y, home }) => ({ x, y, r: home.size }));
     const rim = (this.#sky?.orbits.rim ?? 0) * this.#spread.sky;
@@ -542,11 +573,13 @@ export class Layout {
     // Leave space around it, but never more than it gets itself.
     const beside = (room: number, space: number) => Math.max(room - space, room / 2);
     const zoom = Math.min(beside(across, 130) / (right - left), beside(down, 90) / (low - high));
-    return {
+    const view = {
       x: (left + right) / 2,
       y: (high + low) / 2,
       zoom: Math.min(zoom, 1.1, this.reach * NOTICED * 0.96 / 72),
     };
+    // There's more room for this than for a ring, so its middle is further down.
+    return this.#keeping(view, { x: width / 2, y: (top + height - under) / 2 }, view.zoom);
   }
 
   /** Let each ring that matters from here gather what it's wired to. */
@@ -559,16 +592,39 @@ export class Layout {
         this.#pulls.delete(id);
         continue;
       }
-      const wanted = seats(directions(song, id, this.#places), this.reach + this.#gap + sizes.section);
-      pull.seats = new Map([...wanted].map(([each, seat]) => {
-        const now = pull.seats.get(each);
-        if (!now) return [each, seat];
-        const turn = ((seat.angle - now.angle + TAU * 1.5) % TAU) - TAU / 2;
-        return [each, { angle: nearer(now.angle, now.angle + turn, 300), room: seat.room }];
+      const near = directions(song, id, this.#places), around = this.#around(id);
+      const wanted = seats(near, this.reach + this.#gap + sizes.section, around ? holds(around) : undefined);
+      const tucked = around && corners(wanted, (each) => this.#homes.get(each)!.seat, around);
+      pull.seats = new Map([...wanted].map(([each, { angle, room }]) => {
+        const now = pull.seats.get(each), to = tucked?.get(each), from = now?.tucked ?? to;
+        const turn = now ? ((angle - now.angle + TAU * 1.5) % TAU) - TAU / 2 : 0;
+        return [each, {
+          angle: now ? nearer(now.angle, now.angle + turn, 300) : angle,
+          room,
+          ...(to && from &&
+            { tucked: { x: nearer(from.x, to.x), y: nearer(from.y, to.y), r: nearer(from.r, to.r) } }),
+        }];
       }));
       this.#pulls.set(id, pull);
     }
     for (const id of this.#pulls.keys()) if (!this.#homes.has(id)) this.#pulls.delete(id);
+  }
+
+  /** The room round a ring at rest, when the window has none beside it. */
+  #around(id: Where): Around | null {
+    const { side, lined } = this.#stage,
+      { across, down } = this.#free,
+      { x, y } = this.centre,
+      core = this.#corner;
+    if (!lined) return null;
+    return {
+      r: this.reach,
+      far: this.#gap,
+      across: across / 2,
+      down: down / 2,
+      // The core waits in the corner of this room, unless there's some beside it or you're at the core.
+      taken: side || id === CORE ? null : { x: core.x - x, y: core.y - y, r: core.r },
+    };
   }
 
   /** The room between a ring and what sits around it. */
@@ -619,7 +675,7 @@ export class Layout {
       const shown = slip ? { x: ring.x + slip.x, y: ring.y + slip.y, r: ring.r } : ring;
       return [
         id,
-        id === CORE ? this.#corner(shown, light) : { ...shown, light, out, ...this.#sky?.feels.get(id) },
+        id === CORE ? this.#dock(shown, light) : { ...shown, light, out, ...this.#sky?.feels.get(id) },
       ];
     }));
     this.#string();
@@ -656,7 +712,13 @@ export class Layout {
     return pulls.reduce((now, [near, { hold, strength, seats }]) => {
       const seat = seats.get(id), ring = rings.get(near);
       if (!seat || !ring || near === id) return now;
-      const full = ring.r / this.reach;
+      const full = ring.r / this.reach, { tucked } = seat;
+      if (tucked) {
+        const r = tucked.r * Math.min(1, full) * grown, out = full * mix(1, spread, 0.5);
+        const sat = { x: ring.x + tucked.x * out, y: ring.y + tucked.y * out, r };
+        const least = Math.hypot(tucked.x, tucked.y) * full;
+        return blend(blend(now, this.#leashed(home, ring, r, least), hold), sat, strength);
+      }
       const r = Math.min(size, seat.room * Math.min(1, full)) * grown;
       const out = ring.r + this.#gap * spread + r, up = -Math.cos(seat.angle) * out;
       // Everything stays inside the window until you come closer or spread it out yourself.
@@ -680,15 +742,14 @@ export class Layout {
     return { x: mix(ring.x, home.x, kept), y: mix(ring.y, home.y, kept), r: mix(r, home.r, kept ** 3) };
   }
 
-  #corner({ x, y, r }: Ring, light: number): Shown {
-    const { top } = this.#stage, there = this.#docked;
-    return {
-      x: mix(x, 62, there),
-      y: mix(y, top + 66, there),
-      r: mix(r, 40, there),
-      light: mix(light, 1, there),
-      out: 1,
-    };
+  /** Where the core waits while you're somewhere else. It's smaller where there's nothing beside the ring. */
+  get #corner(): Ring {
+    const { top, side, lined } = this.#stage;
+    return lined && !side ? { x: 31, y: top + 29, r: 23 } : { x: 62, y: top + 66, r: 40 };
+  }
+  #dock(ring: Ring, light: number): Shown {
+    const there = this.#docked;
+    return { ...blend(ring, this.#corner, there), light: mix(light, 1, there), out: 1 };
   }
 }
 

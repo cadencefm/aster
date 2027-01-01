@@ -109,8 +109,13 @@ export class Pen {
     const wide = (from: number, to?: number) => this.c.measureText(words.slice(from, to).join(" ")).width;
     // Break it where the wider of the two is narrowest.
     const ends = words.slice(1).map((_, i) => i + 1);
-    const end = ends.reduce((a, b) => Math.max(wide(0, b), wide(b)) < Math.max(wide(0, a), wide(a)) ? b : a, 1);
-    return [words.slice(0, end), words.slice(end)].filter((each) => each.length).map((each) => each.join(" "));
+    const end = ends.reduce(
+      (a, b) => Math.max(wide(0, b), wide(b)) < Math.max(wide(0, a), wide(a)) ? b : a,
+      1,
+    );
+    return [words.slice(0, end), words.slice(end)].filter((each) => each.length).map((each) =>
+      each.join(" ")
+    );
   }
 
   /** What each circle in a ring is for, just before the top, once they're far enough apart to read. */

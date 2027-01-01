@@ -27,7 +27,7 @@ function looking(at: Id | null, width = 1280, height = 800, shown = song) {
     look = blank(),
     sheet = new Sheet(),
     painter = new Painter(sheet.element);
-  layout.resize({ width, height, top: 64, bottom: 112 });
+  layout.resize({ width, height, top: 64, bottom: 112, under: 112, side: 0, lined: false });
   painter.resize(width, height, 1);
   const settle = () => {
     while (!layout.advance(shown, look.carried, 1));

@@ -129,7 +129,7 @@ Deno.test("a drive on one line sits on it, and a shared one has a place of its o
   assert.ok(alongOne(made.song).has(made.id) && !alongOne(shared).has(made.id));
   assert.equal(keepers(made.song).get(made.id), section);
   const layout = new Layout({ matches: true });
-  layout.resize({ width: 1200, height: 900, top: 64, bottom: 112 });
+  layout.resize({ width: 1200, height: 900, top: 64, bottom: 112, under: 112, side: 0, lined: false });
   const go = (song: Song, id: Id | null) => {
     while (!layout.advance(song, null, 1));
     layout.go(id);

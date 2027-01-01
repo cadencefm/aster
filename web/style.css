@@ -218,6 +218,13 @@ header > * {
   border-radius: 6px;
 }
 
+/* What's left of the window for the sky. Everything here keeps out of it, except for what goes round a ring. */
+#room,
+#whole {
+  position: fixed;
+  inset: 64px 0 112px;
+  pointer-events: none;
+}
 #welcome {
   position: fixed;
   left: 50%;
@@ -340,6 +347,10 @@ footer {
 footer > * {
   pointer-events: auto;
 }
+#compass,
+#tools {
+  display: contents;
+}
 #chips {
   display: flex;
   flex-wrap: wrap;
@@ -376,9 +387,13 @@ footer > * {
   align-items: baseline;
   min-width: 0;
 }
-#kind {
+#about {
+  display: contents;
   color: var(--soft);
   font-size: 12.5px;
+}
+#kind {
+  grid-area: 1 / 1;
 }
 .named {
   display: flex;
@@ -426,12 +441,11 @@ footer > * {
   background: #ffffff10;
 }
 #reach {
-  grid-column: 1 / -1;
-  color: var(--soft);
-  font-size: 12.5px;
+  grid-area: 2 / 1 / auto / -1;
 }
 /* Moons in the bottom corners, each in the colour of what it changes. */
 .dial {
+  --face: 64px;
   position: fixed;
   bottom: var(--y);
   display: grid;
@@ -456,8 +470,8 @@ footer > * {
   cursor: grabbing;
 }
 .dial svg {
-  width: 64px;
-  height: 64px;
+  width: var(--face);
+  height: var(--face);
   stroke: var(--hue);
 }
 .dial .disc {
@@ -488,7 +502,7 @@ footer > * {
   display: grid;
   place-content: center;
   width: 44px;
-  height: 64px;
+  height: var(--face);
   color: var(--ink);
 }
 .dial b {
@@ -506,14 +520,14 @@ footer > * {
 }
 .dial span {
   position: absolute;
-  top: 67px;
+  top: calc(var(--face) + 3px);
   text-shadow: 0 0 6px #080c1a, 0 0 6px #080c1a;
 }
 .dial input {
   position: absolute;
   top: 0;
-  width: 64px;
-  height: 64px;
+  width: var(--face);
+  height: var(--face);
   margin: 0;
   opacity: 0;
   pointer-events: none;
@@ -592,8 +606,12 @@ footer > * {
   color: #f3d9a4;
 }
 
+/* No corners to spare beside the bar, so it's two lines tall and only as wide as it has to be. */
 @media (max-width: 920px) {
-  .does span,
+  #room,
+  #whole {
+    bottom: 132px;
+  }
   .settings label:first-child {
     font-size: 0;
   }
@@ -601,19 +619,26 @@ footer > * {
     font-size: 14px;
   }
   #holding {
-    gap: 12px;
+    flex-direction: column;
+    gap: 7px;
   }
 }
-/* No corners to spare, so they line up above the bar. */
+/* On a phone, everything for a ring is under it, in reach of a thumb. */
 @media (max-width: 780px) {
+  #room {
+    inset: 96px 0 238px;
+  }
+  #whole {
+    inset: 96px 0 84px;
+  }
   #says {
-    top: 116px;
+    top: 100px;
   }
   header {
-    height: 108px;
+    height: 96px;
     grid-template-columns: 1fr auto;
     gap: 0 8px;
-    padding: 4px 10px;
+    padding: 2px 10px;
   }
   #place {
     min-width: 0;
@@ -624,26 +649,173 @@ footer > * {
     justify-content: space-between;
     gap: 4px;
   }
+  footer {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 7px;
+    padding: 0 8px 8px;
+  }
+  #tools {
+    flex-flow: row wrap;
+    gap: 4px 0;
+  }
+  #chips {
+    margin: 0 8px;
+  }
+  #compass[data-lined] {
+    order: 1;
+    min-height: 71px;
+  }
+  #holding {
+    order: 2;
+    display: grid;
+    grid-template-columns: minmax(64px, 1fr) minmax(0, auto);
+    gap: 2px 8px;
+    width: min(100%, 460px);
+    padding: 7px 10px 9px 12px;
+  }
+  #who {
+    display: contents;
+  }
+  .named {
+    grid-area: 1 / 1;
+  }
+  .does {
+    grid-area: 1 / 2;
+    flex-wrap: wrap;
+    justify-content: end;
+    gap: 0;
+  }
+  .does button {
+    gap: 5px;
+    padding: 7px 6px;
+  }
+  #about {
+    display: block;
+    grid-column: 1 / -1;
+  }
+  #kind:not(:empty)::after {
+    content: " · ";
+  }
+}
+/* This narrow, there's room for what a button does or for its key, and not for both. */
+@media (max-width: 420px) {
+  .does kbd {
+    display: none;
+  }
+}
+/* On a phone on its side there's hardly any height, so what would be under a ring is beside it. */
+@media (max-height: 520px) and (min-width: 560px) {
+  #room {
+    inset: 54px 210px 14px;
+  }
+  #whole {
+    inset: 54px 0 14px;
+  }
+  #says {
+    top: 58px;
+  }
+  header {
+    height: 54px;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 8px;
+    padding: 0 10px;
+  }
+  .transport {
+    gap: 6px;
+  }
+  .settings {
+    grid-column: auto;
+    gap: 2px;
+  }
+  .settings input {
+    width: 44px;
+  }
+  #meter {
+    width: 40px;
+  }
+  footer {
+    grid-template-columns: 202px 202px;
+    grid-template-rows: auto auto;
+    justify-content: space-between;
+    align-items: end;
+    gap: 6px;
+    padding: 0 6px 8px;
+  }
+  #tools {
+    grid-area: 2 / 2;
+  }
+  #compass[data-lined] {
+    grid-area: 1 / 2;
+    flex-direction: column;
+    align-items: end;
+    min-height: 0;
+  }
+  #holding {
+    grid-area: 1 / 1 / 3 / 2;
+    grid-template-columns: minmax(0, 1fr);
+    width: auto;
+    padding: 7px 8px;
+  }
+  .does {
+    grid-area: auto;
+    flex-wrap: wrap;
+    gap: 0;
+  }
+  .does button {
+    padding: 5px 4px;
+    font-size: 12.5px;
+  }
+}
+/* Where there isn't room for the corners, the dials are in a row. */
+@media (max-width: 780px), (max-height: 520px) and (min-width: 560px) {
+  #compass {
+    display: flex;
+    flex-wrap: wrap;
+    align-content: end;
+    justify-content: center;
+    gap: 5px;
+    pointer-events: none;
+  }
+  #compass button {
+    pointer-events: auto;
+  }
+  #compass[data-lined] button {
+    position: static;
+    padding: 6px 11px;
+    font-size: 13px;
+  }
+  #tools {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    pointer-events: none;
+  }
+  #tools > * {
+    pointer-events: auto;
+  }
   #dials {
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
-    pointer-events: none;
   }
   .dial:is(.left, .right) {
+    --face: 54px;
     position: relative;
     inset: auto;
-    width: 84px;
-    height: 96px;
+    width: 64px;
+    height: 76px;
     margin: 0;
-    pointer-events: auto;
+    font-size: 11px;
   }
 }
-@media (max-width: 640px) {
-  #holding {
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 8px 12px;
+@media (max-height: 520px) and (min-width: 560px) {
+  .dial:is(.left, .right) {
+    --face: 46px;
+    width: 50px;
+    height: 70px;
+  }
+  .dial b {
+    font-size: 12px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

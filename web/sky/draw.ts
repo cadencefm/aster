@@ -51,7 +51,6 @@ import {
   apart,
   band,
   between,
-  detail,
   ease,
   feelOf,
   HUB,
@@ -659,9 +658,9 @@ export class Painter {
   /** `offered` is a ring you could have but don't yet. */
   #ring(frame: Frame, thing: Thing, ring: Shown, offered = false) {
     if (!this.#inView(ring)) return;
-    const { song, look, moment } = frame;
+    const { song, look, layout, moment } = frame;
     const c = this.#c;
-    const open = detail(ring.r);
+    const open = layout.detail(ring.r);
     const hex = colour(song, thing);
     const head = moment.playing ? moment.heads.get(thing.id) : undefined;
     c.save();
@@ -815,7 +814,7 @@ export class Painter {
       const ring = layout.ring(thing.id);
       if (!ring || !this.#inView(ring) || ring.r <= 7 && !pointed(thing)) continue;
       // Close enough to read, a ring says its name inside.
-      const light = ring.light * (1 - detail(ring.r) / 0.6);
+      const light = ring.light * (1 - layout.detail(ring.r) / 0.6);
       if (light <= 0) continue;
       const size = isMaterial(thing) || thing.kind === "section" ? 13 : 11.5;
       c.font = `500 ${size}px ${DISPLAY}`;
@@ -827,10 +826,11 @@ export class Painter {
         : Math.PI / 2;
       // Round the ring you're at, a name is on the far side of its own ring, where no line reaches it.
       const beyond = ring.y < layout.centre.y ? -ring.r - 13 : ring.r + 15;
+      const inside = between(ring.x, wide / 2 + 6, this.#width - wide / 2 - 6);
       const spot = (more: number, turn = 0) => {
         const x = Math.cos(angle + turn), y = Math.sin(angle + turn);
         return {
-          x: ring.x + mix(x * (ring.r + 9 + more + wide / 2), 0, layout.gathered),
+          x: mix(ring.x + x * (ring.r + 9 + more + wide / 2), inside, layout.gathered),
           y: ring.y + mix(y * (ring.r + 13 + more), beyond, layout.gathered),
           wide,
         };
@@ -1393,8 +1393,8 @@ export class Painter {
   }
 
   #core(frame: Frame, ring: Ring) {
-    const { song, look, moment } = frame;
-    const open = detail(ring.r);
+    const { song, look, layout, moment } = frame;
+    const open = layout.detail(ring.r);
     const total = lengthOf(song), bars = total / STEPS_PER_BAR;
     const lit = look.hover === CORE || look.join?.onto === CORE;
     this.#pen.plate(ring, "#f3e7c9", open, lit, moment.playing && moment.turn !== null);

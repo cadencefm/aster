@@ -43,7 +43,9 @@ export class Panel {
     this.#row(chips(this.#desk));
     if (near === null) return;
     by("kind").textContent = kind(song, near);
-    by("reach").textContent = offer ? asked(offer, this.#keyboard.letter(offer.way), layout.turns) : reach(song, look);
+    by("reach").textContent = offer
+      ? asked(offer, this.#keyboard.letter(offer.way), layout.turns)
+      : reach(song, look);
     const alone = button("alone"), take = button("take"), what = taking(this.#desk);
     label(alone, this.#desk.listening.alone()!.label);
     take.hidden = what === null || !("act" in what);

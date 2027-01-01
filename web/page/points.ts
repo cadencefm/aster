@@ -1,5 +1,5 @@
-// The four labels round the ring you're at, one for each key. They sit level with the ring, and
-// come and go with what there is to do.
+// The four labels for what you can do next, one for each key. They sit round the ring you're at, or in a
+// row of their own where the window is too small for that, and come and go with what there is to do.
 import type { Desk } from "../desk/desk.ts";
 import { compass } from "../sky/compass.ts";
 import { type Way, ways } from "../sky/fan.ts";
@@ -17,13 +17,14 @@ const MOVED = 40;
 export class Points {
   readonly #desk: Desk;
   readonly #hands: Hands;
+  readonly #row = by("compass");
   readonly #labels: readonly (readonly [Way, HTMLButtonElement])[];
 
   constructor(desk: Desk, hands: Hands) {
     const { choosing } = desk;
     this.#desk = desk;
     this.#hands = hands;
-    this.#labels = Array.from(by("compass").querySelectorAll("button"), (each) => {
+    this.#labels = Array.from(this.#row.querySelectorAll("button"), (each) => {
       const way = ways.find((way) => way === each.dataset["way"])!;
       // The same press can go on to a choice, so you can open, listen and keep in one movement.
       each.onpointerdown = (event) => {
@@ -36,8 +37,14 @@ export class Points {
     });
   }
 
+  /** Whether the window is so small that the labels for a ring have a row of their own. */
+  get lined(): boolean {
+    return getComputedStyle(this.#row).display === "flex";
+  }
+
   show(): void {
-    const { look, layout } = this.#desk;
+    const { look, layout } = this.#desk, lined = layout.lined && look.near !== null;
+    this.#row.toggleAttribute("data-lined", lined);
     const ready = !this.#hands.busy && !look.offer && (look.near === null || layout.arrived);
     const points = ready ? compass(this.#desk) : {};
     for (const [way, each] of this.#labels) {
@@ -46,7 +53,8 @@ export class Points {
       if (!point) continue;
       label(each, point.label);
       each.toggleAttribute("data-opens", "choices" in point);
-      this.#put(each, way);
+      if (lined) each.style.transform = "";
+      else this.#put(each, way);
     }
   }
 

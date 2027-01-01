@@ -964,3 +964,66 @@ Deno.test("a window too short for the sky still draws, and so does a taller one 
     }
   });
 });
+
+Deno.test("in a small window, nothing you can press is on the ring you're at or on anything else you can press", async () => {
+  const windows = {
+    upright: [390, 664],
+    small: [375, 548],
+    sideways: [750, 340],
+    zoomed: [640, 400],
+  } as const;
+  await visit(async (page) => {
+    await pressing(page)("#example");
+    await settle(page);
+    /** Everything that lands on something it shouldn't. */
+    const clashes = `(() => {
+      const { left, right, top, bottom, width, height } = document.querySelector("#room").getBoundingClientRect();
+      const x = (left + right) / 2, y = (top + bottom) / 2, r = Math.min(width * 0.4, height * 0.42);
+      const all = [...document.querySelectorAll("header button, header input, header select, footer button, .dial")]
+        .filter((each) => each.checkVisibility())
+        .map((each) => [each.id || each.textContent.trim(), each.getBoundingClientRect()]);
+      const inside = (at, from, to) => Math.min(Math.max(at, from), to);
+      return all.flatMap(([name, a], i) => [
+        ...(a.left < 0 || a.right > innerWidth || a.top < 0 || a.bottom > innerHeight ? [name + " is cut off"] : []),
+        ...(Math.hypot(inside(x, a.left, a.right) - x, inside(y, a.top, a.bottom) - y) < r ? [name + " is on the ring"] : []),
+        ...all.slice(i + 1).filter(([, b]) =>
+          Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 &&
+          Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1
+        ).map(([other]) => name + " is on " + other),
+      ]);
+    })()`;
+    for (const [name, [width, height]] of Object.entries(windows)) {
+      await page.size(width, height);
+      await page.key("Escape");
+      await settle(page);
+      // Down from the core to a section, to what it plays, and to the sound of that, then with something chosen.
+      const { x, y } = await page.middle("#room");
+      await page.press(x, y);
+      await settle(page);
+      for (const [at, go] of [["the core", ""], ["a section", "s"], ["all of it", ""]] as const) {
+        if (go) await page.key(go);
+        else if (at === "all of it") await page.key("a", { holding: ["ctrl"] });
+        await settle(page);
+        assert.deepEqual(await page.ask(clashes), [], `${name}, at ${at}`);
+      }
+    }
+  });
+});
+
+Deno.test("a phone says what its buttons do, and a key's letter is there once you've pressed one", async () => {
+  await visit(async (page) => {
+    const { x, y } = await page.middle("[data-way=up]");
+    await page.tap(x, y);
+    await settle(page);
+    const shown = (what: string) =>
+      page.ask(
+        `[...document.querySelectorAll("${what}")].filter((each) => each.checkVisibility() && each.offsetWidth)
+        .map((each) => each.textContent)`,
+      );
+    assert.deepEqual(await shown("kbd"), []);
+    assert.deepEqual(await shown(".does span"), ["Hear just this", "Remove", "Back"]);
+    await page.key("e");
+    await settle(page);
+    assert.ok((await shown("kbd")).includes("A"));
+  }, { width: 390, height: 664 });
+});

@@ -320,14 +320,18 @@ Deno.test("however long a song gets, you can step back far enough to see all of 
 });
 
 Deno.test("everything still has a size and a place in a window too short or narrow for it", () => {
+  const sizes = [[1280, 265], [1280, 180], [1280, 60], [1280, 1], [320, 500], [90, 200], [1, 1]] as const;
   for (
-    const [width, height] of [[1280, 265], [1280, 180], [1280, 60], [1280, 1], [320, 500], [90, 200], [1, 1]]
+    const [width, height, lined] of sizes.flatMap((size) => [[...size, false], [...size, true]] as const)
   ) {
     const { layout, go, song } = settled(firstLight(), {
-      width: width!,
-      height: height!,
+      width,
+      height,
       top: 64,
       bottom: 112,
+      under: 112,
+      side: lined ? 90 : 0,
+      lined,
     });
     for (const at of [null, ...song.things.map(({ id }) => id)]) {
       go(at);
@@ -344,4 +348,49 @@ Deno.test("everything still has a size and a place in a window too short or narr
       }
     }
   }
+});
+
+Deno.test("on a phone, what's wired to a ring keeps clear of it, of the core and of each other", () => {
+  const phones = {
+    upright: { width: 390, height: 664, top: 96, bottom: 238, under: 238, side: 0, lined: true },
+    tall: { width: 390, height: 844, top: 96, bottom: 238, under: 238, side: 0, lined: true },
+    small: { width: 375, height: 548, top: 96, bottom: 238, under: 238, side: 0, lined: true },
+    sideways: { width: 750, height: 340, top: 54, bottom: 14, under: 14, side: 210, lined: true },
+    zoomed: { width: 640, height: 400, top: 54, bottom: 14, under: 14, side: 210, lined: true },
+  };
+  for (const [name, window] of Object.entries(phones)) {
+    const { layout, song, go } = settled(firstLight(), window);
+    for (const at of song.things) {
+      go(at.id);
+      const ring = layout.ring(at.id)!, core = { id: CORE, ...layout.ring(CORE)! };
+      const near = neighbours(song, at.id).map((id) => ({ id, ...layout.ring(id)! }));
+      const where = `${name}, ${near.length} round ${at.name}`;
+      for (const [i, one] of near.entries()) {
+        const from = Math.hypot(one.x - ring.x, one.y - ring.y) - ring.r - one.r;
+        assert.ok(from >= 0, `${where}: one covers ${-from} of it`);
+        assert.ok(one.r > 11.9, `${where}: one is only ${one.r}`);
+        assert.ok(one.x - one.r >= 0 && one.x + one.r <= window.width, `${where}: one is off the side`);
+        assert.ok(one.y - one.r >= window.top, `${where}: one is off the top`);
+        assert.ok(one.y + one.r <= window.height - window.bottom, `${where}: one is off the bottom`);
+        for (const other of [core, ...near.slice(i + 1)]) {
+          const apart = Math.hypot(one.x - other.x, one.y - other.y) - one.r - other.r;
+          assert.ok(apart >= 0, `${where}: two of them overlap by ${-apart}`);
+        }
+      }
+    }
+  }
+});
+
+Deno.test("how close you like to be to a ring is still how you see the next one, and comes back", () => {
+  const { layout, song, go, settle } = settled(), [one, two] = song.things;
+  go(one!.id);
+  const usual = layout.ring(one!.id)!.r;
+  layout.zoom(1.3, layout.centre);
+  settle();
+  const again = settled(song);
+  again.layout.closeness = layout.closeness;
+  again.go(two!.id);
+  assert.ok(Math.abs(again.layout.ring(two!.id)!.r - 1.3 * usual) < 1);
+  go(two!.id);
+  assert.ok(Math.abs(layout.ring(two!.id)!.r - 1.3 * usual) < 1);
 });
