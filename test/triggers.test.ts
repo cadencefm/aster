@@ -1,83 +1,112 @@
 import assert from "node:assert/strict";
-import { addBeat, addChords, addPhrase, emptySong, follow, setHit } from "../web/song/edit.ts";
+import {
+  addBeat,
+  addChords,
+  addPhrase,
+  addSection,
+  bringIn,
+  emptySong,
+  follow,
+  setHit,
+} from "../web/song/edit.ts";
 import { addEffect, wherePlayed } from "../web/song/effects.ts";
 import { firstLight } from "../web/song/example.ts";
 import { read } from "../web/song/file.ts";
-import { isMaterial, needs, type Song, STEPS_PER_BEAT } from "../web/song/model.ts";
-import { heads } from "../web/song/playing.ts";
+import { CORE, get, type Id, isMaterial, needs, type Song, STEPS_PER_BAR } from "../web/song/model.ts";
 import { plan } from "../web/song/plan.ts";
-import { LANDED, type Trigger, triggers } from "../web/song/triggers.ts";
-import { spots } from "../web/song/visits.ts";
+import { heads } from "../web/song/playing.ts";
+import { levelAt } from "../web/song/shape.ts";
+import { addShape } from "../web/song/shaping.ts";
+import { type Trigger, triggers } from "../web/song/triggers.ts";
 
 const fivefold = read(Deno.readTextFileSync(new URL("fivefold.aster.json", import.meta.url)));
+const songs = [firstLight(), { ...fivefold, swing: 0.25 }];
 /** A melody or beat by its name. Its sound can have the same one. */
 const named = (song: Song, name: string) =>
   song.things.find((thing) => isMaterial(thing) && thing.name === name)!.id;
-const about = (a: number, b: number) => Math.abs(a - b) < 1e-6;
-/** The lights on a wire at one moment. */
-const on = (all: readonly Trigger[], from: string | null, to: string) =>
+/** What sets off one thing from another. */
+const on = (all: readonly Trigger[], from: string, to: string) =>
   all.filter((each) => each.from === from && each.to === to);
+/** A bar ahead, and a step behind. */
+const near = { back: 1, on: STEPS_PER_BAR };
+/** Only what begins right now. */
+const now = { back: 1e-6, on: 1e-6 };
 
-/** It takes a third of a second to get from one ring to the next, whatever the tempo. This is that in steps. */
-const hop = ({ tempo }: Song) => 0.32 * (tempo / 60) * STEPS_PER_BEAT;
+/** Whether one thing points at another: it's made from it, plays it or moves it. */
+function pointsAt(song: Song, from: Id, to: Id): boolean {
+  const thing = get(song, from);
+  return needs(song, from).includes(to) || thing.kind === "shape" && thing.moves.some(({ of }) => of === to);
+}
 
 Deno.test("everything only sets off what it points at, so lights always go outwards", () => {
-  for (const song of [firstLight(), fivefold]) {
+  for (const song of songs) {
     const { steps } = plan(song, "song");
     for (let step = 0; step < steps; step += 3.7) {
-      for (
-        const { from, to, visit, along } of triggers(song, "song", { position: step, steps, loop: true })
-      ) {
-        if (from === null) assert.equal(song.visits[visit!]!.section, to);
-        else assert.ok(needs(song, from).includes(to), `${from} doesn't point at ${to}`);
-        assert.ok(along >= 0 && along <= 1 + LANDED);
+      const begins = triggers(song, "song", { position: step, steps, loop: true }, near);
+      for (const { from, to, visit, due } of begins) {
+        if (from === CORE) assert.equal(song.visits[visit!]!.section, to);
+        else assert.ok(pointsAt(song, from, to), `${from} doesn't point at ${to}`);
+        assert.ok(due >= -near.back && due <= near.on);
       }
     }
   }
 });
 
-Deno.test("a light lands on a sound exactly when you hear each note, swing and all", () => {
-  for (const song of [firstLight(), { ...fivefold, swing: 0.25 }]) {
+Deno.test("a sound is set off exactly when you hear each note, swing and all", () => {
+  for (const song of songs) {
     const { steps, cues, tracks } = plan(song, "song");
     for (const [i, cue] of cues.entries()) {
       if (i % 7) continue;
-      const landing = triggers(song, "song", { position: cue.at, steps, loop: true })
-        .filter(({ to, along }) => to === tracks[cue.track]!.sound && about(along, 1));
-      assert.ok(landing.length, `nothing lands at ${cue.at}`);
+      const begins = triggers(song, "song", { position: cue.at, steps, loop: true }, now);
+      assert.ok(begins.some(({ to }) => to === tracks[cue.track]!.sound), `nothing begins at ${cue.at}`);
     }
   }
 });
 
-Deno.test("nothing lands on a sound that has no note then", () => {
-  const { steps, cues, tracks } = plan(fivefold, "song");
-  const key = (at: number, sound: string) => `${Math.round(at * 1e4)} ${sound}`;
-  const heard = new Set(cues.map(({ at, track }) => key(at, tracks[track]!.sound)));
-  const sounds = new Set(tracks.map(({ sound }) => sound));
-  for (let step = 1; step < steps; step += 5.3) {
-    for (const { to, along } of triggers(fivefold, "song", { position: step, steps, loop: false })) {
-      if (!sounds.has(to)) continue;
-      const at = step + (1 - along) * hop(fivefold);
-      assert.ok(heard.has(key(at, to)), `${to} at ${at}`);
+Deno.test("a sound that has no note then isn't set off", () => {
+  for (const song of songs) {
+    const { steps, cues, tracks } = plan(song, "song");
+    const key = (at: number, sound: string) => `${Math.round(at * 1e4)} ${sound}`;
+    const heard = new Set(cues.map(({ at, track }) => key(at, tracks[track]!.sound)));
+    const sounds = new Set(tracks.map(({ sound }) => sound));
+    for (let step = 1; step < steps; step += 5.3) {
+      for (const { to, due } of triggers(song, "song", { position: step, steps, loop: false }, near)) {
+        if (sounds.has(to)) assert.ok(heard.has(key(step + due, to)), `${to} at ${step + due}`);
+      }
     }
   }
 });
 
-Deno.test("one wave goes from the core to the sound, each landing as the next one leaves", () => {
-  const cell = named(fivefold, "Five-step Cell"), sum = named(fivefold, "Cell + Current");
-  const harmony = named(fivefold, "Harmonic Current"), sound = needs(fivefold, cell)[0]!;
-  const { start, section, index } = spots(fivefold).find(({ section }) =>
-    needs(fivefold, section.id).includes(sum)
-  )!;
-  const { steps } = plan(fivefold, "song");
-  const back = (hops: number) =>
-    triggers(fivefold, "song", { position: start - hops * hop(fivefold), steps, loop: false });
-  const lands = (hops: number, from: string | null, to: string) =>
-    assert.ok(on(back(hops), from, to).some(({ along }) => about(along, 1)), `${from} to ${to}`);
-  assert.ok(on(back(3), null, section.id).some(({ visit, along }) => visit === index && about(along, 1)));
-  lands(2, section.id, sum);
-  lands(1, sum, cell);
-  lands(1, sum, harmony);
-  lands(0, cell, sound);
+Deno.test("sections and what they play are set off just as each begins, and never before", () => {
+  for (const song of songs) {
+    const { steps } = plan(song, "song"), kinds = new Set<string>(), moment = 1e-3;
+    for (let step = 0; step < steps; step += STEPS_PER_BAR) {
+      for (const { to, due } of triggers(song, "song", { position: step, steps, loop: true }, near)) {
+        const thing = get(song, to), begins = step + due;
+        if (due < 0 || thing.kind !== "section" && !isMaterial(thing)) continue;
+        const head = heads(song, "song", (begins + moment) % steps).all.get(to);
+        assert.ok(
+          head !== undefined && head < 2 * moment,
+          `${to} is at ${head}, and was set off at ${begins}`,
+        );
+        kinds.add(thing.kind);
+      }
+    }
+    for (const kind of ["section", "follow", "phrase", "chords", "beat"]) {
+      assert.ok(kinds.has(kind), `no ${kind} was set off`);
+    }
+  }
+});
+
+Deno.test("a shape says how high it is at every step, until its part stops", () => {
+  const made = addPhrase(emptySong()), sounding = get(made.song, needs(made.song, made.id)[0]!, "sound");
+  const section = addSection(made.song), drawn = addShape(section.song, { of: sounding.through[0]! });
+  const song = bringIn(drawn.song, section.id, drawn.id), shape = get(song, drawn.id, "shape");
+  const playing = { thing: section.id }, { steps } = plan(song, playing);
+  const all = triggers(song, playing, { position: 0, steps, loop: false }, { back: 0, on: 10 * steps });
+  const heights = on(all, shape.id, sounding.through[0]!);
+  assert.deepEqual(heights.map(({ due }) => due), Array.from({ length: steps }, (_, step) => step));
+  for (const { due, force } of heights) assert.equal(force, levelAt(shape, due % shape.steps));
 });
 
 Deno.test("chords that are only followed are read, and set nothing off", () => {
@@ -86,28 +115,23 @@ Deno.test("chords that are only followed are read, and set nothing off", () => {
   const [voice] = needs(song, chords.id), { steps } = plan(song, { thing: id });
   let read = 0;
   for (let step = 0; step < steps; step += 0.5) {
-    const now = triggers(song, { thing: id }, { position: step, steps, loop: true }),
-      { all, struck } = heads(song, { thing: id }, step);
-    read += on(now, id, chords.id).length;
-    assert.deepEqual(on(now, chords.id, voice!), []);
+    const begins = triggers(song, { thing: id }, { position: step, steps, loop: true }, near);
+    const { all, struck } = heads(song, { thing: id }, step);
+    read += on(begins, id, chords.id).length;
+    assert.deepEqual(on(begins, chords.id, voice!), []);
     assert.ok(all.has(chords.id) && !struck.has(chords.id));
   }
   assert.ok(read > 0);
 });
 
-Deno.test("near the end of a loop, the beginning is already on its way", () => {
-  const made = addBeat(emptySong()), song = setHit(made.song, made.id, 0, 0, true), { id } = made;
-  const { steps } = plan(song, { thing: id }), now = steps - hop(song) / 2, kit = needs(song, id)[0]!;
-  assert.ok(
-    on(triggers(song, { thing: id }, { position: now, steps, loop: true }), id, kit).some(({ along }) =>
-      about(along, 0.5)
-    ),
-  );
-  assert.deepEqual(
-    on(triggers(song, { thing: id }, { position: now, steps, loop: false }), id, kit),
-    [],
-    "nothing comes next without a loop",
-  );
+Deno.test("as a loop ends, every time round that's coming is already known, however short it is", () => {
+  const made = addBeat(emptySong()), { id } = made, song = setHit(made.song, id, 0, 0, true);
+  const { steps } = plan(song, { thing: id }), position = steps - 0.5, kit = needs(song, id)[0]!;
+  const due = (loop: boolean) =>
+    on(triggers(song, { thing: id }, { position, steps, loop }, { back: 0, on: 3 * steps }), id, kit)
+      .map((each) => each.due);
+  assert.deepEqual(due(true), [0.5, 0.5 + steps, 0.5 + 2 * steps]);
+  assert.deepEqual(due(false), [], "nothing comes next without a loop");
 });
 
 Deno.test("what goes through a drive says so all the way to its sound", () => {
@@ -116,9 +140,7 @@ Deno.test("what goes through a drive says so all the way to its sound", () => {
   const sound = needs(song, cell)[0]!;
   for (const cue of cues.filter((each) => tracks[each.track]!.sound === sound)) {
     const driven = tracks[cue.track]!.through.length > 0;
-    const landing = on(triggers(song, "song", { position: cue.at, steps, loop: true }), cell, sound).filter((
-      { along },
-    ) => about(along, 1));
-    assert.ok(landing.some(({ through }) => through.includes(id) === driven));
+    const begins = on(triggers(song, "song", { position: cue.at, steps, loop: true }, now), cell, sound);
+    assert.ok(begins.some(({ through }) => through.includes(id) === driven));
   }
 });

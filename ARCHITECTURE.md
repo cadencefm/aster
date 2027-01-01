@@ -26,16 +26,16 @@ worked out from a song can be kept until there's a new one.
   of its own, so one can't be used for another. `find` looks for something that may have gone, and `get` is
   for what has to be there. `records.ts` lists what's in a record without forgetting what its names are.
   `strikes.ts` says what notes a thing has and when they strike, `ways.ts` what each is heard through and
-  where, `visits.ts` when the song gets to each section, `playing.ts` what's playing and where in it the music
-  is, and `plan.ts` turns that into what the engine needs. `byhand.ts` is what you hear when you press
-  something, which goes the same way it would in the song. `patch.ts` turns a sound into the list of stages a
-  voice runs. `swing.ts` bends time between how music is written and how it's heard. `shape.ts` is a shape's
-  line and what it does to it, and `shaping.ts` wires it to what it moves. `effects.ts` puts parts and strips
-  through effects, and says which bead is on which line. `mixing.ts` works out where every instrument comes
-  out, what comes out on each strip and what it sends, and `fader.ts` how far a level travels. `decibels.ts`
-  turns levels into decibels and back, and `curves.ts` is what a drive and a compressor do to a level, for the
-  sound and the rings alike. `triggers.ts` says what sets off what while the song plays, from the core out to
-  the sounds.
+  where, `visits.ts` when the song gets to each section, `playing.ts` what's playing, from when to when, and
+  where in it the music is, and `plan.ts` turns that into what the engine needs. `byhand.ts` is what you hear
+  when you press something, which goes the same way it would in the song. `patch.ts` turns a sound into the
+  list of stages a voice runs. `swing.ts` bends time between how music is written and how it's heard.
+  `shape.ts` is a shape's line and what it does to it, and `shaping.ts` wires it to what it moves.
+  `effects.ts` puts parts and strips through effects, and says which bead is on which line. `mixing.ts` works
+  out where every instrument comes out, what comes out on each strip and what it sends, and `fader.ts` how far
+  a level travels. `decibels.ts` turns levels into decibels and back, and `curves.ts` is what a drive and a
+  compressor do to a level, for the sound and the rings alike. `triggers.ts` says what sets off what and when,
+  from the core out to the sounds.
 - `web/sound/` turns a plan of notes into sound. It runs on the audio thread, where stopping to clear up
   memory can leave a gap in the sound, so anything that runs for every sample should reuse what it has. It
   doesn't everywhere yet. `player.ts` is the page's end of it, and the only place that knows what's playing,
@@ -52,18 +52,19 @@ worked out from a song can be kept until there's a new one.
   it and which ring you're at. The page tells it how much room there is: in `style.css`, `#room` is what's
   left for the ring you're at and `#whole` for the whole sky. `orbits.ts` works out every ring's place from
   the song, in shells: the core, its sections, what they play, what makes the sound, then the strips and
-  returns it comes out on, `paths.ts` the shape of a wire, `seats.ts` what gathers around a ring and
-  `corners.ts` where that goes in a window with no room beside it, `camera.ts` how the view travels,
-  `chosen.ts` which notes you have chosen and where their handles are, `compass.ts` what the four keys offer,
-  `taking.ts` what you can take away and why some things stay, `chips.ts` the small buttons under a ring,
-  `workshop.ts` what they offer inside a sound, `effects.ts` what they offer for effects, `mixer.ts` on a
-  strip, `moving.ts` for what shapes move, and `fan.ts` where choices open. `controls.ts` lists what you can
-  set on the ring you're at, `dials.ts` is the dials you set it with, and `settling.ts` knows when a scroll is
-  over. `amounts.ts` writes an amount the same way wherever you see it. `beads.ts` says where a bead sits on
-  its line, for both the painter and your hands. `draw.ts` paints the sky, `voicing.ts` the rings of sounds
-  and what they're made from, and `strips.ts` those of strips, rooms and echoes. All use the marks in
-  `pen.ts`. `loudness.ts` takes how loud everything has been and lets it fall away smoothly, for every light
-  and meter. `shaped.ts` turns a shape into a line round a ring, and a place in the ring back into a corner.
+  returns it comes out on, `paths.ts` the way a wire goes, `flight.ts` how early a light leaves to get to the
+  end of one in time, `seats.ts` what gathers around a ring and `corners.ts` where that goes in a window with
+  no room beside it, `camera.ts` how the view travels, `chosen.ts` which notes you have chosen and where their
+  handles are, `compass.ts` what the four keys offer, `taking.ts` what you can take away and why some things
+  stay, `chips.ts` the small buttons under a ring, `workshop.ts` what they offer inside a sound, `effects.ts`
+  what they offer for effects, `mixer.ts` on a strip, `moving.ts` for what shapes move, and `fan.ts` where
+  choices open. `controls.ts` lists what you can set on the ring you're at, `dials.ts` is the dials you set it
+  with, and `settling.ts` knows when a scroll is over. `amounts.ts` writes an amount the same way wherever you
+  see it. `beads.ts` says where a bead sits on its line, for both the painter and your hands. `draw.ts` paints
+  the sky, `voicing.ts` the rings of sounds and what they're made from, and `strips.ts` those of strips, rooms
+  and echoes. All use the marks in `pen.ts`. `loudness.ts` takes how loud everything has been and lets it fall
+  away smoothly, for every light and meter. `shaped.ts` turns a shape into a line round a ring, and a place in
+  the ring back into a corner.
 - `web/desk/` is what you're working on and where you are in it. It knows nothing about the page, so a test
   can sit at the same desk you do. `desk.ts` is what the sky and the page share: where you are, how you got
   there, and every way to change the song. `choosing.ts` is the choices that are open and the one you're

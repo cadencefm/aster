@@ -33,7 +33,7 @@ import { chordName, chordNumeral, chordTones, noteName } from "../song/pitch.ts"
 import { chordSteps, cycle, partStrikes, passages, type Strike, strikes } from "../song/strikes.ts";
 import { alongOne, onSound } from "../song/effects.ts";
 import { strips } from "../song/mixing.ts";
-import { hopOf, LANDED, type Trigger } from "../song/triggers.ts";
+import type { Trigger } from "../song/triggers.ts";
 import { dialOf, levelAt } from "../song/shape.ts";
 import { swingOf, writtenAt } from "../song/swing.ts";
 import { lengthOf, spots } from "../song/visits.ts";
@@ -42,8 +42,9 @@ import { DIAL_TURN, dialSize, handled, headOf, knobOf, rowOf, type Written } fro
 import type { Way } from "./fan.ts";
 import type { Hung, Layout, Shown } from "./layout.ts";
 import { colour, type Look, type Moment, nowhere, spanAt } from "./look.ts";
+import { Flights } from "./flight.ts";
 import type { Line } from "./orbits.ts";
-import { across, along, blend, nearest, round, split } from "./paths.ts";
+import { across, along, blend, CORNER, type Ends, lane, nearest, round, split, visitLane } from "./paths.ts";
 import { DISPLAY, INK, LIVE, Pen, PLAIN, sheer } from "./pen.ts";
 import { cornerOf, type Lane, lineOf, whole } from "./shaped.ts";
 import { echo, main, room, strip } from "./strips.ts";
@@ -132,8 +133,10 @@ const SOUNDING = 2.1;
 const SOUND = "#7fdcca";
 /** How far along a line to an effect the notes turn into sound. */
 const TURNS = 0.24;
-/** How many places behind a light its tail is drawn, and how far apart they are. */
-const TAIL = 5, BEHIND = 0.035;
+/** How long you can still tell where a light landed, in steps. By the next step it's gone, so each note lands by itself. */
+const LANDED = 1;
+/** How long a light's tail is, in steps, and how many places it's drawn in. Lights a step apart have a gap between. */
+const TAIL = 0.5, PLACES = 5;
 
 /** How much of a line's glow a loudness is worth. Below -46 dB it's dark. */
 const height = (loud: number) => upFrom(46, loud);
@@ -217,7 +220,7 @@ export class Painter {
     const rest = Math.max(0.52, Math.min(0.66, 20 / lines.length)) * (look.hover && !look.near ? 0.8 : 1);
     this.#shells(frame);
     this.#main(frame, rest);
-    this.#sort(frame.moment.triggers);
+    this.#sort(frame);
     for (const wire of lines) this.#wire(frame, wire, rest);
     for (const line of layout.orbits?.of.lines ?? []) this.#partLine(frame, line, rest);
     this.#visitWires(frame, rest);
@@ -266,7 +269,6 @@ export class Painter {
     const from = layout.ring(ends[0]), to = layout.ring(ends[1]);
     if (!from || !to) return;
     const source = get(song, wire.from);
-    const head = moment.heads.get(wire.from);
     const sounding = moment.playing &&
       (wire.verb === "plays" ? moment.struck : moment.heads).has(wire.from) &&
       (moment.heads.has(wire.to) || wire.verb === "plays" || wire.verb === "moves");
@@ -291,15 +293,13 @@ export class Painter {
     // In the sky, a part's line is thin until it's playing.
     const thin = wire.verb === "in" ? mix(PASSING, 1, mine) : 1;
     this.#thread(path, hex, light, pointed ? 1 : mine, thin);
-    if (wire.verb === "moves") {
-      if (sounding && source.kind === "shape") this.#flow(frame, path, source, head!, light);
-    } else {
-      // Lights go from what uses a thing out to the thing, whichever end the wire is written from.
-      const outward = wire.verb === "plays";
-      const [user, used] = outward ? [wire.from, wire.to] : [wire.to, wire.from];
-      for (const trigger of this.#set.get(joined(user, used)) ?? []) {
-        this.#light(frame, outward ? path : path.toReversed(), trigger, light);
-      }
+    // Lights go from what uses a thing out to the thing, whichever end the wire is written from.
+    const flight = this.#flights?.between(wire.from, wire.to);
+    for (const trigger of this.#set.get(joined(wire.from, wire.to)) ?? []) {
+      this.#light(frame, path, trigger, flight, light);
+    }
+    for (const trigger of this.#set.get(joined(wire.to, wire.from)) ?? []) {
+      this.#light(frame, path.toReversed(), trigger, flight, light);
     }
     const verb = VERBS[wire.verb];
     const here = layout.gathering(ends[0]) > layout.gathering(ends[1]) ? wire.from : wire.to;
@@ -407,6 +407,7 @@ export class Painter {
     const pointed = look.hover === effect || look.hover === section;
     const near = Math.max(here, layout.gathering(section));
     const light = Math.min(from.light, to.light) * (pointed ? 1 : mix(rest, 1, near));
+    const flight = this.#flights?.between(section, effect);
     if (!itself || here > 0) {
       const sky = this.#path(frame, from, to, [effect, section]);
       const paths = beads.length && here < 1
@@ -418,9 +419,9 @@ export class Painter {
           this.#thread(path, hex, lit, pointed ? 1 : near, mix(PASSING, 1, here));
         }
         // In the open sky, a section sets off its effect along with what goes through it.
-        for (const trigger of moment.triggers) {
+        for (const trigger of this.#begins) {
           if (trigger.from !== section || !trigger.through.includes(effect)) continue;
-          this.#light(frame, paths[0]!.toReversed(), trigger, lit * (1 - here));
+          this.#light(frame, paths[0]!.toReversed(), trigger, flight, lit * (1 - here));
         }
       }
     }
@@ -438,11 +439,14 @@ export class Painter {
       const path = across(ring, from), lit = Math.min(ring.light, from.light) * here;
       this.#carry(path, colour(song, source), lit, here);
       // A section asks for the effect, and every note it asked for goes into it.
-      for (const trigger of moment.triggers) {
+      for (const trigger of this.#begins) {
         const { plays, through } = trigger;
         if (trigger.section !== section || plays !== source.id || !through.includes(effect)) continue;
-        if (trigger.from === section) this.#light(frame, across(to, from), trigger, lit);
-        else if (trigger.to === soundOf(song, source)) this.#light(frame, path, trigger, lit);
+        const sound = soundOf(song, source);
+        if (trigger.from === section) this.#light(frame, across(to, from), trigger, flight, lit);
+        else if (trigger.to === sound) {
+          this.#light(frame, path, trigger, this.#flights?.between(trigger.from, sound), lit);
+        }
       }
     }
   }
@@ -487,44 +491,33 @@ export class Painter {
   /** The core's wires stay in the sky. They'd only cross what you're working on from its corner. */
   #visitWires(frame: Frame, rest: number) {
     const { song, look, layout } = frame;
-    const to = layout.ring(CORE), sky = layout.orbits, total = lengthOf(song);
-    if (!to || !sky || !total || layout.docked === 1) return;
-    for (const { index, start, steps, section } of spots(song)) {
-      const from = layout.ring(section.id);
+    const to = layout.ring(CORE), sky = layout.orbits;
+    if (!to || !sky || !lengthOf(song) || layout.docked === 1) return;
+    for (const spot of spots(song)) {
+      const { index, section } = spot, from = layout.ring(section.id);
       if (!from) continue;
       const near = Math.max(layout.holding(CORE), layout.holding(section.id));
       const mine = look.hover === CORE || look.hover === section.id ? 1 : layout.gathering(CORE);
       const light = Math.min(from.light, to.light) * mix(rest * 0.75, 1, mine) * (1 - layout.docked);
-      const out = sky.of.track(section.id, CORE) * sky.scale;
-      // Each time it's heard has its own place on the song's rim.
-      const rim = { ...on(to, (start + steps / 2) / total, 1), r: 0 };
-      const path = blend(round(from, rim, sky.middle, out, 20 * sky.scale), across(from, to), ease(near));
+      const path = blend(
+        visitLane(sky, song, spot, (id) => layout.ring(id)!),
+        across(from, to),
+        ease(near),
+      );
       this.#thread(path, colour(song, section), light, mine);
       const bright = Math.min(from.light, to.light) * (1 - layout.docked);
-      for (const trigger of this.#set.get(`${index}`) ?? []) {
-        this.#light(frame, path.toReversed(), trigger, bright);
+      for (const trigger of this.#visits.get(index) ?? []) {
+        this.#light(frame, path.toReversed(), trigger, this.#flights?.out(spot), bright);
       }
     }
   }
 
   /** The way a wire goes from here: round the core in the sky, and straight across beside the ring you're at. */
-  #path({ layout }: Frame, from: Ring, to: Ring, ends: readonly [Where, Where]): readonly Point[] {
-    const sky = layout.orbits;
-    const near = ease(Math.max(layout.holding(ends[0]), layout.holding(ends[1])));
+  #path({ layout }: Frame, from: Ring, to: Ring, ends: Ends): readonly Point[] {
+    const sky = layout.orbits, near = ease(Math.max(layout.holding(ends[0]), layout.holding(ends[1])));
     const straight = across(from, to);
-    const keeper = layout.keeper(ends[0]), other = layout.keeper(ends[1]);
-    if (keeper !== undefined || other !== undefined) {
-      const hub = keeper !== undefined && keeper === other ? layout.ring(keeper) : undefined;
-      if (!hub || near === 1) return straight;
-      // Between two things a ring keeps, a wire goes round that ring, the way it would go round the core.
-      const inner = Math.min(apart(hub, from) - from.r, apart(hub, to) - to.r);
-      return blend(round(from, to, hub, mix(hub.r, inner, 0.5), (inner - hub.r) * 0.4), straight, near);
-    }
-    // From the very middle, every way out is straight.
-    if (!sky || near === 1 || [from, to].some((ring) => apart(ring, sky.middle) < ring.r)) return straight;
-    const out = sky.of.track(...ends) * sky.scale;
-    const path = round(from, to, sky.middle, out, 20 * sky.scale, sky.of.turn(...ends));
-    return blend(path, straight, near);
+    const way = sky && near < 1 ? lane(sky, ends, (id) => layout.ring(id)!) : null;
+    return way ? blend(way, straight, near) : straight;
   }
 
   /** `near` is 1 for a wire to what you're at or pointing to. Wires alike are one stroke, so sharing a lane doesn't double them. */
@@ -572,53 +565,54 @@ export class Painter {
     this.#pours.length = 0;
   }
 
-  /** Triggers by the wire they're on: from one thing to another, or out of the core to a visit. */
-  readonly #set = new Map<string, Trigger[]>();
-  #sort(triggers: readonly Trigger[]) {
-    this.#set.clear();
-    for (const trigger of triggers) {
-      const key = trigger.from === null ? `${trigger.visit}` : joined(trigger.from, trigger.to);
-      const others = this.#set.get(key);
-      if (others) others.push(trigger);
-      else this.#set.set(key, [trigger]);
-    }
+  /** Everything that could have a light to see, and the same by the line it's on. */
+  #begins: readonly Trigger[] = [];
+  #set: ReadonlyMap<string, readonly Trigger[]> = new Map();
+  #visits: ReadonlyMap<number | null, readonly Trigger[]> = new Map();
+  #flights: Flights | null = null;
+  #sort({ song, layout, moment }: Frame) {
+    const of = layout.orbits?.of;
+    if (!of) this.#flights = null;
+    else if (this.#flights?.song !== song || this.#flights.of !== of) this.#flights = new Flights(song, of);
+    this.#begins = this.#flights ? moment.begins({ back: LANDED, on: this.#flights.longest }) : [];
+    this.#set = Map.groupBy(this.#begins, ({ from, to }) => joined(from, to));
+    this.#visits = Map.groupBy(this.#begins, ({ visit }) => visit);
   }
 
-  /** One thing setting off the next. It turns the colour of an effect where it picks one up, and lands with a flash. */
-  #light(frame: Frame, path: readonly Point[], trigger: Trigger, light: number) {
-    const { along: gone, force, through, section, plays } = trigger;
-    const strength = light * (0.45 + force * 0.55);
-    const last = through.at(-1);
-    const driven = last && colour(frame.song, get(frame.song, last));
-    if (gone > 1) {
-      const left = 1 - (gone - 1) / LANDED;
-      this.#pen.glow(path.at(-1)!, mix(24, 13, left), driven ?? LIVE, strength * left ** 2);
-      return;
+  /**
+   * One thing setting off the next. Far off it's only a dot on its line, and it lights up over the last beat, so
+   * a long line with a lot on the way stays quiet. It turns the colour of an effect where it picks one up.
+   */
+  #light(frame: Frame, path: readonly Point[], trigger: Trigger, flight: number | undefined, light: number) {
+    const { from, due, force, through, section, plays } = trigger, { song, layout } = frame;
+    if (flight === undefined || due > flight) return;
+    const gone = flight ? 1 - due / flight : 1;
+    const soon = between(1 - due / STEPS_PER_BEAT), source = find(song, from);
+    if (source?.kind === "shape") {
+      // There's nothing to strike, so what travels is how high it is.
+      if (due <= 0) return;
+      const size = mix(2, 5 + 6 * force, soon), bright = light * force * mix(0.4, 1, soon);
+      return this.#pen.glow(along(path, gone), size, colour(song, source), bright);
+    }
+    const strength = light * (0.45 + force * 0.55), last = through.at(-1);
+    const driven = last && colour(song, get(song, last));
+    if (due <= 0) {
+      const left = 1 + due / LANDED;
+      return this.#pen.glow(path.at(-1)!, mix(24, 13, left), driven ?? LIVE, strength * left ** 2);
     }
     // Before its bead, it's still only a part of the section.
-    const bead = driven && trigger.from === section && trigger.to === plays
-      ? frame.layout.beads.find(({ bead }) =>
-        bead.effect === last && bead.from === plays && bead.to === section
-      )
+    const bead = driven && from === section && trigger.to === plays
+      ? layout.beads.find(({ bead }) => bead.effect === last && bead.from === plays && bead.to === section)
       : undefined;
     const met = bead ? nearest(path, bead).along : 0;
     const at = (t: number) => driven && t >= met ? driven : LIVE;
-    for (let i = TAIL; i > 0; i--) {
-      const t = gone - i * BEHIND, faint = 1 - i / (TAIL + 1);
-      if (t > 0) this.#pen.disc(along(path, t), 0.8 + 1.4 * faint, sheer(at(t), strength * faint * 0.6));
+    const bright = strength * mix(0.4, 1, soon), head = along(path, gone);
+    for (let i = PLACES; i > 0; i--) {
+      const t = gone - i / PLACES * TAIL / flight, faint = 1 - i / (PLACES + 1);
+      if (t > 0) this.#pen.disc(along(path, t), 0.8 + 1.4 * faint, sheer(at(t), bright * faint * 0.6));
     }
-    const head = along(path, gone), bright = strength * mix(0.6, 1, gone);
-    this.#pen.glow(head, 13, at(gone), bright);
-    this.#pen.disc(head, 2.1, sheer(at(gone), bright));
-  }
-
-  /** A shape has nothing to strike, so what travels is how high it is. */
-  #flow({ song }: Frame, path: readonly Point[], shape: Shape, head: number, light: number) {
-    const turn = cycle(song, shape), flight = hopOf(song);
-    for (let step = Math.floor(head); step > head - flight; step--) {
-      const t = (head - step) / flight, height = levelAt(shape, (step + turn) % turn);
-      this.#pen.glow(along(path, t), 5 + 6 * height, colour(song, shape), light * (1 - t) * height);
-    }
+    if (soon > 0) this.#pen.glow(head, 13, at(gone), strength * soon);
+    this.#pen.disc(head, mix(1.3, 2.1, soon), sheer(at(gone), bright));
   }
 
   /** Faint circles where things go round. */
@@ -649,7 +643,7 @@ export class Painter {
         const light = Math.min(from.light, to.light) * (1 - ease(near)) *
           (lit || mix(rest, 0.22, layout.gathered));
         if (light < 0.01) return;
-        const path = round(from, to, middle, of.track(id, here) * scale, 20 * scale, of.turn(here, next));
+        const path = round(from, to, middle, of.track(id, here) * scale, CORNER * scale, of.turn(here, next));
         this.#thread(next === here ? path.slice(0, 2) : path, hex, light, lit, PLAYING);
       });
     }
@@ -745,9 +739,14 @@ export class Painter {
     for (const { choice, thing, ring, hex, aimed } of each) {
       const { song, shows, item } = choice;
       // The one you're trying moves with what you hear.
-      const heard = aimed
-        ? moment
-        : { ...moment, playing: false, heads: nowhere, struck: nowhere, sounding: new Map(), triggers: [] };
+      const heard = aimed ? moment : {
+        ...moment,
+        playing: false,
+        heads: nowhere,
+        struck: nowhere,
+        sounding: new Map(),
+        begins: () => [],
+      };
       const inside: Look = {
         ...look,
         near: shows,

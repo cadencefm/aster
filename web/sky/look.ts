@@ -14,7 +14,7 @@ import {
 } from "../song/model.ts";
 import type { Bead } from "../song/effects.ts";
 import { heardOn, strips } from "../song/mixing.ts";
-import type { Trigger } from "../song/triggers.ts";
+import type { Near, Trigger } from "../song/triggers.ts";
 import type { Lifts } from "../song/shape.ts";
 import type { Spot } from "../song/visits.ts";
 import type { Loud, Pressed, Sounding } from "../sound/messages.ts";
@@ -128,8 +128,8 @@ export interface Moment {
   readonly heads: ReadonlyMap<Id, number>;
   /** The same, without chords that are only being followed. Nobody hears those. */
   readonly struck: ReadonlyMap<Id, number>;
-  /** What's on its way from one ring to the next. */
-  readonly triggers: readonly Trigger[];
+  /** What begins near now, for as far back and on as you ask. */
+  readonly begins: (near: Near) => readonly Trigger[];
   /** Every note you can hear, by the sound it goes through. That can go on after the music stops. */
   readonly sounding: ReadonlyMap<Id, readonly Sounding[]>;
   /** How far shapes have moved each thing from where it rests. */

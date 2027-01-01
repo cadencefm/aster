@@ -52,8 +52,8 @@ sounds in this sky. Read it before adding either, and add what you learn.
 - Aster is young, so replace what's wrong instead of keeping an old way working beside it.
 - Fix what's bad in the code you're changing, in a commit of its own. If it's bigger than your change, say so
   instead of working round it.
-- Judge a change by the code it leaves behind, not by how little it touches. If you pick a name or a path to keep
-  clear of something already there, that's what needs fixing.
+- Judge a change by the code it leaves behind, not by how little it touches. If you pick a name or a path to
+  keep clear of something already there, that's what needs fixing.
 - Only commit music and sounds that we made or can license. Keep anything else you test with out of the
   repository, and out of screenshots.
 

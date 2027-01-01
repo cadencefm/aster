@@ -1,9 +1,43 @@
 // The way a wire goes. In the sky it leaves its ring, travels round the core in
 // its own lane and turns in where it's heard, so it never crosses the middle.
 // Near the ring you're at, wires take the short way across.
-import { apart, between, mix, type Point, type Ring, TAU } from "./ring.ts";
+import { CORE, type Song, type Where } from "../song/model.ts";
+import { lengthOf, type Spot } from "../song/visits.ts";
+import type { Sky } from "./orbits.ts";
+import { apart, between, mix, on, type Point, type Ring, TAU } from "./ring.ts";
 
 const POINTS = 40;
+/** How wide a wire turns as it comes into its lane, in the sky. */
+export const CORNER = 20;
+/** The two things a wire goes between. */
+export type Ends = readonly [Where, Where];
+
+/** The way a wire goes in the open sky, or null when it's straight across. `ring` says where each thing is. */
+export function lane(sky: Sky, ends: Ends, ring: (id: Where) => Ring): readonly Point[] | null {
+  const [from, to] = [ring(ends[0]), ring(ends[1])];
+  const [keeper, other] = ends.map((id) => sky.of.places.get(id)?.within);
+  if (keeper !== undefined || other !== undefined) {
+    if (keeper === undefined || keeper !== other) return null;
+    // Between two things a ring keeps, a wire goes round that ring, the way it would go round the core.
+    const hub = ring(keeper), inner = Math.min(apart(hub, from) - from.r, apart(hub, to) - to.r);
+    return round(from, to, hub, mix(hub.r, inner, 0.5), (inner - hub.r) * 0.4);
+  }
+  // From the very middle, every way out is straight.
+  if ([from, to].some((each) => apart(each, sky.middle) < each.r)) return null;
+  const out = sky.of.track(...ends) * sky.scale;
+  return round(from, to, sky.middle, out, CORNER * sky.scale, sky.of.turn(...ends));
+}
+
+/** The way from a section in to the core. Each time it's heard has its own place on the song's rim. */
+export function visitLane(sky: Sky, song: Song, spot: Spot, ring: (id: Where) => Ring): readonly Point[] {
+  const { start, steps, section: { id } } = spot;
+  const rim = { ...on(ring(CORE), (start + steps / 2) / lengthOf(song), 1), r: 0 };
+  return round(ring(id), rim, sky.middle, sky.of.track(id, CORE) * sky.scale, CORNER * sky.scale);
+}
+
+/** How long a path is. */
+export const far = (path: readonly Point[]): number =>
+  path.reduce((sum, p, i) => i ? sum + apart(p, path[i - 1]!) : 0, 0);
 
 /** Around the middle, `out` pixels from it, by whichever way is nearest to `about` how far round. */
 export function round(

@@ -1,64 +1,42 @@
-// What sets off what, from the core outwards. The song sets off a section, the
-// section what it plays, and that sets off its sound, once for every note. The
-// song is already written, so each of them leaves early enough for the last one
-// to land as you hear it.
+// What sets off what, from the core outwards, and when. The song sets off a section, the section what it
+// plays, and that sets off its sound, once for every note. A shape has nothing to strike, so it says how high
+// it is at every step. The song is already written, so you can ask about what hasn't begun yet.
 import {
+  CORE,
   get,
   type Id,
   isPlayed,
   type Material,
   once,
-  partOn,
-  type Section,
+  type Played,
   type Song,
   soundOf,
-  speedOf,
+  type Where,
 } from "./model.ts";
-import { byItself, type Playing } from "./playing.ts";
-import { cycle, passages, strikes } from "./strikes.ts";
+import { byItself, type Playing, type Run, runs } from "./playing.ts";
+import { levelAt } from "./shape.ts";
+import { strikes, turns } from "./strikes.ts";
 import { heardAt, swingOf } from "./swing.ts";
 
 /** One thing setting off another that it points at. */
 export interface Trigger {
-  /** Null is the song itself, setting off one of its visits. */
-  readonly from: Id | null;
+  readonly from: Where;
   readonly to: Id;
+  /** Which visit the core is setting off. Nothing else does. */
   readonly visit: number | null;
   /** What's being played, and the section it's for. */
   readonly plays: Id | null;
   readonly section: Id | null;
-  /** From 0 as it leaves to 1 as it lands, and a little past that. */
-  readonly along: number;
+  /** How many steps until it begins. Below 0, it already has. */
+  readonly due: number;
+  /** How hard, or how high for a shape. */
   readonly force: number;
   /** The effects it's asking to be heard through. */
   readonly through: readonly Id[];
 }
 
-/** How long it takes to get from one ring to the next, in seconds, however far that is. */
-const HOP = 0.32;
-/** The same in steps. */
-export const hopOf = (song: Song): number => HOP * speedOf(song);
-/** How long you can still tell where one landed, in hops. */
-export const LANDED = 0.6;
-/** The longest way out: to a section, a melody that follows chords, the melody itself and its sound. */
-const LONGEST = 4;
-
-/** When something strikes, and how hard. Notes together are one attack. */
-const attacks = once((_: Song) => new Map<Id, readonly { at: number; force: number }[]>());
-function attacksOf(song: Song, material: Material): readonly { at: number; force: number }[] {
-  const known = attacks(song).get(material.id);
-  if (known) return known;
-  const hardest = new Map<number, number>();
-  for (const { at, force } of strikes(song, material.id)) {
-    hardest.set(at, Math.max(force, hardest.get(at) ?? 0));
-  }
-  const made = [...hardest].map(([at, force]) => ({ at, force }));
-  attacks(song).set(material.id, made);
-  return made;
-}
-
-/** How many more things have to be set off after this one before there's a sound. */
-const still = (material: Material) => material.kind === "follow" ? 2 : material.kind === "shape" ? 0 : 1;
+/** The same, before it's known how soon it is. */
+type Sets = Omit<Trigger, "due">;
 
 /** How far through what's playing the music is, how long all of it is, and whether it starts over at the end. */
 interface Round {
@@ -67,89 +45,82 @@ interface Round {
   readonly loop: boolean;
 }
 
-/** Everything on its way from one ring to the next right now. */
-export function triggers(song: Song, playing: Playing, { position, steps, loop }: Round): Trigger[] {
-  const found: Trigger[] = [], hop = hopOf(song);
-  // Near the end of a loop, what's next is the beginning.
-  for (const now of loop ? [position, position - steps] : [position]) {
-    const add = (each: Omit<Trigger, "along">, heard: number, left: number) => {
-      const along = (now - heard) / hop + left + 1;
-      if (along >= 0 && along <= 1 + LANDED) found.push({ ...each, along });
+/** How many steps to look back from where the music is, and how many on. */
+export interface Near {
+  readonly back: number;
+  readonly on: number;
+}
+
+/** Everything that begins near where the music is now. */
+export function triggers(
+  song: Song,
+  playing: Playing,
+  { position, steps, loop }: Round,
+  { back, on }: Near,
+): Trigger[] {
+  const found: Trigger[] = [];
+  // What's next near the end of a loop is the beginning, and a short one comes round again before you've looked far.
+  const laps = loop && steps ? Math.floor((position + on) / steps) : 0;
+  for (let lap = 0; lap <= laps; lap++) {
+    const now = position - lap * steps, since = now - back, until = now + on;
+    const add = (each: Sets, begins: number) => {
+      if (begins >= since && begins <= until) found.push({ ...each, due: begins - now });
     };
-    const soon = now + LONGEST * hop, before = now - LANDED * hop;
-    /** Every time round that's close enough to matter. */
-    const rounds = (start: number, end: number, turn: number, each: (at: number) => void) => {
-      const first = Math.max(0, Math.floor((before - start) / turn));
-      for (let at = start + first * turn; at < end && at <= soon; at += turn) each(at);
-    };
-    const play = (
-      material: Material,
-      start: number,
-      end: number,
-      through: readonly Id[],
-      section: Id | null,
-    ) => {
-      const { id } = material,
-        base = { visit: null, plays: id, section, through },
-        turn = cycle(song, material);
-      if (section !== null) {
-        rounds(
-          start,
-          end,
-          turn,
-          (at) => add({ ...base, from: section, to: id, force: 1 }, at, still(material)),
-        );
+    for (const { index, start, section: { id: to } } of byItself(song, playing).visits) {
+      add({ from: CORE, to, visit: index, plays: null, section: null, force: 1, through: [] }, start);
+    }
+    for (const run of runs(song, playing)) {
+      if (run.from > until || run.to < since) continue;
+      // Swing only ever makes things later, so nothing written after that can begin before it.
+      for (const [each, begins] of sets(song, { ...run, to: Math.min(run.to, until) }, since)) {
+        add(each, begins);
       }
-      if (!isPlayed(material)) return;
-      if (material.kind === "follow") {
-        const { phrase, chords } = material;
-        rounds(
-          start,
-          end,
-          cycle(song, get(song, phrase, "phrase")),
-          (at) => add({ ...base, from: id, to: phrase, force: 1 }, at, 1),
-        );
-        // The chords only say what they are, so nothing goes on from there.
-        rounds(
-          start,
-          end,
-          cycle(song, get(song, chords, "chords")),
-          (at) => add({ ...base, from: id, to: chords, force: 1, through: [] }, at, 1),
-        );
-      }
-      const from = material.kind === "follow" ? material.phrase : id;
-      const to = soundOf(song, material), swing = swingOf(song, material);
-      rounds(start, end, turn, (round) => {
-        for (const { at, force } of attacksOf(song, material)) {
-          if (round + at < end) add({ ...base, from, to, force }, heardAt(round + at, swing), 0);
-        }
-      });
-    };
-    const inside = (section: Section, start: number, visit?: Song["visits"][number]) => {
-      let left = 0;
-      for (const written of section.parts) {
-        const part = partOn(written, visit);
-        if (part.silent) continue;
-        for (const { from, to, plays } of passages(song, section, part)) {
-          if (!plays) continue;
-          play(plays, start + from, start + to, part.through, section.id);
-          left = Math.max(left, 1 + still(plays));
-        }
-      }
-      return left;
-    };
-    const { section, visits, materials } = byItself(song, playing);
-    if (section) inside(section, 0);
-    for (const { material, through } of materials) play(material, 0, steps, through, null);
-    for (const { index, start, steps, section, visit } of visits) {
-      if (start > soon || start + steps < before) continue;
-      const left = inside(section, start, visit);
-      add(
-        { from: null, to: section.id, visit: index, plays: null, section: null, force: 1, through: [] },
-        start,
-        left,
-      );
     }
   }
   return found;
+}
+
+/** Everything a run sets off and when it's heard, from its section out to its sound. */
+function* sets(song: Song, run: Run, since: number): Generator<readonly [Sets, number]> {
+  const { plays, from: start, to: end, through } = run, section = run.of?.section.id ?? null;
+  const base = { visit: null, plays: plays.id, section, through };
+  function* comes(from: Id, each: Material, through: readonly Id[]): Generator<readonly [Sets, number]> {
+    const swing = swingOf(song, each);
+    for (const at of turns(song, { plays: each, from: start, to: end }, since)) {
+      yield [{ ...base, from, to: each.id, force: 1, through }, heardAt(at, swing)];
+    }
+  }
+  if (section !== null) yield* comes(section, plays, through);
+  if (!isPlayed(plays)) {
+    const moved = new Set(plays.moves.map(({ of }) => of));
+    for (let at = start + Math.max(0, Math.ceil(since - start)); at < end; at++) {
+      const force = levelAt(plays, (at - start) % plays.steps);
+      for (const to of moved) yield [{ ...base, from: plays.id, to, force }, at];
+    }
+    return;
+  }
+  if (plays.kind === "follow") {
+    yield* comes(plays.id, get(song, plays.phrase, "phrase"), through);
+    // The chords only say what they are, so nothing goes on from there.
+    yield* comes(plays.id, get(song, plays.chords, "chords"), []);
+  }
+  const from = plays.kind === "follow" ? plays.phrase : plays.id;
+  const to = soundOf(song, plays), swing = swingOf(song, plays);
+  for (const turn of turns(song, { plays, from: start, to: end }, since)) {
+    for (const { at, force } of attacksOf(song, plays)) {
+      if (turn + at < end) yield [{ ...base, from, to, force }, heardAt(turn + at, swing)];
+    }
+  }
+}
+
+/** When something strikes, and how hard. Notes together are one attack. */
+const attacks = once((_: Song) => new Map<Id, readonly { at: number; force: number }[]>());
+function attacksOf(song: Song, { id }: Played): readonly { at: number; force: number }[] {
+  const known = attacks(song).get(id);
+  if (known) return known;
+  const hardest = new Map<number, number>();
+  for (const { at, force } of strikes(song, id)) hardest.set(at, Math.max(force, hardest.get(at) ?? 0));
+  const made = [...hardest].map(([at, force]) => ({ at, force }));
+  attacks(song).set(id, made);
+  return made;
 }

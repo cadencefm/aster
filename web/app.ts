@@ -207,7 +207,7 @@ class App {
       heads: written.all,
       struck: written.struck,
       sounding: player.sounding,
-      triggers: going ? triggers(song, what, { position, steps, loop }) : [],
+      begins: (near) => going ? triggers(song, what, { position, steps, loop }, near) : [],
       lifts: player.lifts,
       loud: loudness.strips,
       presses: loudness.presses,

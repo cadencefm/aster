@@ -80,11 +80,20 @@ export interface Orbits {
   readonly shells: readonly number[];
   /** How far out the main is, or 0 before there's a song to come out of it. */
   readonly rim: number;
-  /** How far out a wire travels between two things. */
+  /** How far it is from the core to the edge of the sky. */
+  readonly edge: number;
+  /** How far out a wire travels between two things, whichever you name first. */
   track(from: Where, to: Where): number;
   /** How far round to go from one thing to another without passing the start of the song. */
   turn(from: Where, to: Where): number;
   readonly lines: readonly Line[];
+}
+
+/** The orbits in a window: where their middle is, and how big they're drawn. */
+export interface Sky {
+  readonly middle: Point;
+  readonly scale: number;
+  readonly of: Orbits;
 }
 
 /** Room for names and wires between one shell and the next, and between neighbours. */
@@ -223,23 +232,26 @@ export function orbits(song: Song): Orbits {
 
   // Whatever comes in first travels closest in, so later ones don't cross it on their way.
   const order = parts.map((part) => part.id).toSorted((a, b) => angles.get(a)! - angles.get(b)!);
-  const lanes = new Map(order.map((id, i) => [id, i]));
+  const lanes = new Map<Where, number>(order.map((id, i) => [id, i]));
   const outside = (radii[1] ?? 0) + sizes.section;
 
   const out = things.filter((thing) => thing.kind === "strip");
   const back = out.some(({ hears }) => !hears.length);
+  const rim = out.length ? (back ? radii.at(-1)! : edge + ROOM) : 0;
 
   return {
     places,
     shells: radii,
-    rim: out.length ? (back ? radii.at(-1)! : edge + ROOM) : 0,
+    rim,
+    edge: rim || edge,
     turn: (from, to) => (angles.get(to) ?? 0) - (angles.get(from) ?? 0),
     lines: playing ? order.map((id) => ({ of: id, runs: runs(id) })) : [],
     track(from, to) {
       if (from === CORE || to === CORE) return (size + radii[1]! - sizes.section) / 2;
       const shell = Math.min(shells.get(from)!, shells.get(to)!);
       // Just outside the sections, every part has a lane of its own.
-      if (shell === 1 && lanes.has(from)) return outside + 22 + lanes.get(from)! * TRACK;
+      const lane = lanes.get(from) ?? lanes.get(to);
+      if (shell === 1 && lane !== undefined) return outside + 22 + lane * TRACK;
       const here = things.filter((thing) => shells.get(thing.id) === shell);
       const wide = Math.max(...here.map((thing) => sizes[thing.kind]));
       const next = things.filter((thing) => shells.get(thing.id) === shell + 1);

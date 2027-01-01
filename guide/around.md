@@ -17,8 +17,8 @@ playing and thin where it only passes a section, so you can see where a part dro
 at a part to light its line, or at a section to light every line that stops there.
 
 While the song plays, lights run outwards. The core sets off each section as its turn comes, a section sets
-off a part each time the part comes round, and a part sets off its sound with every note. They leave early, so
-each one reaches the sound as you hear it.
+off a part each time the part comes round, and a part sets off its sound with every note. Each one leaves
+early enough to arrive just as that begins, and lights up on its last beat.
 
 ## Look around
 

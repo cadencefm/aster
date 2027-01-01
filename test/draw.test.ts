@@ -7,20 +7,45 @@ import { Painter } from "../web/sky/draw.ts";
 import type { Way } from "../web/sky/fan.ts";
 import { Layout, type Stage } from "../web/sky/layout.ts";
 import { blank, type Moment, nowhere } from "../web/sky/look.ts";
-import { HUB, type Ring } from "../web/sky/ring.ts";
+import { apart, HUB, type Ring } from "../web/sky/ring.ts";
 import { addPhrase, andThenEmpty, emptySong } from "../web/song/edit.ts";
-import { addReturn, characters } from "../web/song/effects.ts";
+import { addEffect, addReturn, characters, wherePlayed } from "../web/song/effects.ts";
 import { firstLight } from "../web/song/example.ts";
+import { read } from "../web/song/file.ts";
 import { sendTo, strips } from "../web/song/mixing.ts";
-import { CORE, get, type Id, limits, sections, type Song, type Where } from "../web/song/model.ts";
+import {
+  CORE,
+  find,
+  get,
+  type Id,
+  limits,
+  sections,
+  type Song,
+  STEPS_PER_BEAT,
+  type Where,
+  type Wire,
+  wires,
+} from "../web/song/model.ts";
+import { plan } from "../web/song/plan.ts";
 import { changeSettings } from "../web/song/settings.ts";
+import { addShape } from "../web/song/shaping.ts";
+import { type Trigger, triggers } from "../web/song/triggers.ts";
 import { Sheet } from "./canvas.ts";
 import { TestDesk } from "./desk.ts";
 import { computers, phones } from "./windows.ts";
 
 const song = firstLight();
+const fivefold = read(Deno.readTextFileSync(new URL("fivefold.aster.json", import.meta.url)));
 const quiet: Moment = {
-  ...{ playing: false, turn: 0, spot: undefined, parts: null, heads: nowhere, struck: nowhere, triggers: [] },
+  ...{
+    playing: false,
+    turn: 0,
+    spot: undefined,
+    parts: null,
+    heads: nowhere,
+    struck: nowhere,
+    begins: () => [],
+  },
   ...{ sounding: new Map(), main: 0, round: new Float32Array(64) },
   ...{ lifts: new Map(), loud: new Map(), presses: new Map() },
 };
@@ -57,24 +82,39 @@ Deno.test("a ring's name is there while you carry it, and until it's big enough 
   }
 });
 
-/** What the wires say. */
-const wires = [
-  "the tune",
-  "the chords",
-  "heard as",
-  "how hard",
-  "how loud",
-  "opens it",
-  "shakes it",
-  "bends it",
-];
+/** What each kind of wire says it does. */
+const words: Partial<Record<Wire["verb"], string>> = {
+  tune: "the tune",
+  chords: "the chords",
+  plays: "heard as",
+  shapes: "how loud",
+  opens: "opens it",
+  bends: "bends it",
+  shakes: "shakes it",
+  fades: "how hard",
+  moves: "moves",
+};
+const says = (text: string) => Object.values(words).includes(text);
+
+Deno.test("a wire says what it does for the ring you're at", () => {
+  const filter = song.things.find(({ kind }) => kind === "filter")!.id;
+  const songs = [song, fivefold, addShape(song, { of: filter }).song];
+  for (const [verb, text] of Object.entries(words)) {
+    const shown = songs.find((each) => wires(each).some((wire) => wire.verb === verb));
+    assert.ok(shown, `nothing ${verb}`);
+    const { to } = wires(shown).find((wire) => wire.verb === verb)!,
+      { sheet, draw } = looking(to, computers.usual, shown);
+    draw();
+    assert.ok(sheet.says(text), `"${text}" at ${find(shown, to)?.name}`);
+  }
+});
 
 Deno.test("a smaller window on a computer says everything about a ring's wires that a big one does", () => {
   const said = (id: Id, window: Stage) => {
     const { sheet, layout, draw } = looking(id, window), near = layout.ring(id)!;
     draw();
     return sheet.words.filter(({ text, light, x, y }) =>
-      wires.includes(text) && light > 0.9 && Math.hypot(x - near.x, y - near.y) > near.r / 2
+      says(text) && light > 0.9 && Math.hypot(x - near.x, y - near.y) > near.r / 2
     ).map(({ text }) => text);
   };
   for (const { id, name } of song.things) {
@@ -107,7 +147,7 @@ Deno.test("on a phone, a name beside the ring you're at keeps off the other ring
         // What's in the ring, or on its rim, is about the ring itself.
         const inside = Math.hypot(x - near.x, y - near.y) < near.r * 1.03;
         if (light < 0.2 || inside) continue;
-        assert.ok(!wires.includes(text), `"${text}" at ${here}, ${width} wide`);
+        assert.ok(!says(text), `"${text}" at ${here}, ${width} wide`);
         if (!named) continue;
         assert.ok(
           text === shown || shown.length > 2,
@@ -392,4 +432,87 @@ Deno.test("a sound shows each note going through it, whether or not the song is 
   };
   assert.notEqual(drawn(one!), drawn());
   assert.equal(drawn(other!), drawn());
+});
+
+/** Where the light that sets one thing off is and whether it glows, or nothing before it leaves. */
+function lightOn({ sheet, draw }: ReturnType<typeof looking>, trigger: Sets, due: number) {
+  const circles = (begins: Moment["begins"]) => {
+    sheet.asked = [];
+    draw(undefined, { ...quiet, playing: true, begins });
+    return sheet.asked.filter((each) => each.startsWith("arc "));
+  };
+  const before = new Set(circles(() => []));
+  const drawn = circles(({ on }) => due <= on ? [{ ...trigger, due }] : []).filter((each) =>
+    !before.has(each)
+  );
+  // The light itself goes over its glow and its tail.
+  const last = drawn.at(-1);
+  if (!last) return null;
+  const [x, y] = last.slice("arc ".length).split(",").map(Number);
+  return { x: x!, y: y!, glows: drawn.some((each) => each.startsWith(`arc ${x},${y},13,`)) };
+}
+type Sets = Omit<Trigger, "due">;
+
+/** One light for every line that something in the song goes along. */
+function everySet(song: Song): Sets[] {
+  const { steps } = plan(song, "song");
+  const all = triggers(song, "song", { position: 0, steps, loop: false }, { back: 0, on: steps });
+  return [...new Map(all.map((each) => [`${each.from} ${each.to} ${each.visit}`, each])).values()]
+    .filter(({ from }) => from === CORE || get(song, from).kind !== "shape");
+}
+
+/** The section with the most in it. */
+const busy = sections(fivefold).toSorted((a, b) => b.parts.length - a.parts.length)[0]!;
+
+Deno.test("every light goes at one speed, however long its line is", () => {
+  // Where a part has an effect, its section sets that off too, along a line of its own.
+  const { to: part } = everySet(fivefold).find(({ from }) => from === busy.id)!;
+  const driven = addEffect(fivefold, wherePlayed(fivefold, part)).song;
+  for (const shown of [song, fivefold, driven]) {
+    const sky = looking(null, computers.usual, shown), speeds: number[] = [];
+    for (const each of everySet(shown)) {
+      const before = lightOn(sky, each, 0.15), after = lightOn(sky, each, 0.1);
+      assert.ok(before && after, `${each.from} to ${each.to} has no light just before it lands`);
+      speeds.push(apart(before, after) / 0.05);
+    }
+    const slowest = Math.min(...speeds), fastest = Math.max(...speeds);
+    assert.ok(speeds.length > 10 && fastest - slowest < fastest * 0.05, `${slowest} to ${fastest} a step`);
+  }
+});
+
+Deno.test("a light gets to the edge of a ring just as that begins, from wherever you look", () => {
+  for (const near of [null, busy.id]) {
+    const sky = looking(near, computers.usual, fivefold);
+    for (const each of everySet(fivefold)) {
+      const at = lightOn(sky, each, 1e-4), ring = sky.layout.ring(each.to)!;
+      if (at) assert.ok(Math.abs(apart(at, ring) - ring.r) < 1, `${each.from} to ${each.to}`);
+    }
+  }
+});
+
+Deno.test("a light only glows over its last beat, so a long line with a lot on it stays quiet", () => {
+  const sky = looking(null, computers.usual, fivefold);
+  const far = everySet(fivefold).filter((each) => lightOn(sky, each, 1.5 * STEPS_PER_BEAT));
+  assert.ok(far.length > 10);
+  for (const each of far) {
+    assert.equal(lightOn(sky, each, 1.5 * STEPS_PER_BEAT)!.glows, false);
+    assert.equal(lightOn(sky, each, 0.5 * STEPS_PER_BEAT)!.glows, true);
+  }
+});
+
+Deno.test("coming closer doesn't change when a light leaves", () => {
+  const all = everySet(fivefold).filter(({ from }) => from === busy.id);
+  const far = looking(null, computers.usual, fivefold), close = looking(busy.id, computers.usual, fivefold);
+  /** How early it leaves, to a hundredth of a step. */
+  const leaves = (sky: typeof far, each: Sets) => {
+    let gone = 0, waiting = 100;
+    while (waiting - gone > 0.01) {
+      const due = (gone + waiting) / 2;
+      if (lightOn(sky, each, due)) gone = due;
+      else waiting = due;
+    }
+    return gone;
+  };
+  assert.ok(all.length > 2);
+  for (const each of all) assert.ok(Math.abs(leaves(far, each) - leaves(close, each)) < 0.02, each.to);
 });
