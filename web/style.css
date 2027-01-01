@@ -660,8 +660,15 @@ footer > * {
     justify-items: start;
   }
 }
-/* They'd meet in the middle here, so what Aster says goes in the other corner. */
-@media (min-width: 781px) and (min-height: 521px) and (max-width: 1260px), (min-width: 1001px) and (max-width:
+/* What Aster says meanwhile never reaches that corner, however wide its letters are. It's in the middle where
+   there's room on both sides, and in the other corner where there isn't. */
+@media (min-width: 781px) and (min-height: 521px), (min-width: 1001px) {
+  #recording:not([hidden]) ~ #message,
+  #loud:not([hidden]) ~ #message {
+    max-width: calc(100% - 2 * 390px);
+  }
+}
+@media (min-width: 781px) and (max-width: 1260px) and (min-height: 521px), (min-width: 1001px) and (max-width:
   1260px) {
   #recording:not([hidden]) ~ #message,
   #loud:not([hidden]) ~ #message {

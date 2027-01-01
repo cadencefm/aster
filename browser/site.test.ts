@@ -417,6 +417,7 @@ Deno.test("what Aster says about saving audio stays clear of everything you can 
       await settle(page);
     };
     await page.ask(keeping);
+    await page.ask(wide);
     await press("#example");
     await page.until("document.title.startsWith('First light')", "the small song");
     await opening(page, `{ ...${song}, level: 2 }`, "Loud");
