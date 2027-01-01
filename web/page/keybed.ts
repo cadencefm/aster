@@ -19,10 +19,9 @@ const black = (key: number) => [1, 3, 6, 8, 10].includes(key % OCTAVE);
 
 /** What to say about keyboards you can plug in, when there aren't any to list. */
 const says: Record<State, string> = {
-  missing: "This browser can’t hear a MIDI keyboard. On a computer, Chrome, Edge and Firefox can.",
+  missing: "This browser can’t hear a MIDI keyboard.",
   off: "Connect a MIDI keyboard",
   asking: "Your browser is asking if Aster can use MIDI.",
-  refused: "Your browser isn’t letting Aster use MIDI. You can change that beside its address.",
   on: "Plug in a MIDI keyboard to play it here.",
 };
 
@@ -165,7 +164,10 @@ export class Keybed {
     this.#ports = now;
     const pressed = (textContent: string, onclick: () => void) =>
       Object.assign(document.createElement("button"), { type: "button", textContent, onclick });
-    const connect = () => this.#midi.connect();
+    const connect = async () => {
+      if (await this.#midi.connect()) return;
+      this.#desk.say("Your browser isn’t letting Aster use MIDI. You can change that beside its address.");
+    };
     by("ports").replaceChildren(
       ...ports.map((port) => {
         const each = pressed(port.name, () => this.#midi.turn(port));
@@ -173,7 +175,6 @@ export class Keybed {
         return each;
       }),
       ...ports.length ? [] : state === "off" ? [pressed(says.off, connect)] : [says[state]],
-      ...state === "refused" ? [pressed("Ask again", connect)] : [],
     );
   }
 }

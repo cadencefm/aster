@@ -1,6 +1,6 @@
 // Playing by hand, on the keys along the bottom and on a keyboard you've plugged in.
 import assert from "node:assert/strict";
-import { loudness, pressing, settle, visit } from "./aster.ts";
+import { loudness, pressing, said, settle, song, visit } from "./aster.ts";
 import type { Page } from "./page.ts";
 
 /** The keys that are down, by their numbers. */
@@ -89,6 +89,33 @@ Deno.test("with a mouse, a key comes up when the button does, even if the page n
   });
 });
 
+Deno.test("the nearer the front of a key you press, the louder it is", async () => {
+  await visit(async (page) => {
+    const first = await keysOf(page), { x, y } = await page.middle(`#bed [data-key="${first}"]`);
+    const levels: number[] = [];
+    for (const from of [-40, 0, 40]) {
+      await page.mouse("mouseMoved", x, y + from);
+      await page.mouse("mousePressed", x, y + from);
+      await loud(page);
+      levels.push(
+        await page.ask(`new Promise((done) => {
+          let most = 0, left = 30;
+          const look = () => {
+            most = Math.max(most, ${loudness});
+            if (--left) requestAnimationFrame(look);
+            else done(most);
+          };
+          look();
+        })`),
+      );
+      await page.mouse("mouseReleased", x, y + from);
+      await quiet(page);
+    }
+    const [back, middle, front] = levels as [number, number, number];
+    assert.ok(back < middle - 1 && middle < front - 1, levels.join(", "));
+  });
+});
+
 Deno.test("the keys go up and down an octave at a time, and no further than there are notes wherever you are", async () => {
   await visit(async (page) => {
     const first = await keysOf(page),
@@ -129,6 +156,11 @@ Deno.test("where there's hardly any height, the keys are shorter and the ring ke
       await settle(page);
       const [room, keys] = await page.ask(`["#room", "#bed"].map((each) =>
         document.querySelector(each).getBoundingClientRect().height)`) as [number, number];
+      assert.ok(
+        await page.ask(`(({ scrollWidth, clientWidth }) => scrollWidth <= clientWidth)(
+          document.querySelector("#plays"))`),
+        `${width} by ${height}: you can read what you're playing`,
+      );
       assert.ok(keys >= 44, `${width} by ${height}: a finger fits on ${keys}`);
       assert.ok(room >= 100, `${width} by ${height}: the ring has ${room}`);
     }
@@ -182,6 +214,25 @@ Deno.test("a keyboard you plug in plays what you're at, and its keys come up if 
   });
 });
 
+Deno.test("a drum has one pad, and it lights from whichever C you play it", async () => {
+  await visit(async (page) => {
+    await page.key("d");
+    await page.until(`${song}?.things.some(({ kind }) => kind === "beat")`, "a beat");
+    await settle(page);
+    await page.ask(keyboards);
+    await page.key("c");
+    await pressing(page)("#ports button");
+    await page.until("document.querySelectorAll('#ports button').length === 3", "every port");
+    const names = `[...document.querySelectorAll("#bed .pad.down")].map((each) => each.textContent).join()`;
+    for (const [key, name] of [[36, "Kick"], [61, "Snare"], [86, "Hat"]] as const) {
+      await page.ask(`plays("Piano", 0x90, ${key}, 90)`);
+      await page.until(`${names} === "${name}"`, `${name} to light`);
+      await page.ask(`plays("Piano", 0x80, ${key}, 0)`);
+      await page.until(`${names} === ""`, "it to go dark");
+    }
+  });
+});
+
 Deno.test("if you wave your browser's question away, you can ask it again", async () => {
   await visit(async (page) => {
     await keysOf(page);
@@ -189,10 +240,7 @@ Deno.test("if you wave your browser's question away, you can ask it again", asyn
       `navigator.requestMIDIAccess = () => Promise.reject(new DOMException("No.", "NotAllowedError"))`,
     );
     await pressing(page)("#ports button");
-    await page.until(
-      `document.querySelector("#ports").textContent.includes("isn’t letting")`,
-      "what happened",
-    );
+    await page.until(`${said}.includes("isn’t letting")`, "what happened");
     await page.ask(keyboards);
     await pressing(page)("#ports button");
     await page.until("document.querySelectorAll('#ports button').length === 3", "every port");

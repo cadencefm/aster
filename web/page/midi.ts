@@ -58,8 +58,8 @@ export function listened(
   });
 }
 
-/** Whether we can hear keyboards. It's `missing` in a browser that can't, and `off` until you ask. */
-export type State = "missing" | "off" | "asking" | "refused" | "on";
+/** Whether we can hear keyboards. It's `missing` in a browser that can't, and `off` until you've let us. */
+export type State = "missing" | "off" | "asking" | "on";
 
 export class Midi {
   readonly #piano: Piano;
@@ -87,16 +87,18 @@ export class Midi {
     return listened(inputs.map(({ id, name }) => ({ id, name: name || "A keyboard" })), this.#shelf.ports);
   }
 
-  /** Ask the browser. It may ask you, and then you've pressed something so you know why. */
-  async connect(): Promise<void> {
+  /** Ask the browser, and say whether it lets us. It may ask you, and then you've pressed something so you know why. */
+  async connect(): Promise<boolean> {
     this.#be("asking");
     try {
       this.#access = await navigator.requestMIDIAccess();
       this.#access.onstatechange = () => this.#listen();
       this.#state = "on";
       this.#listen();
+      return true;
     } catch {
-      this.#be("refused");
+      this.#be("off");
+      return false;
     }
   }
 

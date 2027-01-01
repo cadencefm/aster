@@ -131,10 +131,10 @@ Deno.test("if you've let Aster hear your keyboards before it does so by itself, 
   const first = await plugged("Keys");
   assert.deepEqual([first.midi.state, browser.asked], ["off", 0]);
   browser.lets = false;
-  await first.midi.connect();
-  assert.equal(first.midi.state, "refused");
+  assert.equal(await first.midi.connect(), false);
+  assert.equal(first.midi.state, "off");
   browser.lets = true;
-  await first.midi.connect();
+  assert.equal(await first.midi.connect(), true);
   assert.equal(first.midi.state, "on");
   browser.would = "granted";
   const next = await plugged("Keys");

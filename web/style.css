@@ -781,6 +781,8 @@ footer > * {
   color: var(--soft);
 }
 #plays {
+  flex: none;
+  max-width: 35%;
   font: 500 16px var(--display);
   color: var(--hue);
   overflow: hidden;
