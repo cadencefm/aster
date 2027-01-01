@@ -88,6 +88,31 @@ Deno.test("something inside a section you're hearing goes back to that section, 
   about(player, "song", at);
 });
 
+Deno.test("it knows how long it has played since it last started from somewhere, and a change isn't a new start", async () => {
+  const { player, song, first } = await halfway(), speed = speedOf(song);
+  const played = (seconds: number) =>
+    assert.ok(
+      Math.abs(player.played - seconds * speed) < 0.01,
+      `${player.played / speed} seconds, not ${seconds}`,
+    );
+  played(1);
+  player.load({ ...song, level: song.level / 2 });
+  listen(1);
+  played(2);
+  player.seek(4);
+  played(0);
+  listen(1);
+  played(1);
+  player.alone({ thing: first }, 0);
+  played(0);
+  listen(1);
+  player.back();
+  played(0);
+  player.pause();
+  listen(1);
+  played(0);
+});
+
 Deno.test("what a part plays goes back to that part, and something it doesn't play goes back past it", async () => {
   const { player, section, part, first, second } = await halfway(), at = player.position;
   player.alone({ section, part }, 0);

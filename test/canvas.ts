@@ -69,6 +69,18 @@ export class Sheet {
       return y ? [{ x: Number(x), y: Number(y) }] : [];
     });
   }
+  /** Each line drawn on it in a colour, however faint, as the points it goes through. */
+  strokes(hex: string): Point[][] {
+    let paths: Point[][] = [], colour = "";
+    return this.asked.flatMap((each) => {
+      const [what, rest] = each.split(/ (?:= )?(.*)/), [x, y] = (rest ?? "").split(",").map(Number);
+      if (what === "beginPath") paths = [];
+      else if (what === "moveTo") paths.push([{ x: x!, y: y! }]);
+      else if (what === "lineTo") paths.at(-1)?.push({ x: x!, y: y! });
+      else if (what === "strokeStyle") colour = rest!;
+      return what === "stroke" && colour.startsWith(hex) ? paths : [];
+    });
+  }
   /** The circles on it, big and small. */
   get circles(): Ring[] {
     return this.asked.flatMap((each) => {

@@ -191,7 +191,8 @@ class App {
 
   /** What the music is doing as this frame is drawn. */
   #moment(song: Song, seconds: number): Moment {
-    const player = this.#player, loudness = this.#loudness, { going, what, position, steps, loop } = player;
+    const player = this.#player, loudness = this.#loudness;
+    const { going, what, position, steps, loop, played } = player;
     const heard = player.take(), turn = player.whole && steps ? position / steps % 1 : null;
     loudness.hear(heard, seconds);
     if (going && what === "song" && turn !== null) loudness.mark(turn, steps, heard.main);
@@ -207,7 +208,7 @@ class App {
       heads: written.all,
       struck: written.struck,
       sounding: player.sounding,
-      begins: (near) => going ? triggers(song, what, { position, steps, loop }, near) : [],
+      begins: (near) => going ? triggers(song, what, { position, steps, loop, played }, near) : [],
       lifts: player.lifts,
       loud: loudness.strips,
       presses: loudness.presses,

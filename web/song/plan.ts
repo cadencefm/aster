@@ -30,7 +30,7 @@ import {
 import { chordTones } from "./pitch.ts";
 import { byItself, course, oncePlayed, type Playing, type Run, runs } from "./playing.ts";
 import { dialOf, levelAt } from "./shape.ts";
-import { byTime, cycle, passages, type Strike, strikes, turns } from "./strikes.ts";
+import { byTime, cycle, notesOf, passages, type Strike } from "./strikes.ts";
 import { heardAt, swingOf } from "./swing.ts";
 import { spotsOf } from "./visits.ts";
 
@@ -224,22 +224,6 @@ function cue({ at, length, pitch, force, piece }: Strike, swing: number, place: 
   return { at: from, length: heardAt(at + length, swing) - from, pitch, force, piece, ...place };
 }
 
-/** Every note of a run, on the steps it's written for. */
-function* notes(song: Song, { plays, from, to, of }: Run): Generator<Strike> {
-  for (const start of turns(song, { plays, from, to })) {
-    for (const strike of strikes(song, plays.id)) {
-      const at = start + strike.at;
-      if (at >= to) break;
-      // A part lets go where its stretch ends. By itself, a note can go on into the next time round.
-      if (!of) yield { ...strike, at };
-      else {
-        const length = Math.min(strike.length, to - at);
-        yield { ...strike, at, length, pitch: strike.pitch + 12 * of.part.octave };
-      }
-    }
-  }
-}
-
 /** Every strip, ready to run. */
 const lanes = once((song: Song): readonly Lane[] => {
   const all = strips(song), at = new Map(all.map(({ id }, i) => [id, i]));
@@ -309,13 +293,13 @@ export const plan = oncePlayed((song, playing): Plan => {
     return place;
   };
   for (const run of runs(song, playing)) {
-    const { plays, from, to } = run;
+    const { plays, from, to, of } = run;
     if (plays.kind === "shape") {
       rides.push(ride(plays, from, to));
       continue;
     }
     const mix = mixFor(run), sound = soundOf(song, plays), swing = swingOf(song, plays);
-    for (const note of notes(song, run)) {
+    for (const note of notesOf(song, { plays, from, to }, of?.part)) {
       const place = placeFor(mix, sound, note.piece);
       if (place) cues.push(cue(note, swing, place));
     }

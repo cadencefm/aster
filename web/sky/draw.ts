@@ -220,7 +220,7 @@ export class Painter {
     const rest = Math.max(0.52, Math.min(0.66, 20 / lines.length)) * (look.hover && !look.near ? 0.8 : 1);
     this.#shells(frame);
     this.#main(frame, rest);
-    this.#sort(frame);
+    this.#ask(frame);
     for (const wire of lines) this.#wire(frame, wire, rest);
     for (const line of layout.orbits?.of.lines ?? []) this.#partLine(frame, line, rest);
     this.#visitWires(frame, rest);
@@ -516,7 +516,7 @@ export class Painter {
   #path({ layout }: Frame, from: Ring, to: Ring, ends: Ends): readonly Point[] {
     const sky = layout.orbits, near = ease(Math.max(layout.holding(ends[0]), layout.holding(ends[1])));
     const straight = across(from, to);
-    const way = sky && near < 1 ? lane(sky, ends, (id) => layout.ring(id)!) : null;
+    const way = sky && near < 1 ? lane(sky, ends, [from, to], (id) => layout.ring(id)!) : null;
     return way ? blend(way, straight, near) : straight;
   }
 
@@ -570,7 +570,8 @@ export class Painter {
   #set: ReadonlyMap<string, readonly Trigger[]> = new Map();
   #visits: ReadonlyMap<number | null, readonly Trigger[]> = new Map();
   #flights: Flights | null = null;
-  #sort({ song, layout, moment }: Frame) {
+  /** Ask once for everything that begins near now, and have it ready by the line it goes along. */
+  #ask({ song, layout, moment }: Frame) {
     const of = layout.orbits?.of;
     if (!of) this.#flights = null;
     else if (this.#flights?.song !== song || this.#flights.of !== of) this.#flights = new Flights(song, of);

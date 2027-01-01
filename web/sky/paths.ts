@@ -12,9 +12,16 @@ export const CORNER = 20;
 /** The two things a wire goes between. */
 export type Ends = readonly [Where, Where];
 
-/** The way a wire goes in the open sky, or null when it's straight across. `ring` says where each thing is. */
-export function lane(sky: Sky, ends: Ends, ring: (id: Where) => Ring): readonly Point[] | null {
-  const [from, to] = [ring(ends[0]), ring(ends[1])];
+/**
+ * The way a wire goes in the open sky, or null when it's straight across. It starts and stops at two rings,
+ * which are usually those of its ends, but it can stop at a bead on the line between them.
+ */
+export function lane(
+  sky: Sky,
+  ends: Ends,
+  [from, to]: readonly [Ring, Ring],
+  ring: (id: Where) => Ring,
+): readonly Point[] | null {
   const [keeper, other] = ends.map((id) => sky.of.places.get(id)?.within);
   if (keeper !== undefined || other !== undefined) {
     if (keeper === undefined || keeper !== other) return null;
