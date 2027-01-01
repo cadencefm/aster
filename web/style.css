@@ -680,10 +680,12 @@ footer > * {
   #chips {
     flex-wrap: nowrap;
     justify-content: start;
+    gap: 5px;
     max-width: 100%;
   }
   #chips button {
     flex-shrink: 0;
+    padding-inline: 11px;
   }
   #chips button:first-child {
     margin-left: auto;
