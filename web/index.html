@@ -9,7 +9,20 @@
       content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
     <meta name="description" content="Write music in your browser, where everything you make is a ring.">
     <title>Aster</title>
-    <link rel="icon" href="./aster.svg">
+    <!-- What a shared link shows. Other sites keep this picture, so it stays at one address. -->
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="https://aster.cadence.fm/">
+    <meta property="og:title" content="Aster">
+    <meta property="og:description"
+      content="A galaxy with a railway running through it. Write music in your browser, where everything you make is a ring.">
+    <meta property="og:image" content="https://aster.cadence.fm/share.jpg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt"
+      content="A song in Aster: rings of many sizes round a core, joined by lines.">
+    <meta name="twitter:card" content="summary_large_image">
+    <link rel="icon" href="./tab.svg">
+    <link rel="apple-touch-icon" href="./home.png">
     <link rel="stylesheet" href="./style.css">
     <script type="module" src="./app.ts"></script>
   </head>
@@ -23,7 +36,7 @@
 
     <header>
       <button type="button" id="menu" popovertarget="files">
-        <img src="./aster.svg" alt="" width="24" height="24"><span id="title">New song</span>
+        <img src="./aster.svg" alt="" width="30" height="30"><span id="title">New song</span>
       </button>
       <div class="transport">
         <button type="button" id="play" data-does="play" aria-label="Play">

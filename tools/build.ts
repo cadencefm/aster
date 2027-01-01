@@ -25,6 +25,9 @@ for (const path of (await Array.fromAsync(under())).sort()) {
 /** Pages stay where they are. Everything else moves to a folder of its own. */
 const pages = new Map(["index.html", "404.html"].map((path) => [path, decoder.decode(built.get(path))]));
 for (const path of pages.keys()) built.delete(path);
+/** Other sites ask for this at the address they were given, whichever version they saw. */
+const share = built.get("share.jpg")!;
+built.delete("share.jpg");
 
 // Browsers keep files for a while. A folder named after what's in it means a page
 // never mixes modules from two versions of Aster.
@@ -73,5 +76,6 @@ await put(
 );
 // A host shows this at any address, so nothing in it can be found from where it is.
 await put("404.html", encoder.encode(pages.get("404.html")!));
+await put("share.jpg", share);
 await put("LICENSE.txt", await Deno.readFile(new URL("../LICENSE", import.meta.url)));
-console.log(`Built ${version}: ${built.size + 3} files in dist/`);
+console.log(`Built ${version}: ${built.size + 4} files in dist/`);

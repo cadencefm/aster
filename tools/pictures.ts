@@ -1,4 +1,4 @@
-// Takes the pictures in the guide. It does what each page says, in the real Chrome the page tests use, so a
+// Takes the pictures in the guide, and the ones other places show for Aster. For the guide it does what each page says, in the real Chrome the page tests use, so a
 // picture is always of something you can make by following along. It stops if Aster calls something by another
 // name than the guide does.
 import { pressing, settle, song, stage, visit } from "../browser/aster.ts";
@@ -285,6 +285,50 @@ await you(async (you, page) => {
   await you.out();
   await you.press("#menu");
   await you.picture("menu", "#files");
+});
+
+// What a shared link shows: part of a song, and what Aster is.
+await visit(async (page) => {
+  await page.calm();
+  await page.ask(still);
+  const you = new Reader(page);
+  await you.press("#example");
+  await settle(page);
+  await you.go("Dawn");
+  await page.ask(`(() => {
+    for (const each of document.body.children) if (!each.matches("#night, #sky")) each.style.visibility = "hidden";
+    // The core is off to the left, where the words go.
+    Object.assign(document.querySelector("#sky").style, {
+      transform: "translate(205px, 8px) scale(1.18)",
+      clipPath: "inset(0 0 0 24%)",
+    });
+    const words = document.body.appendChild(document.createElement("div")), icon = new Image(132, 132);
+    icon.src = document.querySelector("#menu img").src;
+    const name = document.createElement("h1"), line = document.createElement("p");
+    name.textContent = "Aster";
+    line.textContent = "A galaxy with a railway running through it";
+    words.append(icon, name, line);
+    Object.assign(words.style, { position: "fixed", left: "72px", top: "112px", width: "370px" });
+    Object.assign(name.style, { font: "500 96px/1 var(--display)", margin: "22px 0 18px" });
+    Object.assign(line.style, { fontSize: "31px", margin: "0", color: "#c9d1ea" });
+    return icon.decode();
+  })()`);
+  const { data } = await page.send("Page.captureScreenshot", { format: "jpeg", quality: 90 });
+  await Deno.writeFile(new URL("../web/share.jpg", import.meta.url), Uint8Array.fromBase64(data));
+  console.log("share");
+}, { width: 1200, height: 630, density: 1 });
+
+// The icon as a phone's home screen wants it, which can't be a drawing.
+await visit(async (page) => {
+  const data = await page.ask(`(async () => {
+    const icon = new Image(), canvas = Object.assign(document.createElement("canvas"), { width: 512, height: 512 });
+    icon.src = document.querySelector("link[rel=icon]").href;
+    await icon.decode();
+    canvas.getContext("2d").drawImage(icon, 0, 0, 512, 512);
+    return canvas.toDataURL("image/png").split(",")[1];
+  })()`);
+  await Deno.writeFile(new URL("../web/home.png", import.meta.url), Uint8Array.fromBase64(data));
+  console.log("home");
 });
 
 for await (const { name } of Deno.readDir(pictures)) {
