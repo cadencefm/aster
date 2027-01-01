@@ -32,8 +32,10 @@ You can go anywhere else in the sky and go on playing the ring you were last at.
 
 A MIDI keyboard plays the same way. Plug it in, press **Connect a MIDI keyboard** and let your browser use it.
 After that it works whenever it's plugged in, even with the keys on the page put away. If yours shows up more
-than once, each of its ports is a button you can turn on or off. Drums start at every C. Safari can't hear a
-MIDI keyboard yet, but Chrome, Edge and Firefox can.
+than once, each of its ports is a button you can turn on or off. Drums start at every C.
+
+Chrome, Edge and Firefox on a computer can hear a MIDI keyboard. Safari can't by itself. On a Mac it can with
+an extension called Web MIDI for Safari, which someone else makes.
 
 Aster doesn't write down what you play yet.
 

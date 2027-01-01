@@ -34,6 +34,11 @@ export class Piano {
     this.#player = player;
   }
 
+  /** You're about to play, so the first key you press should be heard. This runs inside a press of something else. */
+  prepare(): void {
+    this.#player.prepare();
+  }
+
   /** Another song is open, and nothing you were playing is in it. */
   leave(): void {
     this.letGo(() => true);

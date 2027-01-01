@@ -20,7 +20,13 @@ Deno.test("each finger on the keys holds its own, slides along to the next, and 
   await visit(async (page) => {
     await pressing(page)("#example");
     await settle(page);
+    await page.ask(`window.AudioContext = class extends AudioContext {
+      constructor(...how) {
+        window.sound = super(...how);
+      }
+    }`);
     await pressing(page)("#play-by-hand");
+    await page.until("window.sound?.state === 'running'", "the sound to be ready before you touch a key");
     await settle(page);
     assert.ok(
       await page.ask(`[...document.querySelectorAll("footer, #says")].every((each) =>

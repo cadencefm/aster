@@ -275,6 +275,11 @@ export class Player {
     if (this.state === "stilled" || this.#held.size) this.#output.wake();
   }
 
+  /** Have the sound ready for what you'll play by hand. Some browsers only allow it once a finger has come up. */
+  prepare(): void {
+    this.#output.wake();
+  }
+
   /** Play something by hand. If the engine hasn't come yet, the last thing you pressed plays when it does. */
   byHand(notes: ByHand): void {
     this.#output.wake();

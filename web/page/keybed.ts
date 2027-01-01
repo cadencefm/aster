@@ -19,7 +19,7 @@ const black = (key: number) => [1, 3, 6, 8, 10].includes(key % OCTAVE);
 
 /** What to say about keyboards you can plug in, when there aren't any to list. */
 const says: Record<State, string> = {
-  missing: "This browser can’t hear a MIDI keyboard. Chrome, Edge and Firefox can.",
+  missing: "This browser can’t hear a MIDI keyboard. On a computer, Chrome, Edge and Firefox can.",
   off: "Connect a MIDI keyboard",
   asking: "Your browser is asking if Aster can use MIDI.",
   refused: "Your browser isn’t letting Aster use MIDI. You can change that beside its address.",
@@ -67,6 +67,7 @@ export class Keybed {
   toggle(): void {
     by("piano").hidden = this.open;
     document.body.classList.toggle("piano", this.open);
+    if (this.open) this.#desk.piano.prepare();
     this.#desk.refresh();
   }
 
