@@ -68,6 +68,15 @@ export function knobOf(ring: Ring, head: Point, force: number): Point {
   return on({ ...head, r: dialSize(ring) }, (force - 0.5) * DIAL_TURN, 1);
 }
 
+/** The lead where you chose it. A melody over chords plays the same note once for each time round, at other pitches. */
+export function leading(song: Song, thing: Written, { lead }: Chosen): Strike | undefined {
+  if (!lead) return undefined;
+  const { steps } = source(song, thing),
+    all = strikes(song, thing.id).filter(({ note }) => note === lead.note);
+  // There are fewer times round once the melody is longer or its chords are shorter.
+  return all.find(({ at }) => Math.floor(at / steps) === lead.round) ?? all[0];
+}
+
 /** The chosen strikes that show handles: all of them, or the lead when they'd run into each other. */
 export function handled(ring: Ring, song: Song, thing: Written, span: Span, chosen: Chosen): Strike[] {
   if (!chosen.notes.length) return [];
@@ -77,6 +86,6 @@ export function handled(ring: Ring, song: Song, thing: Written, span: Span, chos
   const fits = all.length <= 48 &&
     heads.every((a, i) => heads.every((b, j) => i >= j || apart(a, b) >= room));
   if (fits) return all;
-  const { steps } = source(song, thing), { lead } = chosen;
-  return all.filter((strike) => strike.note === lead?.note && Math.floor(strike.at / steps) === lead.round);
+  const lead = leading(song, thing, chosen);
+  return lead ? [lead] : [];
 }

@@ -1,20 +1,23 @@
 import assert from "node:assert/strict";
 import {
   addBeat,
+  addChord,
   addChords,
   addNote,
   addPhrase,
   again,
+  alter,
   apartFrom,
   emptySong,
   follow,
+  removeChord,
   setHit,
   shift,
   takeOut,
 } from "../web/song/edit.ts";
 import { get, limits, type Song } from "../web/song/model.ts";
 import { strikes } from "../web/song/play.ts";
-import { choose, handled, inSlice, nothing } from "../web/sky/chosen.ts";
+import { choose, handled, inSlice, leading, nothing } from "../web/sky/chosen.ts";
 import { spanOf } from "../web/sky/ring.ts";
 
 type Row = readonly [at: number, degree: number, length?: number];
@@ -130,4 +133,20 @@ Deno.test("every chosen note shows its handles while there's room, and one alway
   assert.equal(handled(ring(900), song, phrase, span, chosen).length, 3);
   assert.deepEqual(handled(ring(160), song, phrase, span, chosen).map((strike) => strike.at), [0]);
   assert.deepEqual(handled(ring(900), song, phrase, span, nothing), []);
+});
+
+Deno.test("a note you chose over a later chord is the one over that chord, before and after you change it", () => {
+  const { song, id } = tune([0, 0], [4, 2]), chords = addChords(song);
+  const two = addChord(chords.song, chords.id, 0, 3), made = follow(two, id, chords.id);
+  const thing = get(made.song, made.id, "follow"), all = strikes(made.song, made.id);
+  const later = all.find(({ note, at }) => note === 0 && at === 16)!, first = all[0]!;
+  assert.notEqual(later.pitch, first.pitch);
+  const chosen = choose(made.song, thing, [later]);
+  assert.deepEqual(leading(made.song, thing, chosen), later);
+  const sharp = alter(made.song, id, chosen.notes, 1);
+  assert.deepEqual(leading(sharp, thing, chosen), { ...later, alter: 1, pitch: later.pitch + 1 });
+  // With one chord there's only one time round.
+  const short = removeChord(made.song, chords.id, 1);
+  assert.equal(leading(short, thing, chosen)?.at, 0);
+  assert.equal(leading(made.song, thing, nothing), undefined);
 });
