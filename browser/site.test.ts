@@ -278,6 +278,16 @@ const keeping = `(() => {
   URL.createObjectURL = (blob) => make.call(URL, last = blob);
   HTMLAnchorElement.prototype.click = function () { kept.push({ name: this.download, blob: last }); };
 })()`;
+/** Keep hold of everything that works on a thread of its own, and whether it has been stopped. */
+const workers = `(() => {
+  const Real = Worker;
+  window.workers = [];
+  window.Worker = class extends Real {
+    constructor(...how) { super(...how); workers.push(this); }
+    terminate() { this.over = true; super.terminate(); }
+  };
+})()`;
+const said = "document.querySelector('#message').textContent";
 const notice = (id: string) => `document.querySelector("#recording ${id}")`;
 const recording = "!document.querySelector('#recording').hidden";
 
@@ -306,6 +316,7 @@ Deno.test("a song saved as audio opens as sound, and you're asked first if it's 
     assert.deepEqual([first.name, first.sides], ["First light.wav", 2]);
     assert.ok(first.long > 30 && first.long < 60 && first.peak > 0.1 && first.peak < 1);
     assert.equal(await page.ask(recording), false);
+    const level = await page.ask(`${song}.level`);
 
     await opening(page, `{ ...${song}, level: 2 }`, "Loud");
     await save();
@@ -326,6 +337,75 @@ Deno.test("a song saved as audio opens as sound, and you're asked first if it's 
     await page.until(`${recording} && !${notice("#cut")}.hidden`, "it to ask once more");
     await press("#stop");
     assert.deepEqual(await page.ask(`[${recording}, kept.length]`), [false, 3]);
+
+    // However little it's over by, it doesn't say that it's over by nothing.
+    await opening(page, `{ ...${song}, level: ${level * 1.001 / first.peak} }`, "Only just");
+    await save();
+    await page.until(`${recording} && !${notice("#cut")}.hidden`, "it to ask about that too");
+    assert.match(await page.ask(`${notice("span")}.textContent`), /^Only just goes 0.1 dB over/);
+  });
+});
+
+Deno.test("what you're only trying isn't in the audio you save", async () => {
+  await visit(async (page) => {
+    await page.calm();
+    const press = pressing(page),
+      save = async (count: number) => {
+        await press("#menu");
+        await press("#audio");
+        await page.until(`kept.length === ${count}`, "a file");
+      };
+    await page.ask(keeping);
+    await press("#example");
+    await settle(page);
+    await toSection(page);
+    await settle(page);
+    await save(1);
+    // Once to see what there is, and once more to try the first of them.
+    await page.key("a");
+    await page.key("a");
+    await settle(page);
+    await save(2);
+    const same = `Promise.all(kept.map(async ({ blob }) => String(new Uint8Array(await blob.arrayBuffer()))))
+      .then(([one, other]) => one === other)`;
+    assert.equal(await page.ask(same), true);
+  });
+});
+
+Deno.test("when a song can't be saved as audio, it says why", async () => {
+  await visit(async (page) => {
+    const press = pressing(page),
+      save = async () => {
+        await press("#menu");
+        await press("#audio");
+      };
+    await page.ask(keeping);
+    await page.ask(workers);
+    await save();
+    await page.until(`${said} === "There's nothing to hear in New song yet."`, "it to say so");
+
+    await press("#menu");
+    await press("#first");
+    await page.until("document.title.startsWith('First light')", "the small song");
+    // Only its chords, in sections as long as they can be, as often as they can be heard.
+    const days = `{ ...${song}, tempo: 40, visits: Array.from({ length: 512 }, (_, i) =>
+      ({ ...${song}.visits[0], id: "v" + i, changes: {} })), things: ${song}.things.map((each) =>
+      each.kind === "section" ? { ...each, bars: 32, parts: each.parts.slice(0, 1) } : each) }`;
+    await opening(page, days, "Days");
+    await save();
+    await page.until(`${said}.startsWith("Days couldn't be saved as audio. It's too long.")`, "it to say so");
+
+    await save();
+    await page.ask("workers.at(-1).dispatchEvent(new ErrorEvent('error'))");
+    assert.match(await page.ask(said), /^Days couldn't be saved as audio\. Part of Aster didn't arrive/);
+    assert.deepEqual(
+      await page.ask(`[${recording}, kept.length, document.querySelector('#audio').disabled]`),
+      [
+        false,
+        0,
+        false,
+      ],
+    );
   });
 });
 
@@ -333,6 +413,7 @@ Deno.test("you can carry on while a long song is saved as audio, and stop it", a
   await visit(async (page) => {
     const press = pressing(page);
     await page.ask(keeping);
+    await page.ask(workers);
     await press("#example");
     await page.until("document.title.startsWith('First light')", "the small song");
     // Long enough that it's nowhere near done by the end of this.
@@ -350,8 +431,15 @@ Deno.test("you can carry on while a long song is saved as audio, and stop it", a
     await page.until(`${notice("progress")}.value > ${before}`, "it to get further");
     await press("#stop");
     assert.deepEqual(await page.ask(`[${recording}, kept.length]`), [false, 0]);
+    assert.equal(await page.ask("workers[0].over"), true);
     assert.equal(await page.ask("document.querySelector('#audio').disabled"), false);
     assert.equal(await page.ask(playing), true);
+
+    // News from one you've stopped has nothing to do with the next.
+    await press("#menu");
+    await press("#audio");
+    await page.ask("workers[0].dispatchEvent(new ErrorEvent('error'))");
+    assert.deepEqual(await page.ask(`[${recording}, ${said}]`), [true, ""]);
   });
 });
 

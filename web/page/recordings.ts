@@ -19,6 +19,7 @@ export class Recordings {
     button("audio").onclick = () => {
       // While it works there's only this one, so the button is off by the time the browser would close the menu.
       by("files").hidePopover();
+      // What you're only trying isn't yours yet.
       book.finish();
       this.#record(book.song);
     };
@@ -37,7 +38,6 @@ export class Recordings {
     };
     worker.onerror = ({ message }) => failed(message || "Part of Aster didn't arrive. Try again.");
     worker.onmessage = ({ data }: MessageEvent<News>) => {
-      if (this.#worker !== worker) return;
       if ("wrong" in data) return failed(data.wrong);
       if ("through" in data) return this.#through(data.through);
       const { file, peak } = data;
@@ -51,12 +51,11 @@ export class Recordings {
     this.#through(0);
   }
 
-  /** Show how far through the song it is. Nobody knows how long the end of it will ring. */
-  #through(part: number | null): void {
+  /** Show how far through the song it is. */
+  #through(part: number): void {
     const bar = by("through", HTMLProgressElement);
     bar.hidden = false;
-    if (part === null) bar.removeAttribute("value");
-    else bar.value = part;
+    bar.value = part;
   }
 
   /** Nothing is done to the sound unless you choose it. */

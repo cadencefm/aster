@@ -17,10 +17,11 @@ export interface ToRecord {
 }
 
 /**
- * How it's going. That's how far through the song it is, from 0 to 1, then null while the last of it rings out.
- * At the end it's the file, and how loud the song gets before it's turned down. A file can hold up to 1.
+ * How it's going. That's how far through the song it is, from 0 to 1, and it stays there while the last of it
+ * rings out. At the end it's the file, and how loud the song gets before it's turned down. A file can hold up
+ * to 1.
  */
-export type Recorded = { readonly through: number | null } | { readonly file: Blob; readonly peak: number };
+export type Recorded = { readonly through: number } | { readonly file: Blob; readonly peak: number };
 
 export function* record({ kits, plan, level }: ToRecord): Generator<Recorded, void, void> {
   const engine = new Engine(RATE), wav = new Wav(RATE);
@@ -42,7 +43,7 @@ export function* record({ kits, plan, level }: ToRecord): Generator<Recorded, vo
     const loudest = engine.meters();
     peak = Math.max(peak, loudest.left, loudest.right);
     wav.add(left, right, level);
-    yield { through: engine.playing ? engine.position / plan.steps : null };
+    yield { through: engine.playing ? engine.position / plan.steps : 1 };
   }
   yield { file: wav.file(long), peak };
 }

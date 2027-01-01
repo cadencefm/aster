@@ -11,7 +11,7 @@ import { same } from "./recordings.ts";
 
 /** Record all of a song, and read the file the way another program would. */
 async function recorded(song: Song, level = 1, change: (plan: Plan) => Plan = (plan) => plan) {
-  const through: (number | null)[] = [];
+  const through: number[] = [];
   for (const news of record({ kits: kits(song), plan: change(plan(song, "song")), level })) {
     if ("through" in news) through.push(news.through);
     else return { ...news, through, ...read(await news.file.arrayBuffer()) };
@@ -52,10 +52,10 @@ Deno.test("a song saved as audio is exactly what you hear when you play it, to t
   assert.ok(loudest(left.slice(-rate)) < 0.001, "it stops while you can still hear it");
   assert.ok(peak > 0.1 && peak <= 1);
 
-  const during = through.filter((part) => part !== null), ringing = through.slice(during.length);
-  assert.ok(during.length > 20 && ringing.length, "it says how far it's got");
-  assert.ok(during.every((part, i) => part <= 1 && part > (during[i - 1] ?? 0)), "it only goes forward");
-  assert.ok(ringing.every((part) => part === null), "and then that the end is ringing");
+  assert.ok(through.length > 20, "it says how far it's got");
+  assert.ok(through.every((part, i) => part <= 1 && part >= (through[i - 1] ?? 0)), "it only goes forward");
+  assert.ok(Math.abs(through[9]! - 10 * rate / end) < 1e-3, "ten seconds in");
+  assert.equal(through.at(-1), 1);
 });
 
 Deno.test("what you hear on one side is on that side of the file, and counts towards how loud it is", async () => {
