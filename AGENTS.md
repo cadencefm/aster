@@ -41,8 +41,8 @@ sounds in this sky. Read it before adding either, and add what you learn.
   sounding. A test that guesses passes here and fails on a slower computer.
 - Music doesn't wait for a good moment. Make your change just as a note starts, as the song comes round and as
   it ends, because that's where things go missing. Trying it somewhere in the middle proves very little.
-- Words come out wider on a computer without our letters. Give a line the room it may need, and try it with
-  wider ones.
+- Ask what the computer running a test doesn't have that somebody's would: a mouse, our letters, more than two
+  cores. Without our letters words come out wider, so give a line the room it may need.
 - Measure before you pick a limit, somewhere as slow as it has to work. A guess that's fine on your computer
   can fail on someone else's.
 - Git is for history. Name code and tests for what they do in Aster, not for the fix, step, issue or review
