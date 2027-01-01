@@ -4,7 +4,7 @@ Press a note or a drum hit to choose it. Turn the ring round it to make it loude
 at a note's end to change its length. Drag it round to move it in time, or in and out to change its pitch or
 drum.
 
-![A melody of twelve notes in a ring, each with its number in the key. Its sound is wired to it, and the four keys sit round it.](pictures/melody.webp)
+![A melody of twelve notes in a ring, each with its number in the key. The first is chosen. A ring round it shows how loud it is, and there's a bar at its end. The four keys say Octave up, Again, Octave down and A melody of these.](pictures/melody.webp)
 
 Choose several and they all change together, keeping their shape. The four keys change too: play them again
 straight after, shift them an octave, or make a new melody or beat from them. In a melody that follows chords,

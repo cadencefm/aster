@@ -8,7 +8,7 @@ their sound like moons, too small to see from the whole sky.
 | ![A sound's ring](pictures/sound.webp)        | **Sound.** A note's life, from the top. Further out is louder.              | How it rises, holds and lets go, and how bright        |
 | ![A wave's ring](pictures/wave.webp)          | **Wave.** Its shape, once round for each time the note goes round.          | The handle at the top, to go round more or fewer times |
 | ![A filter's ring](pictures/filter.webp)      | **Filter.** What it lets through, filled in. Further out is brighter.       | How bright it is, and how far its envelope opens it    |
-| ![An envelope's ring](pictures/envelope.webp) | **Envelope.** How far it opens, bends or fades something as a note goes on. | How it rises, holds and lets go                        |
+| ![An envelope's ring](pictures/envelope.webp) | **Envelope.** How far it opens, bends or fades something as a note goes on. | How it rises, falls and dies away                      |
 | ![A kit's ring](pictures/kit.webp)            | **Kit.** A circle for each drum. Press one to hear it.                      | Go to a drum to shape it like any other sound          |
 
 In a sound, **W** adds a wave, some noise or a filter. In a wave, **A** has another wave shake it, which is

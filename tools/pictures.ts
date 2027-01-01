@@ -1,21 +1,20 @@
 // Takes the pictures in the guide. It does what each page says, in the real Chrome the page tests use, so a
-// picture is always of something you can make by following along.
-import { pressing, settle, song, visit } from "../browser/aster.ts";
+// picture is always of something you can make by following along. It stops if Aster calls something by another
+// name than the guide does.
+import { pressing, settle, song, stage, visit } from "../browser/aster.ts";
 import type { Page } from "../browser/chrome.ts";
-import { Layout, type Stage } from "../web/sky/layout.ts";
+import { kind } from "../web/desk/words.ts";
+import { Layout } from "../web/sky/layout.ts";
 import type { Point } from "../web/sky/ring.ts";
-import { CORE, type Song, type Thing, type Where } from "../web/song/model.ts";
+import { CORE, find, type Song, type Thing, type Where } from "../web/song/model.ts";
 
 const pictures = new URL("../guide/pictures/", import.meta.url);
 /** How big the window is, and how much of it a picture of a ring shows. */
 const window = { width: 1100, height: 820 }, round = { width: 940, height: 620 };
+const taken = new Set<string>();
 
-/**
- * What would make a picture different each time, held still: the stars, the clock, and sound, which lights up
- * whatever you've just heard.
- */
+/** What would make a picture different each time, held still: the clock, and sound, which lights what you hear. */
 const still = `(() => {
-  Math.random = () => 0.5;
   const now = new Date(2027, 0, 1, 10, 30).getTime();
   window.Date = class extends Date {
     constructor(...at) { super(...at.length ? at : [now]); }
@@ -26,12 +25,13 @@ const still = `(() => {
     resume() { return new Promise(() => {}); }
   };
 })()`;
+const ways = { w: "up", a: "left", s: "down", d: "right" } as const;
+type Key = keyof typeof ways;
 
 /** Everything there is to do with your hands, by what you'd call it. */
 class Reader {
   readonly #page: Page;
   readonly press: (what: string) => Promise<void>;
-  #near: Where | null = null;
 
   constructor(page: Page) {
     this.#page = page;
@@ -42,94 +42,152 @@ class Reader {
     return this.#page.ask(song);
   }
 
-  /** Press a key for each of these, and let the view come to rest after each. */
-  async keys(...keys: readonly string[]) {
-    for (const key of keys) {
-      await this.#page.key(key);
-      await settle(this.#page);
+  #says(what: string): Promise<string> {
+    return this.#page.ask(`document.querySelector(${JSON.stringify(what)}).textContent`);
+  }
+
+  async #type(key: string) {
+    await this.#page.key(key);
+    await settle(this.#page);
+  }
+
+  /** Press one of the four keys, by the letter and what the guide says it does. */
+  async key(key: Key, label: string) {
+    const says = await this.#says(`[data-way=${ways[key]}] span`);
+    if (says !== label) {
+      throw new Error(`${key.toUpperCase()} is ${says || "nothing"} here, and not ${label}.`);
     }
+    await this.#type(key);
+  }
+
+  /** The ring you're at, going by what the page calls it. */
+  async #here(): Promise<Where | null> {
+    const all = await this.song();
+    const { who, name, what } = await this.#page.ask(`({
+      who: document.querySelector("#who").checkVisibility(),
+      name: document.querySelector("#name").value,
+      what: document.querySelector("#kind").textContent,
+    })`);
+    if (!who) return null;
+    const places: readonly Where[] = [CORE, ...all.things.map(({ id }) => id)];
+    return one(places.filter((id) => (find(all, id) ?? all).name === name && kind(all, id) === what), name);
   }
 
   /** Where a ring or a bead is from here, worked out the way the page does. */
   async #find(id: Where): Promise<Point> {
-    const stage: Stage = await this.#page.ask(`(() => {
-      const room = document.querySelector("#room").getBoundingClientRect();
-      const { bottom } = document.querySelector("#whole").getBoundingClientRect();
-      return { width: innerWidth, height: innerHeight, top: room.top, bottom: innerHeight - room.bottom,
-        under: innerHeight - bottom, side: room.left, lined: false };
-    })()`);
     const layout = new Layout({ matches: true }), all = await this.song();
-    layout.resize(stage);
-    layout.go(this.#near);
+    layout.resize(await stage(this.#page));
+    layout.go(await this.#here());
     while (!layout.advance(all, null, 0.05));
     const ring = layout.beads.find(({ bead, light }) => bead.effect === id && light === 1) ?? layout.ring(id);
-    if (!ring) throw new Error(`${id} isn't in sight.`);
+    if (!ring) throw new Error(`${find(all, id)?.name ?? "Core"} isn't in sight.`);
     return ring;
   }
 
-  /** Press a ring to go to it, by its name. An instrument's strip has the same name as the instrument. */
+  /** Press a ring to go to it, by its name. Say what kind it is if something else has the same name. */
   async go(name: string, kind?: Thing["kind"]) {
     const all = await this.song();
-    const thing = all.things.find((each) => each.name === name && (!kind || each.kind === kind));
-    const id = name === "Core" ? CORE : thing?.id;
-    if (!id) throw new Error(`There's no ${name} in ${all.name}.`);
-    const { x, y } = await this.#find(id);
+    const called = all.things.filter((each) => each.name === name && (!kind || each.kind === kind));
+    const id = name === "Core" ? CORE : one(called, name).id, { x, y } = await this.#find(id);
     await this.#page.press(x, y);
     await settle(this.#page);
-    const at = await this.#page.ask("document.querySelector('#name').value");
-    if (at !== (thing?.name ?? all.name)) throw new Error(`Pressing ${name} went to ${at}.`);
-    this.#near = id;
+    if (await this.#here() !== id) throw new Error(`Pressing ${name} went somewhere else.`);
   }
 
-  /** Open the choices a key has, and go along them to the one with this name. Press the key again to keep it. */
-  async choose(key: "w" | "a" | "s" | "d", name: string) {
-    await this.keys(key, key);
-    const trying = (): Promise<string> => this.#page.ask("document.querySelector('#reach').textContent");
+  /** Open what a key has to choose from, and go along it to the one with this name. */
+  async look(key: Key, label: string, name: string) {
+    await this.key(key, label);
+    await this.#type(key);
     const [back, on] = key === "w" || key === "s" ? ["a", "d"] as const : ["w", "s"] as const;
     const seen = new Set<string>();
-    for (let way: string = back, now = await trying(); !now.startsWith(`${name}. `); now = await trying()) {
+    for (let way: string = back, now = ""; !(now = await this.#says("#reach")).startsWith(`${name}. `);) {
       if (seen.has(way + now)) way = on;
       if (seen.has(way + now)) throw new Error(`There's no ${name} to choose. It stopped at: ${now}`);
       seen.add(way + now);
-      await this.keys(way);
+      await this.#type(way);
     }
   }
 
-  /** Press in the ring you're at. It's so far round clockwise from the top, and so far out from the middle. */
-  async inside(round: number, out: number) {
-    const { x, y } = await this.#page.middle("#sky"), turn = round * 2 * Math.PI;
-    await this.#page.press(x + out * Math.sin(turn), y - out * Math.cos(turn));
-    await settle(this.#page);
+  /** Keep what you're trying, with the key the page says. */
+  async keep() {
+    const says = await this.#says("#reach"), key = / or ([WASD]) to keep it\.$/.exec(says)?.[1];
+    if (!key) throw new Error(`There's nothing to keep here. It says: ${says}`);
+    await this.#type(key.toLowerCase());
   }
 
-  /** Draw in the ring you're at, going round it from one place to the next. */
-  async draw(...places: readonly (readonly [round: number, out: number])[]) {
-    const { x, y } = await this.#page.middle("#sky");
-    const [first, ...rest] = places.map(([round, out]) => {
-      const turn = round * 2 * Math.PI;
-      return [x + out * Math.sin(turn), y - out * Math.cos(turn)] as const;
-    });
-    await this.#page.mouse("mousePressed", ...first!);
-    for (const place of rest) await this.#page.mouse("mouseMoved", ...place);
-    await this.#page.mouse("mouseReleased", ...(rest.at(-1) ?? first!));
+  async choose(key: Key, label: string, name: string) {
+    await this.look(key, label, name);
+    await this.keep();
+  }
+
+  /** So far round the ring you're at, clockwise from the top, and so far out from its middle. */
+  async #at([round, out]: Place) {
+    const { x, y } = await this.#page.middle("#room"), turn = round * 2 * Math.PI;
+    return [x + out * Math.sin(turn), y - out * Math.cos(turn)] as const;
+  }
+
+  async #kept(): Promise<string> {
+    return JSON.stringify(await this.song());
+  }
+
+  /** Press something in the ring you're at, to choose it. */
+  async inside(...place: Place) {
+    const before = await this.#kept();
+    await this.#page.press(...await this.#at(place));
     await settle(this.#page);
+    if (await this.#kept() !== before) throw new Error(`Pressing at ${place} changed the song.`);
+  }
+
+  /** Draw in the ring you're at, going round it from one place to the next. One place is a note. */
+  async draw(first: Place, ...rest: readonly Place[]) {
+    const before = await this.#kept();
+    await this.#page.mouse("mousePressed", ...await this.#at(first));
+    for (const place of rest) await this.#page.mouse("mouseMoved", ...await this.#at(place));
+    await this.#page.mouse("mouseReleased", ...await this.#at(rest.at(-1) ?? first));
+    await settle(this.#page);
+    if (await this.#kept() === before) {
+      throw new Error(`Drawing from ${first} changed nothing.`);
+    }
   }
 
   /** Step back to the whole sky. */
   async out() {
-    await this.keys("Escape");
-    this.#near = null;
+    await this.#type("Escape");
+    if (await this.#here() !== null) throw new Error("Escape didn't go back to the whole sky.");
   }
 
-  /** Save this much of what's round the middle of something, which is the sky unless you say. */
-  async picture(name: string, { width, height } = round, what = "#room") {
-    const { x, y } = await this.#page.middle(what);
-    if (x < width / 2 || y < height / 2) throw new Error(`The picture ${name} goes off the window.`);
-    const clip = { x: x - width / 2, y: y - height / 2, width, height, scale: 2 };
-    const { data } = await this.#page.send("Page.captureScreenshot", { format: "webp", quality: 90, clip });
+  /** Save this much of the window round the ring you're at, or all of something on the page. */
+  async picture(name: string, what: { readonly width: number; readonly height: number } | string = round) {
+    const clip = typeof what === "string"
+      ? await this.#page.ask(`(() => {
+      const { left, top, right, bottom } = document.querySelector(${
+        JSON.stringify(what)
+      }).getBoundingClientRect();
+      const x = Math.max(0, left - 8), y = Math.max(0, top - 8);
+      return { x, y, width: Math.min(innerWidth, right + 8) - x, height: Math.min(innerHeight, bottom + 8) - y };
+    })()`)
+      : await this.#page.middle("#room").then(({ x, y }) => ({
+        x: x - what.width / 2,
+        y: y - what.height / 2,
+        ...what,
+      }));
+    if (clip.x < 0 || clip.y < 0) throw new Error(`The picture ${name} goes off the window.`);
+    const how = { format: "webp", quality: 90, clip: { ...clip, scale: 1 } };
+    const { data } = await this.#page.send("Page.captureScreenshot", how);
     await Deno.writeFile(new URL(`${name}.webp`, pictures), Uint8Array.fromBase64(data));
+    taken.add(`${name}.webp`);
     console.log(name);
   }
+}
+type Place = readonly [round: number, out: number];
+
+/** The only one there is. If there are more, a picture could be of the wrong one. */
+function one<T>(all: readonly T[], name: string): T {
+  const [only] = all;
+  if (only === undefined || all.length > 1) {
+    throw new Error(`There are ${all.length} things called ${name} here.`);
+  }
+  return only;
 }
 
 const you = async (follow: (you: Reader, page: Page) => Promise<void>) =>
@@ -137,32 +195,32 @@ const you = async (follow: (you: Reader, page: Page) => Promise<void>) =>
     await page.calm();
     await page.ask(still);
     await follow(new Reader(page), page);
-  }, window);
+  }, { ...window, density: 2 });
 
-const small = { width: 440, height: 440 };
+const small = { width: 420, height: 420 };
 
 // Your first song, from an empty sky.
 await you(async (you) => {
-  await you.keys("w");
-  for (const [round, out] of [[0, 90], [0.19, 120], [0.31, 145], [0.5, 105], [0.69, 130], [0.81, 90]]) {
-    await you.inside(round!, out!);
+  await you.key("w", "Melody");
+  for (
+    const [round, out] of [[0, 90], [0.19, 120], [0.31, 145], [0.5, 105], [0.69, 130], [0.81, 90]] as const
+  ) {
+    await you.draw([round, out]);
   }
   await you.picture("first-melody");
-  await you.keys("w");
-  await you.choose("a", "Bm · vi");
+  await you.key("w", "Chords for it");
+  await you.look("a", "Another chord", "Bm · vi");
   await you.picture("first-chords");
-  await you.keys("a");
-  await you.choose("d", "G · IV");
-  await you.keys("d");
-  await you.choose("d", "A · V");
-  await you.keys("d");
+  await you.keep();
+  await you.choose("d", "Another chord", "G · IV");
+  await you.choose("d", "Another chord", "A · V");
   await you.inside(0, 0);
-  await you.keys("s");
-  await you.choose("a", "Melody over Chords");
-  await you.keys("a", "w");
+  await you.key("s", "Into a section");
+  await you.choose("a", "Add a part", "Melody over Chords");
+  await you.key("w", "Play it again");
   await you.inside(0.4, 135);
-  await you.keys("a");
-  await you.picture("first-twice", window, "body");
+  await you.key("a", "Silence it");
+  await you.picture("first-twice", "body");
   await you.out();
   await you.picture("first-sky");
 });
@@ -175,16 +233,18 @@ await you(async (you, page) => {
   await you.go("Core");
   await you.picture("core");
   await you.go("Dawn");
-  await you.picture("section", window, "body");
+  await you.picture("section", "body");
   await you.go("Chords");
   await you.go("Melody over Chords");
   await you.go("Melody");
+  await you.inside(0, 134);
   await you.picture("melody");
-  await you.go("Glass");
+  await you.inside(0, 0);
+  await you.go("Glass", "sound");
   await you.picture("sound", small);
   await you.go("Glass body");
   await you.picture("wave", small);
-  await you.go("Glass");
+  await you.go("Glass", "sound");
   await you.go("Glass filter");
   await you.picture("filter", small);
   await you.go("Glass strike");
@@ -201,12 +261,9 @@ await you(async (you, page) => {
   await settle(page);
   await you.go("Melody");
   await you.go("Glass", "sound");
-  await you.choose("w", "A shape to open it");
-  await you.keys("w");
-  await you.draw(...Array.from({ length: 73 }, (_, i) => {
-    const round = 0.01 + i / 74;
-    return [round, 110 + 70 * Math.sin(round * Math.PI) ** 2] as const;
-  }));
+  await you.choose("w", "Add to it", "A shape to open it");
+  const swell = (round: number) => [round, 80 + 110 * Math.sin(round * Math.PI) ** 2] as const;
+  await you.draw(swell(0.01), ...Array.from({ length: 72 }, (_, i) => swell(0.01 + (i + 1) / 74)));
   await you.picture("shape");
 });
 
@@ -216,9 +273,9 @@ await you(async (you, page) => {
   await settle(page);
   await you.go("Dawn");
   await you.go("Bass over Chords");
-  await you.choose("d", "Crunch");
+  await you.look("d", "Put it through", "Crunch");
   await you.picture("choices");
-  await you.keys("d");
+  await you.keep();
   await you.picture("bead");
   await you.go("Crunch");
   await you.picture("drive");
@@ -227,5 +284,9 @@ await you(async (you, page) => {
   await you.picture("strip");
   await you.out();
   await you.press("#menu");
-  await you.picture("menu", { width: 260, height: 370 }, "#files");
+  await you.picture("menu", "#files");
 });
+
+for await (const { name } of Deno.readDir(pictures)) {
+  if (name.endsWith(".webp") && !taken.has(name)) throw new Error(`Nothing here takes ${name} any more.`);
+}

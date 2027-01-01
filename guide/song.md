@@ -11,7 +11,7 @@ new melody or bass follows the section's chords.
 **D** adds another section after this one. The core holds them all in the order you hear them, clockwise from
 the top. Go to the core to move one by dragging it, or to play it again later in the song.
 
-![The core of First light. Dawn plays twice and then Rise, each a third of the way round, with a line for every part that plays.](pictures/core.webp)
+![The core of First light. Dawn plays, then Rise, then Dawn again, each a third of the way round, with a line for every part that plays.](pictures/core.webp)
 
 ## Change it the second time
 

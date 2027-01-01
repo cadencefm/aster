@@ -51,3 +51,5 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/build
+      - name: Do what the guide says, with the names it uses
+        run: deno task pictures
