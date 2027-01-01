@@ -365,6 +365,7 @@ Deno.test("a tempo keeps the keys you type it with, and the sky has the rest", a
     await page.ask(`${tempo}.select()`);
     await page.key("1");
     await page.key("g");
+    await page.key("r");
     await page.key("é", { code: "Digit2" });
     await page.key("3");
     await page.key("1");
@@ -378,8 +379,181 @@ Deno.test("a tempo keeps the keys you type it with, and the sky has the rest", a
     for (const digit of "131") await page.key(digit);
     await page.key(" ");
     await page.until(`${playing} && ${song}.tempo === 131`, "it to play at the new tempo");
+
+    await page.ask(`${tempo}.select()`);
+    await page.key("9");
+    await page.key("Escape");
+    assert.equal(await page.ask(`${tempo}.value`), "131");
   });
 });
+
+Deno.test("R names the ring you're at, and then the keys are for the sky again", async () => {
+  await visit(async (page) => {
+    // Some hands are quicker than the next frame.
+    await page.ask(`(() => {
+      for (const [key, code] of [["w", "KeyW"], ["r", "KeyR"]]) {
+        document.body.dispatchEvent(new KeyboardEvent("keydown", { key, code, bubbles: true }));
+      }
+    })()`);
+    const tunes = `${song}?.things.filter(({ kind }) => kind === "phrase").map(({ name }) => name).join()`;
+    await page.until(`${tunes} === "Melody"`, "a melody");
+    const field = "document.querySelector('#name')",
+      type = async (words: string) => {
+        for (const letter of words) await page.key(letter);
+      };
+    // Holding R for longer doesn't type it.
+    await page.send("Input.dispatchKeyEvent", {
+      type: "keyDown",
+      key: "r",
+      code: "KeyR",
+      text: "r",
+      autoRepeat: true,
+    });
+    // What you type replaces the old name, and every letter goes into it, even the ones the sky has a use for.
+    await type("Raw sax");
+    await page.key("Enter");
+    await page.until(`${tunes} === "Raw sax"`, "the new name");
+    await page.key("r");
+    await type("No");
+    // In Japanese, Escape and Enter are for the character you're choosing before they're for the name.
+    for (const key of ["Escape", "Enter"]) {
+      await page.ask(`${field}.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "${key}", code: "${key}", isComposing: true, bubbles: true }),
+      )`);
+    }
+    assert.equal(await page.ask(`document.activeElement === ${field} && ${field}.value`), "No");
+    await page.key("Escape");
+    assert.equal(await page.ask(`${field}.value`), "Raw sax");
+    await page.key("r");
+    await page.key("Backspace");
+    await page.key("Enter");
+    await page.until(
+      `${field}.value === "Raw sax"`,
+      "the name to come back when there's nothing in its place",
+    );
+    assert.equal(await page.ask(tunes), "Raw sax");
+
+    // One step back is the name it had, because changing your mind isn't a step.
+    await page.key("z", { holding: ["ctrl"] });
+    await page.until(`${tunes} === "Melody" && ${field}.value === "Melody"`, "the old name");
+    await page.key("a");
+    await page.until(
+      "!document.querySelector('#holding').matches(':focus-within')",
+      "the sky to have the keys",
+    );
+    assert.equal(await page.ask(`${field}.value.includes("a") && ${field}.value !== "Melody"`), false);
+
+    // Moving the view until you're at the other melody is another way to finish.
+    await page.key("r");
+    await type("Low");
+    const { x, y } = await page.middle("#sky"), typing = `document.activeElement === ${field}`;
+    for (let i = 0; i < 60 && await page.ask(typing); i++) {
+      await page.send("Input.dispatchMouseEvent", { type: "mouseWheel", x, y, deltaX: -25, deltaY: 0 });
+      await page.ask("new Promise(requestAnimationFrame).then(() => 0)");
+    }
+    await page.until(`${tunes} === "Melody,Low"`, "the name to be kept");
+    assert.equal(await page.ask("document.querySelector('#holding').hidden"), false);
+    assert.equal(await page.ask(`${field}.value`), "Melody");
+  });
+});
+
+Deno.test("a song can be named from its menu before there's anything in it, however you leave", async () => {
+  await visit(async (page) => {
+    const open = "document.querySelector('#files').matches(':popover-open')";
+    const title = "document.querySelector('#title').textContent",
+      field = "document.querySelector('#song-name')";
+    await page.key("r");
+    await page.until(`${open} && document.activeElement === ${field}`, "the song's name");
+    for (const letter of "Dew") await page.key(letter);
+    await page.key("Enter");
+    await page.until(`!${open} && ${title} === "Dew" && ${song}?.name === "Dew"`, "the name to be kept");
+    await page.reload();
+    await page.until(`${title} === "Dew"`, "the name to be there after a reload");
+
+    // Press the sky halfway through, which closes the menu.
+    await pressing(page)("#menu");
+    // The first press takes all of it, and the second puts you after the last letter.
+    await pressing(page)("#song-name");
+    await pressing(page)("#song-name");
+    for (const letter of "drop") await page.key(letter);
+    await page.press(900, 300);
+    await page.until(`!${open} && ${title} === "Dewdrop"`, "what you typed to be kept");
+
+    await pressing(page)("#menu");
+    await page.ask(`${field}.select()`);
+    await page.key("x");
+    await page.key("Escape");
+    await page.until(`!${open}`, "the menu to close");
+    assert.equal(await page.ask(title), "Dewdrop");
+  });
+});
+
+Deno.test("a name goes to the ring you were naming, even if you go to another before you've finished", async () => {
+  await visit(async (page) => {
+    await melody(page);
+    // The view takes a moment to travel to it.
+    await new Promise((done) => setTimeout(done, 1500));
+    const named = (kind: string) => `${song}.things.find((each) => each.kind === "${kind}").name`;
+    const field = "document.querySelector('#name')",
+      tap = async (selector: string) => {
+        const { x, y } = await page.middle(selector);
+        await page.tap(x, y);
+      };
+    // Pressing a name takes all of it, so there's nothing to rub out first.
+    await tap("#name");
+    for (const letter of "Lead") await page.key(letter);
+    // Its sound is down and to the right of it.
+    await page.tap(333, 558);
+    await page.until(`${field}.value === "Glass"`, "its sound");
+    assert.deepEqual(await page.ask(`[${named("phrase")}, ${named("sound")}]`), ["Lead", "Glass"]);
+    await tap("#name");
+    for (const letter of "Chime") await page.key(letter);
+    await page.tap(195, 130);
+    await page.until(`${named("sound")} === "Chime"`, "the name to be kept when you press the sky");
+  }, { width: 390, height: 844 });
+});
+
+Deno.test("pressing another song while you're typing this one's name keeps the name, and goes there", async () => {
+  await visit(async (page) => {
+    const press = pressing(page), title = "document.querySelector('#title').textContent";
+    await press("#example");
+    await page.until(`${title} === "First light"`, "the small song");
+    await press("#menu");
+    await press("#new");
+    await page.key("w");
+    await page.until(`${song}?.things.length > 0`, "something in it");
+    await press("#menu");
+    assert.equal(await page.ask(listed), "New song,First light");
+    await press("#song-name");
+    for (const letter of "Dew") await page.key(letter);
+    // That leaves the name, which changes the list you're pressing.
+    await press("#songs button:last-child");
+    await page.until(`${title} === "First light"`, "the song you pressed");
+    await press("#menu");
+    assert.equal(await page.ask(listed), "Dew,First light");
+  });
+});
+
+Deno.test("a long name for a song leaves room for everything beside it", async () => {
+  await visit(async (page) => {
+    await page.key("r");
+    const long = "Driving home through the rain at night";
+    for (const letter of long) await page.key(letter);
+    await page.key("Enter");
+    await page.until(`document.querySelector("#title").textContent === "${long}"`, "the new name");
+    for (const width of [1280, 800, 700, 390]) {
+      await page.size(width, 800);
+      const [menu, play, line, title] = await page.ask(`(() => {
+        const at = (what) => document.querySelector(what).getBoundingClientRect();
+        return [at("#menu").right, at("#play").left, at("#title").height, at("#title").width];
+      })()`);
+      assert.ok(title > 90, `there's room for ${title} of it, ${width} wide`);
+      assert.ok(menu <= play, `it ends at ${menu}, and Play begins at ${play}, ${width} wide`);
+      assert.ok(line < 40, `it's ${line} tall, ${width} wide`);
+    }
+  });
+});
+
 /** Count the frames that are drawn, and make the next few go wrong part of the way through. */
 const spoil = (frames: number) =>
   `(() => {
