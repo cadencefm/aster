@@ -53,7 +53,7 @@ import { chordName, chordNumeral } from "../song/pitch.ts";
 import { type Turn, turned } from "../song/shape.ts";
 import { couldMove, wireTo } from "../song/shaping.ts";
 import { spotsOf } from "../song/visits.ts";
-import { carried, type Chosen, isWritten, source, type Written } from "./chosen.ts";
+import { type Chosen, chosenAfter, isWritten, source, type Written } from "./chosen.ts";
 import { type Compass, nearest, rings } from "./choices.ts";
 import { effect, putIt, waysThrough } from "./effects.ts";
 import { mixer } from "./mixer.ts";
@@ -211,7 +211,7 @@ function picked(desk: Desk, thing: Written, chosen: Chosen): Compass {
       act: () => {
         if (!desk.keep(() => next.song)) return;
         // Hold the copy, so you can keep going round.
-        const on = longer ? undefined : long, copy = carried(song, thing, chosen, next, on ?? 0);
+        const on = longer ? undefined : long, copy = chosenAfter(song, thing, chosen, next, on ?? 0);
         desk.look.chosen = on === undefined ? { ...copy, slice: null } : copy;
       },
     };

@@ -12,7 +12,7 @@ declare class AudioWorkletProcessor {
 
 class Aster extends AudioWorkletProcessor {
   readonly #engine = new Engine(sampleRate);
-  #heard = 0;
+  #read = 0;
   #waiting = false;
   #frames = 0;
 
@@ -23,7 +23,7 @@ class Aster extends AudioWorkletProcessor {
         this.#waiting = false;
         return;
       }
-      this.#heard = data.number;
+      this.#read = data.number;
       this.#engine.send(...data.commands);
     };
   }
@@ -38,7 +38,7 @@ class Aster extends AudioWorkletProcessor {
       const { position, playing } = this.#engine;
       this.port.postMessage(
         {
-          heard: this.#heard,
+          read: this.#read,
           position,
           playing,
           sounding: this.#engine.sounding(),

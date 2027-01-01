@@ -48,6 +48,7 @@ import {
 } from "./ring.ts";
 import { fromDb, inDb } from "../song/decibels.ts";
 import type { Sounding } from "../sound/messages.ts";
+import { decimal } from "./amounts.ts";
 
 interface Scene {
   readonly pen: Pen;
@@ -367,7 +368,7 @@ function drive({ pen, moment, ring, hex, open }: Scene, { id, name, push, edge, 
     }
     pen.knob(ring, flatTurn(push), ceilingOut(level), "Goes flat", hex, alpha);
   }
-  pen.hub(ring, hex, open, name, push < 0.25 ? "not pushed" : `pushed ${Math.round(push)} dB`);
+  pen.hub(ring, hex, open, name, push < 0.25 ? "not pushed" : `pushed ${decimal(push)} dB`);
 }
 
 /** Where a filter's own brightness is held, clear of the place it opens to. */

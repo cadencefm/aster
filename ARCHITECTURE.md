@@ -54,11 +54,11 @@ worked out from a song can be kept until there's a new one.
   what they offer inside a sound, `effects.ts` what they offer for effects, `mixer.ts` on a strip, `moving.ts`
   for what shapes move, and `fan.ts` where choices open. `controls.ts` lists what you can set on the ring
   you're at, `dials.ts` is the dials you set it with, and `settling.ts` knows when a scroll is over.
-  `beads.ts` says where a bead sits on its line, for both the painter and your hands. `draw.ts` paints the
-  sky, `voicing.ts` the rings of sounds and what they're made from, and `strips.ts` those of strips, rooms and
-  echoes. All use the marks in `pen.ts`. `loudness.ts` takes how loud everything has been and lets it fall
-  away smoothly, for every light and meter. `shaped.ts` turns a shape into a line round a ring, and a place in
-  the ring back into a corner.
+  `amounts.ts` writes an amount the same way on a ring and on its dial. `beads.ts` says where a bead sits on
+  its line, for both the painter and your hands. `draw.ts` paints the sky, `voicing.ts` the rings of sounds
+  and what they're made from, and `strips.ts` those of strips, rooms and echoes. All use the marks in
+  `pen.ts`. `loudness.ts` takes how loud everything has been and lets it fall away smoothly, for every light
+  and meter. `shaped.ts` turns a shape into a line round a ring, and a place in the ring back into a corner.
 - `web/desk/` is what you're working on and where you are in it. It knows nothing about the page, so a test
   can sit at the same desk you do. `desk.ts` is what the sky and the page share: where you are, how you got
   there, and every way to change the song. `choosing.ts` is the choices that are open and the one you're

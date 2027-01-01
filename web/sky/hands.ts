@@ -50,8 +50,8 @@ import { changeSettings } from "../song/settings.ts";
 import { lengthOf, spotAt, spots } from "../song/visits.ts";
 import { whyOf } from "../why.ts";
 import {
-  carried,
   choose,
+  chosenAfter,
   DIAL_TURN,
   handled,
   headOf,
@@ -1020,7 +1020,7 @@ export class Hands {
         const next = shift(kept, id, notes, { steps: later, up: row - start });
         draft.show(next.song);
         look.held = { notes: next.notes, doing: leaving ? "leaving" : "moving" };
-        if (group) look.chosen = carried(kept, thing, before, next, later);
+        if (group) look.chosen = chosenAfter(kept, thing, before, next, later);
         if (row !== heard && !leaving) this.#hearNote(thing, heard = row, strike.force, strike.alter);
       },
       end: () => {

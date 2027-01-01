@@ -9,6 +9,7 @@ import { INK, LIVE, type Pen, sheer } from "./pen.ts";
 import { between, mix, on, type Point, type Ring, TAU } from "./ring.ts";
 import { fromDb, inDb, upFrom } from "../song/decibels.ts";
 import type { Loud } from "../sound/messages.ts";
+import { loudness } from "./amounts.ts";
 
 const FADER = [0.42, 0.93] as const;
 /** How far out a level is. All the way in is off. */
@@ -24,13 +25,6 @@ export const sideFor = (turn: number) => between(turn * 4, -1, 1);
 
 /** Where each send hangs, from left to right along the bottom. */
 export const sendTurn = (at: number, of: number) => 0.5 - (at - (of - 1) / 2) * Math.min(0.13, 0.42 / of);
-
-function decibels(level: number): string {
-  const value = inDb(level);
-  return value <= QUIETEST
-    ? "off"
-    : `${value >= 0.05 ? "+" : value <= -0.05 ? "−" : ""}${Math.abs(value).toFixed(1)} dB`;
-}
 
 interface Face {
   readonly pen: Pen;
@@ -99,7 +93,7 @@ export function strip(
   const where = Math.abs(side) < 0.01
     ? ""
     : ` · ${Math.round(Math.abs(side) * 100)}% ${side < 0 ? "left" : "right"}`;
-  pen.hub(ring, hex, open, name, decibels(level) + where);
+  pen.hub(ring, hex, open, name, loudness(inDb(level)) + where);
 }
 
 /** Once round a room's ring, in seconds. */

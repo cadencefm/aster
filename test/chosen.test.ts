@@ -19,7 +19,7 @@ import { CORE, get, type Id, limits, type Song } from "../web/song/model.ts";
 import { firstLight } from "../web/song/example.ts";
 import { blank, keepUp, type Look } from "../web/sky/look.ts";
 import { strikes } from "../web/song/strikes.ts";
-import { carried, choose, handled, inSlice, leading, nothing } from "../web/sky/chosen.ts";
+import { choose, chosenAfter, handled, inSlice, leading, nothing } from "../web/sky/chosen.ts";
 import { spanOf } from "../web/sky/ring.ts";
 
 type Row = readonly [at: number, degree: number, length?: number];
@@ -163,7 +163,7 @@ Deno.test("the note you chose stays the one that leads when you drag it over ano
     const moved = shift(made.song, id, chosen.notes, { steps: later });
     const at = (((13 + later) % steps) + steps) % steps;
     assert.equal(
-      leading(moved.song, thing, carried(made.song, thing, chosen, moved, later))?.at,
+      leading(moved.song, thing, chosenAfter(made.song, thing, chosen, moved, later))?.at,
       at,
       `${later} steps later`,
     );
@@ -175,7 +175,7 @@ Deno.test("when a hit you drag takes another's place, the one that leads is stil
   const two = strikes(song, id).filter(({ at }) => at === 4 || at === 5);
   for (const picked of [two, two.toReversed()]) {
     const chosen = choose(song, beat, picked), moved = shift(song, id, chosen.notes, { steps: 1 });
-    const after = carried(song, beat, chosen, moved, 1);
+    const after = chosenAfter(song, beat, chosen, moved, 1);
     assert.equal(leading(moved.song, get(moved.song, id, "beat"), after)?.at, picked[0]!.at + 1);
   }
 });

@@ -390,12 +390,12 @@ export const joinable = (id: string): boolean => !id.includes(BETWEEN);
 
 const byId = once((things: readonly Thing[]) => new Map(things.map((thing) => [thing.id, thing])));
 
-/** The middle of the sky, where the whole song comes together. It holds the visits, so it isn't one of the things. */
+/** The song itself, when you're at all of it. It holds the visits, so it isn't one of the things. */
 export const CORE = "core";
 /** Anywhere you can go. */
 export type Where = Id | typeof CORE;
 
-/** The thing there, if there is one. The core isn't a thing, and nor is the sky between them. */
+/** The thing there, if there is one. The song itself isn't a thing, and you can be at nothing at all. */
 export function find(song: Pick<Song, "things">, at: Where | null | undefined): Thing | undefined {
   return at === null || at === undefined || at === CORE ? undefined : byId(song.things).get(at);
 }

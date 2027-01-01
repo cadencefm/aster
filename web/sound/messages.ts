@@ -63,8 +63,8 @@ export interface Heard {
 }
 
 export interface Report extends Levels {
-  /** The last message it had heard by then, so the page can tell what this is about. */
-  readonly heard: number;
+  /** The last message it had read by then, so the page can tell what this is about. */
+  readonly read: number;
   readonly position: number;
   readonly playing: boolean;
   readonly sounding: readonly Sounding[];

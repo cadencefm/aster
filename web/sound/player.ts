@@ -40,7 +40,7 @@ export class Player {
       if (this.#wanted) this.#onError("The sound is still loading.");
     },
     failed: (why) => {
-      this.#pressed = null;
+      this.#waiting = null;
       this.pause();
       this.#onError(why);
     },
@@ -49,8 +49,8 @@ export class Player {
   #since = nothing();
   /** The notes the engine had sounding at a time, by the output's clock. */
   #notes: { readonly all: readonly Sounding[]; readonly time: number } = { all: [], time: 0 };
-  /** The last message the engine had heard by then. */
-  #heard = 0;
+  /** The last message the engine had read by then. */
+  #read = 0;
   #song = emptySong();
   #what: Playing = "song";
   #plan = plan(this.#song, this.#what);
@@ -61,7 +61,7 @@ export class Player {
   #wanted = false;
   #loop = true;
   /** What you last played by hand, if the engine hasn't arrived to play it. */
-  #pressed: ByHand | null = null;
+  #waiting: ByHand | null = null;
   /** Where the song waits while you hear something by itself. */
   #place = 0;
   /**
@@ -72,7 +72,7 @@ export class Player {
   /** Where it was at a time, by the output's clock. */
   #position = 0;
   #time = 0;
-  /** The message that last said what to play or where. Until the engine has heard that, it's somewhere else. */
+  /** The message that last said what to play or where. Until the engine has read that, it's somewhere else. */
   #told = 0;
 
   constructor(onChange: () => void, onError: (message: string) => void) {
@@ -163,7 +163,7 @@ export class Player {
   /** Whether any note is sounding, or the engine still has something to hear that could start one. */
   get ringing(): boolean {
     return this.#output.state === "running" &&
-      (this.#notes.all.length > 0 || this.#heard < this.#output.sent);
+      (this.#notes.all.length > 0 || this.#read < this.#output.sent);
   }
 
   /** How loud everything has been since the last time you took it. */
@@ -250,7 +250,7 @@ export class Player {
   byHand(notes: ByHand): void {
     this.#output.wake();
     if (this.#output.ready) this.#output.send({ do: "byHand", notes });
-    else this.#pressed = notes;
+    else this.#waiting = notes;
   }
 
   #start(what: Playing, from: number): void {
@@ -292,8 +292,8 @@ export class Player {
 
   /** Everything a new engine needs to know. */
   #all(): Command[] {
-    const notes = this.#pressed;
-    this.#pressed = null;
+    const notes = this.#waiting;
+    this.#waiting = null;
     return [
       { do: "tune", kits: this.#kits },
       { do: "follow", plan: this.#plan, ending: "ring" },
@@ -318,8 +318,8 @@ export class Player {
       });
     });
     this.#notes = { all: report.sounding, time: report.time };
-    this.#heard = report.heard;
-    if (!this.#wanted || report.heard < this.#told) return;
+    this.#read = report.read;
+    if (!this.#wanted || report.read < this.#told) return;
     this.#position = report.position;
     this.#time = report.time;
     if (report.playing) return;

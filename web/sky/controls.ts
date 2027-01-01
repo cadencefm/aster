@@ -29,6 +29,7 @@ import {
   type Wave,
 } from "../song/model.ts";
 import { changeSettings } from "../song/settings.ts";
+import { decimal, loudness } from "./amounts.ts";
 import type { Look } from "./look.ts";
 
 export interface Control {
@@ -44,8 +45,6 @@ export interface Control {
 }
 
 const percent = (value: number) => `${Math.round(value * 100)}`;
-/** To one place, and without it when it's whole. */
-const decimal = (value: number) => String(Math.round(value * 10) / 10 || 0).replace("-", "−");
 
 export function controls(song: Song, look: Look): Control[] {
   if (look.near === CORE) return ofSong(song);
@@ -107,13 +106,13 @@ function swing(value: number, set: Control["set"]): Control {
   };
 }
 
-/** A level in dB. All the way down is off. */
-function loudness(name: string, level: number, set: (song: Song, level: number) => Song): Control {
+/** A level, by how far up a fader it is. */
+function fader(name: string, level: number, set: (song: Song, level: number) => Song): Control {
   return {
     name,
     range: [QUIETEST, LOUDEST, 0.5],
     value: toFader(level),
-    show: (value) => value <= QUIETEST ? "off" : `${value > 0 ? "+" : ""}${decimal(value)} dB`,
+    show: loudness,
     set: (song, value) => set(song, fromFader(value)),
   };
 }
@@ -121,14 +120,14 @@ function loudness(name: string, level: number, set: (song: Song, level: number) 
 function ofSong({ swing: late, level }: Song): Control[] {
   return [
     swing(late, (song, swing) => ({ ...song, swing })),
-    loudness("Level", level, (song, level) => ({ ...song, level })),
+    fader("Level", level, (song, level) => ({ ...song, level })),
   ];
 }
 
 /** Where an instrument sits, and how much of it goes to each return. */
 function ofStrip(song: Song, { id, level, side, sends }: Strip): Control[] {
   return [
-    loudness("Level", level, (song, level) => changeSettings(song, id, "strip", { level })),
+    fader("Level", level, (song, level) => changeSettings(song, id, "strip", { level })),
     {
       name: "Side",
       range: [-1, 1, 0.02],
@@ -139,7 +138,7 @@ function ofStrip(song: Song, { id, level, side, sends }: Strip): Control[] {
       set: (song, side) => changeSettings(song, id, "strip", { side }),
     },
     ...sends.map(({ to, level }) => ({
-      ...loudness(get(song, to).name, level, (song, level) => sendTo(song, id, to, level)),
+      ...fader(get(song, to).name, level, (song, level) => sendTo(song, id, to, level)),
       of: to,
     })),
   ];
@@ -228,7 +227,7 @@ function ofPart(song: Song, section: Section, index: number, visit?: number): Co
   // A shape has nothing of its own to hear, so there's nothing to mix.
   if (!playedBy(part).some((id) => isPlayed(get(song, id)))) return [];
   return [
-    loudness("Level", part.level, (song, level) => changePart(song, section.id, part.id, { level }, visit)),
+    fader("Level", part.level, (song, level) => changePart(song, section.id, part.id, { level }, visit)),
   ];
 }
 

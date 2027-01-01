@@ -99,7 +99,7 @@ export function leading(song: Song, thing: Written, { lead }: Chosen): Strike | 
 }
 
 /** What you've chosen once its notes have moved or been played again, this many steps later. */
-export function carried(
+export function chosenAfter(
   song: Song,
   thing: Written,
   chosen: Chosen,

@@ -1,12 +1,16 @@
 import assert from "node:assert/strict";
 import type { Draft } from "../web/desk/book.ts";
+import { loudness } from "../web/sky/amounts.ts";
 import { compass } from "../web/sky/compass.ts";
+import { controls } from "../web/sky/controls.ts";
 import { Painter } from "../web/sky/draw.ts";
 import type { Way } from "../web/sky/fan.ts";
 import { Layout } from "../web/sky/layout.ts";
 import { blank, type Moment, nowhere } from "../web/sky/look.ts";
 import { firstLight } from "../web/song/example.ts";
+import { strips } from "../web/song/mixing.ts";
 import type { Id } from "../web/song/model.ts";
+import { changeSettings } from "../web/song/settings.ts";
 import { Sheet } from "./canvas.ts";
 import { TestDesk } from "./desk.ts";
 
@@ -17,8 +21,8 @@ const quiet: Moment = {
   ...{ lifts: new Map(), loud: new Map(), presses: new Map() },
 };
 
-/** The small song in a window, at one of its rings or the whole sky. */
-function looking(at: Id | null, width = 1280, height = 800) {
+/** A song in a window, at one of its rings or the whole sky. */
+function looking(at: Id | null, width = 1280, height = 800, shown = song) {
   const layout = new Layout({ matches: true }),
     look = blank(),
     sheet = new Sheet(),
@@ -26,12 +30,12 @@ function looking(at: Id | null, width = 1280, height = 800) {
   layout.resize({ width, height, top: 64, bottom: 112 });
   painter.resize(width, height, 1);
   const settle = () => {
-    while (!layout.advance(song, look.carried, 1));
+    while (!layout.advance(shown, look.carried, 1));
   };
   settle();
   layout.go(look.near = at);
   settle();
-  const draw = (by = painter, moment = quiet) => by.draw({ song, look, layout, moment });
+  const draw = (by = painter, moment = quiet) => by.draw({ song: shown, look, layout, moment });
   return { layout, look, sheet, painter, settle, draw };
 }
 
@@ -47,6 +51,17 @@ Deno.test("a ring's name is there while you carry it, and until it's big enough 
     phone.draw();
     assert.ok(phone.sheet.says(name), `${name} on a phone`);
   }
+});
+
+Deno.test("a strip's ring says how loud it is in the same words as its dial", () => {
+  const { id } = strips(song)[0]!;
+  for (const level of [0, 0.5, 0.7079, 1, 1.2, 4]) {
+    const turned = changeSettings(song, id, "strip", { level, side: 0 });
+    const { look, sheet, draw } = looking(id, 1280, 800, turned), [dial] = controls(turned, look);
+    draw();
+    assert.ok(sheet.says(dial!.show(dial!.value)), `${dial!.show(dial!.value)} at ${level}`);
+  }
+  assert.deepEqual([-60, -6, 0, 6.25].map(loudness), ["off", "−6 dB", "0 dB", "+6.3 dB"]);
 });
 
 Deno.test("a picture that fails part of the way through leaves nothing behind for the next one", () => {
