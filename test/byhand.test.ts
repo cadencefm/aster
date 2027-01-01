@@ -14,7 +14,7 @@ import { removePart } from "../web/song/edit.ts";
 import { addEffect, takeOff, wherePlayed } from "../web/song/effects.ts";
 import { firstLight } from "../web/song/example.ts";
 import { find, get, type Id, isEffect, isPlayed, type Song, soundOf } from "../web/song/model.ts";
-import { comeOutAlone, onlyThrough, strips } from "../web/song/mixing.ts";
+import { comeOutAlone, onlyThrough, stripFor, strips } from "../web/song/mixing.ts";
 import { plan } from "../web/song/plan.ts";
 import { playsThrough } from "../web/song/playing.ts";
 import { strikes } from "../web/song/strikes.ts";
@@ -135,6 +135,12 @@ Deno.test("by hand, a note goes through what its part goes through", () => {
     assert.deepEqual(noteOn(made.song, each, 0, 0.5).through.map((effect) => effect.id), [made.id]);
   }
   assert.deepEqual(sampleOf(made.song, made.id)!.through.map((effect) => effect.id), [made.id]);
+  const strip = stripFor(made.song, soundOf(made.song, get(made.song, id, "follow")))!;
+  assert.deepEqual(
+    sampleOf(made.song, strip.id)!.through.map((effect) => effect.id),
+    [made.id],
+    "on its strip",
+  );
 });
 
 Deno.test("in a section, a key goes the way the part does there, and on that visit", () => {

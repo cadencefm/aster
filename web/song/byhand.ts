@@ -124,8 +124,7 @@ function playableAt(song: Song, id: Id): Playable | undefined {
   const { strip } = byItself(song, { thing: id });
   if (strip) {
     const [first] = outOn(song, strip.id);
-    return first &&
-      { sound: soundOf(song, first.of), through: [], piece: first.piece, octave: octaveOf(song, first.of) };
+    return first && { ...playableOf(song, first.of.id), piece: first.piece };
   }
   const first = firstThrough(song, id);
   if (first) return { ...playableOf(song, first.of.id), through: first.through };
