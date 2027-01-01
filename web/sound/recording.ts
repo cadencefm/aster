@@ -32,17 +32,16 @@ export function* record({ kits, plan, level }: ToRecord): Generator<Recorded, vo
     { do: "loop", loop: false },
     { do: "play", from: 0 },
   );
+  // A second at a time. Any silence after the last of it is left out of the file.
   const left = new Float32Array(RATE), right = new Float32Array(RATE);
   let peak = 0;
-  const going = () => plan.steps > 0 && (engine.playing || engine.ringing);
-  while (going()) {
-    let count = 0;
-    for (; count < RATE && going(); count += BLOCK) {
-      engine.render(left.subarray(count, count + BLOCK), right.subarray(count, count + BLOCK));
+  while (plan.steps > 0 && (engine.playing || engine.ringing)) {
+    for (let at = 0; at < RATE; at += BLOCK) {
+      engine.render(left.subarray(at, at + BLOCK), right.subarray(at, at + BLOCK));
     }
     const loudest = engine.meters();
     peak = Math.max(peak, loudest.left, loudest.right);
-    wav.add(left.subarray(0, count), right.subarray(0, count), level);
+    wav.add(left, right, level);
     yield { through: engine.playing ? engine.position / plan.steps : null };
   }
   yield { file: wav.file(long), peak };

@@ -621,7 +621,10 @@ footer > * {
   gap: 13px 12px;
 }
 #recording progress {
+  /* It gives way before Stop goes on a line of its own. */
+  flex: 1 1 60px;
   width: 120px;
+  max-width: 120px;
   height: 6px;
   accent-color: #f3d9a4;
 }

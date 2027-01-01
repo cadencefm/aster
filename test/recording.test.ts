@@ -85,14 +85,25 @@ Deno.test("a song that's too loud says by how much, and is the same song when it
 
 Deno.test("a song that stops for a while, or ends on silence, is as long in the file as it is in Aster", async () => {
   const song = firstLight(), first = song.visits[0]!.section;
-  const rests = andThenEmpty(song, song.visits.at(-1)!.section),
-    again = visit(rests.song, first, rests.song.visits.length);
-  for (const [each, sounds] of [[rests.song, false], [again, true]] as const) {
-    const { left } = await recorded(each), end = Math.round(plan(each, "song").steps / speedOf(each) * rate);
-    assert.ok(sounds ? left.length > end : left.length === end, `${left.length} samples for ${end}`);
-    const after = plan(rests.song, "song").steps / speedOf(song) * rate;
-    if (sounds) assert.ok(loudest(left.slice(after, after + rate)) > 0.05, "it comes back in on time");
-  }
+  // Long enough for everything before it to die away.
+  let rests = andThenEmpty(song, song.visits.at(-1)!.section).song;
+  const empty = rests.visits.at(-1)!.section;
+  for (let i = 0; i < 6; i++) rests = visit(rests, empty, rests.visits.length);
+  const ends = (song: Song) => Math.round(plan(song, "song").steps / speedOf(song) * rate);
+  const { left } = await recorded(rests), after = ends(rests);
+  assert.equal(left.length, after);
+  assert.equal(loudest(left.slice(-rate)), 0);
+
+  const more = visit(rests, first, rests.visits.length), again = await recorded(more);
+  const alone = { ...song, visits: song.visits.slice(0, 1) },
+    tail = (await recorded(alone)).left.length - ends(alone);
+  assert.ok(tail > 0);
+  assert.ok(
+    Math.abs(again.left.length - ends(more) - tail) < rate / 10,
+    "it ends with its tail, and no more",
+  );
+  assert.equal(loudest(again.left.slice(after - rate, after)), 0);
+  assert.ok(loudest(again.left.slice(after, after + rate / 4)) > 0.02, "it comes back in on time");
 });
 
 Deno.test("a song with nothing in it is over at once", async () => {
