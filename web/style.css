@@ -433,6 +433,10 @@ header > * {
   margin: 1px 0 0;
   color: var(--soft);
 }
+/* Without a keyboard it starts after the key. */
+#help dd::first-letter {
+  text-transform: uppercase;
+}
 .links small {
   margin-left: auto;
   color: var(--soft);
