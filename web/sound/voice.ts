@@ -55,6 +55,11 @@ export class Voice {
     return !this.#ended;
   }
 
+  /** How long ago it began, and how long after that it lets go or did, in seconds. */
+  get life(): { readonly age: number; readonly held: number } {
+    return { age: this.#age / this.#rate, held: (this.#age + this.#gate) / this.#rate };
+  }
+
   start(patch: Patch, pitch: number, force: number, gate: number): void {
     this.patch = patch;
     this.#pitch = pitch;

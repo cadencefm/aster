@@ -7,7 +7,7 @@ import { aside, faded } from "../song/fader.ts";
 import { type Cue, type Lane, type LaneSend, liftsAt, type Plan, VOICES } from "../song/plan.ts";
 import type { ByHand } from "../song/byhand.ts";
 import { type Around, Chain, sane, type Sides } from "./chain.ts";
-import type { Command, Ending, Levels } from "./messages.ts";
+import type { Command, Ending, Levels, Sounding } from "./messages.ts";
 import { Tables } from "./tables.ts";
 import { BLOCK, Voice } from "./voice.ts";
 
@@ -284,8 +284,9 @@ export class Engine {
     this.#restFade = Math.exp(-1 / (rate * 0.002));
   }
 
-  get voices(): number {
-    return this.#notes.reduce((sum, { voice }) => sum + (voice.active ? 1 : 0), 0);
+  /** Every note you can hear, however it was played. */
+  sounding(): Sounding[] {
+    return this.#notes.flatMap(({ voice: { patch, life } }) => patch ? [{ sound: patch.of, ...life }] : []);
   }
 
   /** How loud everything has been since the last call. The next one writes over this. */

@@ -35,9 +35,17 @@ class Aster extends AudioWorkletProcessor {
     if (this.#frames >= sampleRate / 60 && !this.#waiting) {
       this.#frames = 0;
       this.#waiting = true;
-      const { position, playing } = this.#engine, time = currentTime + left.length / sampleRate;
-      const report: Report = { heard: this.#heard, position, playing, time, ...this.#engine.meters() };
-      this.port.postMessage(report);
+      const { position, playing } = this.#engine;
+      this.port.postMessage(
+        {
+          heard: this.#heard,
+          position,
+          playing,
+          sounding: this.#engine.sounding(),
+          time: currentTime + left.length / sampleRate,
+          ...this.#engine.meters(),
+        } satisfies Report,
+      );
     }
     return true;
   }

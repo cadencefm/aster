@@ -135,7 +135,6 @@ class App implements Desk {
   #stale = true;
   /** How many frames in a row have failed. */
   #failed = 0;
-  #levels = [0, 0];
   readonly #loudness = new Loudness();
   /** How many notes or hits the ring you're at had. If that changes, what you chose may have moved. */
   #count = 0;
@@ -554,7 +553,7 @@ class App implements Desk {
     button("back").onclick = () => this.back();
     button("fit").onclick = () => this.#fit();
     button("meter").onclick = () => {
-      this.player.over = false;
+      this.#loudness.over = false;
       this.refresh();
     };
     const wayOf = (event: Event) =>
@@ -703,17 +702,18 @@ class App implements Desk {
     by("sky").ariaBusy = String(!still);
     if (layout.near !== look.near) this.#arrive(layout.near);
     const { position } = player;
-    this.#loudness.hear(player.loud, player.pressed, seconds);
+    const heard = player.take();
+    this.#loudness.hear(heard, seconds);
     const spot = visitAt(song, player.what, position);
     const turn = player.whole && player.steps ? position / player.steps % 1 : null;
     if (going && player.what === "song" && turn !== null) {
-      this.#loudness.mark(turn, player.steps, Math.max(player.left, player.right));
+      this.#loudness.mark(turn, player.steps, heard.main);
     }
-    const sounding = going ? heads(song, player.what, position) : { all: nowhere, struck: nowhere };
+    const written = going ? heads(song, player.what, position) : { all: nowhere, struck: nowhere };
     if (stale) this.#words(song);
     this.#compass();
     this.#transport(song, position, spot);
-    const fading = this.#meter(seconds);
+    this.#meter();
     // The picture comes last, so if it goes wrong the buttons still say what's true.
     this.#painter.draw({
       song,
@@ -728,18 +728,20 @@ class App implements Desk {
             byItself(song, player.what).section?.parts.filter(({ silent }) => !silent).map(({ id }) => id),
           )
           : null,
-        heads: sounding.all,
-        struck: sounding.struck,
+        heads: written.all,
+        struck: written.struck,
+        sounding: player.sounding,
         triggers: going
           ? triggers(song, player.what, { position, steps: player.steps, loop: player.loop })
           : [],
         lifts: player.lifts,
         loud: this.#loudness.strips,
         presses: this.#loudness.presses,
-        heard: this.#loudness.heard,
+        main: Math.max(this.#loudness.main.left, this.#loudness.main.right),
+        round: this.#loudness.round,
       },
     });
-    return going || !still || fading || this.#stale;
+    return going || player.ringing || !still || this.#loudness.moving || this.#stale;
   }
 
   /** Where a compass point sits, level with the ring it belongs to. */
@@ -795,20 +797,13 @@ class App implements Desk {
     if (place.textContent !== text) place.textContent = text;
   }
 
-  #meter(seconds: number): boolean {
-    const meter = by("meter"), fall = Math.exp(-seconds * 7);
-    const now = [this.player.left, this.player.right];
-    let moving = this.#loudness.moving;
-    this.player.left = this.player.right = 0;
+  #meter(): void {
+    const meter = by("meter"), { main: { left, right }, over } = this.#loudness;
     meter.querySelectorAll("i").forEach((bar, i) => {
-      const level = this.#levels[i] = Math.max(now[i]!, this.#levels[i]! * fall);
-      const loud = upFrom(54, level);
-      if (loud > 0.01) moving = true;
-      bar.style.setProperty("--level", `${(loud * 100).toFixed(1)}%`);
+      bar.style.setProperty("--level", `${(upFrom(54, [left, right][i]!) * 100).toFixed(1)}%`);
     });
-    meter.classList.toggle("over", this.player.over);
-    meter.title = this.player.over ? "Too loud: the peaks are being cut off. Press to clear." : "";
-    return moving;
+    meter.classList.toggle("over", over);
+    meter.title = over ? "Too loud: the peaks are being cut off. Press to clear." : "";
   }
 
   // ---- Words --------------------------------------------------------------

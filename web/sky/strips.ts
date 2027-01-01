@@ -5,10 +5,11 @@ import { aside, faded, LOUDEST, QUIETEST, travel } from "../song/fader.ts";
 import { dialOf } from "../song/shape.ts";
 import type { Dial, Echo, Room, Song, Strip } from "../song/model.ts";
 import { find, get } from "../song/model.ts";
-import { colour, type Loud } from "./look.ts";
+import { colour } from "./look.ts";
 import { INK, LIVE, type Pen, sheer } from "./pen.ts";
 import { between, mix, on, type Point, type Ring, TAU } from "./ring.ts";
 import { fromDb, inDb, upFrom } from "../song/decibels.ts";
+import type { Loud } from "../sound/messages.ts";
 
 const FADER = [0.42, 0.93] as const;
 /** How far out a level is. All the way in is off. */

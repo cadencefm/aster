@@ -6,6 +6,7 @@ import { heardOn, strips } from "../song/mixing.ts";
 import type { Trigger } from "../song/triggers.ts";
 import type { Choice } from "../desk.ts";
 import type { Spot } from "../song/visits.ts";
+import type { Loud, Pressed, Sounding } from "../sound/messages.ts";
 import { type Chosen, nothing } from "./chosen.ts";
 import type { Way } from "./fan.ts";
 import type { Point, Slot, Span } from "./ring.ts";
@@ -87,24 +88,18 @@ export interface Moment {
   readonly struck: ReadonlyMap<Id, number>;
   /** What's on its way from one ring to the next. */
   readonly triggers: readonly Trigger[];
+  /** Every note you can hear, by the sound it goes through. That can go on after the music stops. */
+  readonly sounding: ReadonlyMap<Id, readonly Sounding[]>;
   /** How far shapes have moved each thing from where it rests. */
   readonly lifts: ReadonlyMap<string, number>;
   /** How loud each strip is. */
   readonly loud: ReadonlyMap<Id, Loud>;
   /** What each compressor is doing. */
   readonly presses: ReadonlyMap<Id, Pressed>;
+  /** How loud all of it is. */
+  readonly main: number;
   /** How loud all of it was, round the song, the last time it came by. */
-  readonly heard: Float32Array;
-}
-
-/** How loud what a compressor goes by is, and how far down it's holding things, in dB. */
-export interface Pressed {
-  readonly loud: number;
-  readonly held: number;
-}
-export interface Loud {
-  readonly left: number;
-  readonly right: number;
+  readonly round: Float32Array;
 }
 
 const hues = {

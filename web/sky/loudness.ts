@@ -1,15 +1,22 @@
 // How loud everything is, falling away smoothly so your eye can follow it.
 import type { Id } from "../song/model.ts";
-import type { Loud, Pressed } from "./look.ts";
+import type { Heard, Loud, Pressed } from "../sound/messages.ts";
 
 /** How many places round the main remember how loud it was. */
 const PLACES = 720;
 const GONE = 1e-4;
 
+const silent: Loud = { left: 0, right: 0 }, resting: Pressed = { loud: 0, held: 0 };
+
 export class Loudness {
   readonly strips = new Map<Id, Loud>();
   readonly presses = new Map<Id, Pressed>();
-  heard = new Float32Array(PLACES);
+  /** All of it, as it comes out. */
+  main = silent;
+  /** Whether it has been more than a speaker can play. It says so until you've seen it. */
+  over = false;
+  /** How loud all of it was round the song, the last time it came by. */
+  round = new Float32Array(PLACES);
   /** Whether anything is still falling away. */
   moving = false;
   #steps = 0;
@@ -17,52 +24,50 @@ export class Loudness {
 
   /** Another song hasn't been heard yet. */
   forget(): void {
-    this.heard = new Float32Array(PLACES);
+    this.round = new Float32Array(PLACES);
     this.#place = -1;
   }
 
-  /** Take what the engine has said since last time. */
-  hear(now: Map<Id, Loud>, pressed: Map<Id, Pressed>, seconds: number): void {
-    const fall = Math.exp(-seconds * 9);
-    this.moving = false;
-    for (const id of new Set([...this.strips.keys(), ...now.keys()])) {
-      const { left, right } = this.strips.get(id) ?? { left: 0, right: 0 }, next = now.get(id);
-      const loud = {
-        left: Math.max(left * fall, next?.left ?? 0),
-        right: Math.max(right * fall, next?.right ?? 0),
-      };
-      if (loud.left < GONE && loud.right < GONE) this.strips.delete(id);
-      else {
-        this.strips.set(id, loud);
-        this.moving = true;
-      }
+  /** Take what has been heard since last time. */
+  hear({ main, strips, presses }: Heard, seconds: number): void {
+    const fall = Math.exp(-seconds * 7);
+    const falling = (before: Loud, now: Loud): Loud => ({
+      left: Math.max(before.left * fall, now.left),
+      right: Math.max(before.right * fall, now.right),
+    });
+    this.main = falling(this.main, main);
+    this.over ||= main.left > 1 || main.right > 1;
+    this.moving = this.main.left > GONE || this.main.right > GONE;
+    for (const id of new Set([...this.strips.keys(), ...strips.keys()])) {
+      const loud = falling(this.strips.get(id) ?? silent, strips.get(id) ?? silent);
+      this.#keep(this.strips, id, loud, loud.left > GONE || loud.right > GONE);
     }
-    now.clear();
-    for (const id of new Set([...this.presses.keys(), ...pressed.keys()])) {
-      const { loud, held } = this.presses.get(id) ?? { loud: 0, held: 0 }, next = pressed.get(id);
+    for (const id of new Set([...this.presses.keys(), ...presses.keys()])) {
+      const before = this.presses.get(id) ?? resting, now = presses.get(id) ?? resting;
       const press = {
-        loud: Math.max(loud * fall, next?.loud ?? 0),
-        held: Math.max(held * fall * fall, next?.held ?? 0),
+        loud: Math.max(before.loud * fall, now.loud),
+        held: Math.max(before.held * fall * fall, now.held),
       };
-      if (press.loud < GONE && press.held < GONE) this.presses.delete(id);
-      else {
-        this.presses.set(id, press);
-        this.moving = true;
-      }
+      this.#keep(this.presses, id, press, press.loud > GONE || press.held > GONE);
     }
-    pressed.clear();
+  }
+
+  #keep<T>(all: Map<Id, T>, id: Id, now: T, there: boolean): void {
+    if (there) all.set(id, now);
+    else all.delete(id);
+    this.moving ||= there;
   }
 
   /** Remember how loud the song is here. What was there from last time goes as soon as it's passed. */
-  mark(turn: number, steps: number, loud: number): void {
+  mark(turn: number, steps: number, { left, right }: Loud): void {
     if (steps !== this.#steps) this.forget();
     this.#steps = steps;
-    const place = Math.floor(turn * PLACES) % PLACES;
+    const place = Math.floor(turn * PLACES) % PLACES, loud = Math.max(left, right);
     const gone = (place - this.#place + PLACES) % PLACES;
     // A frame can go past several places. Further than that and it's a jump.
     const from = this.#place < 0 || gone > PLACES / 20 ? place : this.#place;
     for (let i = from;; i = (i + 1) % PLACES) {
-      this.heard[i] = i === this.#place ? Math.max(this.heard[i]!, loud) : loud;
+      this.round[i] = i === this.#place ? Math.max(this.round[i]!, loud) : loud;
       if (i === place) break;
     }
     this.#place = place;

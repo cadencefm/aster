@@ -13,7 +13,8 @@ import { Sheet } from "./canvas.ts";
 const song = firstLight();
 const quiet: Moment = {
   ...{ playing: false, turn: 0, spot: undefined, parts: null, heads: nowhere, struck: nowhere, triggers: [] },
-  ...{ lifts: new Map(), loud: new Map(), presses: new Map(), heard: new Float32Array(64) },
+  ...{ sounding: new Map(), main: 0, round: new Float32Array(64) },
+  ...{ lifts: new Map(), loud: new Map(), presses: new Map() },
 };
 
 /** The small song in a window, at one of its rings or the whole sky. */
@@ -28,7 +29,7 @@ function looking(at: Id | null, width = 1280, height = 800) {
   settle();
   layout.go(look.near = at);
   settle();
-  const draw = (by = painter) => by.draw({ song, look, layout, moment: quiet });
+  const draw = (by = painter, moment = quiet) => by.draw({ song, look, layout, moment });
   return { layout, look, sheet, painter, settle, draw };
 }
 
@@ -90,4 +91,19 @@ Deno.test("everything can be drawn in a window of any size, with any choices ope
       }
     }
   }
+});
+
+Deno.test("a sound shows each note going through it, whether or not the song is playing", () => {
+  const [one, other] = song.things.filter(({ kind }) => kind === "sound").map(({ id }) => id);
+  const { sheet, draw } = looking(one!);
+  const drawn = (...sounds: Id[]) => {
+    sheet.asked = [];
+    draw(undefined, {
+      ...quiet,
+      sounding: new Map(sounds.map((sound) => [sound, [{ sound, age: 0.1, held: 0.3 }]])),
+    });
+    return sheet.asked.join("\n");
+  };
+  assert.notEqual(drawn(one!), drawn());
+  assert.equal(drawn(other!), drawn());
 });

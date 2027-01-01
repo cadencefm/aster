@@ -20,7 +20,6 @@ import {
   type Sound,
   type Wave,
 } from "../song/model.ts";
-import { notesThrough, type Sounding } from "../song/playing.ts";
 import { colour, type Look, type Moment } from "./look.ts";
 import { INK, LIVE, type Pen, sheer } from "./pen.ts";
 import {
@@ -49,6 +48,7 @@ import {
   waveAt,
 } from "./ring.ts";
 import { fromDb, inDb } from "../song/decibels.ts";
+import type { Sounding } from "../sound/messages.ts";
 
 interface Scene {
   readonly pen: Pen;
@@ -133,9 +133,8 @@ function trace(
 }
 
 /** Every note going through a sound, or through every sound that uses a thing. */
-function notes({ song, moment }: Scene, thing: Sound | Making): Sounding[] {
-  if (!moment.playing) return [];
-  return runsIn(song, thing.id).flatMap((id) => notesThrough(song, moment.struck, id));
+function notes({ song, moment }: Scene, thing: Sound | Making): readonly Sounding[] {
+  return runsIn(song, thing.id).flatMap((id) => moment.sounding.get(id) ?? []);
 }
 
 function dots(
@@ -144,9 +143,9 @@ function dots(
   life: Envelope,
   out: (turn: number) => number,
 ) {
-  for (const { age, gate } of notes) {
-    if (age > gate + life.tail) continue;
-    const turn = lifeTurn(life, age, gate), p = on(ring, turn, out(turn));
+  for (const { age, held } of notes) {
+    if (age > held + life.tail) continue;
+    const turn = lifeTurn(life, age, held), p = on(ring, turn, out(turn));
     pen.glow(p, mix(6, 18, open), LIVE, 0.8);
     pen.disc(p, mix(1.8, 4.5, open), LIVE);
   }
@@ -228,10 +227,8 @@ function kit(scene: Scene, thing: Kit) {
     c.closePath();
     c.fillStyle = sheer(hex, mix(0.75, 0.5, open));
     c.fill();
-    if (moment.playing) {
-      const heard = notesThrough(song, moment.struck, id);
-      dots(scene, heard.filter(({ age }) => age < life.rise + life.fall), life, () => out);
-    }
+    const heard = moment.sounding.get(id) ?? [];
+    dots(scene, heard.filter(({ age }) => age < life.rise + life.fall), life, () => out);
   });
   if (open > 0.4) pen.rows(ring, thing.sounds.map((id) => find(song, id)!.name), sheer(INK, open * 0.74));
   pen.hub(ring, hex, open, thing.name, `${count} ${count === 1 ? "drum" : "drums"}`);
@@ -249,12 +246,11 @@ function wave(scene: Scene, thing: Wave) {
   const { pen, song, look, ring, hex, open } = scene, { c } = pen;
   pen.circle(ring, swingOut(0) * ring.r, sheer(hex, mix(0.3, 0.2, open)));
   // The louder its notes are right now, the more it lights up.
-  const loud = !scene.moment.playing ? 0 : Math.max(
+  const loud = Math.max(
     0,
-    ...runsIn(song, thing.id).flatMap((id) => {
-      const life = get(song, get(song, id, "sound").loudness, "envelope");
-      return notesThrough(song, scene.moment.struck, id).filter(({ age, gate }) => age <= gate + life.tail)
-        .map(({ age, gate }) => heightAt(life, lifeTurn(life, age, gate)));
+    ...notes(scene, thing).map(({ sound, age, held }) => {
+      const life = get(song, get(song, sound, "sound").loudness, "envelope");
+      return heightAt(life, lifeTurn(life, age, held));
     }),
   );
   c.beginPath();

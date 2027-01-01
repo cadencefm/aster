@@ -1,7 +1,6 @@
 // What's playing, whether that's the whole song or one thing by itself, and where in it the music is.
 import {
   find,
-  type Follow,
   get,
   type Id,
   isEffect,
@@ -18,14 +17,13 @@ import {
   type Shape,
   type Song,
   soundOf,
-  speedOf,
   STEPS_PER_BAR,
   type Strip,
   type Thing,
   users,
   type Visit,
 } from "./model.ts";
-import { cycle, gcd, passages, strikes } from "./strikes.ts";
+import { cycle, gcd, passages } from "./strikes.ts";
 import { swingOf, writtenAt } from "./swing.ts";
 import { lengthOf, type Spot, spotAt, spots } from "./visits.ts";
 import {
@@ -268,40 +266,4 @@ export function within(song: Song, inner: Playing, outer: Playing): boolean {
   return waysOf(song, get(song, outer.section, "section")).some((part) =>
     part.id === outer.part && [...playedBy(part), ...part.through].some((id) => carriers.has(id))
   );
-}
-
-/** A note going through a sound: how long ago it began and how long it's held, in seconds. */
-export interface Sounding {
-  readonly age: number;
-  readonly gate: number;
-}
-
-/** Every note a sound could still be playing, from where the music has struck. */
-export function notesThrough(song: Song, struck: ReadonlyMap<Id, number>, sound: Id): Sounding[] {
-  const perSecond = speedOf(song);
-  const { rings, loudness } = get(song, sound, "sound");
-  const { rise, fall } = get(song, loudness, "envelope");
-  const from = (player: Id, drum: number | null): Sounding[] => {
-    const written = find(song, player);
-    if (!written || !isMaterial(written)) return [];
-    const heard = written.kind === "phrase"
-      ? song.things.find((each) => each.kind === "follow" && each.phrase === player && struck.has(each.id)) as
-        | Follow
-        | undefined ?? written
-      : written;
-    const head = struck.get(heard.id);
-    if (head === undefined) return [];
-    const turn = cycle(song, heard);
-    return strikes(song, heard.id).filter((strike) => drum === null || strike.piece === drum).map((
-      strike,
-    ) => ({
-      age: ((head - strike.at + turn) % turn) / perSecond,
-      gate: rings ? rise + fall : strike.length / perSecond,
-    }));
-  };
-  return users(song, sound).flatMap((user) => {
-    const kit = find(song, user);
-    if (kit?.kind !== "kit") return from(user, null);
-    return users(song, user).flatMap((beat) => from(beat, kit.sounds.indexOf(sound)));
-  });
 }

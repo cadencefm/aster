@@ -59,6 +59,11 @@ export class Output {
     return this.ready ? this.#way!.context.currentTime + this.#way!.ahead : this.#ran;
   }
 
+  /** The last message sent. */
+  get sent(): number {
+    return this.#sent;
+  }
+
   /** Get some sound out, because someone pressed something to hear it. */
   ask(): void {
     const way = this.#open(), { context } = way;

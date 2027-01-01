@@ -24,6 +24,24 @@ export type Command =
 /** What the page sends: things to do together, in this order. Or that it has read the last report. */
 export type Message = { readonly number: number; readonly commands: readonly Command[] } | "read";
 
+/** A note that's sounding: how long ago it began, and how long after that it lets go or did, in seconds. */
+export interface Sounding {
+  readonly sound: Id;
+  readonly age: number;
+  readonly held: number;
+}
+
+export interface Loud {
+  readonly left: number;
+  readonly right: number;
+}
+
+/** How loud what a compressor goes by is, and how far down it's holding things, in dB. */
+export interface Pressed {
+  readonly loud: number;
+  readonly held: number;
+}
+
 /** How loud everything has been since the last time it was asked. */
 export interface Levels {
   readonly left: number;
@@ -36,11 +54,20 @@ export interface Levels {
   readonly pressed: Float32Array;
 }
 
+/** The same, by what each is about. */
+export interface Heard {
+  /** All of it, as it comes out. */
+  readonly main: Loud;
+  readonly strips: ReadonlyMap<Id, Loud>;
+  readonly presses: ReadonlyMap<Id, Pressed>;
+}
+
 export interface Report extends Levels {
   /** The last message it had heard by then, so the page can tell what this is about. */
   readonly heard: number;
   readonly position: number;
   readonly playing: boolean;
+  readonly sounding: readonly Sounding[];
   /** When it was there, by the browser's clock for sound. */
   readonly time: number;
 }

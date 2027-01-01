@@ -1,12 +1,12 @@
 // The page's side of the sound. It holds what should be playing, so the audio
 // can start late, stall or reconnect without losing the song.
 import { emptySong } from "../song/edit.ts";
-import { isVoicing, type Song, type Thing } from "../song/model.ts";
+import { type Id, isVoicing, type Song, type Thing } from "../song/model.ts";
 import { type Kits, kits } from "../song/patch.ts";
 import { byItself, has, type Playing, within } from "../song/playing.ts";
 import { liftsAt, plan } from "../song/plan.ts";
 import type { ByHand } from "../song/byhand.ts";
-import type { Command, Ending, Report } from "./messages.ts";
+import type { Command, Ending, Heard, Loud, Pressed, Report, Sounding } from "./messages.ts";
 import { Output } from "./output.ts";
 
 /**
@@ -15,15 +15,15 @@ import { Output } from "./output.ts";
  */
 type State = "stopped" | Output["state"];
 
+const silent: Loud = { left: 0, right: 0 };
+const nothing = () => ({ main: silent, strips: new Map<Id, Loud>(), presses: new Map<Id, Pressed>() });
+
+const louder = (a: Loud, b: Loud): Loud => ({
+  left: Math.max(a.left, b.left),
+  right: Math.max(a.right, b.right),
+});
+
 export class Player {
-  /** Peaks since the page last looked. `over` stays lit until you press it. */
-  left = 0;
-  right = 0;
-  over = false;
-  /** How loud each strip has been since the page last took it, left and right. */
-  readonly loud = new Map<string, { left: number; right: number }>();
-  /** The same for what each compressor goes by, and how far down it has held things, in dB. */
-  readonly pressed = new Map<string, { loud: number; held: number }>();
   readonly #onChange: () => void;
   readonly #onError: (message: string) => void;
   readonly #output = new Output({
@@ -44,6 +44,12 @@ export class Player {
       this.#onError(why);
     },
   });
+  /** How loud everything has been since the page last took it. */
+  #since = nothing();
+  /** The notes the engine had sounding at a time, by the output's clock. */
+  #notes: { readonly all: readonly Sounding[]; readonly time: number } = { all: [], time: 0 };
+  /** The last message the engine had heard by then. */
+  #heard = 0;
   #song = emptySong();
   #what: Playing = "song";
   #plan = plan(this.#song, this.#what);
@@ -142,6 +148,25 @@ export class Player {
     const ran = Math.max(0, this.#output.now - this.#time) * speed;
     const at = this.#position + ran;
     return this.#loop ? at % steps : Math.min(at, steps);
+  }
+
+  /** Every note you can hear right now, by the sound it goes through. */
+  get sounding(): ReadonlyMap<Id, readonly Sounding[]> {
+    const { all, time } = this.#notes, since = Math.max(0, this.#output.now - time);
+    return Map.groupBy(all.map((note) => ({ ...note, age: note.age + since })), ({ sound }) => sound);
+  }
+
+  /** Whether any note is sounding, or the engine still has something to hear that could start one. */
+  get ringing(): boolean {
+    return this.#output.state === "running" &&
+      (this.#notes.all.length > 0 || this.#heard < this.#output.sent);
+  }
+
+  /** How loud everything has been since the last time you took it. */
+  take(): Heard {
+    const since = this.#since;
+    this.#since = nothing();
+    return since;
   }
 
   /** How far shapes have moved things there, by the names of what they move. */
@@ -271,23 +296,21 @@ export class Player {
   }
 
   #hear(report: Report): void {
-    this.left = Math.max(this.left, report.left);
-    this.right = Math.max(this.right, report.right);
-    if (report.left > 1 || report.right > 1) this.over = true;
+    const { main, strips, presses } = this.#since;
+    this.#since = { main: louder(main, report), strips, presses };
     report.strips.forEach((id, i) => {
-      const { left, right } = this.loud.get(id) ?? { left: 0, right: 0 };
-      this.loud.set(id, {
-        left: Math.max(left, report.loud[2 * i]!),
-        right: Math.max(right, report.loud[2 * i + 1]!),
-      });
+      const now = { left: report.loud[2 * i]!, right: report.loud[2 * i + 1]! };
+      strips.set(id, louder(strips.get(id) ?? silent, now));
     });
     report.compressors.forEach((id, i) => {
-      const { loud, held } = this.pressed.get(id) ?? { loud: 0, held: 0 };
-      this.pressed.set(id, {
+      const { loud, held } = presses.get(id) ?? { loud: 0, held: 0 };
+      presses.set(id, {
         loud: Math.max(loud, report.pressed[2 * i]!),
         held: Math.max(held, report.pressed[2 * i + 1]!),
       });
     });
+    this.#notes = { all: report.sounding, time: report.time };
+    this.#heard = report.heard;
     if (!this.#wanted || report.heard < this.#told) return;
     this.#position = report.position;
     this.#time = report.time;

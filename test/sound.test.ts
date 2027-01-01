@@ -156,7 +156,7 @@ Deno.test("pausing lets notes ring out", () => {
   assert.ok(level(0) > 0.01);
   assert.ok(level(rate * 1.2) > 1e-4, "the tail is still there after a second");
   assert.ok(level(rate * 8) < 1e-5, "and it ends");
-  assert.equal(engine.voices, 0);
+  assert.equal(engine.sounding().length, 0);
 });
 
 Deno.test("what you were trying stops at once, echoes and all, without a click", () => {
@@ -164,7 +164,7 @@ Deno.test("what you were trying stops at once, echoes and all, without a click",
   render(engine, rate * 6);
   const before = render(engine, 4800);
   engine.send({ do: "pause" }, follow(plan(song, "song"), "cut"));
-  assert.equal(engine.voices, 0);
+  assert.equal(engine.sounding().length, 0);
   const after = render(engine, 4800);
   assert.ok(loudest(before.left) > 0.05);
   assert.ok(Math.abs(after.left[0]! - before.left.at(-1)!) < 0.02 * loudest(before.left));
@@ -191,9 +191,9 @@ Deno.test("while music plays, trying something else cuts only the notes it takes
   const left = (next: Song, cuts: boolean) => {
     const engine = playing(song);
     render(engine, Math.round(perStep(song) * 1.5));
-    const all = engine.voices;
+    const all = engine.sounding().length;
     engine.send(follow(plan(next, "song"), cuts ? "cut" : "ring"));
-    return all - engine.voices;
+    return all - engine.sounding().length;
   };
   assert.equal(left(without, false), 0);
   assert.equal(left(without, true), 1, "only the bass stops");
@@ -259,7 +259,7 @@ function counts(
   };
   for (const at of [...changes.map(([at]) => at), ...steps].toSorted((a, b) => a - b)) {
     until(at);
-    if (steps.includes(at)) found.set(at, engine.voices);
+    if (steps.includes(at)) found.set(at, engine.sounding().length);
     for (const [when, plan, ending] of changes) if (when === at) engine.send(follow(plan, ending));
   }
   return steps.map((step) => found.get(step)!);
@@ -339,7 +339,7 @@ Deno.test("taking a drum or a visit away leaves another that plays at the same t
     engine.send(...begin({ s: [pure(), high] }, { ...one, ...first }));
     render(engine, rate / 4);
     engine.send(follow({ ...one, ...first, ...then }, "cut"));
-    assert.equal(engine.voices, 1);
+    assert.equal(engine.sounding().length, 1);
     render(engine, rate / 10);
     const { left } = render(engine, rate / 4);
     return [440, 880].map((hz) => amount(left, hz));
@@ -369,7 +369,7 @@ Deno.test("a sound that stops ringing by itself lets go when it would have if yo
     engine.send({ do: "tune", kits: { s: [then] } });
     return [2, 4, 7, 9].map((step) => {
       render(engine, Math.round(step * rate / 8 - engine.position * rate / 8));
-      return engine.voices;
+      return engine.sounding().length;
     });
   };
   assert.deepEqual(ends(sound(true, 0), sound(true, 0.5)), [1, 1, 1, 0], "once it has risen and fallen");
@@ -381,10 +381,10 @@ Deno.test("a note you've let go of makes room once it has died away, even if it 
   const step = rate / 8, short = { at: 2, pitch: 69, length: 4 }, engine = new Engine(rate);
   engine.send(...begin({ s: [pure(0.005, 0.5)] }, onePart([short])));
   render(engine, step * 7);
-  assert.equal(engine.voices, 1, "its tail");
+  assert.equal(engine.sounding().length, 1, "its tail");
   engine.send(follow(onePart([{ ...short, length: 50 }])));
   render(engine, step * 20);
-  assert.equal(engine.voices, 0);
+  assert.equal(engine.sounding().length, 0);
 });
 
 Deno.test("trying something else also stops what you played by hand, and nothing that's still in the song", () => {
@@ -396,9 +396,9 @@ Deno.test("trying something else also stops what you played by hand, and nothing
     notes: { ...touch, pitches: [72], force: 0.7, seconds: 2, out: "out", through: [] },
   });
   render(engine, rate / 8);
-  assert.equal(engine.voices, 2);
+  assert.equal(engine.sounding().length, 2);
   engine.send(follow({ ...song }, "cut"));
-  assert.equal(engine.voices, 1);
+  assert.equal(engine.sounding().length, 1);
 });
 
 Deno.test("what you press next leaves the last thing you pressed to ring out where it was", () => {
@@ -429,7 +429,7 @@ Deno.test("what you press is heard even when the song changes straight after, an
   assert.ok(loudest(render(engine, rate / 8).left) > 0.001);
   engine.send(press);
   render(engine, rate / 2);
-  assert.equal(engine.voices, 1);
+  assert.equal(engine.sounding().length, 1);
 });
 
 Deno.test("a note still held from the last time round gets longer from when it started", () => {
@@ -479,7 +479,7 @@ Deno.test("no starting sound clicks, drifts off centre or gets stuck", () => {
       const name = `${preset.name} ${index + 1}`;
       const engine = touching(patch, 57, 0.4);
       const { left } = render(engine, rate * 4);
-      assert.equal(engine.voices, 0, `${name} ends`);
+      assert.equal(engine.sounding().length, 0, `${name} ends`);
       const peak = loudest(left);
       assert.ok(peak > 0.05 && peak < 0.5, `${name} peaks at ${peak}`);
       const centre = left.reduce((sum, value) => sum + value, 0) / left.length;
@@ -714,7 +714,7 @@ Deno.test("silencing a part lets go of its whole chord, the way pausing does", (
   const after = (change: (engine: Engine) => void) => {
     const engine = playing(song);
     render(engine, perStep(song) * 4);
-    assert.ok(engine.voices > 2, "a chord is sounding");
+    assert.ok(engine.sounding().length > 2, "a chord is sounding");
     change(engine);
     return render(engine, rate).left;
   };
@@ -763,10 +763,10 @@ Deno.test("turning a part up on a visit that's just begun reaches it, though the
   const { level } = get(song, section, "section").parts[0]!, { bars } = get(song, section, "section");
   const start = perStep(song) * (16 * bars + 0.2);
   render(engine, start);
-  const sounding = engine.voices;
+  const sounding = engine.sounding().length;
   render(steady, start);
   engine.send(follow(plan(changePart(song, section, part, { level: level * 2 }, 1), "song")));
-  assert.ok(engine.voices === sounding && sounding > 4, "both visits are sounding");
+  assert.ok(engine.sounding().length === sounding && sounding > 4, "both visits are sounding");
   const [up, before] = [engine, steady].map((each) => power(render(each, perStep(song) * 4).left));
   assert.ok(up! > before! + 4, `${up} dB, from ${before} dB`);
 });

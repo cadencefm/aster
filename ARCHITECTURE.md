@@ -22,13 +22,14 @@ worked out from a song can be kept until there's a new one.
   change is a function from one song to the next: `edit.ts` for what you write, `making.ts` for sounds and
   what they're made from, and `things.ts` for what both do, like copying a thing with everything it needs.
   `strikes.ts` says what notes a thing has and when they strike, `ways.ts` what each is heard through and
-  where, `playing.ts` what's playing and where in it the music is, and `plan.ts` turns that into what the
-  engine needs. `patch.ts` turns a sound into the list of stages a voice runs. `swing.ts` bends time between
-  how music is written and how it's heard. `shape.ts` is a shape's line and what it does to it, and
-  `shaping.ts` wires it to what it moves. `effects.ts` puts parts and strips through effects, and says which
-  bead is on which line. `mixing.ts` works out where every instrument comes out and what it sends, and
-  `fader.ts` how far a level travels. `triggers.ts` says what sets off what while the song plays, from the
-  core out to the sounds.
+  where, `visits.ts` when the song gets to each section, `playing.ts` what's playing and where in it the music
+  is, and `plan.ts` turns that into what the engine needs. `byhand.ts` is what you hear when you press
+  something, which goes the same way it would in the song. `patch.ts` turns a sound into the list of stages a
+  voice runs. `swing.ts` bends time between how music is written and how it's heard. `shape.ts` is a shape's
+  line and what it does to it, and `shaping.ts` wires it to what it moves. `effects.ts` puts parts and strips
+  through effects, and says which bead is on which line. `mixing.ts` works out where every instrument comes
+  out and what it sends, and `fader.ts` how far a level travels. `decibels.ts` turns levels into decibels and
+  back. `triggers.ts` says what sets off what while the song plays, from the core out to the sounds.
 - `web/sound/` turns a plan of notes into sound. It runs on the audio thread, where stopping to clear up
   memory can leave a gap in the sound, so anything that runs for every sample should reuse what it has. It
   doesn't everywhere yet, and a drive leaves the most behind. `player.ts` is the page's end of it, and the
@@ -48,8 +49,9 @@ worked out from a song can be kept until there's a new one.
   set on the ring you're at, `dials.ts` is the dials you set it with, and `settling.ts` knows when a scroll is
   over. `beads.ts` says where a bead sits on its line, for both the painter and your hands. `draw.ts` paints
   the sky, `voicing.ts` the rings of sounds and what they're made from, and `strips.ts` those of strips, rooms
-  and echoes. All use the marks in `pen.ts`. `loudness.ts` is how brightly a line glows for how loud it is.
-  `shaped.ts` turns a shape into a line round a ring, and a place in the ring back into a corner.
+  and echoes. All use the marks in `pen.ts`. `loudness.ts` takes how loud everything has been and lets it fall
+  away smoothly, for every light and meter. `shaped.ts` turns a shape into a line round a ring, and a place in
+  the ring back into a corner.
 - `web/book.ts` owns the current song, undo and saving. Something that changes all at once is a `change`. What
   you hold, turn or look through first is a draft, and only whoever began it can keep it. When something else
   begins, the draft is over. What you see is either kept in this browser or the book says it isn't, because
@@ -113,8 +115,9 @@ at it, so look at `connect` in `file.ts`, and at `movable` in `shape.ts` if a sh
    room.
 4. Voices on the same part add up and go through the part's effects. Parts add up on the strip their
    instrument comes out on. Strips go on to the returns they send to, and to the main.
-5. Sixty times a second at most, the engine says where it is and how loud each strip has been. The lights and
-   meters come from that.
+5. Sixty times a second at most, the engine says where it is, which notes are sounding and how loud each strip
+   has been. The lights, the meters and the dots on a sound come from that, so they're right whether the song
+   played a note or you did. What's under the playhead on a melody or a section comes from the song.
 
 ## Publishing
 

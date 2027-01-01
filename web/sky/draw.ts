@@ -131,6 +131,23 @@ const loudest = ({ loud }: Moment, strip: Id) => {
   return now ? Math.max(now.left, now.right) : 0;
 };
 
+/** How long a hit stays lit, in steps. */
+const FLASH = 1.6;
+
+/**
+ * How far the playhead is through something written on a ring, from 0 to 1. It's nothing when it isn't over it.
+ * With the steps in the ring, what goes past the top comes round.
+ */
+function passed(
+  head: number | undefined,
+  { at, length }: Pick<Strike, "at" | "length">,
+  steps = Infinity,
+): number | null {
+  if (head === undefined) return null;
+  const since = head < at ? head - at + steps : head - at;
+  return since < length ? since / length : null;
+}
+
 interface Mark {
   readonly chosen: boolean;
   /** It shows its handles. */
@@ -305,10 +322,8 @@ export class Painter {
     const { song, look, layout, moment } = frame, sky = layout.orbits;
     if (!sky?.of.rim) return;
     const { middle, scale, of } = sky, out = of.rim * scale, light = 1 - layout.gathered * 0.85;
-    let most = 0;
     for (const strip of strips(song)) {
-      const ring = layout.ring(strip.id), loud = loudest(moment, strip.id);
-      most = Math.max(most, loud);
+      const ring = layout.ring(strip.id);
       // A return is already on the main, and a strip that has left its place isn't on its way there.
       if (!ring || !strip.hears.length || layout.drawn(strip.id) > 0.5) continue;
       const far = Math.max(1, apart(middle, ring));
@@ -320,12 +335,10 @@ export class Painter {
         hex = colour(song, strip),
         path = [at(far + ring.r), at(out)];
       this.#thread(path, hex, light * ring.light * (lit || rest), lit);
-      this.#pour(path, hex, light * ring.light, loud);
+      this.#pour(path, hex, light * ring.light, loudest(moment, strip.id));
     }
-    const now = moment.playing && moment.turn !== null
-      ? { turn: moment.turn, loud: most * song.level }
-      : null;
-    main(this.#pen, middle, out, moment.heard, now, light);
+    const now = moment.playing && moment.turn !== null ? { turn: moment.turn, loud: moment.main } : null;
+    main(this.#pen, middle, out, moment.round, now, light);
   }
 
   /**
@@ -721,7 +734,7 @@ export class Painter {
       // The one you're trying moves with what you hear.
       const heard = aimed
         ? moment
-        : { ...moment, playing: false, heads: nowhere, struck: nowhere, triggers: [] };
+        : { ...moment, playing: false, heads: nowhere, struck: nowhere, sounding: new Map(), triggers: [] };
       const inside: Look = {
         ...look,
         near: shows,
@@ -1074,11 +1087,10 @@ export class Painter {
     head: number | undefined,
     name: () => string,
   ) {
-    const since = head === undefined ? Infinity : (head - strike.at + steps) % steps;
-    const sounding = since < strike.length;
+    const gone = passed(head, strike, steps), lit = gone !== null;
     const from = strike.at / steps, to = (strike.at + Math.min(strike.length, steps)) / steps;
     const alpha = mark.leaving ? 0.25 : 1;
-    const shade = sounding ? LIVE : hex;
+    const shade = lit ? LIVE : hex;
     // A crowded ring gives each note less room, until you come closer.
     const room = Math.max(3.5, 1.8 * TAU * out * ring.r / steps);
     const size = mix(Math.max(1.6, ring.r * 0.045), Math.min(room, between(ring.r * 0.033, 6, 11)), open) *
@@ -1094,8 +1106,8 @@ export class Painter {
         mix(1.4, size * 0.62, open),
       );
     }
-    const flare = sounding ? 1 - 0.6 * between(since / strike.length) : 0;
-    if (open > 0.2 || sounding) {
+    const flare = lit ? 1 - 0.6 * gone : 0;
+    if (open > 0.2 || lit) {
       this.#pen.glow(at, size * mix(2.4, 3.4, flare), shade, alpha * mix(0.3, 0.85, flare));
     }
     this.#pen.disc(at, size * (1 + flare * 0.25), sheer(shade, alpha));
@@ -1125,8 +1137,8 @@ export class Painter {
     let at = 0;
     thing.chords.forEach((chord, index) => {
       const from = at / steps, to = (at + chord.steps) / steps;
+      const live = passed(head, { at, length: chord.steps }) !== null;
       at += chord.steps;
-      const live = head !== undefined && head / steps >= from && head / steps < to;
       const chosen = look.near === thing.id && look.item === index;
       const shade = live ? LIVE : hex;
       if (chosen || live) this.#pen.wedge(ring, from, to, HUB, 0.985, sheer(shade, chosen ? 0.17 : 0.1));
@@ -1198,8 +1210,8 @@ export class Painter {
     const mark = this.#marks(frame, ring, thing, span, open);
     for (const hit of hits) {
       const at = on(ring, hit.at / thing.steps, outOfPiece(drums.length, hit.piece));
-      const since = head === undefined ? Infinity : (head - hit.at + thing.steps) % thing.steps;
-      const flare = since < 1.6 ? 1 - since / 1.6 : 0;
+      const gone = passed(head, { at: hit.at, length: FLASH }, thing.steps),
+        flare = gone === null ? 0 : 1 - gone;
       const { chosen, dial, leaving } = mark(hit), alpha = leaving ? 0.25 : 1;
       const size = mix(ring.r * 0.055, between(ring.r * 0.04, 6, 13), open) * (0.6 + 0.55 * hit.force);
       if (open > 0.2 || flare) {
@@ -1339,7 +1351,8 @@ export class Painter {
         const quiet: { from: number; to: number; out: number }[] = [], loud: typeof quiet = [];
         for (; next < notes.length && notes[next]!.at < to; next++) {
           const { at, length, pitch, piece } = notes[next]!;
-          const live = played !== undefined && !quietly && played >= at && played < at + length;
+          // What goes past the end isn't drawn, so it doesn't come round.
+          const live = !quietly && passed(played, { at, length }) !== null;
           (live ? loud : quiet).push({
             from: at / steps,
             to: Math.min(1, (at + Math.max(0.55, length * 0.9)) / steps),

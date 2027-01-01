@@ -7,7 +7,7 @@ import { plan } from "../web/song/plan.ts";
 import { type Playing } from "../web/song/playing.ts";
 import { drawTo } from "../web/song/shape.ts";
 import { addShape, setMove } from "../web/song/shaping.ts";
-import type { ByHand } from "../web/song/byhand.ts";
+import { type ByHand, chordOn } from "../web/song/byhand.ts";
 import { Player } from "../web/sound/player.ts";
 import { same } from "./recordings.ts";
 
@@ -628,6 +628,35 @@ Deno.test("if the browser closes the sound before it has loaded, pressing play a
   assert.ok(sounds(listen(1)));
 });
 
+Deno.test("the page knows every note you can hear, when you play it by hand and after the music stops", async () => {
+  const song = firstLight(), player = open();
+  const chords = song.things.find(({ kind }) => kind === "chords")!.id, notes = chordOn(song, chords, 0);
+  player.load(song);
+  player.byHand(notes);
+  await turn();
+  assert.ok(player.ringing, "it's on its way");
+  assert.equal(player.sounding.size, 0);
+  listen(0.2);
+  const ringing = player.sounding.get(notes.sound)!;
+  assert.equal(ringing.length, notes.pitches.length);
+  for (const { age, held } of ringing) {
+    assert.ok(Math.abs(age - 0.2) < 0.03, `it began ${age} ago`);
+    assert.ok(Math.abs(held - notes.seconds) < 1e-3, `it's held for ${held}`);
+  }
+  // A screen can draw more often than the engine reports.
+  browser.context!.currentTime += 0.01;
+  assert.ok(Math.abs(player.sounding.get(notes.sound)![0]!.age - ringing[0]!.age - 0.01) < 1e-6);
+  listen(20);
+  assert.deepEqual([player.ringing, player.sounding.size], [false, 0]);
+
+  player.alone({ thing: chords }, 0);
+  listen(1);
+  player.pause();
+  listen(0.1);
+  const [tail] = player.sounding.get(notes.sound)!;
+  assert.ok(player.ringing && Math.abs(tail!.age - 1.1) < 0.03 && Math.abs(tail!.held - 1) < 0.03, "let go");
+});
+
 Deno.test("what the engine said before you moved on doesn't pull you back", async () => {
   const { song, player } = await halfway();
   // It reports, and before that gets here you go somewhere else.
@@ -644,16 +673,16 @@ Deno.test("what the engine said before you moved on doesn't pull you back", asyn
   listen(1);
   const [top, ...rest] = strips(song), names = plan(song, "song").lanes.map(({ id }) => id);
   assert.ok(top && rest.length);
-  const silent = names.find((id) => !player.loud.get(id)?.left)!;
+  const { strips: lit } = player.take(), silent = names.find((id) => !lit.get(id)?.left)!;
   assert.ok(silent, "something isn't playing yet");
   const moved = { ...song, things: song.things.toReversed() };
   const now = plan(moved, "song").lanes.map(({ id }) => id);
   assert.notDeepEqual(names, now);
-  player.loud.clear();
+  player.take();
   listen(0.1, false);
   player.load(moved);
   browser.thread!.page.deliver();
-  assert.ok(!player.loud.get(silent)?.left, "nothing is lit that isn't playing");
+  assert.ok(!player.take().strips.get(silent)?.left, "nothing is lit that isn't playing");
 });
 
 Deno.test("making the song shorter while it plays brings its place round once, and it stays there", async () => {
@@ -683,11 +712,11 @@ Deno.test("sound the browser has closed has no more say in where you are or how 
   player.seek(100);
   listen(0.1);
   const { position } = player;
-  player.left = player.right = 0;
-  player.loud.clear();
+  player.take();
   thread!.page.deliver();
   assert.equal(player.position, position);
-  assert.deepEqual([player.left, player.right, player.loud.size], [0, 0, 0]);
+  const { main, strips: lit } = player.take();
+  assert.deepEqual([main.left, main.right, lit.size], [0, 0, 0]);
 });
 
 Deno.test("a page that falls behind gets one report to catch up with, and not all it missed", async () => {
