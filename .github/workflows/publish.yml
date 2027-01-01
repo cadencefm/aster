@@ -1,0 +1,127 @@
+name: Publish
+
+# The page and the guide only change when there's a release, so nobody's page changes in the middle of a song.
+on:
+  release:
+    types: [published]
+  # Goes through everything except putting it up.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    uses: ./.github/workflows/checks.yml
+
+  build:
+    name: Build the site
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      folder: ${{ steps.built.outputs.folder }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/build
+      - id: built
+        run: echo "folder=$(grep -oE '[0-9a-f]{10}' dist/index.html | head -1)" >> "$GITHUB_OUTPUT"
+      - name: See that the release and the page say the same version
+        if: github.event_name == 'release'
+        run: |
+          version="v$(jq -r .version deno.json)"
+          if [ "$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::The release is $GITHUB_REF_NAME and deno.json says $version."
+            exit 1
+          fi
+      - run: tar -czf aster.tar.gz -C dist .
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: aster.tar.gz
+      # A page fetches its sound the first time it makes one, so one that was opened
+      # before this release still needs the files it came with.
+      - name: Keep what open pages still need
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" --jq '
+            [.[] | select(.draft | not) | select(.tag_name != env.GITHUB_REF_NAME)
+              | select(any(.assets[]; .name == "aster.tar.gz")).tag_name][:5][]' |
+            while read -r tag; do
+              gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern aster.tar.gz --output - |
+                tar -xz -C dist --skip-old-files --wildcards './[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'
+              echo "Kept $tag"
+            done
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: dist
+
+  # The next release gets its copy of this one from here.
+  attach:
+    name: Add the site to the release
+    if: github.event_name == 'release'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" aster.tar.gz --repo "$GITHUB_REPOSITORY" --clobber
+
+  publish:
+    name: Put it up
+    if: github.event_name == 'release'
+    needs: attach
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.up.outputs.page_url }}
+    outputs:
+      url: ${{ steps.up.outputs.page_url }}
+    steps:
+      - id: up
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+  try:
+    name: Write and play music on the published page
+    needs: [build, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
+        with:
+          deno-version: 2.9.x
+      - name: Wait for the new page to arrive
+        env:
+          FOLDER: ${{ needs.build.outputs.folder }}
+          SITE: ${{ needs.publish.outputs.url }}
+        run: |
+          for _ in $(seq 60); do
+            curl -fsS "$SITE" | grep -q "$FOLDER" && exit 0
+            sleep 10
+          done
+          echo "::error::$SITE still has an older version."
+          exit 1
+      - run: deno task browser
+        env:
+          SITE: ${{ needs.publish.outputs.url }}

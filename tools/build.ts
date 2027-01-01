@@ -22,8 +22,9 @@ for (const path of (await Array.fromAsync(under())).sort()) {
     built.set(path.replace(/ts$/, "js"), encoder.encode(script(decoder.decode(file))));
   } else built.set(path, file);
 }
-const page = decoder.decode(built.get("index.html"));
-built.delete("index.html");
+/** Pages stay where they are. Everything else moves to a folder of its own. */
+const pages = new Map(["index.html", "404.html"].map((path) => [path, decoder.decode(built.get(path))]));
+for (const path of pages.keys()) built.delete(path);
 
 // Browsers keep files for a while. A folder named after what's in it means a page
 // never mixes modules from two versions of Aster.
@@ -61,10 +62,12 @@ for (const [path, file] of built) await put(`${version}/${path}`, file);
 await put(
   "index.html",
   encoder.encode(
-    page.replace(/((?:href|src)=")\.\//g, `$1./${version}/`)
+    pages.get("index.html")!.replace(/((?:href|src)=")\.\//g, `$1./${version}/`)
       .replace('.ts"></script>', '.js"></script>')
       .replace("</head>", `  ${early.join("\n    ")}\n  </head>`),
   ),
 );
+// A host shows this at any address, so nothing in it can be found from where it is.
+await put("404.html", encoder.encode(pages.get("404.html")!));
 await put("LICENSE.txt", await Deno.readFile(new URL("../LICENSE", import.meta.url)));
-console.log(`Built ${version}: ${built.size + 2} files in dist/`);
+console.log(`Built ${version}: ${built.size + 3} files in dist/`);

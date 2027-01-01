@@ -116,6 +116,10 @@ at it, so look at `connect` in `file.ts`, and at `movable` in `shape.ts` if a sh
 `dist/`. Everything except the page itself goes in a folder named after what's in it, so a browser never mixes
 modules from two versions. `deno task browser` builds the site, then writes and plays music in it.
 
-When a new version goes up, the folders from earlier ones have to stay for a while. A page fetches its sound
-the first time it makes one, so a page that was opened before then still needs the old files. Nothing keeps
-them yet, because [nothing is published](https://github.com/cadencefm/aster/issues/36).
+`deno task guide` adds the guide at `docs/`. Its pages are in `guide/`, and it shares a few with the
+repository, so there's one of each. It follows every link, and stops if one goes nowhere. `deno task site`
+does all of that and serves it at <http://localhost:8010>.
+
+Only a release changes what's published, so nobody's page changes in the middle of a song. A page fetches its
+sound the first time it makes one, so one that was opened before a release still needs the files it came with.
+Each release keeps its whole site, and the next few put its folder back beside theirs.
