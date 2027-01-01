@@ -33,11 +33,17 @@ import { removeStrip } from "./mixing.ts";
 import { glass, halo, kit, round } from "./sounds.ts";
 import { usual } from "./play.ts";
 import { stretched } from "./shape.ts";
-import { add, copyIn, fresh, type Made, prune, put } from "./things.ts";
+import { add, copyIn, fresh, type Made, prune, put, unnumbered } from "./things.ts";
 
-export { type Made, rename } from "./things.ts";
+export { type Made, rename, title } from "./things.ts";
 
-export function emptySong(name = "New song"): Song {
+/** What a song is called until someone names it. */
+export const NEW = "New song";
+
+/** Whether someone named this song. One that's still "New song 2" only has the name it started with. */
+export const isNamed = ({ name }: Song): boolean => unnumbered(name) !== NEW;
+
+export function emptySong(name = NEW): Song {
   return {
     name,
     tempo: 104,

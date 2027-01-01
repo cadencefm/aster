@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { Book } from "../web/book.ts";
 import { Pocket, Shelf } from "../web/shelf.ts";
-import { addPhrase, emptySong, rename } from "../web/song/edit.ts";
+import { addPhrase, emptySong, NEW, rename, title } from "../web/song/edit.ts";
 import { firstLight } from "../web/song/example.ts";
 import { write } from "../web/song/file.ts";
 import type { Song } from "../web/song/model.ts";
+import { unused } from "../web/song/things.ts";
 
 /** Somewhere to keep things, as a browser has. It can be full. */
 class Drawer extends Pocket {
@@ -90,7 +91,7 @@ Deno.test("what you changed last comes first, even if the clock is set back", ()
 
 Deno.test("a new song isn't listed until there's something to keep", () => {
   const browser = new Browser(), { book, own } = browser.tab();
-  book.begin(emptySong("Another"));
+  book.begin(emptySong(unused(new Set([NEW]), NEW)));
   assert.deepEqual(book.songs, []);
   // A tempo and a scale to start from are something.
   book.keep({ ...book.song, tempo: 90, scale: "minor" });
@@ -98,6 +99,26 @@ Deno.test("a new song isn't listed until there's something to keep", () => {
   assert.deepEqual([tempo, scale], [90, "minor"]);
   book.undo();
   assert.deepEqual(book.songs, []);
+});
+
+Deno.test("a name you've thought of is kept before there's anything in the song, and after there isn't", () => {
+  const browser = new Browser(), { book, own } = browser.tab();
+  book.keep(title(book.song, "  Night train "));
+  assert.equal(browser.tab(own).book.song.name, "Night train");
+  add(book, "First");
+  book.keep({ ...book.song, things: [] });
+  assert.deepEqual(book.songs.map(({ name }) => name), ["Night train"]);
+
+  // A blank name, or the one it has already, isn't a change you'd have to undo twice.
+  const { song } = book,
+    { song: sung, id } = addPhrase(song),
+    { name } = sung.things.find((each) => each.id === id)!;
+  for (const same of ["Night train", " Night train ", "", "   "]) assert.equal(title(song, same), song);
+  for (const same of [name, ` ${name}`, "", "   "]) assert.equal(rename(sung, id, same), sung);
+
+  // Nobody gave these their names, so there's nothing in them to miss.
+  book.begin(emptySong("New song 12"));
+  assert.deepEqual(book.songs.map(({ name }) => name), ["Night train"]);
 });
 
 Deno.test("a song you open again just as it was isn't kept twice", () => {
