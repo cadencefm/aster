@@ -2,7 +2,7 @@
 // is right, and out is louder. What it sends hangs from the bottom of it. Round
 // the outside of everything is the main, which is as long as the song.
 import { aside, faded, LOUDEST, QUIETEST, travel } from "../song/fader.ts";
-import { dialOf } from "../song/shape.ts";
+import { dialOf, type Lifts } from "../song/shape.ts";
 import type { Dial, Echo, Room, Song, Strip } from "../song/model.ts";
 import { find, get } from "../song/model.ts";
 import { colour } from "./look.ts";
@@ -53,7 +53,7 @@ export function strip(
   face: Face,
   { id, name, hears, level, side, sends, through }: Strip,
   loud: Loud | undefined,
-  lifts: ReadonlyMap<string, number>,
+  lifts: Lifts,
 ): void {
   const by = (dial: Dial) => lifts.get(dialOf({ of: id, dial }));
   const nowAt = faded(level, by("level") ?? 0), turned = aside(side, by("side") ?? 0);

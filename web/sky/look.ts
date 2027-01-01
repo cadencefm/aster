@@ -5,6 +5,7 @@ import type { Bead } from "../song/effects.ts";
 import { heardOn, strips } from "../song/mixing.ts";
 import type { Trigger } from "../song/triggers.ts";
 import type { Choice } from "../desk.ts";
+import type { Lifts } from "../song/shape.ts";
 import type { Spot } from "../song/visits.ts";
 import type { Loud, Pressed, Sounding } from "../sound/messages.ts";
 import { type Chosen, nothing, stillChosen } from "./chosen.ts";
@@ -110,7 +111,7 @@ export interface Moment {
   /** Every note you can hear, by the sound it goes through. That can go on after the music stops. */
   readonly sounding: ReadonlyMap<Id, readonly Sounding[]>;
   /** How far shapes have moved each thing from where it rests. */
-  readonly lifts: ReadonlyMap<string, number>;
+  readonly lifts: Lifts;
   /** How loud each strip is. */
   readonly loud: ReadonlyMap<Id, Loud>;
   /** What each compressor is doing. */

@@ -6,6 +6,7 @@ import { type Kits, kits } from "../song/patch.ts";
 import { byItself, has, type Playing, within } from "../song/playing.ts";
 import { liftsAt, plan } from "../song/plan.ts";
 import type { ByHand } from "../song/byhand.ts";
+import type { Lifts } from "../song/shape.ts";
 import type { Command, Ending, Heard, Loud, Pressed, Report, Sounding } from "./messages.ts";
 import { Output } from "./output.ts";
 
@@ -170,7 +171,7 @@ export class Player {
   }
 
   /** How far shapes have moved things there, by the names of what they move. */
-  get lifts(): ReadonlyMap<string, number> {
+  get lifts(): Lifts {
     return liftsAt(this.#plan.rides, this.position);
   }
 

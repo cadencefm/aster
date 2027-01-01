@@ -2,6 +2,7 @@
 // you send is what decides how much of it you hear.
 import type { Echo, Room } from "../song/model.ts";
 import { AWAY, fromDb, inDb } from "../song/decibels.ts";
+import { type Running, Setting } from "./block.ts";
 
 const TINY = 1e-18;
 
@@ -14,6 +15,9 @@ class Line {
   get end(): number {
     return this.data[this.index]!;
   }
+  clear(): void {
+    this.data.fill(0);
+  }
   push(value: number): void {
     this.data[this.index] = Math.abs(value) < TINY ? 0 : value;
     if (++this.index === this.data.length) this.index = 0;
@@ -25,6 +29,9 @@ class Diffuser {
   readonly #line: Line;
   constructor(length: number) {
     this.#line = new Line(length);
+  }
+  clear(): void {
+    this.#line.clear();
   }
   pass(input: number): number {
     const old = this.#line.end;
@@ -40,7 +47,7 @@ const milliseconds = [29.7, 37.1, 41.1, 43.7, 53.3, 61.7, 71.3, 79.9];
 const GONE = 120;
 
 /** Eight delays feeding each other, losing the top of the sound as they go round. */
-export class Walls {
+export class Walls implements Running<Room> {
   readonly #rate: number;
   readonly #lines: Line[];
   readonly #loss = new Float64Array(8);
@@ -65,8 +72,11 @@ export class Walls {
     this.#lines.forEach((line, i) => this.#loss[i] = fromDb(-AWAY * line.data.length / this.#rate / seconds));
   }
 
-  /** What's left in the walls has already fallen away. */
-  rest(): void {}
+  wait(): void {}
+  clear(): void {
+    for (const line of [...this.#lines, ...this.#a, ...this.#b]) line.clear();
+    this.#dull.fill(0);
+  }
   tail(): number {
     return this.#seconds * this.#rate * GONE / 60;
   }
@@ -97,7 +107,7 @@ export class Walls {
 const LONGEST = 3;
 
 /** Repeats that cross from side to side, each a little darker than the last. */
-export class Repeats {
+export class Repeats implements Running<Echo> {
   readonly #left: Float32Array;
   readonly #right: Float32Array;
   readonly #soften: number;
@@ -105,13 +115,14 @@ export class Repeats {
   #heardLeft = 0;
   #heardRight = 0;
   #index = 0;
+  /** How far back it listens, in samples. At nothing, it starts out wherever it should be. */
   #distance = 0;
   #goal: Echo;
-  #again: number;
+  readonly #again = new Setting();
 
   constructor(echo: Echo, rate: number) {
     this.#goal = echo;
-    this.#again = echo.again;
+    this.#again.set(echo.again);
     const longest = Math.ceil(rate * LONGEST);
     this.#left = new Float32Array(longest);
     this.#right = new Float32Array(longest);
@@ -121,9 +132,18 @@ export class Repeats {
 
   set(echo: Echo): void {
     this.#goal = echo;
+    this.#again.set(echo.again);
   }
-  /** What's left on the line has already faded away. */
-  rest(): void {}
+  wait(): void {
+    this.#again.land();
+    this.#distance = 0;
+  }
+  clear(): void {
+    this.#left.fill(0);
+    this.#right.fill(0);
+    this.#heardLeft = this.#heardRight = 0;
+    this.wait();
+  }
   tail({ step }: { readonly step: number }): number {
     const { again, steps } = this.#goal, times = again > 0 ? -GONE / inDb(again) : 0;
     return (times + 1) * Math.min(this.#left.length, steps * step);
@@ -137,9 +157,9 @@ export class Repeats {
   ): void {
     const goal = Math.min(this.#left.length - 2, this.#goal.steps * step);
     if (this.#distance === 0) this.#distance = goal;
-    const more = (this.#goal.again - this.#again) * glide / count;
+    this.#again.aim(glide, count);
     for (let n = 0; n < count; n++) {
-      this.#again += more;
+      this.#again.now += this.#again.step;
       this.#pass(left!, right!, n, goal);
     }
   }
@@ -160,8 +180,8 @@ export class Repeats {
     if (Math.abs(this.#heardLeft) < TINY) this.#heardLeft = 0;
     if (Math.abs(this.#heardRight) < TINY) this.#heardRight = 0;
     // What comes in is heavier on the left, so the repeats have somewhere to cross from.
-    this.#left[this.#index] = left[n]! + this.#heardRight * this.#again;
-    this.#right[this.#index] = right[n]! * 0.4 + this.#heardLeft * this.#again;
+    this.#left[this.#index] = left[n]! + this.#heardRight * this.#again.now;
+    this.#right[this.#index] = right[n]! * 0.4 + this.#heardLeft * this.#again.now;
     if (++this.#index === size) this.#index = 0;
     left[n] = this.#heardLeft;
     right[n] = this.#heardRight;

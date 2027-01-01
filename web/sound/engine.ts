@@ -2,14 +2,15 @@
 // and every gain between a note and the speakers is one the song set.
 import type { Id } from "../song/model.ts";
 import type { Kits, Patch } from "../song/patch.ts";
-import { dialOf } from "../song/shape.ts";
+import { dialOf, type Lifts } from "../song/shape.ts";
 import { aside, faded } from "../song/fader.ts";
 import { type Cue, type Lane, type LaneSend, liftsAt, type Plan, VOICES } from "../song/plan.ts";
 import type { ByHand } from "../song/byhand.ts";
-import { type Around, Chain, sane, type Sides } from "./chain.ts";
+import { type Around, BLOCK, sane, Setting, type Sides } from "./block.ts";
+import { Chain } from "./chain.ts";
 import type { Command, Ending, Levels, Sounding } from "./messages.ts";
 import { Tables } from "./tables.ts";
-import { BLOCK, Voice } from "./voice.ts";
+import { Voice } from "./voice.ts";
 
 /** How long after the last of a sound there's nothing left of it, in samples. */
 const SETTLES = 4 * BLOCK;
@@ -36,27 +37,6 @@ function firstFrom(cues: readonly Cue[], step: number): number {
 /** A gain nobody could hear anything through. */
 const SILENT = 1e-6;
 
-/** A gain on its way to where the song puts it, so it never jumps. */
-class Gain {
-  now = 0;
-  goal = 0;
-  /** How much further it goes each sample. */
-  step = 0;
-  #fresh = true;
-  set(goal: number): void {
-    this.goal = goal;
-    if (this.#fresh) this.now = goal;
-    this.#fresh = false;
-  }
-  /** Be there already. Only while nothing is going through. */
-  land(): void {
-    this.now = this.goal;
-  }
-  aim(glide: number, count: number): void {
-    this.step = (this.goal - this.now) * glide / count;
-  }
-}
-
 /** One part on its way in. Its notes come together, go through its effects and into a strip. */
 class Channel {
   /** The track it's for. What you play by hand has none, and nor does one the plan no longer has. Those ring out. */
@@ -64,7 +44,7 @@ class Channel {
   readonly strip = new Float32Array(BLOCK);
   readonly sides = [this.strip];
   readonly chain: Chain;
-  readonly level = new Gain();
+  readonly level = new Setting();
   out: Bus | null = null;
   /** What a note that made room for another was doing, fading while the new one starts. */
   rest = 0;
@@ -74,8 +54,9 @@ class Channel {
     this.key = key;
     this.chain = new Chain(1, rate);
   }
-  get settled(): boolean {
-    return this.quiet >= SETTLES;
+  /** Whether all that came in has rung out. */
+  settled(around: Around): boolean {
+    return this.quiet >= SETTLES + this.chain.tail(around);
   }
 }
 
@@ -133,7 +114,7 @@ class Press {
 /** Some of a strip on its way to another. */
 interface Sent {
   readonly to: Bus;
-  readonly level: Gain;
+  readonly level: Setting;
   /** What the song asks for, until it stops asking. */
   wanted: LaneSend | undefined;
 }
@@ -145,10 +126,10 @@ class Bus {
   readonly right = new Float32Array(BLOCK);
   readonly sides = [this.left, this.right];
   readonly chain: Chain;
-  readonly toLeft = new Gain();
-  readonly toRight = new Gain();
+  readonly toLeft = new Setting();
+  readonly toRight = new Setting();
   /** How much of it is heard, besides what it sends. */
-  readonly direct = new Gain();
+  readonly direct = new Setting();
   /** What it sends, by the strip it goes to. One that's gone turns down to nothing first. */
   sends: Sent[] = [];
   readonly #level: string;
@@ -177,7 +158,7 @@ class Bus {
     this.#turn(lane.level, lane.side);
   }
   /** Go wherever shapes have moved it to, `lifts` from where it rests. */
-  ride(lifts: ReadonlyMap<string, number>, silent: boolean): void {
+  ride(lifts: Lifts): void {
     const lane = this.#lane;
     if (!lane?.moved) return;
     this.#turn(
@@ -186,11 +167,14 @@ class Bus {
     );
     for (const { level, wanted } of this.sends) {
       if (wanted) level.set(faded(wanted.level, lifts.get(wanted.dial) ?? 0));
-      if (silent) level.land();
     }
-    if (!silent) return;
+  }
+  /** Nothing is coming through, so every level can be where it's going. */
+  land(): void {
     this.toLeft.land();
     this.toRight.land();
+    this.direct.land();
+    for (const { level } of this.sends) level.land();
   }
   #turn(level: number, side: number): void {
     const angle = (side + 1) * Math.PI / 4;
@@ -199,7 +183,7 @@ class Bus {
   }
 
   /** Add a part that comes out here, at the level it's asked for. */
-  add(strip: Float32Array, level: Gain, count: number): void {
+  add(strip: Float32Array, level: Setting, count: number): void {
     const { left, right } = this;
     for (let n = 0; n < count; n++) {
       level.now += level.step;
@@ -249,7 +233,7 @@ export class Engine {
   #started = 0;
   /** How far each thing a shape moves is from where it rests. */
   readonly #lifts = new Map<string, number>();
-  readonly #level = new Gain();
+  readonly #level = new Setting();
   #ears: Ear[] = [];
   #presses: Press[] = [];
   /** The last thing you heard, and what was cut short, fading while whatever is next starts. */
@@ -353,7 +337,7 @@ export class Engine {
     channel.level.set(1);
     channel.chain.through(through, true);
     channel.out = this.#buses.findLast((each) => each.id === out) ?? null;
-    this.#channels = [...this.#channels.filter((each) => each.key || !each.settled), channel];
+    this.#channels = [...this.#channels.filter((each) => each.key || !each.settled(this.#around)), channel];
     for (const pitch of pitches) this.#start(patch, { pitch, force }, seconds * this.#rate, channel);
   }
 
@@ -395,12 +379,12 @@ export class Engine {
       const channel = kept.get(track.key) ?? new Channel(track.key, this.#rate);
       channel.key = track.key;
       channel.level.set(track.level);
-      channel.chain.through(track.through, channel.settled);
+      channel.chain.through(track.through, channel.settled(this.#around));
       channel.out = track.out === null ? null : buses[track.out]!;
       return channel;
     });
     // One that's gone keeps its gains until the last of its notes has rung out.
-    const gone = before.filter((each) => !tracks.includes(each) && !each.settled);
+    const gone = before.filter((each) => !tracks.includes(each) && !each.settled(this.#around));
     for (const channel of gone) channel.key = "";
     this.#tracks = tracks;
     this.#channels = [...tracks, ...gone];
@@ -489,9 +473,8 @@ export class Engine {
       }
       for (const [to, send] of wanted) {
         if (kept.some((send) => send.to === to)) continue;
-        const level = new Gain();
         // A strip that's already sounding turns it up from nothing.
-        if (!bus.settled(around)) level.set(0);
+        const level = new Setting(bus.settled(around) ? undefined : 0);
         level.set(send.level);
         kept.push({ to, level, wanted: send });
       }
@@ -541,6 +524,7 @@ export class Engine {
     }
     for (const bus of this.#buses) {
       bus.chain.clear();
+      bus.land();
       bus.quiet = Infinity;
     }
     this.#rest.left = this.#last.left;
@@ -614,7 +598,7 @@ export class Engine {
   /** Let every shape that's playing move what it moves. */
   #ride(): void {
     liftsAt(this.#plan.rides, this.position, this.#lifts);
-    for (const bus of this.#buses) bus.ride(this.#lifts, bus.settled(this.#around));
+    for (const bus of this.#buses) bus.ride(this.#lifts);
   }
 
   #mix(left: Float32Array, right: Float32Array, from: number, count: number): void {
@@ -644,12 +628,12 @@ export class Engine {
     }
     for (const channel of this.#channels) {
       const { level, strip } = channel;
-      level.aim(glide, count);
-      if (channel.settled) {
-        level.now += level.step * count;
+      if (channel.settled(around)) {
+        level.land();
         channel.chain.wait(count, around);
         continue;
       }
+      level.aim(glide, count);
       for (let n = 0; n < count; n++) {
         strip[n]! += channel.rest;
         channel.rest *= this.#restFade;
@@ -658,10 +642,7 @@ export class Engine {
       channel.out?.add(strip, level, count);
       strip.fill(0, 0, count);
       channel.quiet += count;
-      if (channel.settled) {
-        channel.rest = 0;
-        channel.chain.rest();
-      }
+      if (channel.settled(around)) channel.rest = 0;
     }
     for (const bus of this.#buses) this.#pass(bus, left, right, from, count, glide, around);
     this.#level.set(this.#plan.level);
@@ -698,18 +679,15 @@ export class Engine {
     around: Around,
   ): void {
     const { toLeft, toRight, direct, sends } = bus, a = bus.left, b = bus.right;
+    if (bus.settled(around)) {
+      bus.chain.wait(count, around);
+      bus.land();
+      return;
+    }
     toLeft.aim(glide, count);
     toRight.aim(glide, count);
     direct.aim(glide, count);
     for (const { level } of sends) level.aim(glide, count);
-    if (bus.settled(around)) {
-      bus.chain.wait(count, around);
-      toLeft.now += toLeft.step * count;
-      toRight.now += toRight.step * count;
-      direct.now += direct.step * count;
-      for (const { level } of sends) level.now += level.step * count;
-      return;
-    }
     bus.chain.run(bus.sides, count, glide, around);
     for (let n = 0; n < count; n++) {
       a[n]! *= toLeft.now += toLeft.step;
@@ -745,6 +723,5 @@ export class Engine {
     a.fill(0, 0, count);
     b.fill(0, 0, count);
     bus.quiet += count;
-    if (bus.settled(around)) bus.chain.rest();
   }
 }

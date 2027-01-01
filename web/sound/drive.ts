@@ -5,8 +5,7 @@
 import { clamp, type Drive, limits } from "../song/model.ts";
 import { faded } from "../song/fader.ts";
 import { dialOf } from "../song/shape.ts";
-import type { Around } from "./chain.ts";
-import { BLOCK } from "./voice.ts";
+import { type Around, BLOCK, type Running, Setting, type Sides } from "./block.ts";
 import { fromDb } from "../song/decibels.ts";
 
 /** As sharp as a corner gets. Straight off would have no curve to work from. */
@@ -105,16 +104,14 @@ class Side {
     this.#down[1].clear();
   }
 
-  /** Settings go from one value to another over the strip. */
-  run(strip: Float32Array, count: number, push: Slide, edge: Slide, level: Slide): void {
+  /** Each side goes through the same change of settings, so this leaves them where they were. */
+  run(strip: Float32Array, count: number, push: Setting, edge: Setting, level: Setting): void {
     const [up, upper] = this.#up, [down, downer] = this.#down;
-    const harder = (push.to - push.from) / count, louder = (level.to - level.from) / count;
-    const sharper = (edge.to - edge.from) / count;
-    let pushed = push.from, loud = level.from, now = edge.from;
+    let pushed = push.now, loud = level.now, now = edge.now;
     this.#under = area(this.#last, now);
     for (let n = 0; n < count; n++) {
-      if (sharper) {
-        now += sharper;
+      if (edge.step) {
+        now += edge.step;
         this.#under = area(this.#last, now);
       }
       const early = up.double(strip[n]! * pushed), late = up.second;
@@ -122,8 +119,8 @@ class Side {
       const first = downer.halve(one, two);
       const three = this.#flat(upper.double(late), now), four = this.#flat(upper.second, now);
       strip[n] = down.halve(first, downer.halve(three, four)) * loud;
-      pushed += harder;
-      loud += louder;
+      pushed += push.step;
+      loud += level.step;
     }
   }
 
@@ -137,58 +134,50 @@ class Side {
   }
 }
 
-/** A setting on its way from one value to another. */
-interface Slide {
-  from: number;
-  to: number;
-}
-function begin(value: number): Slide {
-  return { from: value, to: value };
-}
-function slide(setting: Slide, goal: number, glide: number): void {
-  setting.from = setting.to;
-  const away = goal - setting.from;
-  setting.to = Math.abs(away) < 1e-6 ? goal : setting.from + away * glide;
-}
-
 /** One drive running on one part or one strip. */
-export class Driven {
+export class Driven implements Running<Drive> {
   #goal: Drive;
   /** What shapes that move its level move. */
   readonly #dial: string;
   readonly #sides: Side[];
-  readonly #push: Slide;
-  readonly #edge: Slide;
-  readonly #level: Slide;
+  readonly #push = new Setting();
+  readonly #edge = new Setting();
+  readonly #level = new Setting();
 
   constructor(drive: Drive, sides: number) {
     this.#goal = drive;
     this.#dial = dialOf({ of: drive.id, dial: "level" });
     this.#sides = Array.from({ length: sides }, () => new Side());
-    this.#push = begin(fromDb(drive.push));
-    this.#edge = begin(drive.edge);
-    this.#level = begin(drive.level);
   }
 
   set(drive: Drive): void {
     this.#goal = drive;
   }
-  rest(): void {
+  wait(): void {
+    this.#push.land();
+    this.#edge.land();
+    this.#level.land();
+  }
+  clear(): void {
     for (const side of this.#sides) side.clear();
+    this.wait();
   }
   /** Long enough for its filters to fall quiet. */
   tail(): number {
     return 4 * BLOCK;
   }
 
-  /** `glide` is how far settings move towards their goal in this time. */
-  run(sides: readonly Float32Array[], count: number, glide: number, { lifts }: Pick<Around, "lifts">): void {
-    const { id, push, level } = this.#goal;
-    slide(this.#push, fromDb(clamp(push + (lifts.get(id) ?? 0), ...limits.push)), glide);
-    slide(this.#edge, this.#goal.edge, glide);
-    slide(this.#level, faded(level, lifts.get(this.#dial) ?? 0), glide);
-    for (let i = 0; i < sides.length; i++) {
-      this.#sides[i]!.run(sides[i]!, count, this.#push, this.#edge, this.#level);
-    }
+  run(sides: Sides, count: number, glide: number, { lifts }: Pick<Around, "lifts">): void {
+    const goal = this.#goal, push = this.#push, edge = this.#edge, level = this.#level;
+    push.set(fromDb(clamp(goal.push + (lifts.get(goal.id) ?? 0), ...limits.push)));
+    edge.set(goal.edge);
+    level.set(faded(goal.level, lifts.get(this.#dial) ?? 0));
+    push.aim(glide, count);
+    edge.aim(glide, count);
+    level.aim(glide, count);
+    for (let i = 0; i < sides.length; i++) this.#sides[i]!.run(sides[i]!, count, push, edge, level);
+    push.now += push.step * count;
+    edge.now += edge.step * count;
+    level.now += level.step * count;
   }
 }

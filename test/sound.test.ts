@@ -10,7 +10,7 @@ import { type Plan, plan } from "../web/song/plan.ts";
 import { kit, presets } from "../web/song/sounds.ts";
 import { put } from "../web/song/things.ts";
 import { Engine } from "../web/sound/engine.ts";
-import type { Ending } from "../web/sound/messages.ts";
+import type { Command, Ending } from "../web/sound/messages.ts";
 import { Tables } from "../web/sound/tables.ts";
 import { Voice } from "../web/sound/voice.ts";
 import { same } from "./recordings.ts";
@@ -619,6 +619,70 @@ Deno.test("a chord that rises slowly isn't cut short by the next one", () => {
     for (const { pitch } of notes) {
       assert.ok(Math.abs(among(pitch, 9, 0.5) - alone(pitch, 9, 0.5)) < 1, `${which}: ${pitch} is there`);
     }
+  }
+});
+
+Deno.test("a level you change while nothing plays is there from the start of the next note", () => {
+  const before = onePart([{ at: 0, pitch: 69, length: 2 }, { at: 16, pitch: 69 }]), [track] = before.tracks;
+  const back = { ...out, id: "return" }, sending = { to: 1, level: 0.9, dial: "send" };
+  const first: Plan = { ...before, lanes: [{ ...out, sends: [sending] }, back] };
+  const changes: Partial<Plan>[] = [
+    { lanes: [{ ...first.lanes[0]!, level: 0.1 }, back] },
+    { lanes: [{ ...first.lanes[0]!, side: -1 }, back] },
+    { lanes: [{ ...first.lanes[0]!, direct: false }, back] },
+    { lanes: [{ ...first.lanes[0]!, sends: [{ ...sending, level: 0.1 }] }, back] },
+    { tracks: [{ ...track!, level: 0.1 }] },
+  ];
+  const perStep = rate / before.speed, at = Math.ceil(10 * perStep / 128) * 128;
+  const play = (plan: Plan, then?: Plan) => {
+    const engine = new Engine(rate);
+    engine.send(...begin({ s: [pure()] }, plan));
+    render(engine, at);
+    if (then) engine.send(follow(then));
+    return render(engine, 10 * perStep).left;
+  };
+  const apart = (a: Float32Array, b: Float32Array) => loudest(a.map((value, i) => value - b[i]!));
+  for (const change of changes) {
+    const then = { ...first, ...change }, name = JSON.stringify(change);
+    assert.ok(apart(play(first, then), play(then)) < 1e-5, name);
+    assert.ok(apart(play(first), play(then)) > 1e-3, name);
+  }
+});
+
+Deno.test("with the song stopped, a choice that sets a level starts out at that level, whatever you were hearing before", () => {
+  const first = onePart([{ at: 0, pitch: 69 }]),
+    quiet = { ...first, lanes: [{ ...out, level: 0.1 }], cues: [] };
+  const press: Command = {
+    do: "byHand",
+    notes: { sound: "s", piece: 0, pitches: [69], force: 0.7, seconds: 1, out: "out", through: [] },
+  };
+  const after = (plan: Plan) => {
+    const engine = new Engine(rate);
+    engine.send(...begin({ s: [pure()] }, plan));
+    render(engine, 9600);
+    engine.send({ do: "pause" }, follow(quiet, "cut"), press);
+    // What was cut is gone after a hundredth of a second.
+    return render(engine, 2400).left.subarray(480);
+  };
+  const clean = after(quiet), heard = after(first);
+  assert.ok(loudest(clean) > 1e-4);
+  assert.ok(loudest(heard) < 1.1 * loudest(clean), `${loudest(heard)}, not ${loudest(clean)}`);
+});
+
+Deno.test("what you start sending from a strip that's playing comes up from nothing", () => {
+  const alone = onePart([{ at: 0, pitch: 69 }]), back = { ...out, id: "return" };
+  const sent = { ...alone, lanes: [{ ...out, sends: [{ to: 1, level: 1, dial: "send" }] }, back] };
+  const steepest = (samples: Float32Array) =>
+    samples.reduce((most, value, i) => i ? Math.max(most, Math.abs(value - samples[i - 1]!)) : 0, 0);
+  // Anywhere in the wave, as some places hide a jump.
+  for (let more = 0; more < 110; more += 10) {
+    const engine = new Engine(rate);
+    engine.send(...begin({ s: [pure()] }, alone));
+    const before = render(engine, 9600 + more).left;
+    engine.send(follow(sent));
+    const after = render(engine, 9600).left, last = before.at(-1)!;
+    assert.ok(Math.abs(after[0]! - last) < 1.1 * steepest(before.subarray(4800)), `${last} to ${after[0]}`);
+    assert.ok(loudest(after.subarray(4800)) > 1.9 * loudest(before.subarray(4800)), "and it gets there");
   }
 });
 

@@ -2,7 +2,7 @@
 // sound it makes room for, like a kick. How far is one curve, so the ring shows
 // exactly what you hear.
 import { clamp, type Compressor, limits } from "../song/model.ts";
-import type { Around, Sides } from "./chain.ts";
+import { type Around, type Running, Setting, type Sides } from "./block.ts";
 import { fromDb } from "../song/decibels.ts";
 
 /** How gradually it starts, in dB either side of where it does. */
@@ -25,7 +25,7 @@ export function ratioFor(held: number, over: number): number {
 }
 
 /** One compressor at work. Both sides of a strip are held down together, so nothing moves to the side. */
-export class Compressed {
+export class Compressed implements Running<Compressor> {
   readonly #rate: number;
   #how: Compressor;
   /** Its curve, wherever shapes have moved the start of it to. */
@@ -34,12 +34,12 @@ export class Compressed {
   #release = 0;
   /** How far down it's holding things, in dB. */
   #held = 0;
-  #gain: number;
+  /** What makes up for it. */
+  readonly #gain = new Setting();
 
   constructor(how: Compressor, rate: number) {
     this.#rate = rate;
     this.#how = how;
-    this.#gain = fromDb(how.gain);
     this.set(how);
   }
 
@@ -47,23 +47,25 @@ export class Compressed {
     this.#how = how;
     this.#attack = Math.exp(-1 / (this.#rate * how.attack));
     this.#release = Math.exp(-1 / (this.#rate * how.release));
+    this.#gain.set(fromDb(how.gain));
   }
 
   run(sides: Sides, count: number, glide: number, around: Around): void {
-    const { by, gain } = this.#how, heard = by === undefined ? sides : around.hear(by);
-    const louder = (fromDb(gain) - this.#gain) * glide / count;
-    this.#follow(heard, sides, count, louder, around);
+    const { by } = this.#how;
+    this.#gain.aim(glide, count);
+    this.#follow(by === undefined ? sides : around.hear(by), sides, count, around);
   }
 
-  /** Nothing is going through, but what it goes by could still be heard. */
+  /** It goes on letting go, and what it goes by could still be playing. */
   wait(count: number, around: Around): void {
     const { by } = this.#how;
-    if (by !== undefined) this.#follow(around.hear(by), null, count, 0, around);
+    this.#gain.land();
+    this.#follow(by === undefined ? null : around.hear(by), null, count, around);
   }
 
-  #follow(heard: Sides | null, sides: Sides | null, count: number, louder: number, around: Around): void {
+  #follow(heard: Sides | null, sides: Sides | null, count: number, around: Around): void {
     if (!heard && !sides && this.#held === 0) return;
-    const how = this.#how, curve = this.#curve;
+    const how = this.#how, curve = this.#curve, gain = this.#gain;
     curve.over = clamp(how.over + (around.lifts.get(how.id) ?? 0), ...limits.over);
     curve.ratio = how.ratio;
     const least = fromDb(curve.over - KNEE);
@@ -76,17 +78,17 @@ export class Compressed {
       if (held > most) most = held;
       if (loud > loudest) loudest = loud;
       if (!sides) continue;
-      this.#gain += louder;
-      const share = Math.exp(-held / DB) * this.#gain;
+      gain.now += gain.step;
+      const share = Math.exp(-held / DB) * gain.now;
       for (let i = 0; i < sides.length; i++) sides[i]![n]! *= share;
     }
     this.#held = held < NOTHING ? 0 : held;
     around.press(how.id, loudest, most);
   }
 
-  rest(): void {
-    if (this.#how.by === undefined) this.#held = 0;
-    this.#gain = fromDb(this.#how.gain);
+  clear(): void {
+    this.#held = 0;
+    this.#gain.land();
   }
   tail(): number {
     return 0;

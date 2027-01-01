@@ -97,6 +97,26 @@ Deno.test("by itself, the bass still makes room for a kick you can't hear", () =
   assert.ok(plan(fivefold, { thing: bass }).tracks.every(({ out }) => out !== null));
 });
 
+Deno.test("a compressor lets go no faster than you set it to, even once nothing is playing", () => {
+  const { song, id } = addEffect(fivefold, [{ strip: stripFor(fivefold, kick)!.id }], duck(kick));
+  const slow = { over: -40, ratio: 20, attack: 0.001, release: 1 };
+  const own = changeEffect(pushedBy(song, id, null), id, "compressor", slow);
+  const held: number[] = [];
+  play(
+    own,
+    { thing: named(fivefold, "Four on the Floor") },
+    0,
+    4,
+    (engine) => held.push(engine.meters().pressed[1]!),
+  );
+  const most = Math.max(...held), slowest = Math.exp(-128 / RATE / slow.release);
+  assert.ok(most > 10, `${most} dB`);
+  held.forEach((now, i) =>
+    i && assert.ok(now > held[i - 1]! * slowest - 0.01, `${held[i - 1]} to ${now} dB`)
+  );
+  assert.ok(held.at(-1)! < most / 2);
+});
+
 Deno.test("a kick turned all the way down still pushes", () => {
   const strip = stripFor(ducked.song, kick)!;
   const ghost = changeStrip(ducked.song, strip.id, { level: 0 });

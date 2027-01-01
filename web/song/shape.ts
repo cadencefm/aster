@@ -38,6 +38,9 @@ export function dialOf({ of, dial }: Target): string {
   return typeof dial === "string" ? joined(of, dial) : joined(of, "to", dial.sends);
 }
 
+/** How far shapes have moved each thing they move from where it rests, by that name. */
+export type Lifts = ReadonlyMap<string, number>;
+
 type Movable = Filter | Wave | Drive | Compressor | Strip;
 /** Whether a shape can move a thing. */
 export function movable(thing: Thing | undefined): thing is Movable {

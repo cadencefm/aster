@@ -1,10 +1,11 @@
 // One sounding note. A voice runs its patch stage by stage, each into its own
 // strip of samples. Nothing here allocates once the voices exist.
 import { type Patch, type Stage, STAGES } from "../song/patch.ts";
+import { BLOCK } from "./block.ts";
+import type { Lifts } from "../song/shape.ts";
 import type { Tables } from "./tables.ts";
 import { AWAY, fromDb } from "../song/decibels.ts";
 
-export const BLOCK = 128;
 /** Numbers a stage remembers between blocks. */
 const MEMORY = 4;
 /** Samples between updates of a filter's cutoff. It glides in between. */
@@ -13,8 +14,6 @@ const CHUNK = 16;
 const DROP = Math.log(fromDb(AWAY));
 const SILENT = 1e-4;
 
-/** How far each thing a shape moves is from where it rests, by its id in the song. */
-type Lifts = ReadonlyMap<string, number>;
 const still: Lifts = new Map();
 
 const strips = Array.from({ length: STAGES }, () => new Float32Array(BLOCK));
