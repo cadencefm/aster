@@ -10,7 +10,7 @@ import { addWave } from "../web/song/making.ts";
 import { sendTo } from "../web/song/mixing.ts";
 import { get, type Id, soundOf } from "../web/song/model.ts";
 import { spotsOf } from "../web/song/visits.ts";
-import { loudness, pressing, settle, song, visit } from "./aster.ts";
+import { loudness, pressing, settle, song, stage, visit } from "./aster.ts";
 import type { Page } from "./chrome.ts";
 
 const playing = "(document.querySelector('#play').ariaLabel === 'Pause')";
@@ -1593,13 +1593,7 @@ Deno.test("the page leaves the room for the sky that the quick tests say it does
       const { width, height } = window;
       await page.size(width, height);
       await settle(page);
-      const room = await page.ask(`(() => {
-        const at = document.querySelector("#room").getBoundingClientRect();
-        const under = innerHeight - document.querySelector("#whole").getBoundingClientRect().bottom;
-        const lined = getComputedStyle(document.querySelector("#compass")).display === "flex";
-        return { width: innerWidth, height: innerHeight, top: at.top, bottom: innerHeight - at.bottom, under, side: at.left, lined };
-      })()`);
-      assert.deepEqual(room, window);
+      assert.deepEqual(await stage(page), window);
     }
   });
 });

@@ -46,17 +46,53 @@ html {
 .content video {
   border-radius: 12px;
 }
-/* The menu is a narrow one. Everything else is as wide as the page. */
-.content img[src$="menu.webp"] {
+/* The menu is a narrow one. Everything else is as wide as the page. Pressed, they're all as big as they go:
+   mdBook has a second copy of each for that, after the checkbox that opens it. */
+.content .checkbox-img + img[src$="menu.webp"] {
   width: 260px;
 }
 /* A ring beside what it does. The words get the rest of the room. */
-.content td img {
+.content td .checkbox-img + img {
   display: block;
-  width: min(180px, 30vw);
+  width: min(180px, 22vw);
   max-width: none;
 }
 .content td,
 .content th {
   vertical-align: top;
+}
+/* A table has to fit a phone, with a picture in it too. */
+@media (max-width: 420px) {
+  .content td,
+  .content th {
+    padding-inline: 8px;
+  }
+}
+/* On paper there's only the page you're reading. */
+@media print {
+  #mdbook-sidebar,
+  #mdbook-menu-bar,
+  .nav-chapters,
+  .nav-wrapper {
+    display: none !important;
+  }
+  .page-wrapper,
+  .page {
+    margin: 0 !important;
+    transform: none !important;
+  }
+  .content {
+    padding: 0;
+    color: #000;
+  }
+  .content main {
+    max-width: none;
+  }
+  .content :is(h1, h2, h3, a) {
+    color: inherit;
+  }
+  .content img,
+  .content table {
+    break-inside: avoid;
+  }
 }

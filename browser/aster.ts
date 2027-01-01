@@ -1,6 +1,7 @@
 // The built site in a real Chrome, and what you'd do in it.
 import assert from "node:assert/strict";
 import { files } from "../tools/files.ts";
+import type { Stage } from "../web/sky/layout.ts";
 import { browse, type Page } from "./chrome.ts";
 
 /** The song in the tab, as it's kept. */
@@ -46,3 +47,17 @@ export const settle = (page: Page) =>
     "new Promise(requestAnimationFrame).then(() => document.querySelector('#sky').ariaBusy === 'false')",
     "the view to come to rest",
   );
+/** The room the page leaves for the sky, when there's nothing over it. */
+export const stage = (page: Page): Promise<Stage> =>
+  page.ask(`(() => {
+    const at = document.querySelector("#room").getBoundingClientRect();
+    return {
+      width: innerWidth,
+      height: innerHeight,
+      top: at.top,
+      bottom: innerHeight - at.bottom,
+      under: innerHeight - document.querySelector("#whole").getBoundingClientRect().bottom,
+      side: at.left,
+      lined: getComputedStyle(document.querySelector("#compass")).display === "flex",
+    };
+  })()`);
