@@ -97,8 +97,9 @@ at it, so look at `connect` in `file.ts`, and at `movable` in `shape.ts` if a sh
 1. `play.ts` reads the song and writes a plan: every note in time order, which part it's on, and what that
    part goes through.
 2. The page sends the plan to the audio thread. The engine carries on from where it was, and it alone knows
-   what's sounding. It finds each of those notes in the new plan and ends it where that does. One that's gone
-   rings out, or stops at once if you're trying a choice.
+   what's sounding. It looks for each of those notes in the new plan: the same pitch in the same visit, held
+   where you are now. If it's there, it ends where the plan says. If it isn't, it's let go and its tail rings
+   out, or it stops at once if you're trying a choice.
 3. A note starts a voice, which runs its sound's stages one after another: waves, noise, filters, and the
    envelopes that open and close them. There are 64. When they're all busy, the one you'd miss least makes
    room.

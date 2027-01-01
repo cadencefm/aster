@@ -33,20 +33,6 @@ function firstFrom(cues: readonly Cue[], step: number): number {
   return low;
 }
 
-/** The same note in another plan. It can be longer or shorter there. */
-function sameNote({ cues, tracks }: Plan, { at, pitch, piece, length }: Cue, visit: string): Cue | null {
-  let found: Cue | null = null;
-  for (let i = firstFrom(cues, at); cues[i]?.at === at; i++) {
-    const cue = cues[i]!;
-    if (cue.pitch !== pitch || cue.piece !== piece || tracks[cue.track]!.visits[cue.visit] !== visit) {
-      continue;
-    }
-    if (cue.length === length) return cue;
-    found ??= cue;
-  }
-  return found;
-}
-
 /** A gain nobody could hear anything through. */
 const SILENT = 1e-6;
 
@@ -100,14 +86,24 @@ class Channel {
   }
 }
 
+/** Notes that began less than this many steps apart can be the same one. Swing moves them by less. */
+const NEAR = 1;
+
+/** Where a note is in a plan. It began before the start if that was the last time round. */
+interface Place {
+  readonly cue: Cue;
+  readonly began: number;
+}
+
 /** A voice, and what it's sounding. */
 class Note {
   readonly voice: Voice;
   channel: Channel;
   /** The visit it's part of, so a change to the song can find it. A note played by hand has none. */
   visit = "";
-  /** What it's playing in the song as it is now. Nothing if it was played by hand, or the song has lost it. */
+  /** What it's playing, as the song last had it. Nothing if it was played by hand. */
   cue: Cue | null = null;
+  began = 0;
   /** How many notes started before it. */
   order = 0;
   constructor(voice: Voice, channel: Channel) {
@@ -352,6 +348,8 @@ export class Engine {
         case "touch":
           this.#play(command.touch);
           break;
+        default:
+          command satisfies never;
       }
     }
   }
@@ -377,7 +375,8 @@ export class Engine {
       });
     }
     for (const { voice } of this.#notes) {
-      if (voice.patch) voice.patch = swap.get(voice.patch) ?? voice.patch;
+      const to = voice.patch && swap.get(voice.patch);
+      if (to) voice.retune(to);
     }
     this.#kits = next;
   }
@@ -412,41 +411,54 @@ export class Engine {
     for (const channel of gone) channel.key = "";
     this.#tracks = tracks;
     this.#channels = [...used, ...gone];
-    for (const note of notes) {
-      if (!wanted.has(note.visit)) note.voice.release();
-      const taken = this.#match(note, plan);
-      // You're trying one thing after another. What hasn't changed goes on.
-      if (taken && ending === "cut") this.#end(note);
-    }
+    const tempo = plan.tempo !== this.#plan.tempo;
     this.#plan = plan;
     this.#levels = levelsOf(plan);
-    // In a shorter song the place comes round, and so does what has had its turn. Less than a sample past the
-    // end is only rounding, and it's about to end or start over.
+    // In a shorter song the place comes round. Less than a sample past the end is only rounding, and it's about
+    // to end or start over.
     if (plan.steps > 0 && this.position - plan.steps >= 1 / this.#around.step) {
-      const turns = Math.floor(this.position / plan.steps) * plan.steps;
-      this.position -= turns;
-      this.#done -= turns;
+      this.#comeRound(Math.floor(this.position / plan.steps) * plan.steps);
     }
     this.#cursor = this.#next();
+    const places = this.#places(notes, plan);
+    for (const note of notes) {
+      const place = places.get(note);
+      if (place) this.#settle(note, place, tempo);
+      // You're trying one thing after another. What the song still has goes on.
+      else if (ending === "cut") this.#end(note);
+      else note.voice.release();
+    }
     if (ending === "ring") return;
     if (!this.playing) return this.#silence();
     for (const note of this.#notes) if (note.voice.active && note.channel === hand) this.#end(note);
   }
 
   /**
-   * Find a note that's sounding in a new plan, and say whether that has just lost it. It ends where it does
-   * there, so it can still get longer.
+   * Where each note that's sounding is in a new plan. It's there if the same visit still has the same pitch, and
+   * that began when it did or would be sounding by now. Each goes to the nearest, and no two to the same.
    */
-  #match(note: Note, plan: Plan): boolean {
-    const { voice, cue } = note;
-    if (!cue) return false;
-    const now = note.cue = sameNote(plan, cue, note.visit);
-    if (!now) return true;
-    if (now.length === cue.length && plan.tempo === this.#plan.tempo) return false;
-    // One that started before the song came round has been going since the last time.
-    const since = this.position - cue.at, lasted = since < -1e-3 ? since + this.#plan.steps : since;
-    voice.hold((now.length - lasted) * this.#around.step);
-    return false;
+  #places(notes: readonly Note[], { cues, tracks, steps }: Plan): Map<Note, Place> {
+    const found = new Map<Note, Place>();
+    if (!notes.length) return found;
+    const pitched = Map.groupBy(notes, ({ cue }) => cue!.pitch);
+    const near: (Place & { note: Note; far: number })[] = [];
+    for (const cue of cues) {
+      for (const note of pitched.get(cue.pitch) ?? []) {
+        if (cue.piece !== note.cue!.piece || tracks[cue.track]!.visits[cue.visit] !== note.visit) continue;
+        // One that hasn't had its turn yet could still be held from the last time round, or the time before.
+        const rounds = Math.max(cue.at < this.#done ? 0 : 1, Math.round((cue.at - note.began) / steps));
+        const began = cue.at - rounds * steps, off = Math.abs(began - note.began);
+        if (off >= NEAR && began + cue.length <= this.position) continue;
+        near.push({ cue, began, note, far: off + Math.abs(cue.length - note.cue!.length) });
+      }
+    }
+    for (const { note, cue, began } of near.toSorted((a, b) => a.far - b.far)) {
+      if (found.has(note) || [...found.values()].some((each) => each.cue === cue && each.began === began)) {
+        continue;
+      }
+      found.set(note, { cue, began });
+    }
+    return found;
   }
 
   /**
@@ -503,6 +515,20 @@ export class Engine {
     this.#done = step - 1e-9;
     this.#cursor = this.#next();
   }
+  /** Go on with a note as a new plan has it. If that changes when it ends, hold it for as long as is left. */
+  #settle(note: Note, { cue, began }: Place, tempo: boolean): void {
+    const moved = tempo || began !== note.began || cue.length !== note.cue!.length;
+    note.cue = cue;
+    note.began = began;
+    if (moved) note.voice.hold((began + cue.length - this.position) * this.#around.step);
+  }
+
+  /** Be this many steps earlier, with everything that has happened as long ago as it was. */
+  #comeRound(steps: number): void {
+    this.position -= steps;
+    this.#done -= steps;
+    for (const note of this.#notes) note.began -= steps;
+  }
   /** The first note that hasn't had its turn. */
   #next(): number {
     return firstFrom(this.#plan.cues, this.#done);
@@ -550,6 +576,7 @@ export class Engine {
     note.channel = channel;
     note.visit = visit;
     note.cue = cue;
+    note.began = cue?.at ?? 0;
     note.order = this.#started++;
   }
 
@@ -573,7 +600,8 @@ export class Engine {
         this.#letGo();
         return most;
       }
-      this.position = Math.max(0, this.position - steps);
+      this.#comeRound(steps);
+      this.position = Math.max(0, this.position);
       this.#cursor = 0;
     }
     this.#done = this.position + perSample / 2;
