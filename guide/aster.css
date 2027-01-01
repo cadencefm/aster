@@ -1,0 +1,52 @@
+/* The same night sky and type as the page it's about. */
+.navy {
+  --bg: #0b1020;
+  --fg: #dfe4f5;
+  --sidebar-bg: #0f1528;
+  --sidebar-fg: #b4bdd8;
+  --sidebar-active: #f3d9a4;
+  --sidebar-spacer: #1d2540;
+  --sidebar-header-border-color: #a897e8;
+  --scrollbar: #2c3557;
+  --icons: #7e89ab;
+  --icons-hover: #f3d9a4;
+  --links: #f3d9a4;
+  --inline-code-color: #a5efb0;
+  --theme-popup-bg: #11182d;
+  --theme-popup-border: #2c3557;
+  --theme-hover: #1b2340;
+  --quote-bg: #121a33;
+  --quote-border: #a897e8;
+  --table-border-color: #232c4c;
+  --table-header-bg: #151d38;
+  --table-alternate-bg: #0e1427;
+  --searchbar-border-color: #2c3557;
+  --searchbar-bg: #11182d;
+  --searchbar-fg: #eef1fb;
+  --searchbar-shadow-color: #060914;
+  --searchresults-header-fg: #b4bdd8;
+  --searchresults-border-color: #2c3557;
+  --searchresults-li-bg: #151d38;
+  --search-mark-bg: #f3d9a4;
+}
+:root {
+  --mono-font: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+html {
+  font-family: "Avenir Next", "Open Sans", system-ui, sans-serif;
+}
+.content h1,
+.content h2,
+.content h3,
+.menu-title {
+  font-family: "Optima", "Avenir Next", "Open Sans", system-ui, sans-serif;
+  font-weight: 500;
+}
+.content img,
+.content video {
+  border-radius: 12px;
+}
+.content td,
+.content th {
+  vertical-align: top;
+}
