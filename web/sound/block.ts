@@ -61,8 +61,6 @@ export interface Around {
   readonly lifts: Lifts;
   /** What a sound is playing right now, before anything else is done to it. */
   hear(sound: Id): Sides | null;
-  /** Say how loud what a compressor goes by is, and how far it's holding things down, in dB. */
-  press(compressor: Id, loud: number, held: number): void;
 }
 
 /** An effect at work. It changes what it's given in place. */

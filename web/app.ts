@@ -194,7 +194,7 @@ class App {
     const player = this.#player, loudness = this.#loudness;
     const { going, what, position, steps, loop, played } = player;
     const heard = player.take(), turn = player.whole && steps ? position / steps % 1 : null;
-    loudness.hear(heard, seconds);
+    loudness.hear(heard, seconds, song);
     if (going && what === "song" && turn !== null) loudness.mark(turn, steps, heard.main);
     const written = going ? heads(song, what, position) : { all: nowhere, struck: nowhere };
     const parts = isOnePart(what)

@@ -74,10 +74,17 @@ function shortcut({ key, code, ctrlKey, metaKey, shiftKey, altKey }: KeyboardEve
  * Whether a key is for the field you're in, and not for the sky. A list you pressed has done its job once
  * you've chosen, so letters go to the sky. If you came to it with Tab, they still go through its choices.
  */
-function takes(field: HTMLInputElement | HTMLSelectElement, event: KeyboardEvent, pressed: boolean): boolean {
+function takes(
+  field: HTMLInputElement | HTMLSelectElement,
+  event: KeyboardEvent,
+  { pressed, typing }: { readonly pressed: boolean; readonly typing: boolean },
+): boolean {
   const held = event.metaKey || event.ctrlKey, types = event.key.length === 1;
   if (event.altKey) return true;
-  if (field instanceof HTMLSelectElement) return held ? !shortcut(event) : !types || !pressed;
+  const wants = held ? shortcut(event) : null;
+  if (field instanceof HTMLSelectElement) return held ? !wants : !types || !pressed;
+  // With nothing of yours in it, all there is to undo is in the song.
+  if (!typing && (wants === "undo" || wants === "redo")) return false;
   // None of the sky's keys can be part of a number, so they come after it. Except that one of them opens a
   // name, which would get the rest of the number if you'd only slipped.
   return field.type !== "number" || held || keys[event.code] === "name" ||
@@ -134,10 +141,12 @@ export function listen({ doing, desk, fields, hands, dials, keyboard }: Asks): v
         target.blur();
         return by("files").hidePopover();
       }
-      if (takes(target, event, target === pressed)) return;
+      if (takes(target, event, { pressed: target === pressed, typing: fields.typing(target) })) return;
       target.blur();
     } else keyboard.use();
     if (helping()) return;
+    // You came to it with Tab, because pressing one doesn't leave you on it.
+    if (target instanceof HTMLButtonElement && event.code === "Space") return;
     if (event.metaKey || event.ctrlKey) {
       const wants = shortcut(event);
       if (!wants) return;
@@ -161,6 +170,8 @@ export function listen({ doing, desk, fields, hands, dials, keyboard }: Asks): v
       if (what === "name") brought = event.code;
       doing.do(what);
     }
+    // You're in the sky now, so the next Space plays.
+    if (target instanceof HTMLButtonElement) target.blur();
     event.preventDefault();
   });
   // Hold a key, choose with either hand and let go to keep it. A tap leaves the choices open.

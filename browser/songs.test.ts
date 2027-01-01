@@ -1,6 +1,6 @@
 // Keeping songs, opening them, and going from one to another.
 import assert from "node:assert/strict";
-import { full, melody, opening, playing, pressing, settle, song, visit } from "./aster.ts";
+import { full, melody, opening, playing, pressing, said, settle, song, visit } from "./aster.ts";
 
 Deno.test("a new song leaves the last one in the menu, and you can go back to it", async () => {
   await visit(async (page) => {
@@ -20,7 +20,7 @@ Deno.test("a new song leaves the last one in the menu, and you can go back to it
       await page.ask("document.querySelector('#songs [aria-current]').textContent.slice(0, 8)"),
       "New song",
     );
-    await press("#songs button:not([aria-current])");
+    await press("#songs button:first-child:not([aria-current])");
     await page.until("document.title.startsWith('First light')", "the small song again");
     assert.equal(await page.ask("document.querySelector('#files').matches(':popover-open')"), false);
 
@@ -81,7 +81,19 @@ Deno.test("a song there's no room for says so until it's kept or in a file", asy
     await page.until("document.title.startsWith('First light')", "the small song");
     await press("#menu");
     assert.match(await page.ask("document.querySelector('#songs').textContent"), /New songNot kept/);
-    await page.ask("[...document.querySelectorAll('#songs button')].at(-1).click()");
+    await page.key("Escape");
+    // Neither is kept. You hear about the one you're at, and once that's safe, about the other.
+    await page.until(
+      `${notice}.textContent.includes("First light will be gone")`,
+      "a warning about this one",
+    );
+    await press("#unkept button");
+    await page.until(`${notice}.textContent.includes("New song will be gone")`, "a warning about the other");
+    await press("#unkept button");
+    assert.equal(JSON.parse(await page.saved("New song.aster.json")).tempo, 112);
+    await page.until(`${notice}.hidden`, "both to be safe");
+    await press("#menu");
+    await page.ask("document.querySelector('#songs > :last-child button').click()");
     await page.until(
       `document.title.startsWith("New song") && ${shown} === "112"`,
       "the song as you left it",
@@ -96,7 +108,7 @@ Deno.test("a song there's no room for says so until it's kept or in a file", asy
 /** The names of the songs in this browser, in the order the menu has them. */
 const listed = "[...document.querySelectorAll('#songs span')].map((each) => each.textContent).join()";
 
-Deno.test("a song Aster can't open can still be saved to a file", async () => {
+Deno.test("a song Aster can't open can be saved to a file or removed, and undo brings it back", async () => {
   await visit(async (page) => {
     const press = pressing(page), text = '{ "format": "aster", "version": 9000, "name": "From later" }';
     await page.key("w");
@@ -104,10 +116,30 @@ Deno.test("a song Aster can't open can still be saved to a file", async () => {
     await page.ask(`localStorage.setItem("aster:song:later", ${JSON.stringify(text)})`);
     await press("#menu");
     await page.until(`${listed} === "New song,From later"`, "both songs");
-    await press("#songs button:last-child");
-    assert.equal(await page.saved("From later.aster.json"), text);
-    assert.match(await page.ask("document.querySelector('#message').textContent"), /newer Aster/);
-    assert.equal(await page.ask("document.querySelector('#title').textContent"), "New song");
+    const removes = "[...document.querySelectorAll('#songs button')].filter((each) => " +
+      "each.textContent === 'Remove' && each.checkVisibility()).map((each) => each.ariaLabel)";
+    assert.deepEqual(await page.ask(removes), ["Remove From later"]);
+    // Pressing in the same place again does the same again.
+    const { x, y } = await page.middle("#songs > :last-child small");
+    for (let times = 0; times < 2; times++) {
+      if (times) await press("#menu");
+      await page.press(x, y);
+      assert.equal(await page.saved("From later.aster.json"), text);
+      assert.match(await page.ask(said), /newer Aster/);
+      assert.equal(await page.ask("document.querySelector('#title').textContent"), "New song");
+    }
+
+    await press("#menu");
+    await press("#songs > :last-child button:last-child");
+    assert.equal(await page.ask(said), "From later is gone. Undo brings it back until you close this page.");
+    assert.equal(await page.ask("document.querySelector('#files').matches(':popover-open')"), false);
+    await press("#menu");
+    assert.equal(await page.ask(listed), "New song");
+    await page.key("Escape");
+    await press("#undo");
+    assert.equal(await page.ask(said), "From later is back with your songs.");
+    await press("#menu");
+    assert.equal(await page.ask(listed), "New song,From later");
   });
 });
 
@@ -171,6 +203,8 @@ Deno.test("two pages with the same song follow each other, and so does the list 
       await page.ask("document.querySelector('#songs [aria-current] span').textContent"),
       "First light",
     );
+    await other.ask("document.querySelector('#discard').click()");
+    await page.until(`${listed} === "First light"`, "it to leave the list when the other page removes it");
     assert.deepEqual(other.wrong, []);
   });
 });
@@ -238,7 +272,7 @@ Deno.test("pressing another song while you're typing this one's name keeps the n
     await press("#song-name");
     for (const letter of "Dew") await page.key(letter);
     // That leaves the name, which changes the list you're pressing.
-    await press("#songs button:last-child");
+    await press("#songs > :last-child button");
     await page.until(`${title} === "First light"`, "the song you pressed");
     await press("#menu");
     assert.equal(await page.ask(listed), "Dew,First light");

@@ -294,6 +294,7 @@ header > * {
 #files {
   inset: 58px auto auto 24px;
   min-width: 176px;
+  max-width: calc(100vw - 32px);
   max-height: calc(100dvh - 70px);
   margin: 0;
   padding: 7px 7px 0;
@@ -350,11 +351,20 @@ header > * {
   overflow-y: auto;
   border-top: 1px solid #ffffff1f;
 }
-#files #songs button {
+#songs > div {
   display: flex;
+}
+#files #songs button {
+  width: auto;
+  flex: none;
+}
+#files #songs button:first-child {
+  display: flex;
+  flex: auto;
   gap: 18px;
   align-items: baseline;
   justify-content: space-between;
+  min-width: 0;
 }
 #songs span {
   overflow: hidden;

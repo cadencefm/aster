@@ -1,6 +1,6 @@
 // What a sound goes through, one effect after another. Effects come in and go
 // gently, so you can put one on or take it off while you listen.
-import type { Effect } from "../song/model.ts";
+import type { Effect, Id } from "../song/model.ts";
 import { Compressed } from "./compressor.ts";
 import { Driven } from "./drive.ts";
 import { Repeats, Walls } from "./space.ts";
@@ -128,6 +128,14 @@ export class Chain {
       const link = this.#links[i]!;
       link.running.clear();
       link.faded = link.wanted;
+    }
+  }
+
+  /** If this compressor is here, add the most it has done since anyone asked to what it did elsewhere. */
+  tell(compressor: Id, most: { loud: number; held: number }): void {
+    for (let i = 0; i < this.#links.length; i++) {
+      const { effect, running } = this.#links[i]!;
+      if (effect.id === compressor && running instanceof Compressed) running.tell(most);
     }
   }
 

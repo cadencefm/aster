@@ -134,6 +134,27 @@ Deno.test("a long name for a song leaves room for everything beside it", async (
   });
 });
 
+Deno.test("everything in the song's menu is there to press in a narrow window, however long the names", async () => {
+  await visit(async (page) => {
+    const long = { format: "aster", version: 9000, name: "Driving home through the rain at night" };
+    await page.ask(`localStorage.setItem("aster:song:later", ${JSON.stringify(JSON.stringify(long))})`);
+    for (const width of [390, 320]) {
+      await page.size(width, 640);
+      await pressing(page)("#menu");
+      const ends = await page.ask(
+        `[...document.querySelectorAll("#files button, #files input")].filter((each) =>
+        each.checkVisibility()).map((each) => each.getBoundingClientRect().right)`,
+      ) as number[];
+      assert.ok(ends.length > 6 && Math.max(...ends) <= width, `it ends at ${Math.max(...ends)} of ${width}`);
+      const name = await page.ask(
+        `document.querySelector("#songs span").getBoundingClientRect().width`,
+      ) as number;
+      assert.ok(name > 50, `there's room for ${name} of the name`);
+      await page.key("Escape");
+    }
+  });
+});
+
 /** Count the frames that are drawn, and make the next few go wrong part of the way through. */
 const spoil = (frames: number) =>
   `(() => {

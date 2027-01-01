@@ -87,6 +87,12 @@ export class Fields {
     field.select();
   }
 
+  /** Whether what's in a field isn't in the song yet, because you're still typing. */
+  typing(field: HTMLInputElement | HTMLSelectElement): boolean {
+    const { says } = this.#fields[field.id] ?? {};
+    return says !== undefined && field.value !== says(this.#song());
+  }
+
   /** You're going somewhere else, so what you've typed is the name. */
   leave(): void {
     by("name").blur();
