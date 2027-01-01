@@ -202,14 +202,16 @@ export class Page {
     await this.until("document.hasFocus()", "this tab to be in front again");
   }
 
-  /** The middle of something on the page. */
-  middle(selector: string): Promise<{ x: number; y: number }> {
-    return this.ask(`(() => {
-      const { x, y, width, height } = document.querySelector(${
-      JSON.stringify(selector)
-    }).getBoundingClientRect();
+  /** The middle of something on the page that you can see. */
+  async middle(selector: string): Promise<{ x: number; y: number }> {
+    const middle = await this.ask(`(() => {
+      const found = document.querySelector(${JSON.stringify(selector)});
+      if (!found?.checkVisibility()) return null;
+      const { x, y, width, height } = found.getBoundingClientRect();
       return { x: x + width / 2, y: y + height / 2 };
     })()`);
+    if (!middle) throw new Error(`${selector} isn't there to press`);
+    return middle;
   }
 }
 

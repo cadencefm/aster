@@ -228,7 +228,7 @@ export class Hands {
       desk.refresh();
     });
     canvas.addEventListener("pointerup", (event) => {
-      this.#lift(event);
+      this.lift(event);
       const press = this.#pressed();
       if (event.pointerId !== press?.pointer) return;
       this.#press = null;
@@ -238,7 +238,7 @@ export class Hands {
       if (event.pointerType !== "touch") this.#hover(this.#at(event));
     });
     canvas.addEventListener("pointercancel", (event) => {
-      this.#lift(event);
+      this.lift(event);
       this.cancel();
     });
     canvas.addEventListener("pointerleave", () => {
@@ -352,7 +352,7 @@ export class Hands {
   /** Slide across the choices to try them, and let go on one to keep it. */
   choose(event: PointerEvent, opened = false): void {
     const { offer } = this.#desk.look, from = this.#at(event);
-    if (!offer || !this.#alone(event)) return;
+    if (!offer) return;
     this.#canvas.setPointerCapture(event.pointerId);
     const before = this.#chosen();
     const gesture = !opened && this.#desk.layout.turns ? this.#spin(from) : this.#aimed(from, opened);
@@ -537,19 +537,24 @@ export class Hands {
     return true;
   }
 
-  #lift(event: PointerEvent) {
+  lift(event: PointerEvent): void {
     this.#fingers.delete(event.pointerId);
     if (!this.#fingers.size) this.#grip = null;
   }
 
   // ---- Starting a gesture -----------------------------------------------
 
-  /** Whether this is the only finger down. A second one means you're moving the view, whatever the first was doing. */
-  #alone(event: PointerEvent): boolean {
+  /**
+   * Whether this is the only finger down, on the sky or on a label that's part of it. A second one means you're
+   * moving the view, whatever the first was doing. Say when it lifts.
+   */
+  onlyFinger(event: PointerEvent): boolean {
     if (event.pointerType !== "touch") return true;
     this.#fingers.set(event.pointerId, this.#at(event));
     if (this.#fingers.size === 2) {
       this.cancel();
+      // From here on they're both for the sky, whatever they came down on.
+      for (const finger of this.#fingers.keys()) this.#canvas.setPointerCapture(finger);
       this.#grip = this.#gripped();
       this.#aim = null;
     }
@@ -557,7 +562,7 @@ export class Hands {
   }
 
   #down(event: PointerEvent) {
-    if (!this.#alone(event) || event.button !== 0 || this.#press) return;
+    if (!this.onlyFinger(event) || event.button !== 0 || this.#press) return;
     if (this.#desk.look.offer) return this.choose(event);
     const { look, layout, book } = this.#desk, before = this.#chosen();
     const draft = book.draft(), at = this.#at(event);

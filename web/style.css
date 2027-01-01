@@ -21,6 +21,11 @@ body {
   background: #080c1a;
   /* Pinching is for the sky. If it made the page bigger, nothing in the sky could make it smaller again. */
   touch-action: pan-x pan-y;
+  /* A finger that holds still is about to do something, not choosing words to copy. Safari only knows this name. */
+  -webkit-user-select: none;
+}
+input {
+  -webkit-user-select: text;
 }
 canvas {
   position: fixed;
@@ -461,7 +466,6 @@ footer > * {
   line-height: 1.15;
   text-align: center;
   touch-action: none;
-  user-select: none;
   cursor: grab;
 }
 .dial.left {

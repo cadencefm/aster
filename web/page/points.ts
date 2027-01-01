@@ -28,8 +28,10 @@ export class Points {
       const way = ways.find((way) => way === each.dataset["way"])!;
       // The same press can go on to a choice, so you can open, listen and keep in one movement.
       each.onpointerdown = (event) => {
-        if (event.button === 0 && choosing.offer(way) && choosing.open) hands.choose(event, true);
+        if (!hands.onlyFinger(event) || event.button !== 0) return;
+        if (choosing.offer(way) && choosing.open) hands.choose(event, true);
       };
+      each.onpointerup = each.onpointercancel = (event) => hands.lift(event);
       each.onclick = () => {
         if (!choosing.open) choosing.press(way);
       };

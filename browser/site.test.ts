@@ -69,6 +69,9 @@ Deno.test("a slow computer, whose frames begin before they're asked for, still d
   });
 });
 
+/** Whether you've moved from how a ring is when you come to it. Then there's a button to fit it again. */
+const closer = "document.querySelector('#fit').checkVisibility()";
+
 const pressing = (page: Page) => async (what: string) => {
   const { x, y } = await page.middle(what);
   await page.press(x, y);
@@ -496,7 +499,7 @@ Deno.test("a finger can slide from a label to one of its choices and keep it, in
 });
 
 Deno.test("however you pinch, and whatever is under it, the sky comes closer and the page stays its own size", async () => {
-  const things = ["#sky", "[data-way=up]", "[data-way=left]", "#play", "#title", "#who", ".dial", "#hint"];
+  const things = ["#sky", "[data-way=up]", "#play", "#title", "#who", ".dial", "#reach"];
   type Pinch = (page: Page, at: { x: number; y: number }) => Promise<void>;
   /** Safari says it its own way, and only for itself. Chrome passes on whatever it's given. */
   const safari: Pinch = async (page, { x, y }) => {
@@ -535,23 +538,112 @@ Deno.test("however you pinch, and whatever is under it, the sky comes closer and
         await settle(page);
         await pressing(page)("#whole");
         await settle(page);
+        if (await page.ask(closer)) await pressing(page)("#fit");
+        await settle(page);
         await pinch(page, await page.middle(on));
         await settle(page);
         assert.equal(await page.ask("visualViewport.scale"), 1, `${how} on ${on}`);
         // Two fingers on the bar or the panel are for those. On the sky or a label they're for the sky.
-        const moves = how !== "fingers" || on === "#sky";
+        const moves = how !== "fingers" || on === "#sky" || on === "[data-way=up]";
         if (moves) {
-          assert.ok(await page.ask("document.querySelector('#fit').checkVisibility()"), `${how} on ${on}`);
+          assert.ok(await page.ask(closer), `${how} on ${on}`);
         }
       }
     }
   }, { width: 1180, height: 820 });
 });
 
+Deno.test("one finger on a label and one on a ring bring it closer, and neither writes or presses anything", async () => {
+  const seen = new Set<unknown>();
+  const places = {
+    melody,
+    async section(page: Page) {
+      await pressing(page)("#example");
+      await settle(page);
+      await pressing(page)("#whole");
+      await settle(page);
+      await page.key("s");
+    },
+  };
+  const clamp = (at: number, most: number) => Math.min(Math.max(at, 2), most);
+  for (const [place, go] of Object.entries(places)) {
+    await visit(async (page) => {
+      await page.calm();
+      await go(page);
+      await settle(page);
+      const before = await page.ask(`JSON.stringify(${song})`),
+        labels = await page.ask(
+          `Array.from(document.querySelectorAll("[data-way]")).filter((each) => each.checkVisibility())
+          .map((each) => each.dataset.way)`,
+        ) as string[];
+      for (const way of labels) {
+        for (const [first, moves] of [["label", "ring"], ["label", "label"], ["ring", "label"]] as const) {
+          const on = await page.middle(`[data-way=${way}]`), { x, y } = await page.middle("#room");
+          seen.add(await page.ask(`document.querySelector("[data-way=${way}]").hasAttribute("data-opens")`));
+          // One is where it would write a note by itself.
+          const inside = { x: x + (on.x - x) * 0.3, y: y + (on.y - y) * 0.3 };
+          const at = { label: on, ring: inside }, other = first === "label" ? "ring" : "label";
+          await page.fingers(at[first]);
+          const [from, still] = moves === "label" ? [on, inside] : [inside, on];
+          for (let i = 0; i <= 10; i++) {
+            const far = 1 + i / 25;
+            const to = { x: still.x + (from.x - still.x) * far, y: still.y + (from.y - still.y) * far };
+            at[moves] = { x: clamp(to.x, 388), y: clamp(to.y, 662) };
+            await page.fingers(at[first], at[other]);
+          }
+          await page.fingers();
+          await settle(page);
+          const which = `${place}, ${way}, the ${first} first, and the ${moves} moves`;
+          assert.ok(await page.ask(closer), which);
+          assert.equal(await page.ask(`JSON.stringify(${song})`), before, which);
+          await pressing(page)("#fit");
+          await settle(page);
+        }
+      }
+    }, { width: 390, height: 664 });
+  }
+  assert.equal(seen.size, 2, "some labels open choices and some do something straight away");
+});
+
+Deno.test("after a finger has tapped a label, the next one is only one finger", async () => {
+  await visit(async (page) => {
+    await page.calm();
+    await melody(page);
+    await settle(page);
+    const label = await page.middle("[data-way=left]");
+    await page.tap(label.x, label.y);
+    await page.until(`${song}.things.filter(({ kind }) => kind === "phrase").length === 2`, "another melody");
+    await settle(page);
+    const { x, y } = await page.middle("#room");
+    await page.tap(x + 90, y);
+    await page.until(`${song}.things.some(({ notes }) => notes?.length)`, "a note");
+    assert.equal(await page.ask(closer), false);
+  }, { width: 390, height: 664 });
+});
+
+Deno.test("holding still never picks out the words on the page, and you can still pick out a name to change it", async () => {
+  await visit(async (page) => {
+    await pressing(page)("#example");
+    await settle(page);
+    const picked = "(document.execCommand('selectAll'), String(getSelection()).trim())";
+    assert.equal(await page.ask(picked), "");
+    await pressing(page)("#whole");
+    await settle(page);
+    const name = await page.ask(`(() => {
+      const field = document.querySelector("#name");
+      field.focus();
+      field.setSelectionRange(0, 0);
+      document.execCommand("selectAll");
+      return field.value.slice(field.selectionStart, field.selectionEnd);
+    })()`);
+    assert.equal(name, await page.ask("document.querySelector('#name').value"));
+    assert.ok(name);
+  });
+});
+
 Deno.test("how close you like to be to a ring is how you see it when you come back another day", async () => {
   await visit(async (page) => {
     await page.calm();
-    const fit = "document.querySelector('#fit').checkVisibility()";
     const toCore = async () => {
       await settle(page);
       await pressing(page)("#whole");
@@ -559,14 +651,14 @@ Deno.test("how close you like to be to a ring is how you see it when you come ba
     };
     await pressing(page)("#example");
     await toCore();
-    assert.equal(await page.ask(fit), false);
+    assert.equal(await page.ask(closer), false);
     const { x, y } = await page.middle("#sky");
     await page.wheel(x, y, -40, { ctrl: true });
-    await page.until(fit, "a way to fit it again");
+    await page.until(closer, "a way to fit it again");
     await page.reload();
     await page.until("document.querySelector('#welcome')?.hidden", "the song to come back");
     await toCore();
-    await page.until(fit, "the same view of it");
+    await page.until(closer, "the same view of it");
   });
 });
 

@@ -73,9 +73,9 @@ function at(song: Song, id: Where) {
     finger(pointerId: number, at: Point, way?: Way) {
       const more = { pointerId, pointerType: "touch" };
       if (way) {
-        desk.choosing.offer(way);
-        const event = Object.assign(new Event("pointerdown"), { ...more, clientX: at.x, clientY: at.y });
-        hands.choose(event as PointerEvent, true);
+        const where = { ...more, clientX: at.x, clientY: at.y };
+        const event = Object.assign(new Event("pointerdown"), where) as PointerEvent;
+        if (hands.onlyFinger(event) && desk.choosing.offer(way)) hands.choose(event, true);
       } else fire("pointerdown", at, 0, more);
       return {
         move: (to: Point) => fire("pointermove", to, 0, more),
