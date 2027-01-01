@@ -1,8 +1,11 @@
 # Material and sound: where this could go
 
 These are working notes, not decisions. They say what already works in Aster, what it suggests for changing
-material and for designing sounds, and what we'd have to try to find out. Change them as we learn. They use
-the words in [the README](../README.md), so start there if you haven't used Aster yet.
+material and for designing sounds, and what we'd have to try to find out. Change them as we learn. If you
+haven't used Aster yet, start with [the README](../README.md).
+
+Two words come up a lot. **Material** is what you write: melodies, chords, beats and shapes. A **visit** is
+one time the song plays a section, so a section you hear twice has two.
 
 ## What the sky already says
 
@@ -44,7 +47,8 @@ A melody that follows chords is the only one of these Aster has, and it's a good
 - You can come close and see and hear the result. It's never a setting hidden somewhere else.
 - Its inputs stay live. Change the chords and the tune moves.
 - **You can write through it.** Press where you want to hear a note and Aster works out what to write in the
-  melody underneath.
+  melody underneath. That works when the melody moves with the chords. When it bends to fit them, a note that
+  isn't in the chord still goes to the nearest one that is.
 
 The last one matters most. An operation that can be run backwards keeps the result as writable as the source.
 One that can't, such as leaving notes out by chance, has to say so and take you to the source instead.
@@ -118,7 +122,7 @@ There are three answers to "change this note", and you should always be able to 
 
 - **Everywhere.** You're at the thing itself. The bottom bar already lists where a change will be heard.
 - **Only here.** You came to it from one place, so it keeps the difference there. A second visit to a section
-  does this today for silence and octave.
+  does this today for how loud a part is, its octave, its effects and what it plays.
 - **A new thing.** You wanted a copy.
 
 "Only here" is the one to grow. If a use can hold different notes the way a visit holds a different octave, a
@@ -215,9 +219,9 @@ differs is what turns it.
 | Each note's life  | An envelope             |
 | Its own free rate | A wobble                |
 
-The first two are in Aster. A **shape** is a line you draw round a ring, like a melody without the note names.
-A section plays it, so its clock is the section's bars. It can be placed twice, turned over, slowed down or
-split into stretches, because it's material like anything else. Building it settled a few things:
+All but the last are in Aster. A **shape** is a line you draw round a ring, like a melody without the note
+names. A section plays it, so its clock is the section's bars. It can be placed twice, turned over, slowed
+down or split into stretches, because it's material like anything else. Building it settled a few things:
 
 - **It points at what it moves.** A melody points at its sound, and a shape points at a filter or a wave. How
   far it moves each one belongs to that line, so one shape can open a filter an octave and bend a wave a
@@ -230,9 +234,7 @@ split into stretches, because it's material like anything else. Building it sett
   where it rests.
 
 What's left is the rest of the table. With its clock set to a note, a shape would do an envelope's job, so an
-envelope may turn out to be a shape that starts out drawn. A free clock would make it a wobble. Moving a
-part's level, side, room or echo is the other half, and it needs somewhere to draw the wire: those belong to a
-part in a section, not to a ring of their own.
+envelope may turn out to be a shape that starts out drawn. A free clock would make it a wobble.
 
 ### Notes jump, sound flows
 
@@ -319,7 +321,6 @@ Each is small and answers one question.
 | Try                                                      | It works if                                                          |
 | -------------------------------------------------------- | -------------------------------------------------------------------- |
 | Start a beat later in one section, as a bead on its line | You can tell what's different from the whole sky, without opening it |
-| Give one visit its own last bar                          | You never wonder whether you've changed the others                   |
 | Let a tune take a beat's rhythm                          | You can write in the result and guess right about what will change   |
 | Drop a filter that opens to a pattern on a line          | One bead can hold a small ring of its own and still read as one      |
 | Keep a shape inside the only section that plays it       | The whole sky gets calmer, and you still know where to look for it   |

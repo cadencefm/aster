@@ -5,7 +5,8 @@ from it. Everything you make is a ring: a melody, a set of chords, a beat, a sou
 where the whole song comes together. Come closer to one and it shows more of itself, until you're writing in
 it with everything it's wired to gathered round.
 
-Aster is new and still changing, so anything here may be different next time you look.
+It's one of the [Cadence](https://github.com/cadencefm) projects, which are instruments for composing music
+and sound. Aster is new and still changing, so anything here may be different next time you look.
 
 ## Start it
 
@@ -21,13 +22,15 @@ Then open <http://localhost:8010>.
 
 1. Press **W** for a melody. Press anywhere in the ring to add a note, and drag clockwise as you do to make it
    longer. Further out is higher. Press **Space** to hear it go round, and keep writing while it plays.
-2. Press **W** again for chords to go with it. The melody now follows them, so change a chord and the tune
-   goes too.
+2. Press **W** again for chords to go with it. The melody now follows them, so drag a chord in or out and the
+   tune goes too. Press the middle of the ring to let go of the chord.
 3. Press **S** to put the chords in a section, then **A** and pick the melody. **A** can also add something
    new, and a new melody follows the section's chords. Press **W** to play the section again.
-4. Pick **2nd** above the bar, then press a part and change it. Only the second time changes.
-5. Go to the sound a melody is wired to. Drag its handles while the song plays, and notice what's gathered
-   round it: the waves it's made of, the filter they go through and the envelopes that move them.
+4. Pick **2nd** just above the section's name at the bottom, then press a part and change it. Only the second
+   time changes.
+5. Press a ring to go to it. Find the sound a melody is wired to and drag its handles while the song plays,
+   and notice what's gathered round it: the waves it's made of, the filter they go through and the envelopes
+   that move them.
 
 ### Change what you wrote
 
@@ -39,16 +42,16 @@ Choose several and they all change together, keeping their shape. The four keys 
 straight after, shift them an octave, or make a new melody or beat from them. In a melody that follows chords,
 every repeat of the note lights up, because you wrote it once.
 
-| To do this                                 | Use                                               |
-| ------------------------------------------ | ------------------------------------------------- |
-| Choose a stretch of time                   | Drag along the rim. Drag either end to change it. |
-| Choose more, or let one go                 | Shift and press it                                |
-| Choose everything in an area               | Shift and drag across it                          |
-| Choose everything in the ring              | ⌘/Ctrl and A                                      |
-| Step outside the key                       | Choose a note, then **♭** or **♯** above the bar  |
-| Let go of what you chose                   | Q, Esc, or press the ring's middle                |
-| Add a run of drum hits                     | Press an empty step and drag round                |
-| Make a note or hit louder without choosing | Scroll over it                                    |
+| To do this                                 | Use                                                                  |
+| ------------------------------------------ | -------------------------------------------------------------------- |
+| Choose a stretch of time                   | Drag along the rim. Drag either end to change it.                    |
+| Choose more, or let one go                 | Shift and press it                                                   |
+| Choose everything in an area               | Shift and drag across it                                             |
+| Choose everything in the ring              | ⌘/Ctrl and A                                                         |
+| Step outside the key                       | Choose a note, then **♭** or **♯** just above its name at the bottom |
+| Let go of what you chose                   | Q, Esc, or press the ring's middle                                   |
+| Add a run of drum hits                     | Press an empty step and drag round                                   |
+| Make a note or hit louder without choosing | Scroll over it                                                       |
 
 ### Turn a dial
 
@@ -83,13 +86,13 @@ triplet. A melody or beat can have its own swing, so the hats can lean while the
 A sound is made from rings too, and you get to them the way you get to anything: come closer. They go round
 their sound like moons, too small to see from the whole sky.
 
-| Ring         | What it shows                                                | What you can drag                                   |
-| ------------ | ------------------------------------------------------------ | --------------------------------------------------- |
-| **Sound**    | A note's life, from the top. Further out is louder.          | How it rises, holds and lets go, and how bright     |
-| **Wave**     | Its shape, once round for each time the note goes round      | The rim, to make it go round more or fewer times    |
-| **Filter**   | What it lets through, filled in. Further out is brighter.    | How bright it is, and how far its envelope opens it |
-| **Envelope** | How far it opens, bends or fades something as a note goes on | How it rises, holds and lets go                     |
-| **Kit**      | A circle for each drum. Press one to hear it.                | Go to a drum to shape it like any other sound       |
+| Ring         | What it shows                                                | What you can drag                                      |
+| ------------ | ------------------------------------------------------------ | ------------------------------------------------------ |
+| **Sound**    | A note's life, from the top. Further out is louder.          | How it rises, holds and lets go, and how bright        |
+| **Wave**     | Its shape, once round for each time the note goes round      | The handle at the top, to go round more or fewer times |
+| **Filter**   | What it lets through, filled in. Further out is brighter.    | How bright it is, and how far its envelope opens it    |
+| **Envelope** | How far it opens, bends or fades something as a note goes on | How it rises, holds and lets go                        |
+| **Kit**      | A circle for each drum. Press one to hear it.                | Go to a drum to shape it like any other sound          |
 
 In a sound, **W** adds a wave, some noise or a filter. In a wave, **A** has another wave shake it, which is
 where bells and growls come from. You see what each choice does to its shape before you keep it.
@@ -175,7 +178,7 @@ Go to a strip and drag its handle: out is louder, and round is left or right. Th
 
 **Make the bass duck under the kick.** Go to the bass's strip, press **W** and pick **Duck under** the kick. A
 violet line runs from the kick to a bead on the bass's line, and every kick pushes the bass down. The kick
-gets a strip of its own too. For any other compressor, **D** picks what pushes it.
+still comes out with the rest of its kit. For any other compressor, **D** picks what pushes it.
 
 **Mix one drum by itself.** In a kit, press **D** and pick the drum. It comes out on its own strip, and the
 rest stay together.
@@ -252,7 +255,7 @@ its own view. The core waits in the corner whenever it's out of sight.
 ## What it can't do yet
 
 Recorded audio, a filter that opens to a pattern, effects other than drive, compressor, room and echo, groups
-of instruments, adding a drum to a kit, and a part that starts partway through a section.
+of instruments, adding a drum to a kit, and a part that starts partway through what it plays.
 
 [Material and sound](docs/material-and-sound.md) collects ideas for where it could go next.
 
