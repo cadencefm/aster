@@ -1,5 +1,5 @@
 // How loud everything is, falling away smoothly so your eye can follow it.
-import type { Id } from "../song/model.ts";
+import { find, type Id, type Song } from "../song/model.ts";
 import type { Heard, Loud, Pressed } from "../sound/messages.ts";
 
 /** How many places round the main remember how loud it was. */
@@ -28,9 +28,12 @@ export class Loudness {
     this.#place = -1;
   }
 
-  /** Take what has been heard since last time. */
-  hear({ main, strips, presses }: Heard, seconds: number): void {
-    const fall = Math.exp(-seconds * 7);
+  /**
+   * Take what has been heard since last time. Only what's in the song has any light. What's gone can still be
+   * ringing out, and something new can have the same id.
+   */
+  hear({ main, strips, presses }: Heard, seconds: number, song: Song): void {
+    const fall = Math.exp(-seconds * 7), there = (id: Id) => find(song, id) !== undefined;
     const falling = (before: Loud, now: Loud): Loud => ({
       left: Math.max(before.left * fall, now.left),
       right: Math.max(before.right * fall, now.right),
@@ -40,7 +43,7 @@ export class Loudness {
     this.moving = this.main.left > GONE || this.main.right > GONE;
     for (const id of new Set([...this.strips.keys(), ...strips.keys()])) {
       const loud = falling(this.strips.get(id) ?? silent, strips.get(id) ?? silent);
-      this.#keep(this.strips, id, loud, loud.left > GONE || loud.right > GONE);
+      this.#keep(this.strips, id, loud, there(id) && (loud.left > GONE || loud.right > GONE));
     }
     for (const id of new Set([...this.presses.keys(), ...presses.keys()])) {
       const before = this.presses.get(id) ?? resting, now = presses.get(id) ?? resting;
@@ -48,7 +51,7 @@ export class Loudness {
         loud: Math.max(before.loud * fall, now.loud),
         held: Math.max(before.held * fall * fall, now.held),
       };
-      this.#keep(this.presses, id, press, press.loud > GONE || press.held > GONE);
+      this.#keep(this.presses, id, press, there(id) && (press.loud > GONE || press.held > GONE));
     }
   }
 

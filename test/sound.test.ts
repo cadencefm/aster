@@ -575,6 +575,52 @@ Deno.test("something new takes nothing over from what's gone, even if it gets th
   assert.equal(loud, 0, "nothing has come out on the new strip");
 });
 
+Deno.test("taking a sound away while it's held lets go of it, and the next one lights up as usual", () => {
+  const song = onePart([{ at: 0, pitch: 57 }]), kits: Command = { do: "tune", kits: { s: [plain("saw")] } };
+  for (const start of [{ do: "play", from: 0 }, pressed([], { seconds: 8 })] as const) {
+    const engine = new Engine(rate);
+    engine.send(kits, follow(song), start);
+    assert.ok(loudest(render(engine, rate / 4).left) > 0.01);
+    engine.send({ do: "tune", kits: {} }, follow({ ...song, cues: [], tracks: [], lanes: [] }));
+    render(engine, rate);
+    assert.ok(loudest(render(engine, rate / 4).left) < 1e-4, start.do);
+    engine.send({ do: "pause" }, kits, follow(song), { do: "play", from: 0 });
+    render(engine, rate / 4);
+    assert.equal(engine.sounding().length, 1);
+  }
+});
+
+Deno.test("a new compressor does nothing for what's left of one that's gone, even if it gets the same id", () => {
+  const id = thingId("e"), sound = thingId("s"), one = onePart([{ at: 0, pitch: 57, force: 1 }]);
+  const how: Effect = { ...characters.compressor.at(-1)!, id }, pushed: Effect = { ...how, by: sound };
+  const song = { ...one, compressors: [id] }, play: Command = { do: "play", from: 0 };
+  const ears = [{ by: sound, hears: [sound] }];
+  const kits: Command = { do: "tune", kits: { s: [plain("saw")] } }, none: Command = { do: "tune", kits: {} };
+  const empty: Partial<Plan> = { cues: [], tracks: [], lanes: [] };
+  // What's playing, and what goes: the sound with everything it goes through, or only the compressor.
+  const ways: readonly [string, Plan, Command, Command][] = [
+    ["a part", { ...song, tracks: [{ ...one.tracks[0]!, through: [how] }] }, play, none],
+    ["a strip", { ...song, lanes: [{ ...out, through: [how] }] }, play, none],
+    ["a strip another sound pushes", { ...song, lanes: [{ ...out, through: [pushed] }], ears }, play, none],
+    ["something you pressed", song, pressed([how], { seconds: 1 }), none],
+    ["something you pressed, and only the compressor goes", song, pressed([how], { seconds: 1 }), kits],
+  ];
+  for (const [name, plan, start, left] of ways) {
+    const engine = new Engine(rate);
+    engine.send(kits, follow(plan), start);
+    render(engine, rate / 4);
+    assert.ok(engine.meters().pressed[1]! > 1, `${name}: it's held down`);
+    engine.send({ do: "pause" }, left, follow({ ...one, ...empty, compressors: [] }));
+    assert.ok(loudest(render(engine, rate / 100).left) > 1e-3, `${name}: it's still ringing`);
+    // Nothing has come out yet on the strip the new one is on.
+    const next = { ...out, id: thingId("next"), through: plan.ears.length ? [pushed] : [how] };
+    engine.send(kits, follow({ ...plan, ...empty, lanes: [next] }));
+    engine.meters();
+    render(engine, rate / 20);
+    assert.deepEqual([...engine.meters().pressed], [0, 0], name);
+  }
+});
+
 Deno.test("what you cut leaves nothing behind in what a part goes through, or in how loud it is", () => {
   const loud = onePart([{ at: 0, pitch: 57, force: 1 }]), [track] = loud.tracks;
   for (
