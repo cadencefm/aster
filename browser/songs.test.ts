@@ -20,7 +20,7 @@ Deno.test("a new song leaves the last one in the menu, and you can go back to it
       await page.ask("document.querySelector('#songs [aria-current]').textContent.slice(0, 8)"),
       "New song",
     );
-    await press("#songs button:not([aria-current])");
+    await press("#songs button:first-child:not([aria-current])");
     await page.until("document.title.startsWith('First light')", "the small song again");
     assert.equal(await page.ask("document.querySelector('#files').matches(':popover-open')"), false);
 
@@ -81,7 +81,7 @@ Deno.test("a song there's no room for says so until it's kept or in a file", asy
     await page.until("document.title.startsWith('First light')", "the small song");
     await press("#menu");
     assert.match(await page.ask("document.querySelector('#songs').textContent"), /New songNot kept/);
-    await page.ask("[...document.querySelectorAll('#songs button')].at(-1).click()");
+    await page.ask("document.querySelector('#songs > :last-child button').click()");
     await page.until(
       `document.title.startsWith("New song") && ${shown} === "112"`,
       "the song as you left it",
@@ -96,18 +96,31 @@ Deno.test("a song there's no room for says so until it's kept or in a file", asy
 /** The names of the songs in this browser, in the order the menu has them. */
 const listed = "[...document.querySelectorAll('#songs span')].map((each) => each.textContent).join()";
 
-Deno.test("a song Aster can't open can still be saved to a file", async () => {
+Deno.test("a song Aster can't open can be saved to a file, and only then removed", async () => {
   await visit(async (page) => {
     const press = pressing(page), text = '{ "format": "aster", "version": 9000, "name": "From later" }';
     await page.key("w");
     await page.until(`${song}?.things.length > 0`, "a melody");
     await page.ask(`localStorage.setItem("aster:song:later", ${JSON.stringify(text)})`);
+    const removes = "[...document.querySelectorAll('#songs button')].filter((each) => " +
+      "each.textContent === 'Remove' && each.checkVisibility()).map((each) => each.ariaLabel)";
     await press("#menu");
     await page.until(`${listed} === "New song,From later"`, "both songs");
-    await press("#songs button:last-child");
+    assert.deepEqual(await page.ask(removes), []);
+    await press("#songs > :last-child button");
     assert.equal(await page.saved("From later.aster.json"), text);
     assert.match(await page.ask("document.querySelector('#message').textContent"), /newer Aster/);
     assert.equal(await page.ask("document.querySelector('#title').textContent"), "New song");
+
+    await press("#menu");
+    assert.deepEqual(await page.ask(removes), ["Remove From later"]);
+    await press("#songs > :last-child button:last-child");
+    assert.equal(
+      await page.ask("document.querySelector('#message').textContent"),
+      "From later is gone from here. You have it in a file.",
+    );
+    await press("#menu");
+    assert.equal(await page.ask(listed), "New song");
   });
 });
 
@@ -238,7 +251,7 @@ Deno.test("pressing another song while you're typing this one's name keeps the n
     await press("#song-name");
     for (const letter of "Dew") await page.key(letter);
     // That leaves the name, which changes the list you're pressing.
-    await press("#songs button:last-child");
+    await press("#songs > :last-child button");
     await page.until(`${title} === "First light"`, "the song you pressed");
     await press("#menu");
     assert.equal(await page.ask(listed), "Dew,First light");

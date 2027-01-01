@@ -350,11 +350,20 @@ header > * {
   overflow-y: auto;
   border-top: 1px solid #ffffff1f;
 }
-#files #songs button {
+#songs > div {
   display: flex;
+}
+#files #songs button {
+  width: auto;
+  flex: none;
+}
+#files #songs button:first-child {
+  display: flex;
+  flex: auto;
   gap: 18px;
   align-items: baseline;
   justify-content: space-between;
+  min-width: 0;
 }
 #songs span {
   overflow: hidden;

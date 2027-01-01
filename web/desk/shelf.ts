@@ -8,8 +8,8 @@ import { whyOf } from "../why.ts";
 /** Every place that starts like this holds one song, just as it would be in a file. */
 const PLACE = "aster:song", WHEN = "aster:when", HERE = "aster:here", CLOSENESS = "aster:closeness";
 
-/** A song you have, as the menu lists it. */
-export interface Listed {
+/** A song that's in this browser. */
+export interface Shelved {
   readonly place: string;
   /** Null if Aster can't tell. */
   readonly name: string | null;
@@ -17,8 +17,6 @@ export interface Listed {
   readonly wrong: string | null;
   /** When you last changed it, in milliseconds, or 0 if that isn't known. */
   readonly when: number;
-  /** Whether closing the page would lose it. */
-  readonly unkept: boolean;
 }
 
 type Store = Pick<Storage, "getItem" | "setItem" | "removeItem" | "key" | "length">;
@@ -44,7 +42,7 @@ export class Pocket implements Store {
 }
 
 /** What a song is called, and what's wrong with it if anything is. */
-function look(text: string): Pick<Listed, "name" | "wrong"> {
+function look(text: string): Pick<Shelved, "name" | "wrong"> {
   try {
     return { name: read(text).name, wrong: null };
   } catch (error) {
@@ -68,7 +66,7 @@ export class Shelf {
   /** What each song is called, for as long as it says the same, because reading a big one takes a moment. */
   readonly #looked = new Map<
     string,
-    { readonly text: string; readonly is: Pick<Listed, "name" | "wrong"> }
+    { readonly text: string; readonly is: Pick<Shelved, "name" | "wrong"> }
   >();
   /** Whether songs are still here after you close the page. */
   readonly lasts: boolean;
@@ -96,13 +94,13 @@ export class Shelf {
     return keys.filter((key) => key.startsWith(PLACE)).toSorted((a, b) => when(b) - when(a));
   }
 
-  songs(): Listed[] {
+  songs(): Shelved[] {
     const when = this.#when();
     return this.places().map((place) => {
       const text = this.read(place)!;
       let known = this.#looked.get(place);
       if (known?.text !== text) this.#looked.set(place, known = { text, is: look(text) });
-      return { place, ...known.is, when: when(place), unkept: false };
+      return { place, ...known.is, when: when(place) };
     });
   }
 

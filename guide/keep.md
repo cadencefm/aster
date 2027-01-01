@@ -12,6 +12,9 @@ file** brings it back, on this computer or another one.
 **If there's no room left**, or your browser is set to keep nothing, Aster says so at the top and asks before
 the page closes. Save that song to a file, or remove one you're done with to make room.
 
+**If Aster can't read a song**, perhaps because a newer Aster made it, it stays in the menu. Press it to save
+it to a file. After that there's a **Remove** beside it.
+
 ## Share it as sound
 
 Open the same menu and choose **Save as audio** to get a WAV file that plays anywhere. It's the whole song

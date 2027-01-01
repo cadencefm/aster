@@ -1,6 +1,6 @@
 // The song on the desk. Whatever tries a change holds a draft of it, and keeps at most one step of
 // history. What you keep is saved in this browser straight away.
-import type { Listed, Shelf } from "./shelf.ts";
+import type { Shelf, Shelved } from "./shelf.ts";
 import { emptySong, isNamed } from "../song/edit.ts";
 import { read, write } from "../song/file.ts";
 import type { Song } from "../song/model.ts";
@@ -13,6 +13,14 @@ const DEEPEST = 200;
 interface Step {
   readonly place: string;
   readonly song: Song;
+}
+
+/** A song you have, as the menu lists it. */
+export interface Listed extends Shelved {
+  /** Whether closing the page would lose it. */
+  readonly unkept: boolean;
+  /** Whether it can be cleared away: it can't be opened here, and you have it in a file just as it is. */
+  readonly leaves: boolean;
 }
 
 /** A song that's only in this page, just as it would be kept. */
@@ -110,9 +118,14 @@ export class Book {
   /** Every song you have, with the one you changed last first. Some may only be in this page. */
   get songs(): readonly Listed[] {
     const loose = Array.from(this.#loose, ([place, { song, text, when }]) => {
-      return { place, name: song.name, wrong: null, when, unkept: !this.#filed.has(text) };
+      return { place, name: song.name, wrong: null, when, unkept: !this.#filed.has(text), leaves: false };
     });
-    return [...this.#shelf.songs().filter(({ place }) => !this.#loose.has(place)), ...loose]
+    const shelved = this.#shelf.songs().filter(({ place }) => !this.#loose.has(place)).map((each) => ({
+      ...each,
+      unkept: false,
+      leaves: each.wrong !== null && this.#filed.has(this.#shelf.read(each.place)!),
+    }));
+    return [...shelved, ...loose]
       .toSorted((a, b) => b.when - a.when);
   }
   /** Whether what you make is still here after you close the page, when there's room for it. */
@@ -185,9 +198,9 @@ export class Book {
     return this.#loose.get(place)?.text ?? this.#shelf.read(place);
   }
 
-  /** You have this song in a file now. */
-  filed(song: Song): void {
-    this.#filed.add(write(song));
+  /** You have a song in a file now, and this is all that's in it. */
+  filed(text: string): void {
+    this.#filed.add(text);
   }
 
   /** Take this song out of the browser. That leaves an empty sky, and undo brings the song back. */
@@ -197,6 +210,13 @@ export class Book {
     this.#remember();
     this.#settle(emptySong());
     this.#tell(true);
+  }
+
+  /** Clear away a song that can't be opened here. Undo can't bring it back, so it only goes if it's in a file. */
+  clear(place: string): void {
+    if (!this.songs.some((each) => each.place === place && each.leaves)) return;
+    this.#put(place, null, this.#shelf.now());
+    this.#gather();
   }
 
   /** Start a song in a place of its own. One that's here already, just as it is, isn't kept twice. */

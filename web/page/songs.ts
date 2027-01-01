@@ -6,7 +6,6 @@ import { button, by } from "./elements.ts";
 import { emptySong, NEW } from "../song/edit.ts";
 import { firstLight } from "../song/example.ts";
 import { read, write } from "../song/file.ts";
-import type { Song } from "../song/model.ts";
 import { unused } from "../song/things.ts";
 import { whyOf } from "../why.ts";
 
@@ -14,12 +13,31 @@ import { whyOf } from "../why.ts";
 const save = (name: string, text: string) =>
   download(name, "aster.json", new Blob([text], { type: "application/json" }));
 
+/** A line of the list: what opens a song, and what clears away one that can't be opened. */
+class Line {
+  readonly all = document.createElement("div");
+  readonly open = document.createElement("button");
+  readonly name = document.createElement("span");
+  /** What there is to know about it. */
+  readonly about = document.createElement("small");
+  readonly clear = document.createElement("button");
+
+  constructor() {
+    this.open.type = this.clear.type = "button";
+    this.open.append(this.name, this.about);
+    this.clear.textContent = "Remove";
+    this.all.append(this.open, this.clear);
+  }
+}
+
 /** Have the browser ask before the page closes. */
 const ask = (event: Event) => event.preventDefault();
 
 export class Songs {
   readonly #book: Book;
   readonly #say: (message: string) => void;
+  /** The line for the song in each place. */
+  readonly #lines = new Map<string, Line>();
 
   constructor(book: Book, say: (message: string) => void) {
     this.#book = book;
@@ -32,11 +50,11 @@ export class Songs {
     // What you're only trying isn't yours yet, so that's over before anything is saved.
     button("save").onclick = () => {
       book.finish();
-      this.#save(book.song);
+      this.#save(book.song.name, write(book.song));
     };
     by("unkept").querySelector("button")!.onclick = () => {
       book.finish();
-      if (book.unkept) this.#save(book.unkept);
+      if (book.unkept) this.#save(book.unkept.name, write(book.unkept));
     };
     button("discard").onclick = () => {
       const { name } = book.song;
@@ -61,6 +79,7 @@ export class Songs {
     by("files").addEventListener("beforetoggle", (event) => {
       if (event.newState !== "open") return;
       by("songs").replaceChildren();
+      this.#lines.clear();
       this.#list();
     });
   }
@@ -80,9 +99,9 @@ export class Songs {
   }
 
   /** Nothing tells us if you then change your mind about where to save it, so this counts as done. */
-  #save(song: Song): void {
-    save(song.name, write(song));
-    this.#book.filed(song);
+  #save(name: string, text: string): void {
+    save(name, text);
+    this.#book.filed(text);
     this.refresh();
   }
 
@@ -90,7 +109,7 @@ export class Songs {
   #opened(text: string): void {
     const song = read(text);
     this.#book.begin(song);
-    this.#book.filed(song);
+    this.#book.filed(write(song));
     this.refresh();
   }
 
@@ -112,41 +131,42 @@ export class Songs {
     // If a newer Aster has taken over its place, what you see isn't in the list until you change it.
     button("discard").hidden = !things.length && !songs.some(({ place }) => place === here);
     list.hidden = !songs.length;
-    const listed = new Map(
-      Array.from(list.querySelectorAll("button"), (each) => [each.dataset["place"], each]),
-    );
-    for (const { place, name, when, wrong, unkept } of songs.toReversed()) {
-      let each = listed.get(place);
-      if (!each) {
-        each = document.createElement("button");
-        each.type = "button";
-        each.dataset["place"] = place;
-        each.append(document.createElement("span"), document.createElement("small"));
-        list.prepend(each);
+    const gone = new Set(this.#lines.keys());
+    for (const { place, name, when, wrong, unkept, leaves } of songs.toReversed()) {
+      gone.delete(place);
+      let line = this.#lines.get(place);
+      if (!line) {
+        this.#lines.set(place, line = new Line());
+        list.prepend(line.all);
       }
-      listed.delete(place);
       const changed = new Date(when);
       const time = changed.toDateString() === today
         ? changed.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
         : changed.toLocaleDateString([], { day: "numeric", month: "short" });
-      each.querySelector("span")!.textContent = name ?? "A song Aster can't read";
-      each.querySelector("small")!.textContent = wrong
-        ? "Save to a file"
-        : unkept
-        ? "Not kept"
-        : when
-        ? time
-        : "";
-      each.ariaCurrent = place === here ? "true" : null;
-      each.onclick = () => {
+      const called = name ?? "A song Aster can't read";
+      line.name.textContent = called;
+      line.about.textContent = wrong ? "Save to a file" : unkept ? "Not kept" : when ? time : "";
+      line.open.ariaCurrent = place === here ? "true" : null;
+      line.open.onclick = () => {
         by("files").hidePopover();
         const text = wrong && this.#book.text(place);
         if (!text) return void this.#try(() => this.#book.open(place));
         // You can't open it here, and it's still yours.
-        save(name ?? "Song", text);
+        this.#save(name ?? "Song", text);
         this.#say(`${wrong} It's saved to a file.`);
       };
+      line.clear.hidden = !leaves;
+      line.clear.ariaLabel = `Remove ${called}`;
+      line.clear.onclick = () => {
+        by("files").hidePopover();
+        this.#book.clear(place);
+        this.refresh();
+        this.#say(`${called} is gone from here. You have it in a file.`);
+      };
     }
-    for (const gone of listed.values()) gone.remove();
+    for (const place of gone) {
+      this.#lines.get(place)!.all.remove();
+      this.#lines.delete(place);
+    }
   }
 }

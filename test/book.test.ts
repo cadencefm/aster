@@ -189,6 +189,51 @@ Deno.test("a song that can't be read stays where it is until it can be", () => {
   assert.deepEqual(names(book.song), ["From later"]);
 });
 
+Deno.test("a song that can't be read can only go once it's in a file, just as it is", () => {
+  const browser = new Browser(), { book, shelf } = browser.tab();
+  add(book, "Mine");
+  const later = '{ "format": "aster", "version": 9000, "name": "From later" }', place = "aster:song:later";
+  const leaves = () => book.songs.map(({ name, leaves }) => [name, leaves]);
+  browser.drawer.setItem(place, later);
+  assert.deepEqual(leaves(), [["New song", false], ["From later", false]]);
+  book.clear(place);
+  assert.equal(shelf.read(place), later);
+
+  book.filed(later);
+  assert.deepEqual(leaves(), [["New song", false], ["From later", true]]);
+  // A newer Aster in another tab goes on with it, and the file doesn't have that.
+  const changed = later.replace("later", "later still");
+  browser.drawer.setItem(place, changed);
+  assert.deepEqual(leaves(), [["New song", false], ["From later still", false]]);
+  book.clear(place);
+  assert.equal(shelf.read(place), changed);
+
+  book.filed(changed);
+  book.clear(place);
+  assert.equal(shelf.read(place), null);
+  assert.deepEqual(leaves(), [["New song", false]]);
+  assert.deepEqual(names(book.song), ["Mine"]);
+
+  // One you can open goes another way, which undo brings back.
+  const { place: mine } = book;
+  book.filed(write(book.song));
+  book.clear(mine);
+  assert.deepEqual(names(browser.tab().book.song), ["Mine"]);
+});
+
+Deno.test("taking away what a newer Aster left in your song's place leaves you with yours", () => {
+  const browser = new Browser(), { book } = browser.tab();
+  add(book, "Mine");
+  const { place } = book, later = '{ "format": "aster", "version": 9000, "name": "From later" }';
+  browser.drawer.setItem(place, later);
+  book.filed(later);
+  book.clear(place);
+  assert.equal(browser.drawer.getItem(place), null);
+  assert.deepEqual(names(book.song), ["Mine"]);
+  add(book, "More");
+  assert.deepEqual(names(browser.tab().book.song), ["Mine", "More"]);
+});
+
 Deno.test("a change that would leave a song that can't be opened isn't kept", () => {
   const browser = new Browser(), { book, said } = browser.tab();
   add(book, "First");
@@ -267,7 +312,7 @@ Deno.test("a song there was no room for is kept as soon as there is, whichever y
   book.begin(emptySong());
   assert.equal(book.unkept, first);
   // Saving it makes it safe, until you change it again.
-  book.filed(first);
+  book.filed(write(first));
   assert.equal(book.unkept, undefined);
   book.undo();
   assert.deepEqual(book.song, first);
@@ -378,7 +423,7 @@ Deno.test("a song there's no room for is in the menu as you left it, to go back 
   book.remove();
   assert.deepEqual(book.songs.map(({ name }) => name), ["Another"]);
   assert.deepEqual(names(book.unkept!), ["Third"]);
-  book.filed(book.unkept!);
+  book.filed(write(book.unkept!));
   assert.deepEqual(book.songs.map(({ unkept }) => unkept), [false]);
   book.undo();
   assert.deepEqual(names(book.song), ["First", "Second"]);
@@ -444,7 +489,7 @@ Deno.test("a song in a file is safe for as long as it's just as it is there", ()
     book.restore();
     drawer.full = lasts;
     add(book, "First");
-    book.filed(book.song);
+    book.filed(write(book.song));
     add(book, "Second");
     assert.equal(book.unkept, book.song);
     book.undo();
@@ -516,7 +561,7 @@ Deno.test("when songs only last as long as the page, each says so until it's in 
   assert.equal(book.unkept, undefined);
   add(book, "First");
   assert.equal(book.unkept, book.song);
-  book.filed(book.song);
+  book.filed(write(book.song));
   assert.equal(book.unkept, undefined);
   add(book, "Second");
   assert.equal(book.unkept, book.song);
@@ -794,7 +839,7 @@ Deno.test("whenever there's room and whenever there isn't, no melody goes withou
     for (const book of tabs) {
       for (let { unkept } = book; unkept; { unkept } = book) {
         names(unkept).forEach((each) => safe.add(each));
-        book.filed(unkept);
+        book.filed(write(unkept));
       }
     }
     assert.deepEqual(made.filter((each) => !safe.has(each)), [], `lost from seed ${seed}`);
