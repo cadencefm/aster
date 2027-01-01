@@ -12,7 +12,6 @@ import {
   emptySong,
   follow,
   removePart,
-  rename,
   setHit,
   setHow,
   visit,
@@ -21,6 +20,7 @@ import { type Chord, get, type Id, type Note, playedBy, type Song } from "./mode
 import { addNote } from "./edit.ts";
 import { changeEffect } from "./effects.ts";
 import { changeStrip, returns, sendTo, stripFor } from "./mixing.ts";
+import { rename } from "./things.ts";
 
 type Line = readonly (readonly [at: number, degree: number, length: number, force?: number])[];
 

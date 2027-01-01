@@ -16,7 +16,7 @@ import { blank, colour, kindName, type Look, nowhere, type Offer } from "./sky/l
 import { between, type Point } from "./sky/ring.ts";
 import { sample, sounding, voiceOf } from "./sky/workshop.ts";
 import { goingThrough } from "./song/effects.ts";
-import { alter, heardAs, type Made } from "./song/edit.ts";
+import { alter, heardAs } from "./song/edit.ts";
 import {
   CORE,
   find,
@@ -47,6 +47,7 @@ import { Player } from "./sound/player.ts";
 import { Fields } from "./fields.ts";
 import { Songs } from "./songs.ts";
 import { button, by } from "./page.ts";
+import type { Made } from "./song/things.ts";
 import { type Spot, spotAt, spots, spotsOf } from "./song/visits.ts";
 
 /** How many frames in a row can fail before you're told. */

@@ -110,7 +110,7 @@ export function band(count: number, index: number): { inner: number; outer: numb
   return { inner: outer - height * 0.86, outer };
 }
 
-export function bandAt(count: number, out: number): number | undefined {
+function bandAt(count: number, out: number): number | undefined {
   for (let i = 0; i < count; i++) {
     const { inner, outer } = band(count, i);
     if (out >= inner - 0.01 && out <= outer + 0.02) return i;
@@ -158,7 +158,7 @@ export function secondsFor(turn: number, kind: keyof typeof shares): number {
   return low * (high / low) ** between((turn / most - 0.06) / 0.94);
 }
 
-export interface Life {
+interface Life {
   readonly rise: number;
   readonly fall: number;
   readonly hold: number;

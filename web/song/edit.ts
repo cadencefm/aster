@@ -36,8 +36,6 @@ import { stretched } from "./shape.ts";
 import { add, copyIn, fresh, type Made, prune, put, unnumbered } from "./things.ts";
 import { spotsOf } from "./visits.ts";
 
-export { type Made, rename, title } from "./things.ts";
-
 /** What a song is called until someone names it. */
 export const NEW = "New song";
 
@@ -455,7 +453,7 @@ export interface Moved {
   readonly notes: readonly number[];
 }
 
-export interface Shift {
+interface Shift {
   readonly steps?: number;
   /** Degrees for notes, drums for hits. */
   readonly up?: number;

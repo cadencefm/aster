@@ -12,7 +12,7 @@ import { Output } from "./output.ts";
  * What became of pressing play. It's `starting` until there's something to hear. It's `stilled` when the browser
  * has stopped it, for a call or because the computer slept, or won't start it. The place waits until it goes on.
  */
-export type State = "stopped" | Output["state"];
+type State = "stopped" | Output["state"];
 
 export class Player {
   /** Peaks since the page last looked. `over` stays lit until you press it. */

@@ -1,10 +1,10 @@
 // What the compass, the hands and the page can ask of the desk they share.
 import type { Book } from "./book.ts";
 import type { Player } from "./sound/player.ts";
-import type { Made } from "./song/edit.ts";
 import type { Id, Song } from "./song/model.ts";
 import type { Layout } from "./sky/layout.ts";
 import type { Look } from "./sky/look.ts";
+import type { Made } from "./song/things.ts";
 
 /** A ring you could have. Its picture and its preview are both the song you'd get by keeping it. */
 export interface Choice {

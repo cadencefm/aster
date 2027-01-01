@@ -271,7 +271,7 @@ function wave(scene: Scene, thing: Wave) {
 }
 
 /** How fast a wave goes, against the note that plays it. */
-export function times(ratio: number): string {
+function times(ratio: number): string {
   if (ratio === 1) return "at the note";
   const shown = Number(ratio.toFixed(2));
   return ratio < 1 ? `${shown} of the note` : `${shown} times the note`;

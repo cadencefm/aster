@@ -13,7 +13,7 @@ const DROP = Math.log(1000);
 const SILENT = 1e-4;
 
 /** How far each thing a shape moves is from where it rests, by its id in the song. */
-export type Lifts = ReadonlyMap<string, number>;
+type Lifts = ReadonlyMap<string, number>;
 const still: Lifts = new Map();
 
 const strips = Array.from({ length: STAGES }, () => new Float32Array(BLOCK));
@@ -21,7 +21,7 @@ const strips = Array.from({ length: STAGES }, () => new Float32Array(BLOCK));
 const RISING = 0, FALLING = 1, ENDING = 2;
 
 /** How hard a note is played, as a gain. */
-export function touchGain(force: number): number {
+function touchGain(force: number): number {
   return force ** 1.4;
 }
 

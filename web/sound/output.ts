@@ -6,7 +6,7 @@ import type { Command, Message, Report } from "./messages.ts";
 const MOMENT = 1000;
 
 /** What it tells whoever is using it. */
-export interface Listener {
+interface Listener {
   /** A new engine has come, and knows nothing. This is what to tell it. */
   readonly arrived: () => readonly Command[];
   readonly reported: (report: Report) => void;

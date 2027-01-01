@@ -24,7 +24,7 @@ export const sideFor = (turn: number) => between(turn * 4, -1, 1);
 /** Where each send hangs, from left to right along the bottom. */
 export const sendTurn = (at: number, of: number) => 0.5 - (at - (of - 1) / 2) * Math.min(0.13, 0.42 / of);
 
-export function decibels(level: number): string {
+function decibels(level: number): string {
   const value = 20 * Math.log10(Math.max(1e-9, level));
   return value <= QUIETEST
     ? "off"

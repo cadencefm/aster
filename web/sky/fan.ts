@@ -18,7 +18,7 @@ const LEAST = 45;
 const NEAREST = 1.4, CLOSE = 14, SEEN = 6;
 
 /** A place for a choice. One that's out of sight round a wheel has no light. */
-export interface Seat extends Ring {
+interface Seat extends Ring {
   readonly light: number;
 }
 

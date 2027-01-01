@@ -30,7 +30,7 @@ export interface Around {
 }
 
 /** An effect at work. It changes what it's given in place. */
-export interface Running {
+interface Running {
   run(sides: Sides, count: number, glide: number, around: Around): void;
   /** Nothing is going through. For effects that go by something else, that could still be playing. */
   wait?(count: number, around: Around): void;

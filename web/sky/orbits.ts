@@ -61,7 +61,7 @@ export const besides: Readonly<Record<Kind, number>> = {
 const TUCKED = 0.2, CLOSE = 1.32;
 
 /** Where a ring sits. Something kept by another ring has its place beside that one. */
-export interface Place extends Ring {
+interface Place extends Ring {
   readonly within?: Id;
 }
 
@@ -282,7 +282,7 @@ function comesAfter(song: Song, thing: Thing): boolean {
 }
 
 /** A stretch of a shell that something takes up, either side of its middle. */
-export interface Arc {
+interface Arc {
   readonly at: number;
   readonly wide: number;
 }

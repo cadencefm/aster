@@ -61,7 +61,7 @@ export function said(text: string): [number: string, unit: string] {
 }
 
 /** What turning a dial does. */
-export interface Turning {
+interface Turning {
   /** Whether a hand is free to turn one. */
   free(): boolean;
   /** Every dial there is for the ring you're at, as the song is now. */

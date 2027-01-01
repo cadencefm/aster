@@ -3,7 +3,7 @@
 // and a low one keeps its brightness.
 import type { WaveShape } from "../song/model.ts";
 
-export const TABLE = 2048;
+const TABLE = 2048;
 const PER_OCTAVE = 3;
 const LOWEST = 16;
 

@@ -18,7 +18,6 @@ import {
   playFrom,
   remove,
   removePart,
-  rename,
   resize,
   setHit,
   setHow,
@@ -38,6 +37,8 @@ import {
   type Shape,
   type Song,
   soundOf,
+  speedOf,
+  STEPS_PER_BEAT,
   type Thing,
 } from "../web/song/model.ts";
 import { stripOf } from "../web/song/mixing.ts";
@@ -48,7 +49,7 @@ import { heads, type Playing, visitAt } from "../web/song/playing.ts";
 import { heardIn } from "../web/song/ways.ts";
 import { addShape } from "../web/song/shaping.ts";
 import { addEffect } from "../web/song/effects.ts";
-import { put } from "../web/song/things.ts";
+import { put, rename } from "../web/song/things.ts";
 
 /** A four-note tune over two chords, in a section heard twice. */
 function small(): { song: Song; tune: string; chords: string; section: string } {
@@ -260,6 +261,10 @@ Deno.test("a damaged file says what's wrong with it", () => {
   );
   assert.throws(damage((song) => song.things[1].id = song.things[0].id), /two things share an id/);
   assert.throws(damage((song) => song.visits[0].changes.gone = { silent: true }), /doesn't have/);
+});
+
+Deno.test("at 120 beats a minute, a second is two beats long", () => {
+  assert.equal(speedOf({ tempo: 120 }), 2 * STEPS_PER_BEAT);
 });
 
 Deno.test("until there's something in a section, you hear everything and the song isn't at any of them", () => {

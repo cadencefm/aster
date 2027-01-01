@@ -61,7 +61,7 @@ function attacksOf(song: Song, material: Material): readonly { at: number; force
 const still = (material: Material) => material.kind === "follow" ? 2 : material.kind === "shape" ? 0 : 1;
 
 /** How far through what's playing the music is, how long all of it is, and whether it starts over at the end. */
-export interface Round {
+interface Round {
   readonly position: number;
   readonly steps: number;
   readonly loop: boolean;

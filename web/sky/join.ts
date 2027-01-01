@@ -28,7 +28,7 @@ const VERBS = {
   strip: "fades",
 } as const;
 
-export interface Join {
+interface Join {
   /** Shown over the target before you let go. */
   readonly verb: string;
   readonly run: (song: Song) => { song: Song; to: Id };

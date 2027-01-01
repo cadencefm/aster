@@ -3,11 +3,11 @@ import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 import { Book } from "../web/book.ts";
 import { Pocket, Shelf } from "../web/shelf.ts";
-import { addPhrase, emptySong, NEW, rename, title } from "../web/song/edit.ts";
+import { addPhrase, emptySong, NEW } from "../web/song/edit.ts";
 import { firstLight } from "../web/song/example.ts";
 import { read, write } from "../web/song/file.ts";
 import { limits, once, type Song } from "../web/song/model.ts";
-import { unused } from "../web/song/things.ts";
+import { rename, title, unused } from "../web/song/things.ts";
 
 /** Somewhere to keep things, as a browser has. It can be full. */
 class Drawer extends Pocket {
