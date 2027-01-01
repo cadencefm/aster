@@ -273,10 +273,10 @@ Deno.test("a small file that asks for more notes than can be played isn't opened
   const long = swap({ ...into, bars: limits.bars[1], parts });
   const too = /more notes than Aster can play/;
 
-  // A song that goes on and on, and one section that does.
+  // A song that goes on and on, and one section that does before the song has it.
   const visits = many(limits.visits, (i) => ({ ...song.visits[0]!, id: `visit${i}` }));
   assert.throws(opens({ things: song.things.map(long), visits }), too);
-  assert.throws(opens({ things: things.map(long) }), too);
+  assert.throws(opens({ things: things.map(long), visits: [] }), too);
   // With no sections yet, everything in the sky goes round together.
   const sky = things.filter(({ kind }) => kind !== "section");
   const tunes = many(20, (i) => ({ ...busy, id: `tune${i}` }));

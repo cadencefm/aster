@@ -325,14 +325,16 @@ Deno.test("a bad number costs one part a moment, and nothing else notices", () =
     assert.ok(during[0] === 0 && near(during[1]!, before[1]!), `${before} became ${during}`);
     assert.ok(near(after[0]!, before[0]!) && near(after[1]!, before[1]!), `${before} became ${after}`);
   }
-  // A note of its own that goes wrong is over, and the next one is fine.
-  const engine = new Engine(rate), broken = { ...held.s![0]!, stages: held.s![0]!.stages.slice() };
+  // One drum that goes wrong leaves the rest of its kit alone.
+  const [good] = held.s!, broken = { ...good!, stages: good!.stages.slice() };
   broken.stages[1] = { ...broken.stages[1]!, ratio: NaN } as Stage;
-  const touch = { sound: "s", piece: 0, pitches: [60], force: 0.7, seconds: 0.1, out: "one", through: [] };
-  engine.send({ kits: { s: [broken] }, plan: pair([], true), touch });
-  assert.deepEqual(levels(engine), [0, 0]);
-  engine.send({ kits: held, touch });
-  assert.ok(levels(engine)[0]! > 0.05);
+  const both = pair([], true), cues = [...both.cues, { ...both.cues[0]!, piece: 1 }];
+  const [alone, together] = [both, { ...both, cues }].map((plan) => {
+    const engine = new Engine(rate);
+    engine.send({ kits: { s: [good!, broken] }, plan, play: 0 });
+    return levels(engine);
+  });
+  assert.deepEqual(together, alone);
 });
 
 Deno.test("putting a drive on, moving it and taking it off while you listen never clicks", () => {
