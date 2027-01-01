@@ -21,8 +21,44 @@ const keys: Readonly<Record<string, Does>> = {
   KeyR: "name",
 };
 
-/** The letter on the key for a way. */
-export const letterFor = (way: Way): string => letters[way];
+/** Whether you have a keyboard. Beside a screen you touch, there's no telling until you press a key. */
+export class Keyboard {
+  readonly #touch = matchMedia("(hover: none)");
+  readonly #changed: () => void;
+  #used = false;
+
+  constructor(changed: () => void) {
+    this.#changed = changed;
+    this.#touch.addEventListener("change", () => this.#tell());
+    this.#show();
+  }
+
+  get here(): boolean {
+    return this.#used || !this.#touch.matches;
+  }
+
+  /** The letter on the key for a way, if there is a key. */
+  letter(way: Way): string | null {
+    return this.here ? letters[way] : null;
+  }
+
+  /** You pressed a key that wasn't for typing with, and only a real keyboard has those. */
+  use(): void {
+    if (this.here) return;
+    this.#used = true;
+    this.#tell();
+  }
+
+  #tell(): void {
+    this.#show();
+    this.#changed();
+  }
+
+  /** The letters beside what you can do are only worth their room if you can press them. */
+  #show(): void {
+    document.body.classList.toggle("keys", this.here);
+  }
+}
 
 /** What a key does with ⌘ or Ctrl. It goes by the letter, which isn't in the same place on every keyboard. */
 function shortcut({ key, code, ctrlKey, metaKey, shiftKey, altKey }: KeyboardEvent): Does | null {
@@ -55,10 +91,11 @@ interface Asks {
   readonly fields: Fields;
   readonly hands: Hands;
   readonly dials: Dials;
+  readonly keyboard: Keyboard;
 }
 
 /** Listen to the keyboard for as long as the page is open. */
-export function listen({ does, desk, fields, hands, dials }: Asks): void {
+export function listen({ does, desk, fields, hands, dials, keyboard }: Asks): void {
   const { choosing } = desk;
   /** The list you're in, if you pressed it. */
   let pressed: HTMLSelectElement | null = null;
@@ -91,7 +128,7 @@ export function listen({ does, desk, fields, hands, dials }: Asks): void {
       }
       if (takes(target, event, target === pressed)) return;
       target.blur();
-    }
+    } else keyboard.use();
     if (event.metaKey || event.ctrlKey) {
       const wants = shortcut(event);
       if (!wants) return;

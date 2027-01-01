@@ -9,27 +9,32 @@ import { taking } from "../sky/taking.ts";
 import { find } from "../song/model.ts";
 import { button, by, label } from "./elements.ts";
 import type { Fields } from "./fields.ts";
-import { letterFor } from "./keys.ts";
+import type { Keyboard } from "./keys.ts";
 
 export class Panel {
   readonly #desk: Desk;
   readonly #fields: Fields;
   readonly #dials: Dials;
+  readonly #keyboard: Keyboard;
   /** The chips there are, and which of them are lit. */
   #chips = "";
 
-  constructor(desk: Desk, fields: Fields, dials: Dials) {
+  constructor(desk: Desk, fields: Fields, dials: Dials, keyboard: Keyboard) {
     this.#desk = desk;
     this.#fields = fields;
     this.#dials = dials;
+    this.#keyboard = keyboard;
   }
 
   /** Show what's true of where you are. */
   show(): void {
     const { look, layout, book: { song } } = this.#desk, { near, offer } = look;
     by("welcome").hidden = song.things.length > 0;
-    by("hint").textContent = hint(song, look, layout.moved);
-    by("holding").hidden = near === null;
+    by("hint").textContent = hint(song, look, layout.moved, this.#keyboard.here);
+    button("fit").hidden = !layout.moved;
+    // From the sky, all there is to do is go back to seeing all of it.
+    by("holding").hidden = near === null && !layout.moved;
+    for (const each of ["who", "alone", "take", "back"]) by(each).hidden = near === null;
     this.#fields.show(song, near);
     this.#dials.show((of) => {
       const thing = find(song, of ?? near);
@@ -38,8 +43,7 @@ export class Panel {
     this.#row(chips(this.#desk));
     if (near === null) return;
     by("kind").textContent = kind(song, near);
-    by("reach").textContent = offer ? asked(offer, letterFor(offer.way), layout.turns) : reach(song, look);
-    button("fit").hidden = !layout.moved;
+    by("reach").textContent = offer ? asked(offer, this.#keyboard.letter(offer.way), layout.turns) : reach(song, look);
     const alone = button("alone"), take = button("take"), what = taking(this.#desk);
     label(alone, this.#desk.listening.alone()!.label);
     take.hidden = what === null || !("act" in what);

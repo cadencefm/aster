@@ -65,6 +65,9 @@ kbd {
   color: var(--warm);
   background: #ffffff14;
 }
+body:not(.keys) kbd {
+  display: none;
+}
 [hidden] {
   display: none !important;
 }
@@ -366,7 +369,7 @@ footer > * {
   border: 1px solid var(--line);
   backdrop-filter: blur(8px);
 }
-.who {
+#who {
   display: grid;
   grid-template-columns: auto 1fr;
   column-gap: 9px;
@@ -384,22 +387,16 @@ footer > * {
   min-width: 0;
   cursor: text;
 }
-.named svg {
+/* Without a key for it, a pencil says you can change a name. */
+.keys .named svg {
   display: none;
+}
+.named svg {
   flex: none;
   align-self: center;
   width: 15px;
   height: 15px;
   color: var(--soft);
-}
-/* R is no use to a finger, but a pencil is. */
-@media (hover: none) {
-  .named kbd {
-    display: none;
-  }
-  .named svg {
-    display: block;
-  }
 }
 /* The line under a name says you can change it. */
 #name,

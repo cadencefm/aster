@@ -102,6 +102,17 @@ export class Pen {
     return `${shown.trimEnd()}…`;
   }
 
+  /** Some words on one line, or on two if they're too wide for it in the size the pen is set to. */
+  #lines(text: string, most: number): string[] {
+    if (this.c.measureText(text).width <= most) return [text];
+    const words = text.split(" ");
+    const wide = (from: number, to?: number) => this.c.measureText(words.slice(from, to).join(" ")).width;
+    // Break it where the wider of the two is narrowest.
+    const ends = words.slice(1).map((_, i) => i + 1);
+    const end = ends.reduce((a, b) => Math.max(wide(0, b), wide(b)) < Math.max(wide(0, a), wide(a)) ? b : a, 1);
+    return [words.slice(0, end), words.slice(end)].filter((each) => each.length).map((each) => each.join(" "));
+  }
+
   /** What each circle in a ring is for, just before the top, once they're far enough apart to read. */
   rows(ring: Ring, names: readonly string[], fill: string) {
     const gap = names.length > 1 ? ring.r * (outOfPiece(names.length, 1) - outOfPiece(names.length, 0)) : 12;
@@ -197,15 +208,11 @@ export class Pen {
     this.c.font = `500 ${size}px ${DISPLAY}`;
     const fit = Math.max(13, size * Math.min(1, most / this.c.measureText(name).width));
     this.text(name, { x: ring.x, y: ring.y - size * 0.36 }, sheer(INK, alpha), fit, 500, DISPLAY, most);
-    this.text(
-      detail,
-      { x: ring.x, y: ring.y + size * 0.78 },
-      sheer(hex, 0.92 * alpha),
-      11.5,
-      500,
-      PLAIN,
-      most,
-    );
+    this.c.font = `500 11.5px ${PLAIN}`;
+    this.#lines(detail, most).forEach((line, i) => {
+      const at = { x: ring.x, y: ring.y + size * 0.78 + i * 13 };
+      this.text(line, at, sheer(hex, 0.92 * alpha), 11.5, 500, PLAIN, most);
+    });
   }
 
   hand(ring: Ring, turn: number, open: number) {

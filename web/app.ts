@@ -3,7 +3,7 @@ import { Desk } from "./desk/desk.ts";
 import { Shelf } from "./desk/shelf.ts";
 import { Bar } from "./page/bar.ts";
 import { Frames } from "./page/frames.ts";
-import { type Does, listen } from "./page/keys.ts";
+import { type Does, Keyboard, listen } from "./page/keys.ts";
 import { Panel } from "./page/panel.ts";
 import { Points } from "./page/points.ts";
 import { controls } from "./sky/controls.ts";
@@ -48,7 +48,8 @@ class App {
   readonly #songs = new Songs(this.#desk.book, (message) => this.#say(message));
   readonly #bar = new Bar(this.#desk, this.#player, this.#loudness);
   readonly #points = new Points(this.#desk, this.#hands);
-  readonly #panel = new Panel(this.#desk, this.#fields, this.#dials);
+  readonly #keyboard = new Keyboard(() => this.#refresh());
+  readonly #panel = new Panel(this.#desk, this.#fields, this.#dials, this.#keyboard);
   readonly #painter = new Painter(this.#sky);
   readonly #frames = new Frames(
     (seconds, stale) => this.#frame(seconds, stale),
@@ -78,6 +79,7 @@ class App {
       fields: this.#fields,
       hands: this.#hands,
       dials: this.#dials,
+      keyboard: this.#keyboard,
     });
     addEventListener("resize", () => this.#resize());
     // If the browser stopped the music, it goes on when you come back or touch anything. A button does what it

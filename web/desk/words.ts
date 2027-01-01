@@ -31,11 +31,12 @@ const endings: Partial<Record<Intl.LDMLPluralRule, string>> = { one: "st", two: 
 /** 1st, 2nd, 3rd, 4th and so on. */
 export const nth = (count: number): string => `${count}${endings[places.select(count)] ?? "th"}`;
 
-/** What you can do from the sky, when you aren't at a ring. */
-export function hint(song: Song, { near }: Look, moved: boolean): string {
+/** What you can do from the sky, when you aren't at a ring. Without a keyboard, there's only what fingers can do. */
+export function hint(song: Song, { near }: Look, moved: boolean, keyboard: boolean): string {
   if (near || !song.things.length) return "";
+  if (moved && !keyboard) return "Drag to look around, and pinch to come closer.";
   return moved
-    ? "Scroll to look around, pinch to come closer, Shift and scroll to spread things out. E puts it all back."
+    ? "Scroll to look around, pinch to come closer, Shift and scroll to spread things out."
     : "Press a ring to go to it, or pinch towards it. Drag one onto another to join them. Press the sky to add something.";
 }
 
@@ -45,11 +46,11 @@ export function kind(song: Song, near: Where): string {
   return (thing ?? song).name.startsWith(name) ? "" : name;
 }
 
-/** What you're choosing, or how to keep the one you're trying. */
-export function asked({ asks, choices, aim }: Offer, key: string, turns: boolean): string {
+/** What you're choosing, or how to keep the one you're trying. There's a key for it if you have a keyboard. */
+export function asked({ asks, choices, aim }: Offer, key: string | null, turns: boolean): string {
   const trying = choices[aim ?? -1];
-  if (trying) return `${trying.label}. Press it or ${key} to keep it.`;
-  return turns ? `${asks} Scroll or drag through all ${choices.length}.` : asks;
+  if (trying) return `${trying.label}. Press it ${key === null ? "" : `or ${key} `}to keep it.`;
+  return turns ? `${asks} ${key === null ? "Drag" : "Scroll or drag"} through all ${choices.length}.` : asks;
 }
 
 /** Say how far a change made here would be heard. */
