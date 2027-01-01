@@ -1,0 +1,45 @@
+// Plays a song once into an audio file, as fast as the computer can. It's the engine you listen to, given the
+// same things in the same order, so what's in the file is what you heard.
+import type { Kits } from "../song/patch.ts";
+import type { Plan } from "../song/plan.ts";
+import { BLOCK } from "./block.ts";
+import { Engine } from "./engine.ts";
+import { afresh } from "./messages.ts";
+import { Wav } from "./wav.ts";
+
+/** The same on every computer, so the same song always makes the same file. */
+export const RATE = 48000;
+
+/** What to record, and how far to turn it down so it fits. At 1 it's as you heard it. */
+export interface ToRecord {
+  readonly kits: Kits;
+  readonly plan: Plan;
+  readonly level: number;
+}
+
+/**
+ * How it's going. That's how far through the song it is, from 0 to 1, and it stays there while the last of it
+ * rings out. At the end it's the file, and how loud the song gets before it's turned down. A file can hold up
+ * to 1.
+ */
+export type Recorded = { readonly through: number } | { readonly file: Blob; readonly peak: number };
+
+export function* record({ kits, plan, level }: ToRecord): Generator<Recorded, void, void> {
+  const engine = new Engine(RATE), wav = new Wav(RATE);
+  const long = Math.round(plan.steps / plan.speed * RATE);
+  wav.expect(long);
+  engine.send(...afresh(kits, plan, false, { do: "play", from: 0 }));
+  // A second at a time. Any silence after the last of it is left out of the file.
+  const left = new Float32Array(RATE), right = new Float32Array(RATE);
+  let peak = 0;
+  while (plan.steps > 0 && (engine.playing || engine.ringing)) {
+    for (let at = 0; at < RATE; at += BLOCK) {
+      engine.render(left.subarray(at, at + BLOCK), right.subarray(at, at + BLOCK));
+    }
+    const loudest = engine.meters();
+    peak = Math.max(peak, loudest.left, loudest.right);
+    wav.add(left, right, level);
+    yield { through: engine.playing ? engine.position / plan.steps : 1 };
+  }
+  yield { file: wav.file(long), peak };
+}

@@ -178,6 +178,7 @@ header > * {
 }
 #undo:disabled,
 #redo:disabled,
+#files button:disabled,
 #holding button:disabled {
   opacity: 0.28;
   cursor: default;
@@ -304,7 +305,7 @@ header > * {
   text-align: left;
   border-radius: 10px;
 }
-#files button:hover,
+#files button:hover:enabled,
 #files button:focus-visible {
   background: #ffffff17;
 }
@@ -594,17 +595,17 @@ footer > * {
   inset: 74px 12px auto;
   display: grid;
   justify-items: center;
-  gap: 8px;
   pointer-events: none;
 }
 #says p {
-  margin: 0;
+  margin: 0 0 8px;
   padding: 9px 16px;
   border-radius: 14px;
   background: #1c2136f5;
   border: 1px solid #f3d9a466;
 }
 #message {
+  grid-row: 4;
   pointer-events: auto;
   transition: opacity 0.25s;
 }
@@ -612,20 +613,68 @@ footer > * {
   opacity: 0;
   pointer-events: none;
 }
-#unkept:not([hidden]) {
+#unkept:not([hidden]),
+#recording:not([hidden]),
+#loud:not([hidden]) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 4px 12px;
+  gap: 13px 12px;
 }
-#unkept button {
+#recording progress {
+  /* It gives way before Stop goes on a line of its own. */
+  flex: 1 1 60px;
+  width: 120px;
+  max-width: 120px;
+  height: 6px;
+  accent-color: #f3d9a4;
+}
+#unkept button,
+#recording button,
+#loud button {
   pointer-events: auto;
-  margin: -4px -8px;
+  margin: -4px -4px;
   padding: 4px 11px;
   border-radius: 11px;
   background: #ffffff14;
   color: #f3d9a4;
+}
+
+/* Where there's a corner for these, they aren't in front of what you're doing. */
+@media (min-width: 781px) and (min-height: 521px), (min-width: 1001px) {
+  #recording,
+  #loud {
+    position: absolute;
+    inset: 0 0 auto auto;
+    grid-row: 4;
+  }
+  #recording {
+    max-width: 380px;
+  }
+  #loud {
+    width: 250px;
+  }
+  #loud:not([hidden]) {
+    display: grid;
+    justify-items: start;
+  }
+}
+/* What Aster says meanwhile never reaches that corner, however wide its letters are. It's in the middle where
+   there's room on both sides, and in the other corner where there isn't. */
+@media (min-width: 781px) and (min-height: 521px), (min-width: 1001px) {
+  #recording:not([hidden]) ~ #message,
+  #loud:not([hidden]) ~ #message {
+    max-width: calc(100% - 2 * 390px);
+  }
+}
+@media (min-width: 781px) and (max-width: 1260px) and (min-height: 521px), (min-width: 1001px) and (max-width:
+  1260px) {
+  #recording:not([hidden]) ~ #message,
+  #loud:not([hidden]) ~ #message {
+    justify-self: start;
+    max-width: calc(100% - 390px);
+  }
 }
 
 /* No corners to spare beside the bar, so it's two lines tall and only as wide as it has to be. */

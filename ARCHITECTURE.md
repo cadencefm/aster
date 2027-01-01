@@ -45,7 +45,9 @@ worked out from a song can be kept until there's a new one.
   its own effects and then its level, adds the parts up on the strip their instrument comes out on, and sends
   strips on to returns and the main. `chain.ts` is what a part or a strip goes through, one after another, and
   `drive.ts`, `compressor.ts` and `space.ts` are what can be in it. `block.ts` is what they all work on and
-  promise each other, and how any setting gets where it's going without a jump.
+  promise each other, and how any setting gets where it's going without a jump. `recording.ts` has the same
+  engine play a whole song into a file as fast as it can, `wav.ts` writes that file, and `recorder.ts` is the
+  thread it happens on, so the sky keeps moving.
 - `web/sky/` draws the song and reads your hands. `layout.ts` owns where everything is, how you're looking at
   it and which ring you're at. The page tells it how much room there is: in `style.css`, `#room` is what's
   left for the ring you're at and `#whole` for the whole sky. `orbits.ts` works out every ring's place from
@@ -75,10 +77,11 @@ worked out from a song can be kept until there's a new one.
   kept in the browser, each in a place of its own.
 - `web/page/` is everything on the page that isn't in the sky, and `elements.ts` finds it. `bar.ts` is the bar
   along the top, `panel.ts` the one along the bottom, `points.ts` the labels for the four keys, `fields.ts`
-  what you type in, and `songs.ts` the menu of songs and what tells you when one isn't kept. `doing.ts` is
-  everything you can do with a button or a key, and when you can. `keys.ts` is which key does what,
-  `pinches.ts` gives every pinch on a trackpad to the sky, wherever on the page it is, and `frames.ts` knows
-  when there's something to draw.
+  what you type in, and `songs.ts` the menu of songs and what tells you when one isn't kept. `recordings.ts`
+  saves a song as audio while you carry on, and `download.ts` hands you a file. `doing.ts` is everything you
+  can do with a button or a key, and when you can. `keys.ts` is which key does what, `pinches.ts` gives every
+  pinch on a trackpad to the sky, wherever on the page it is, and `frames.ts` knows when there's something to
+  draw.
 - `web/app.ts` puts a desk on the page, and draws both.
 - `tools/serve.ts` is the server you work with, and `tools/build.ts` makes the files we publish. `browser/`
   uses those files in a real Chrome.

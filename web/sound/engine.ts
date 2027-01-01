@@ -657,12 +657,13 @@ export class Engine {
 
   /** Let every shape that's playing move what it moves. A strip that's gone stays as it was. */
   #ride(): void {
-    if (this.#held) this.#held = this.#ringing();
+    if (this.#held) this.#held = this.ringing;
     if (!this.#held) liftsAt(this.#plan, this.position, this.#lifts);
     for (const bus of this.#strips) bus.ride(this.#lifts);
   }
 
-  #ringing(): boolean {
+  /** Whether anything that has come in is still dying away. */
+  get ringing(): boolean {
     const around = this.#around;
     return this.#channels.some((each) => !each.settled(around)) ||
       this.#buses.some((each) => !each.settled(around));

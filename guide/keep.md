@@ -10,6 +10,19 @@ file** brings it back, on this computer or another one.
 **If there's no room left**, or your browser is set to keep nothing, Aster says so at the top and asks before
 the page closes. Save that song to a file, or remove one you're done with to make room.
 
+## Share it as sound
+
+Open the same menu and choose **Save as audio** to get a WAV file that plays anywhere. It's the whole song
+once through, to the end of its last echo, exactly as you hear it. You can carry on while it works, and it
+saves the song as it was when you asked. If your phone or tablet then asks, press **Download**. **View**
+leaves Aster, and can't play it.
+
+**If the song is too loud for a file**, Aster asks what to do. Your speakers cut off the peaks of a song like
+that, and **Cut off the peaks** saves it that way. **Turn it all down to fit** keeps every peak, and the whole
+file is that much quieter. Nothing else is done to the sound.
+
+## Songs in two tabs
+
 You can have the same song open in two tabs, and each follows the other. If one changes it while the other has
 something that isn't kept yet, you end up with both, as two songs.
 
@@ -18,7 +31,6 @@ page.
 
 ## What Aster can't do yet
 
-- Save a song as sound, so people without Aster can hear it
 - Play recorded audio
 - Open a filter on some steps and not others, the way a pattern would
 - Any effect besides a drive, a compressor, a room and an echo
