@@ -80,11 +80,19 @@ class Note {
   began = 0;
   /** How many notes started before it. */
   order = 0;
-  /** Whether it's from a song you've left, so nothing in this one is what you're hearing. */
+  /** Whether its sound is gone, so nothing in the song is what you're hearing. */
   left = false;
   constructor(voice: Voice, channel: Channel) {
     this.voice = voice;
     this.channel = channel;
+  }
+
+  /** Ring out as it was, because its sound is gone. Something new can have the same id, and this isn't part of it. */
+  leave(): void {
+    if (this.cue) this.voice.release();
+    this.left = true;
+    this.visit = "";
+    this.cue = null;
   }
 }
 
@@ -123,7 +131,7 @@ interface Sent {
 
 /** One strip at work. Everything that comes out on it adds up here. */
 class Bus {
-  /** The strip it is. One from a song you've left is none of this song's. */
+  /** The strip it is, or null for one that's gone and still ringing. */
   id: Id | null;
   readonly left = new Float32Array(BLOCK);
   readonly right = new Float32Array(BLOCK);
@@ -383,13 +391,7 @@ export class Engine {
     this.#stop();
     this.#hand = null;
     this.#follow({ ...still, level, speed }, "ring");
-    this.#kits = {};
-    for (const bus of this.#buses) bus.id = null;
-    for (const note of this.#notes) {
-      note.left = true;
-      note.visit = "";
-      note.cue = null;
-    }
+    this.#retune({});
   }
 
   /** Notes already sounding move to the new version of their sound. */
@@ -403,9 +405,10 @@ export class Engine {
         if (to && same) swap.set(patch, to);
       });
     }
-    for (const { voice } of this.#notes) {
-      const to = voice.patch && swap.get(voice.patch);
-      if (to) voice.retune(to);
+    for (const note of this.#notes) {
+      const { patch } = note.voice, to = patch && swap.get(patch);
+      if (to) note.voice.retune(to);
+      if (patch && !next[patch.of]) note.leave();
     }
     this.#kits = next;
   }
@@ -532,6 +535,7 @@ export class Engine {
       bus.sends = kept;
     });
     const gone = before.filter((each) => !buses.includes(each) && !each.settled(around));
+    for (const bus of gone) bus.id = null;
     this.#strips = buses;
     this.#buses = inOrder([...buses, ...gone]);
     return buses;

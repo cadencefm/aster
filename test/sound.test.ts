@@ -553,6 +553,28 @@ Deno.test("another song leaves what was ringing as it was, and starts with nothi
   assert.ok(loudest(now!.map((value, i) => value - clean![i]!)) < 1e-5);
 });
 
+Deno.test("something new takes nothing over from what's gone, even if it gets the same id", () => {
+  const first = onePart([{ at: 0, pitch: 57 }]), without = { ...first, cues: [], tracks: [], lanes: [] };
+  const ring = (...then: Command[]) => {
+    const engine = new Engine(rate);
+    engine.send(...begin({ s: [plain("saw")] }, first));
+    render(engine, rate / 4);
+    engine.send({ do: "pause" }, { do: "tune", kits: {} }, follow(without));
+    render(engine, rate / 100);
+    engine.send(...then);
+    engine.meters();
+    const lit = engine.sounding().length, tail = render(engine, rate / 4).left;
+    return { lit, tail, loud: engine.meters().loud[0] };
+  };
+  const strip = { ...first, cues: [], lanes: [{ ...out, level: 0.05, side: 1 }] };
+  const { lit, tail, loud } = ring({ do: "tune", kits: { s: [plain("square")] } }, follow(strip)),
+    left = ring();
+  assert.ok(loudest(left.tail) > 0.01);
+  same(tail, left.tail);
+  assert.equal(lit, 0, "the new sound has made no sound yet");
+  assert.equal(loud, 0, "nothing has come out on the new strip");
+});
+
 Deno.test("what you cut leaves nothing behind in what a part goes through, or in how loud it is", () => {
   const loud = onePart([{ at: 0, pitch: 57, force: 1 }]), [track] = loud.tracks;
   for (
