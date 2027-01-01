@@ -118,9 +118,7 @@ class App implements Desk {
   readonly #hands = new Hands(by<HTMLCanvasElement>("sky"), this);
   readonly #dials = new Dials(by("dials"), {
     free: () => !this.#hands.busy,
-    turn: (control, value) => this.book.attempt(control.set(this.book.kept, value)),
-    keep: () => this.book.keep(),
-    drop: () => this.book.drop(),
+    begin: (left) => this.book.draft(left),
   });
   readonly #painter = new Painter(by<HTMLCanvasElement>("sky"));
   /** Whether there was nothing in the sky. */
@@ -254,9 +252,8 @@ class App implements Desk {
   }
 
   keep(change: (song: Song) => Song): void {
-    this.close();
     try {
-      this.book.keep(change(this.book.song));
+      this.book.change(change);
     } catch (error) {
       this.say(error instanceof Error ? error.message : String(error));
     }
@@ -295,11 +292,12 @@ class App implements Desk {
 
   /** Open what a key offers. Says whether there was anything to choose between. */
   #open(way: Way): boolean {
+    this.book.finish();
     const option = compass(this)[way];
     if (!option || !("choices" in option)) return false;
     try {
       const choices = option.choices();
-      this.look.offer = { way, asks: option.asks, choices, from: this.book.kept, aim: null };
+      this.look.offer = { way, asks: option.asks, choices, draft: this.book.draft(), aim: null };
       this.look.hover = null;
       this.layout.open(way, choices.length, Math.max(0, choices.findIndex((each) => each.likely)));
     } catch (error) {
@@ -315,7 +313,7 @@ class App implements Desk {
     this.#hushed();
     look.offer = { ...offer, aim: index };
     const choice = index === null ? undefined : offer.choices[index];
-    player.swap(() => choice ? this.book.attempt(choice.song) : this.book.drop());
+    player.swap(() => offer.draft.show(choice?.song ?? offer.draft.from));
     if (!choice) return;
     // What's playing already lets you hear it. Otherwise play it by itself.
     if (sounding(this, choice.shows)) return;
@@ -352,16 +350,17 @@ class App implements Desk {
     const { offer } = this.look, choice = offer?.choices[offer.aim ?? -1];
     if (!choice) return;
     this.#putAway();
-    this.book.keep(choice.song);
+    offer.draft.keep(choice.song);
     if (choice.goes) this.go(choice.goes);
     else if (choice.item !== undefined) this.look.item = choice.item;
     this.refresh();
   }
 
   close(): void {
-    if (!this.look.offer) return;
+    const { offer } = this.look;
+    if (!offer) return;
     this.#putAway();
-    this.book.drop();
+    offer.draft.drop();
     this.refresh();
   }
 
@@ -460,8 +459,7 @@ class App implements Desk {
     const { look, book } = this, { offer } = look;
     if (book.place !== this.#place) this.#elsewhere();
     // Choices are made from one song. If that changes some other way, they no longer apply.
-    const tried = offer?.choices[offer.aim ?? -1]?.song;
-    if (offer && (book.kept !== offer.from || song !== offer.from && song !== tried)) this.#putAway();
+    if (offer && !offer.draft.open) this.#putAway();
     if (look.near && !this.#there(look.near)) this.go(null);
     const near = look.near ? find(song, look.near) : undefined;
     // Notes are chosen by their place in the list, so adding or taking one away lets go of them.
@@ -584,7 +582,6 @@ class App implements Desk {
     button("save").onclick = () => this.#save();
     button("discard").onclick = () => {
       const { name } = this.book.song;
-      this.close();
       this.book.remove();
       this.#elsewhere();
       this.say(`${name} is gone. Undo brings it back until you close this page.`);
@@ -670,6 +667,8 @@ class App implements Desk {
   }
 
   #save(): void {
+    // What you're only trying isn't yours yet.
+    this.book.finish();
     const { song } = this.book;
     const link = document.createElement("a");
     link.href = URL.createObjectURL(new Blob([write(song)], { type: "application/json" }));
@@ -801,7 +800,7 @@ class App implements Desk {
     this.#stale = false;
     this.#going = going;
     // Trying a choice leaves everything where it is.
-    const arrived = layout.advance(look.offer?.from ?? song, look.carried, seconds, look.visit);
+    const arrived = layout.advance(look.offer?.draft.from ?? song, look.carried, seconds, look.visit);
     if (layout.near !== look.near) this.#arrive(layout.near);
     const { position } = player;
     this.#loudness.hear(player.loud, player.pressed, seconds);

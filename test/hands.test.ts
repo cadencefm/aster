@@ -37,7 +37,7 @@ function atMelody(bars = 1) {
     return thing?.kind === "phrase" ? thing.notes : [];
   };
   let count = 0;
-  book.keep(resize(made.song, id, bars * 16));
+  book.change(() => resize(made.song, id, bars * 16));
   const canvas = Object.assign(new EventTarget(), {
     style: { cursor: "" },
     setPointerCapture: () => {},
@@ -48,10 +48,10 @@ function atMelody(bars = 1) {
     ...{
       hear: () => {},
       refresh: () => {},
-      keep: (change: (song: Song) => Song) => book.keep(change(book.song)),
+      keep: (change: (song: Song) => Song) => book.change(change),
     },
   };
-  new Hands(canvas as unknown as HTMLCanvasElement, desk as unknown as Desk);
+  const hands = new Hands(canvas as unknown as HTMLCanvasElement, desk as unknown as Desk);
   layout.resize({ width: 1280, height: 800, top: 64, bottom: 112 });
   layout.go(look.near = id);
   while (!layout.advance(book.song, null, 1));
@@ -74,6 +74,14 @@ function atMelody(bars = 1) {
   };
   return {
     look,
+    book,
+    /** What a hand does, one thing at a time. */
+    down: (at: Point) => fire("pointerdown", at),
+    move: (at: Point) => fire("pointermove", at),
+    up: (at: Point) => fire("pointerup", at),
+    escape: () => hands.cancel(),
+    scroll: (at: Point, deltaY: number, more = {}) => fire("wheel", at, 0, { deltaX: 0, deltaY, ...more }),
+    force: (note: number) => get(book.song, id, "phrase").notes[note]!.force,
     notes: () => notes().map(({ at, degree, length }) => [at, degree, length]),
     spot,
     /** Press on the first of these and go through the rest before letting go. */
@@ -94,6 +102,25 @@ function atMelody(bars = 1) {
       return canvas.style.cursor;
     },
   };
+}
+
+/** Make everything that waits go on waiting until you say, so a test decides what comes first. */
+function slowly() {
+  const { setTimeout: wait, clearTimeout: forget } = globalThis, waiting = new Map<number, () => void>();
+  let last = 0;
+  Object.assign(globalThis, {
+    setTimeout: (then: () => void) => (waiting.set(++last, then), last),
+    clearTimeout: (which: number) => waiting.delete(which),
+  });
+  const settle = () => {
+    for (const [which, then] of waiting) {
+      waiting.delete(which);
+      then();
+    }
+  };
+  return Object.assign(settle, {
+    over: () => Object.assign(globalThis, { setTimeout: wait, clearTimeout: forget }),
+  });
 }
 
 Deno.test("you can tap the same note over and over, each beginning where the last one ends", () => {
@@ -185,4 +212,58 @@ Deno.test("a click of a mouse wheel is a small step, and a trackpad pinch stays 
   }
   // A slow pinch is many events of a few pixels each.
   for (const pixels of [0.5, 2, 6, 12]) near(atMelody().closer(-pixels), Math.exp(pixels * 0.012));
+});
+
+Deno.test("Esc puts back a note you've dragged, even straight after you scrolled over it", () => {
+  const settle = slowly();
+  try {
+    const { press, spot, notes, scroll, force, down, move, escape, up, book } = atMelody();
+    press(spot(0, 2));
+    const before = force(0);
+    scroll(spot(0, 2), -100);
+    const louder = force(0);
+    assert.ok(louder > before);
+    down(spot(0, 2));
+    move(spot(3, 2));
+    // The scroll settles while the note is in your hand.
+    settle();
+    move(spot(6, 2));
+    assert.deepEqual(notes(), [[6, 2, 2]]);
+    escape();
+    up(spot(6, 2));
+    assert.deepEqual(notes(), [[0, 2, 2]]);
+    // How loud you'd made it was already yours, in a step of its own.
+    assert.equal(force(0), louder);
+    book.undo();
+    assert.equal(force(0), before);
+  } finally {
+    settle.over();
+  }
+});
+
+Deno.test("one scroll is one step back, and a scroll after undo is another change", () => {
+  const settle = slowly();
+  try {
+    const { press, spot, scroll, force, book } = atMelody(), at = spot(0, 2);
+    press(at);
+    const before = force(0);
+    for (let i = 0; i < 4; i++) scroll(at, -20);
+    settle();
+    book.undo();
+    assert.equal(force(0), before);
+    scroll(at, -20);
+    book.undo();
+    assert.equal(force(0), before);
+    // It hasn't stopped turning yet.
+    scroll(at, -20);
+    const louder = force(0);
+    assert.ok(louder > before);
+    settle();
+    book.undo();
+    assert.equal(force(0), before);
+    book.redo();
+    assert.equal(force(0), louder);
+  } finally {
+    settle.over();
+  }
 });

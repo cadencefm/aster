@@ -1,5 +1,5 @@
-// The song on the desk. A gesture tries changes freely and keeps at most one
-// step of history. What you keep is saved in this browser straight away.
+// The song on the desk. Whatever tries a change holds a draft of it, and keeps at most one step of
+// history. What you keep is saved in this browser straight away.
 import type { Kept, Shelf } from "./shelf.ts";
 import { emptySong, isNamed } from "./song/edit.ts";
 import { read, write } from "./song/file.ts";
@@ -16,6 +16,20 @@ interface Step {
   readonly seen: string | null;
 }
 
+/** A change you're trying. Only what began it can keep it, and it's over once something else begins. */
+export interface Draft {
+  /** The song as it was before. */
+  readonly from: Song;
+  /** The song as you have it now. */
+  readonly song: Song;
+  /** Whether it can still be changed and kept. Once it's over, asking does nothing. */
+  readonly open: boolean;
+  /** Hear and see a change without keeping it. */
+  show(song: Song): void;
+  keep(song?: Song): void;
+  drop(): void;
+}
+
 /** What's kept of a song. There's nothing to keep of an empty sky you haven't changed or named. */
 function textOf(song: Song): string | null {
   const text = write(song);
@@ -24,8 +38,9 @@ function textOf(song: Song): string | null {
 
 export class Book {
   readonly #shelf: Shelf;
-  #song: Song;
   #kept: Song;
+  /** What's being tried, and what becomes of it if something else begins first. */
+  #trying: { song: Song; readonly left: "keep" | "drop" } | null = null;
   #place: string;
   /** What was in this place when we last looked. If it's something else, another tab put it there. */
   #seen: string | null = null;
@@ -39,7 +54,7 @@ export class Book {
     this.#onChange = onChange;
     this.#onError = onError;
     this.#place = shelf.fresh();
-    this.#song = this.#kept = emptySong();
+    this.#kept = emptySong();
   }
 
   /** Pick up where this tab left off. A song that can't be read stays where it is, and you start another. */
@@ -50,15 +65,12 @@ export class Book {
     } catch (error) {
       this.#onError(error instanceof Error ? error.message : String(error));
     }
-    this.#onChange(this.#song);
+    this.#onChange(this.#kept);
   }
 
+  /** The song as you see and hear it, with whatever you're trying. */
   get song(): Song {
-    return this.#song;
-  }
-  /** The song as it was before the gesture in progress. */
-  get kept(): Song {
-    return this.#kept;
+    return this.#trying?.song ?? this.#kept;
   }
   /** Where this song is kept. It's the same place for as long as it's the same song. */
   get place(): string {
@@ -75,50 +87,55 @@ export class Book {
     return this.#future.length > 0;
   }
 
-  /** Hear and see a change without keeping it. */
-  attempt(song: Song): void {
-    if (song === this.#song || !this.#fits(song)) return;
-    this.#song = song;
-    this.#onChange(song);
+  /** Begin trying something. If something else begins before you've kept it, `left` says what becomes of it. */
+  draft(left: "keep" | "drop" = "drop"): Draft {
+    this.finish();
+    const from = this.#kept, trying = { song: from, left }, open = () => this.#trying === trying;
+    this.#trying = trying;
+    return {
+      from,
+      get song() {
+        return trying.song;
+      },
+      get open() {
+        return open();
+      },
+      show: (song) => {
+        if (!open() || song === trying.song || !this.#fits(song)) return;
+        this.#onChange(trying.song = song);
+      },
+      keep: (song = trying.song) => {
+        if (open()) this.#keep(song);
+      },
+      drop: () => {
+        if (open()) this.#keep(from);
+      },
+    };
   }
 
-  keep(song: Song = this.#song): void {
-    if (song !== this.#kept) {
-      if (!this.#fits(song)) return this.drop();
-      let text: string | null;
-      try {
-        text = textOf(song);
-      } catch (error) {
-        // A mistake of ours. It costs you this one change, and not the song.
-        console.error(error);
-        this.#onError(
-          "Aster couldn't keep that, because the song wouldn't open again. It's back to how it was.",
-        );
-        return this.drop();
-      }
-      this.#meet();
-      this.#remember();
-      this.#settle(song, text);
-    }
-    this.#song = song;
-    this.#onChange(song);
+  /** Finish whatever is being tried, because something else is about to begin. */
+  finish(): void {
+    if (this.#trying) this.#keep(this.#trying.left === "keep" ? this.#trying.song : this.#kept);
   }
 
-  drop(): void {
-    this.attempt(this.#kept);
-    this.follow();
+  /** Change the song for good. */
+  change(to: (song: Song) => Song): void {
+    this.finish();
+    this.#keep(to(this.#kept));
   }
 
   /** Take this song out of the browser. That leaves an empty sky, and undo brings the song back. */
   remove(): void {
+    this.finish();
     this.#meet();
     this.#remember();
     this.#settle(emptySong());
-    this.#onChange(this.#song = this.#kept);
+    this.#onChange(this.#kept);
   }
 
   /** Start a song in a place of its own. One that's here already, just as it is, isn't kept twice. */
   begin(song: Song): void {
+    this.finish();
     const text = textOf(song);
     const already = text === null
       ? undefined
@@ -128,17 +145,18 @@ export class Book {
     this.#place = this.#shelf.fresh();
     this.#seen = null;
     this.#settle(song);
-    this.#onChange(this.#song = song);
+    this.#onChange(this.#kept);
   }
 
   /** Go to a song you have. If it can't be read, you stay where you are. */
   open(place: string): void {
     if (place === this.#place) return;
     if (this.#shelf.read(place) === null) throw new Error("That song isn't here any more.");
+    this.finish();
     const from = this.#here();
     this.#enter(place);
     this.#remember(from);
-    this.#onChange(this.#song);
+    this.#onChange(this.#kept);
   }
 
   undo(): void {
@@ -148,10 +166,38 @@ export class Book {
     this.#step("on");
   }
 
-  /** Follow what another tab did to this song. In the middle of a gesture, that waits until you keep it. */
+  /** Follow what another tab did to this song. If you're in the middle of changing it, that waits. */
   follow(): void {
-    if (this.#song !== this.#kept || !this.#meet()) return;
-    this.#onChange(this.#song = this.#kept);
+    if (this.song !== this.#kept || !this.#meet()) return;
+    this.#trying = null;
+    this.#onChange(this.#kept);
+  }
+
+  /** Make this the song, unless it can't be kept. Either way, nothing is being tried any more. */
+  #keep(song: Song): void {
+    this.#trying = null;
+    const text = song === this.#kept ? undefined : this.#written(song);
+    this.#meet();
+    if (text !== undefined) {
+      this.#remember();
+      this.#settle(song, text);
+    }
+    this.#onChange(this.#kept);
+  }
+
+  /** What to keep of a song. If it can't be kept, this says why and gives nothing. */
+  #written(song: Song): string | null | undefined {
+    if (!this.#fits(song)) return undefined;
+    try {
+      return textOf(song);
+    } catch (error) {
+      // A mistake of ours. It costs you this one change, and not the song.
+      console.error(error);
+      this.#onError(
+        "Aster couldn't keep that, because the song wouldn't open again. It's back to how it was.",
+      );
+      return undefined;
+    }
   }
 
   /** Make what another tab left here the latest step, so nothing either of you did is lost. */
@@ -205,12 +251,13 @@ export class Book {
 
   #enter(place: string): void {
     const text = this.#shelf.read(place);
-    this.#song = this.#kept = text === null ? emptySong() : read(text);
+    this.#kept = text === null ? emptySong() : read(text);
     this.#seen = text;
     this.#place = this.#shelf.here = place;
   }
 
   #step(way: "back" | "on"): void {
+    this.finish();
     this.#meet();
     const step = (way === "back" ? this.#past : this.#future).pop();
     if (step) {
@@ -219,7 +266,7 @@ export class Book {
       if (step.place === this.#place) this.#settle(step.song);
       else this.#return(step);
     }
-    this.#onChange(this.#song = this.#kept);
+    this.#onChange(this.#kept);
   }
 
   /** Go back to a different song, as it was or as another tab has left it since. */

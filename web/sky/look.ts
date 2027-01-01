@@ -1,4 +1,5 @@
 // What you're looking at and holding. None of this is part of the song.
+import type { Draft } from "../book.ts";
 import { find, get, type Id, once, type Song, type Thing } from "../song/model.ts";
 import type { Bead } from "../song/effects.ts";
 import { heardOn, strips } from "../song/mixing.ts";
@@ -13,8 +14,8 @@ export interface Offer {
   readonly way: Way;
   readonly asks: string;
   readonly choices: readonly Choice[];
-  /** The song they were made from. */
-  readonly from: Song;
+  /** What you're trying of them. Once it's over, something else has changed the song they were made from. */
+  readonly draft: Draft;
   /** The one you're trying. */
   readonly aim: number | null;
 }
