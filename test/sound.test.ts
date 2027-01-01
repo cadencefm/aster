@@ -199,9 +199,15 @@ Deno.test("while music plays, trying something else cuts only the notes it takes
 Deno.test("a note that's sounding ends where the song says it does now", () => {
   const step = rate / 8, held = { at: 2, pitch: 69 };
   /** Whether it's sounding at each of these steps, if its length changes on the way. */
-  const sounds = (first: Held, then: Partial<Plan>, when: number, at: number[], cut = false) => {
+  const sounds = (
+    first: Held,
+    then: Partial<Plan>,
+    when: number,
+    at: number[],
+    { cut = false, rings = false } = {},
+  ) => {
     const engine = new Engine(rate);
-    engine.send({ kits: { s: [pure()] }, plan: onePart([first]), play: 0 });
+    engine.send({ kits: { s: [{ ...pure(), rings }] }, plan: onePart([first]), play: 0 });
     render(engine, Math.round(step * when));
     engine.send({ plan: { ...onePart([first]), ...then }, ...(cut ? { cut: "gone" } : {}) });
     const { left } = render(engine, step * 40);
@@ -220,10 +226,38 @@ Deno.test("a note that's sounding ends where the song says it does now", () => {
   assert.deepEqual(sounds(short, notes(long), 8, [10, 13]), [false, false], "over before it got longer");
   // Something later in the same part changes, and this goes on through it.
   const later = { at: 20, pitch: 72, length: 4 };
-  assert.deepEqual(sounds(long, notes(long, later), 4, [5, 13, 21], true), [true, true, true]);
-  assert.deepEqual(sounds(long, notes(later), 4, [5, 13, 21], true), [false, false, true], "taken away");
+  assert.deepEqual(sounds(long, notes(long, later), 4, [5, 13, 21], { cut: true }), [true, true, true]);
+  assert.deepEqual(
+    sounds(long, notes(later), 4, [5, 13, 21], { cut: true }),
+    [false, false, true],
+    "taken away",
+  );
+  // A bell rings for as long as it rings, whatever you wrote.
+  assert.deepEqual(sounds(long, notes(short), 4, [5, 9]), [true, false]);
+  assert.deepEqual(sounds(long, notes(short), 4, [5, 9], { rings: true }), [true, true], "rings by itself");
   // At half the speed, what's left of it lasts twice as long.
   assert.deepEqual(sounds(long, { tempo: 60 }, 8, [18, 22]), [true, false], "slower");
+});
+
+Deno.test("a note you've let go of makes room once it has died away, even if it got longer meanwhile", () => {
+  const step = rate / 8, short = { at: 2, pitch: 69, length: 4 }, engine = new Engine(rate);
+  engine.send({ kits: { s: [pure(0.005, 0.5)] }, plan: onePart([short]), play: 0 });
+  render(engine, step * 7);
+  assert.equal(engine.voices, 1, "its tail");
+  engine.send({ plan: onePart([{ ...short, length: 50 }]) });
+  render(engine, step * 20);
+  assert.equal(engine.voices, 0);
+});
+
+Deno.test("trying something else also stops what you played by hand, and nothing that's still in the song", () => {
+  const engine = new Engine(rate), song = onePart([{ at: 0, pitch: 69 }]), touch = { sound: "s", piece: 0 };
+  engine.send({ kits: { s: [pure()] }, plan: song, play: 0 });
+  render(engine, rate / 8);
+  engine.send({ touch: { ...touch, pitches: [72], force: 0.7, seconds: 2, out: "out", through: [] } });
+  render(engine, rate / 8);
+  assert.equal(engine.voices, 2);
+  engine.send({ plan: { ...song }, cut: "gone" });
+  assert.equal(engine.voices, 1);
 });
 
 Deno.test("a note still held from the last time round gets longer from when it started", () => {
