@@ -53,6 +53,12 @@ every repeat of the note lights up, because you wrote it once.
 | Add a run of drum hits                     | Press an empty step and drag round                                   |
 | Make a note or hit louder without choosing | Scroll over it                                                       |
 
+### Give it a name
+
+Every ring has a name at the bottom when you're at it. Press it, or press **R**, and type another. From the
+whole sky, **R** names the song, and so does the top of its menu. **Enter** keeps what you typed and **Esc**
+puts the old name back.
+
 ### Turn a dial
 
 What a ring can't show has a dial in the bottom corner, in the colour of what it changes. Grab its rim and
@@ -199,6 +205,7 @@ file** for anything you'd miss.
 | Go back to what was playing, or stop if nothing was | F again                                  |
 | Go back, or see the whole sky                       | Q, Esc                                   |
 | Remove what you're at, or chose                     | X                                        |
+| Name what you're at, or the song                    | R                                        |
 | Remove a note or hit                                | Right-click it, or drag it to the middle |
 | Change a ring's length                              | Drag the handle at the top of its rim    |
 

@@ -380,6 +380,76 @@ Deno.test("a tempo keeps the keys you type it with, and the sky has the rest", a
     await page.until(`${playing} && ${song}.tempo === 131`, "it to play at the new tempo");
   });
 });
+
+Deno.test("R names the ring you're at, and then the keys are for the sky again", async () => {
+  await visit(async (page) => {
+    await page.key("w");
+    const tunes = `${song}?.things.filter(({ kind }) => kind === "phrase").map(({ name }) => name).join()`;
+    await page.until(`${tunes} === "Melody"`, "a melody");
+    const field = "document.querySelector('#name')",
+      type = async (words: string) => {
+        for (const letter of words) await page.key(letter);
+      };
+    // What you type replaces the old name, and every letter goes into it, even the ones the sky has a use for.
+    await page.key("r");
+    await type("Raw sax");
+    await page.key("Enter");
+    await page.until(`${tunes} === "Raw sax"`, "the new name");
+    await page.key("r");
+    await type("No");
+    await page.key("Escape");
+    assert.equal(await page.ask(`${field}.value`), "Raw sax");
+    await page.key("r");
+    await page.key("Backspace");
+    await page.key("Enter");
+    await page.until(
+      `${field}.value === "Raw sax"`,
+      "the name to come back when there's nothing in its place",
+    );
+    assert.equal(await page.ask(tunes), "Raw sax");
+
+    // One step back is the name it had, because changing your mind isn't a step.
+    await page.key("z", { holding: ["ctrl"] });
+    await page.until(`${tunes} === "Melody" && ${field}.value === "Melody"`, "the old name");
+    await page.key("a");
+    await page.until(
+      "!document.querySelector('#holding').matches(':focus-within')",
+      "the sky to have the keys",
+    );
+    assert.equal(await page.ask(`${field}.value.includes("a") && ${field}.value !== "Melody"`), false);
+  });
+});
+
+Deno.test("a song can be named from its menu before there's anything in it, however you leave", async () => {
+  await visit(async (page) => {
+    const open = "document.querySelector('#files').matches(':popover-open')";
+    const title = "document.querySelector('#title').textContent",
+      field = "document.querySelector('#song-name')";
+    await page.key("r");
+    await page.until(`${open} && document.activeElement === ${field}`, "the song's name");
+    for (const letter of "Dew") await page.key(letter);
+    await page.key("Enter");
+    await page.until(`!${open} && ${title} === "Dew" && ${song}?.name === "Dew"`, "the name to be kept");
+    await page.reload();
+    await page.until(`${title} === "Dew"`, "the name to be there after a reload");
+
+    // Press the sky halfway through, which closes the menu.
+    await pressing(page)("#menu");
+    await pressing(page)("#song-name");
+    await page.key("End");
+    for (const letter of "drop") await page.key(letter);
+    await page.press(900, 300);
+    await page.until(`!${open} && ${title} === "Dewdrop"`, "what you typed to be kept");
+
+    await pressing(page)("#menu");
+    await page.ask(`${field}.select()`);
+    await page.key("x");
+    await page.key("Escape");
+    await page.until(`!${open}`, "the menu to close");
+    assert.equal(await page.ask(title), "Dewdrop");
+  });
+});
+
 /** Count the frames that are drawn, and make the next few go wrong part of the way through. */
 const spoil = (frames: number) =>
   `(() => {

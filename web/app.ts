@@ -16,7 +16,7 @@ import { between, type Point } from "./sky/ring.ts";
 import { CORE } from "./sky/seats.ts";
 import { sample, sounding, voiceOf } from "./sky/workshop.ts";
 import { goingThrough } from "./song/effects.ts";
-import { alter, emptySong, heardAs, type Made, rename } from "./song/edit.ts";
+import { alter, emptySong, heardAs, type Made, NEW, rename, title } from "./song/edit.ts";
 import { firstLight } from "./song/example.ts";
 import { read, write } from "./song/file.ts";
 import { unused } from "./song/things.ts";
@@ -78,13 +78,14 @@ function shortcut({ key, code, ctrlKey, metaKey, shiftKey, altKey }: KeyboardEve
 
 /** What a key does by itself. It goes by where the key is, so your left hand can stay in one place. */
 const ways: Readonly<Record<string, Way>> = { KeyW: "up", KeyA: "left", KeyS: "down", KeyD: "right" };
-type Does = "play" | "back" | "fit" | "take" | "alone";
+type Does = "play" | "back" | "fit" | "take" | "alone" | "name";
 const keys: Readonly<Record<string, Does>> = {
   Space: "play",
   KeyQ: "back",
   KeyE: "fit",
   KeyX: "take",
   KeyF: "alone",
+  KeyR: "name",
 };
 
 /**
@@ -562,7 +563,7 @@ class App implements Desk {
     };
     button("new").onclick = () => {
       const names = new Set(this.book.songs.map(({ name }) => name ?? ""));
-      this.book.begin(emptySong(unused(names, "New song")));
+      this.book.begin(emptySong(unused(names, NEW)));
     };
     button("first").onclick = () => this.book.begin(firstLight());
     button("open").onclick = () => by("file").click();
@@ -576,6 +577,8 @@ class App implements Desk {
     };
     by("files").addEventListener("beforetoggle", (event) => {
       if (event.newState === "open") this.#songs();
+      // Closing the menu keeps what you typed in it, however you closed it.
+      else if (by("files").contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
     });
     const wayOf = (event: Event) =>
       (event.target as Element).closest("button")?.dataset["way"] as Way | undefined;
@@ -598,11 +601,15 @@ class App implements Desk {
       const value = Math.min(high, Math.max(low, Number(tempo.value) || this.book.song.tempo));
       this.keep((song) => ({ ...song, tempo: value }));
     };
-    const name = by<HTMLInputElement>("name");
+    const name = by<HTMLInputElement>("name"), song = by<HTMLInputElement>("song-name");
     name.onchange = () => {
       const { near } = this.look;
-      if (near === CORE) this.keep((song) => ({ ...song, name: name.value.trim() || song.name }));
-      else if (near) this.keep((song) => rename(song, near, name.value));
+      if (near) this.keep((song) => near === CORE ? title(song, name.value) : rename(song, near, name.value));
+      this.refresh();
+    };
+    song.onchange = () => {
+      this.keep((was) => title(was, song.value));
+      this.refresh();
     };
     const file = by<HTMLInputElement>("file");
     file.onchange = async () => {
@@ -674,6 +681,13 @@ class App implements Desk {
   #keys(): void {
     /** The list you're in, if you pressed it. */
     let pressed: HTMLSelectElement | null = null;
+    /** What the field you're in goes back to if you change your mind. */
+    let was = "";
+    for (const when of ["focusin", "change"]) {
+      addEventListener(when, ({ target }) => {
+        if (target instanceof HTMLInputElement) was = target.value;
+      });
+    }
     addEventListener("pointerdown", ({ target }) => {
       if (target instanceof HTMLSelectElement) pressed = target;
     }, true);
@@ -686,7 +700,11 @@ class App implements Desk {
       if (
         target instanceof HTMLInputElement && target.type !== "range" || target instanceof HTMLSelectElement
       ) {
-        if (event.key === "Enter" || event.key === "Escape") return target.blur();
+        if (event.key === "Escape" && target instanceof HTMLInputElement) target.value = was;
+        if (event.key === "Enter" || event.key === "Escape") {
+          target.blur();
+          return by("files").hidePopover();
+        }
         if (takes(target, event, target === pressed)) return;
         target.blur();
       }
@@ -721,6 +739,7 @@ class App implements Desk {
       else if (this.look.offer) return;
       else if (does === "take") takeAway(this);
       else if (does === "alone") this.#alone();
+      else if (does === "name") this.#name();
       else return;
       event.preventDefault();
       this.refresh();
@@ -733,6 +752,14 @@ class App implements Desk {
     });
     // The key could come up in another window, where nothing here would know.
     addEventListener("blur", () => this.#opener = null);
+  }
+
+  /** Type a new name for the ring you're at, or for the song when you aren't at one. */
+  #name(): void {
+    const field = by<HTMLInputElement>(this.look.near ? "name" : "song-name");
+    if (!this.look.near) by("files").showPopover();
+    field.focus();
+    field.select();
   }
 
   #fit(): void {
@@ -876,6 +903,7 @@ class App implements Desk {
   #words(song: Song): void {
     const { look, player } = this;
     by("title").textContent = song.name;
+    this.#value("song-name", song.name);
     document.title = `${song.name} · Aster`;
     by("welcome").hidden = song.things.length > 0;
     button("undo").disabled = !this.book.canUndo;

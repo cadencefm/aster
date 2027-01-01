@@ -1,7 +1,7 @@
 // The song on the desk. A gesture tries changes freely and keeps at most one
 // step of history. What you keep is saved in this browser straight away.
 import type { Kept, Shelf } from "./shelf.ts";
-import { emptySong } from "./song/edit.ts";
+import { emptySong, isNamed } from "./song/edit.ts";
 import { read, write } from "./song/file.ts";
 import type { Song } from "./song/model.ts";
 
@@ -15,10 +15,10 @@ interface Step {
   readonly seen: string | null;
 }
 
-/** What's kept of a song. There's nothing to keep of an empty sky you haven't changed. */
+/** What's kept of a song. There's nothing to keep of an empty sky you haven't changed or named. */
 function textOf(song: Song): string | null {
   const text = write(song);
-  return !song.things.length && text === write(emptySong(song.name)) ? null : text;
+  return !song.things.length && !isNamed(song) && text === write(emptySong(song.name)) ? null : text;
 }
 
 export class Book {
