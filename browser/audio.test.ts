@@ -1,6 +1,7 @@
 // Saving a song as audio.
 import { computers, phones } from "../test/windows.ts";
 import assert from "node:assert/strict";
+import type { Page } from "./chrome.ts";
 import {
   asked,
   longer,
@@ -28,6 +29,14 @@ const keeping = `(() => {
 
 const recording = "!document.querySelector('#recording').hidden";
 
+/** Wait for what comes of saving a song. A slow computer can take as long as it needs, while it's getting further. */
+const saved = async (page: Page, expression: string, what: string) => {
+  const through = `(${recording} ? document.querySelector("#through").value : -1)`;
+  for (let far = -1; !await page.ask(expression); far = await page.ask(through)) {
+    await page.until(`${expression} || ${through} > ${far}`, what);
+  }
+};
+
 Deno.test("a song saved as audio opens as sound, and you're asked first if it's too loud", async () => {
   await visit(async (page) => {
     const press = pressing(page),
@@ -48,7 +57,7 @@ Deno.test("a song saved as audio opens as sound, and you're asked first if it's 
     await press("#example");
     await page.until("document.title.startsWith('First light')", "the small song");
     await save();
-    await page.until("kept.length === 1", "a file");
+    await saved(page, "kept.length === 1", "a file");
     const first = await heard(1);
     assert.deepEqual([first.name, first.sides], ["First light.wav", 2]);
     assert.ok(first.long > 30 && first.long < 60 && first.peak > 0.1 && first.peak < 1);
@@ -57,35 +66,35 @@ Deno.test("a song saved as audio opens as sound, and you're asked first if it's 
 
     await opening(page, `{ ...${song}, level: 2 }`, "Loud");
     await save();
-    await page.until(loud, "it to ask");
+    await saved(page, loud, "it to ask");
     assert.match(await page.ask(asked), /^Loud goes \d+(\.\d)? dB over what/);
     assert.equal(await page.ask(recording), false);
     assert.equal(await page.ask("kept.length"), 1);
     await press("#quieter");
-    await page.until("kept.length === 2", "a quieter one");
+    await saved(page, "kept.length === 2", "a quieter one");
     const second = await heard(2);
     assert.ok(Math.abs(second.peak - 1) < 1e-4, `it's as loud as ${second.peak}`);
 
     await save();
-    await page.until(loud, "it to ask again");
+    await saved(page, loud, "it to ask again");
     await press("#cut");
-    await page.until("kept.length === 3", "one with its peaks cut off");
+    await saved(page, "kept.length === 3", "one with its peaks cut off");
     assert.equal(await page.ask(loud), false);
     await save();
-    await page.until(loud, "it to ask once more");
+    await saved(page, loud, "it to ask once more");
     await press("#never");
     assert.deepEqual(await page.ask(`[${loud}, kept.length]`), [false, 3]);
 
     // However little it's over by, it doesn't say that it's over by nothing.
     await opening(page, `{ ...${song}, level: ${level * 1.001 / first.peak} }`, "Only just");
     await save();
-    await page.until(loud, "it to ask about that too");
+    await saved(page, loud, "it to ask about that too");
     assert.match(await page.ask(asked), /^Only just goes 0.1 dB over/);
 
     // You can go on to another without answering.
     await opening(page, `{ ...${song}, level: ${level} }`, "Another");
     await save();
-    await page.until("kept.length === 4", "the other song");
+    await saved(page, "kept.length === 4", "the other song");
     assert.deepEqual([await page.ask(loud), (await heard(4)).name], [false, "Another.wav"]);
   });
 });
@@ -97,7 +106,7 @@ Deno.test("what you're only trying isn't in the audio you save", async () => {
       save = async (count: number) => {
         await press("#menu");
         await press("#audio");
-        await page.until(`kept.length === ${count}`, "a file");
+        await saved(page, `kept.length === ${count}`, "a file");
       };
     await page.ask(keeping);
     await press("#example");
@@ -161,7 +170,7 @@ Deno.test("what Aster says about saving audio stays clear of everything you can 
     assert.equal(await page.ask("document.querySelector('[data-way=up] span').textContent"), "Dawn again");
     await press("#menu");
     await press("#audio");
-    await page.until(loud, "it to ask");
+    await saved(page, loud, "it to ask");
     await around("#loud");
     await press("#never");
 
