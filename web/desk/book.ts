@@ -135,6 +135,7 @@ export class Book {
     this.finish();
     const from = this.#kept, trying = { song: from, left }, open = () => this.#trying === trying;
     this.#trying = trying;
+    let over = false;
     return {
       from,
       get song() {
@@ -144,7 +145,12 @@ export class Book {
         return open();
       },
       show: (song) => {
-        if (!open() || !this.#fits(song)) return false;
+        if (!open()) return false;
+        const before = over;
+        over = !this.#fits(song);
+        if (over) return false;
+        // You've come back from where it was too much, so that isn't true any more.
+        if (before) this.#onError("");
         if (song !== trying.song) {
           trying.song = song;
           this.#tell();

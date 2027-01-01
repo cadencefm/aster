@@ -230,8 +230,12 @@ Deno.test("a pull that would ask for more notes than can be played stops, and no
   assert.deepEqual(said, []);
   const before = book.song, pull = book.draft(), louder = { ...before, level: 0.5 };
   assert.equal(pull.show(louder), true);
+  assert.deepEqual(said, []);
   assert.equal(pull.show(full(8)), false);
   assert.equal(book.song, louder);
+  assert.match(said.at(-1)!, /more than Aster can play/);
+  assert.equal(pull.show(louder), true);
+  assert.equal(said.at(-1), "", "that goes once you've pulled it back");
   pull.drop();
   assert.equal(book.change(() => full(8)), false);
   assert.equal(book.song, before);
