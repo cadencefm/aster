@@ -25,8 +25,8 @@ for (const path of (await Array.fromAsync(under())).sort()) {
 /** Which release this is, for when something's wrong with it. */
 const { version: release } = JSON.parse(await Deno.readTextFile(new URL("../deno.json", import.meta.url)));
 
-// Browsers keep files for a while. A folder named after everything in a version means a page never mixes
-// modules from two of them, and anyone waiting for a new page can tell it from the last one.
+// Browsers keep files for a while. A folder named after everything in web/ means a page never mixes modules
+// from two versions, and anyone waiting for a new page can tell it from the last one.
 const all = new Blob([release, ...[...built].flatMap(([path, file]) => [`${path} ${file.length} `, file])]);
 const version = new Uint8Array(await crypto.subtle.digest("SHA-256", await all.arrayBuffer())).toHex()
   .slice(0, 10);
