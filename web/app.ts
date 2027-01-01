@@ -64,7 +64,40 @@ const button = (id: string) => by<HTMLButtonElement>(id);
 
 /** How many frames in a row can fail before you're told. */
 const TRIES = 20;
+
+/** What a key does with ⌘ or Ctrl. It goes by the letter, which isn't in the same place on every keyboard. */
+function shortcut({ key, code, ctrlKey, metaKey, shiftKey, altKey }: KeyboardEvent) {
+  // Ctrl and Alt together is how Windows says AltGr, which types another letter.
+  if (altKey) return null;
+  // Greek and Russian keyboards, among others, type letters of their own and have ours where a US one does.
+  const ours = key.charCodeAt(0) < 128, letter = (ours ? key : code.replace("Key", "")).toLowerCase();
+  if (letter === "a") return "all";
+  if (letter === "z") return shiftKey ? "redo" : "undo";
+  return letter === "y" && ctrlKey && !metaKey && !shiftKey ? "redo" : null;
+}
+
+/** What a key does by itself. It goes by where the key is, so your left hand can stay in one place. */
 const ways: Readonly<Record<string, Way>> = { KeyW: "up", KeyA: "left", KeyS: "down", KeyD: "right" };
+type Does = "play" | "back" | "fit" | "take" | "alone";
+const keys: Readonly<Record<string, Does>> = {
+  Space: "play",
+  KeyQ: "back",
+  KeyE: "fit",
+  KeyX: "take",
+  KeyF: "alone",
+};
+
+/**
+ * Whether a key is for the field you're in, and not for the sky. A list you pressed has done its job once
+ * you've chosen, so letters go to the sky. If you came to it with Tab, they still go through its choices.
+ */
+function takes(field: HTMLInputElement | HTMLSelectElement, event: KeyboardEvent, pressed: boolean): boolean {
+  const held = event.metaKey || event.ctrlKey, types = event.key.length === 1;
+  if (event.altKey) return true;
+  if (field instanceof HTMLSelectElement) return held ? !shortcut(event) : !types || !pressed;
+  // None of the sky's keys can be part of a number, so they come after it.
+  return field.type !== "number" || held || !(event.code in ways || event.code in keys);
+}
 
 function entry(label: string, value = label): HTMLOptionElement {
   return Object.assign(document.createElement("option"), { textContent: label, value });
@@ -639,43 +672,55 @@ class App implements Desk {
   }
 
   #keys(): void {
+    /** The list you're in, if you pressed it. */
+    let pressed: HTMLSelectElement | null = null;
+    addEventListener("pointerdown", ({ target }) => {
+      if (target instanceof HTMLSelectElement) pressed = target;
+    }, true);
+    addEventListener("focusout", ({ target }) => {
+      // Looking at another window isn't leaving it. You come back to the same place.
+      if (target === pressed && document.hasFocus()) pressed = null;
+    });
     addEventListener("keydown", (event) => {
-      const typing = event.target instanceof HTMLInputElement && event.target.type !== "range" ||
-        event.target instanceof HTMLSelectElement;
-      if (typing) {
-        if (event.key === "Enter" || event.key === "Escape") (event.target as HTMLElement).blur();
-        return;
+      const { target } = event;
+      if (
+        target instanceof HTMLInputElement && target.type !== "range" || target instanceof HTMLSelectElement
+      ) {
+        if (event.key === "Enter" || event.key === "Escape") return target.blur();
+        if (takes(target, event, target === pressed)) return;
+        target.blur();
       }
       if (event.metaKey || event.ctrlKey) {
-        if (event.code !== "KeyZ" && event.code !== "KeyA") return;
+        const wants = shortcut(event);
+        if (!wants) return;
         event.preventDefault();
         this.#hands.cancel();
         this.#dials.cancel();
         if (this.look.offer) return this.close();
-        if (event.code === "KeyA") return this.#chooseAll();
-        this.#travel(event.shiftKey ? "redo" : "undo");
+        if (wants === "all") return this.#chooseAll();
+        this.#travel(wants);
         return;
       }
       if (event.altKey || by("files").matches(":popover-open")) return;
-      const way = ways[event.code];
+      const way = ways[event.code], does = keys[event.code];
       if (event.key === "Escape") {
         if (this.#hands.busy) this.#hands.cancel();
         else if (this.#dials.busy) this.#dials.cancel();
         else if (this.look.offer) this.close();
         else this.#out();
       } else if (this.#hands.busy || event.repeat && !this.#turning(way)) return;
-      else if (event.code === "Space") this.#toggle();
+      else if (does === "play") this.#toggle();
       else if (this.#dials.busy) return;
       else if (way) {
         const before = this.look.offer;
         this.#point(way);
         if (!before && this.look.offer) this.#opener = event.code;
-      } else if (event.code === "KeyQ") this.back();
-      else if (event.code === "KeyE") this.#fit();
+      } else if (does === "back") this.back();
+      else if (does === "fit") this.#fit();
       // These two are about the ring you have, and you're choosing one you don't have yet.
       else if (this.look.offer) return;
-      else if (event.code === "KeyX") takeAway(this);
-      else if (event.code === "KeyF") this.#alone();
+      else if (does === "take") takeAway(this);
+      else if (does === "alone") this.#alone();
       else return;
       event.preventDefault();
       this.refresh();

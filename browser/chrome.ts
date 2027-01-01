@@ -17,7 +17,11 @@ interface Answer {
   readonly error?: { readonly message: string };
 }
 
-const letters: Record<string, string> = { " ": "Space", Escape: "Escape", Enter: "Enter" };
+const letters: Record<string, string> = { " ": "Space", Escape: "Escape", Enter: "Enter", Tab: "Tab" };
+/** Where a key is on a US keyboard. */
+const placeOf = (key: string) => letters[key] ?? `${/\d/.test(key) ? "Digit" : "Key"}${key.toUpperCase()}`;
+const held = { alt: 1, ctrl: 2, meta: 4, shift: 8 };
+type Held = keyof typeof held;
 
 export class Page {
   /** Errors, and files that didn't arrive. */
@@ -116,10 +120,12 @@ export class Page {
     throw new Error(`Waited ${seconds} seconds for ${what}.`);
   }
 
-  async key(key: string) {
-    const code = letters[key] ?? `Key${key.toUpperCase()}`, text = key.length === 1 ? { text: key } : {};
-    await this.send("Input.dispatchKeyEvent", { type: "keyDown", key, code, ...text });
-    await this.send("Input.dispatchKeyEvent", { type: "keyUp", key, code });
+  /** Press a key. On a keyboard that isn't a US one, `code` is where it is and `key` is what's printed on it. */
+  async key(key: string, { code = placeOf(key), holding = [] as Held[] } = {}) {
+    const modifiers = holding.reduce((all, each) => all | held[each], 0);
+    const text = key.length === 1 && !holding.length ? { text: key } : {};
+    await this.send("Input.dispatchKeyEvent", { type: "keyDown", key, code, modifiers, ...text });
+    await this.send("Input.dispatchKeyEvent", { type: "keyUp", key, code, modifiers });
   }
 
   async press(x: number, y: number) {
@@ -131,6 +137,27 @@ export class Page {
   async tap(x: number, y: number) {
     await this.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
     await this.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  }
+
+  /** Move a finger across the page. */
+  async swipe(from: { x: number; y: number }, to: { x: number; y: number }) {
+    const steps = 8;
+    await this.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [from] });
+    for (let i = 1; i <= steps; i++) {
+      const x = from.x + (to.x - from.x) * i / steps, y = from.y + (to.y - from.y) * i / steps;
+      await this.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y }] });
+    }
+    await this.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  }
+
+  /** Look at another tab, then come back. */
+  async leave() {
+    const { targetId } = await this.send("Target.createTarget", { url: "about:blank" });
+    await this.send("Target.activateTarget", { targetId });
+    await this.until("!document.hasFocus()", "another tab to be in front");
+    await this.send("Target.closeTarget", { targetId });
+    await this.send("Page.bringToFront");
+    await this.until("document.hasFocus()", "this tab to be in front again");
   }
 
   /** The middle of something on the page. */

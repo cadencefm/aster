@@ -131,6 +131,8 @@ interface Gesture {
 
 /** Far enough that you meant to drag. */
 const SLOP = 5;
+/** The closest one event brings you: a quarter. A mouse's wheel says more in one click than a trackpad in a whole pinch. */
+const CLICK = Math.log(1.25);
 /** How far off its line you pull a bead to take it off. */
 const OFF = 30;
 const REMOVE_INSIDE = HUB - 0.04, REMOVE_OUTSIDE = 1.16;
@@ -1347,7 +1349,8 @@ export class Hands {
     if (this.#scroll === "view") {
       if (closer) {
         // What's left of a pinch that has taken you somewhere shouldn't take you any further.
-        if (this.#closer(Math.exp(-event.deltaY * 0.012), at)) this.#scroll = "there";
+        const by = Math.exp(between(-event.deltaY * 0.012, -CLICK, CLICK));
+        if (this.#closer(by, at)) this.#scroll = "there";
       } else if (wider) {
         // Holding Shift turns a mouse's wheel sideways, so take whichever way it moved.
         layout.spread(Math.exp(-(event.deltaY || event.deltaX) * 0.004), at);
