@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { firstLight } from "../web/song/example.ts";
 import { removePart } from "../web/song/edit.ts";
 import { stripOf, strips } from "../web/song/mixing.ts";
-import { get, type Id, playedBy, type Song } from "../web/song/model.ts";
+import { get, type Id, playedBy, type Song, type Thing } from "../web/song/model.ts";
 import { plan, type Playing } from "../web/song/play.ts";
 import { drawTo } from "../web/song/shape.ts";
 import { addShape, setMove } from "../web/song/shaping.ts";
@@ -200,7 +200,7 @@ Deno.test("after hearing one thing by itself, the song goes on from where it was
     assert.ok(player.position < at, "it has a clock of its own");
     assert.equal(player.place, at);
     player.back();
-    assert.equal(player.state, "playing");
+    assert.equal(player.state, "running");
     about(player, "song", at);
   }
 });
@@ -275,6 +275,41 @@ Deno.test("going somewhere in the song while nothing plays leaves what you were 
   assert.equal(player.state, "stopped");
 });
 
+Deno.test("going somewhere in the song while you hear one thing by itself changes neither", async () => {
+  const { player, first } = await halfway(), { place } = player;
+  player.alone(first, 0);
+  listen(0.5);
+  const at = player.position;
+  player.seek(32);
+  about(player, first, at);
+  assert.equal(player.place, place);
+});
+
+Deno.test("if the song gets shorter than where you were, its place comes round", async () => {
+  const { song, player } = await halfway();
+  player.pause();
+  player.seek(player.steps - 10);
+  const at = player.place, shorter = { ...song, visits: song.visits.slice(0, 1) };
+  player.load(shorter);
+  assert.ok(at > player.steps);
+  about(player, "song", at % player.steps);
+});
+
+Deno.test("turning a sound while it plays is heard at once", async () => {
+  const { song, player } = await halfway();
+  const hear = (song: Song) => {
+    player.pause();
+    listen(10);
+    player.play(0);
+    listen(0.5);
+    player.load(song);
+    return listen(0.5);
+  };
+  const shut = (each: Thing): Thing => each.kind === "filter" ? { ...each, cutoff: 100 } : each;
+  const before = hear(song), after = hear({ ...song, things: song.things.map(shut) });
+  assert.ok(before.some((value, i) => Math.abs(value - after[i]!) > 0.01));
+});
+
 Deno.test("if what you're hearing is taken away, the song waits where it was", async () => {
   const { song, player, section, part } = await halfway(), at = player.position;
   player.alone({ section, part }, 0);
@@ -302,7 +337,7 @@ Deno.test("when the browser stops the sound the page says so, and it carries on 
     assert.equal(player.state, "stilled");
     browser.willing = true;
     player.carryOn();
-    assert.equal(player.state, "playing");
+    assert.equal(player.state, "running");
     about(player, section, at);
     assert.ok(sounds(listen(1)), "you can hear it");
     assert.ok(player.position > at);
@@ -340,7 +375,7 @@ Deno.test("when you press play and the browser refuses, it stays stopped until y
     about(player, "song", at);
     player.play(player.place);
     await turn();
-    assert.equal(player.state, "playing");
+    assert.equal(player.state, "running");
     assert.ok(sounds(listen(1)), "you can hear it");
   }
 });
@@ -371,6 +406,8 @@ Deno.test("music you had stopped yourself stays stopped when the browser lets so
   assert.equal(browser.context!.state, "suspended", "it isn't even asked");
   browser.turn("running");
   assert.equal(player.state, "stopped");
+  assert.equal(player.goOn(), false, "there's nothing to go on with");
+  assert.equal(player.state, "stopped");
   const stopped = await halfway();
   browser.turn("suspended");
   stopped.player.leave();
@@ -392,9 +429,11 @@ Deno.test("when the engine doesn't arrive or breaks, it says so, and pressing pl
   await turn();
   listen(1);
   const at = player.position;
-  assert.equal(player.state, "playing");
+  assert.equal(player.state, "running");
   assert.ok(at > 20);
+  const { context } = browser;
   browser.thread!.broken();
+  assert.equal(context!.state, "closed", "a page can only have a few of these open");
   assert.equal(player.state, "stopped");
   assert.match(said.pop() ?? "", /sound stopped/);
   about(player, "song", at);
@@ -413,7 +452,7 @@ Deno.test("if the browser closes the sound for good, pressing anything opens it 
     press(player);
     await turn();
     about(player, "song", at);
-    assert.equal(player.state, "playing");
+    assert.equal(player.state, "running");
     assert.ok(sounds(listen(1)), "you can hear it");
   }
 });
@@ -505,11 +544,13 @@ Deno.test("if the sound takes long to load it says so, and the song waits until 
   about(player, "song", 20);
   browser.arrive();
   await turn();
-  assert.equal(player.state, "playing");
+  assert.equal(player.state, "running");
   about(player, "song", 20);
   assert.ok(sounds(listen(1)));
+  player.seek(40);
   browser.wait();
-  assert.deepEqual(said, []);
+  assert.equal(player.state, "running");
+  assert.deepEqual(said, [], "it has nothing to say once you can hear it");
 });
 
 Deno.test("if the browser closes the sound before it has loaded, pressing play again opens another", async () => {
@@ -517,14 +558,17 @@ Deno.test("if the browser closes the sound before it has loaded, pressing play a
   browser.arrives = null;
   player.load(firstLight());
   player.play(20);
-  const { arrive } = browser;
+  const { arrive, context } = browser;
   browser.turn("closed");
   assert.equal(player.state, "stilled");
   browser.arrives = true;
   assert.ok(player.goOn());
+  // The first one's news is out of date.
+  context!.onstatechange();
   arrive();
+  assert.equal(player.state, "starting");
   await turn();
-  assert.equal(player.state, "playing");
+  assert.equal(player.state, "running");
   assert.ok(sounds(listen(1)));
 });
 
@@ -565,6 +609,6 @@ Deno.test("a song that doesn't loop stops when it ends, and goes back to the sta
   about(player, "song", 0);
   player.play();
   listen(0.1);
-  assert.equal(player.state, "playing");
+  assert.equal(player.state, "running");
   assert.ok(player.position < 2);
 });

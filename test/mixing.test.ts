@@ -143,6 +143,11 @@ Deno.test("turning a strip down turns down what it sends, and the meters follow 
   };
   const before = level(song), after = level(changeStrip(song, strip.id, { level: strip.level / 2 }));
   for (const [i, each] of before.entries()) assert.ok(Math.abs(after[i]! - each / 2) < 1e-6, `strip ${i}`);
+  const engine = playing(song);
+  heard(engine, 9600);
+  const { strips: names, loud } = engine.meters();
+  assert.deepEqual(names.filter((_, i) => loud[2 * i]! > 0.05), [strip.id]);
+  assert.ok(engine.meters().loud.every((each) => each === 0), "it starts again each time it's asked");
   // In the middle, it's as loud on both sides.
   assert.ok(before[2 * at]! > 0.05 && before[2 * at] === before[2 * at + 1]);
 });

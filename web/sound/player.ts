@@ -4,23 +4,14 @@ import { emptySong } from "../song/edit.ts";
 import { isVoicing, type Song, type Thing } from "../song/model.ts";
 import { type Kits, kits } from "../song/patch.ts";
 import { byItself, has, liftsAt, plan, type Playing, within } from "../song/play.ts";
-import type { Command, Ending, Message, Report, Touch } from "./messages.ts";
-
-/** How long a browser gets to start the sound before we say it hasn't. Most take a few hundredths of a second. */
-const MOMENT = 1000;
+import type { Command, Ending, Report, Touch } from "./messages.ts";
+import { Output } from "./output.ts";
 
 /**
  * What became of pressing play. It's `starting` until there's something to hear. It's `stilled` when the browser
  * has stopped it, for a call or because the computer slept, or won't start it. The place waits until it goes on.
  */
-export type State = "stopped" | "starting" | "playing" | "stilled";
-
-/** Where the sound comes out. An engine only works with the context it was made in, so they come and go together. */
-interface Output {
-  readonly context: AudioContext;
-  /** Nothing until the browser has fetched it. */
-  node: AudioWorkletNode | null;
-}
+export type State = "stopped" | Output["state"];
 
 export class Player {
   /** Peaks since the page last looked. `over` stays lit until you press it. */
@@ -33,16 +24,32 @@ export class Player {
   readonly pressed = new Map<string, { loud: number; held: number }>();
   readonly #onChange: () => void;
   readonly #onError: (message: string) => void;
-  #output: Output | null = null;
+  readonly #output = new Output({
+    arrived: () => this.#all(),
+    reported: (report) => this.#hear(report),
+    changed: () => this.#onChange(),
+    refused: () => {
+      if (!this.#wanted) return;
+      this.pause();
+      this.#onError("Your browser isn't letting any sound out. Press play to try again.");
+    },
+    late: () => {
+      if (this.#wanted) this.#onError("The sound is still loading.");
+    },
+    failed: (why) => {
+      this.#touched = null;
+      this.pause();
+      this.#onError(why);
+    },
+  });
   #song = emptySong();
   #what: Playing = "song";
   #plan = plan(this.#song, this.#what);
   #kits: Kits = {};
   /** The sounds, kits and what they're made from, as the engine last heard of them. */
   #sounds: readonly Thing[] = [];
-  #state: State = "stopped";
-  /** Until the browser has had its moment. */
-  #waiting: ReturnType<typeof setTimeout> | undefined;
+  /** Whether you pressed play, and haven't stopped it since. */
+  #wanted = false;
   #loop = true;
   /** What you last played by hand, if the engine hasn't arrived to play it. */
   #touched: Touch | null = null;
@@ -53,11 +60,10 @@ export class Player {
    * place. There's only something to go back to until you stop.
    */
   #before: readonly { readonly what: Playing; readonly at: number | null }[] = [];
-  /** Where it was at a time, by the browser's clock for sound. */
+  /** Where it was at a time, by the output's clock. */
   #position = 0;
   #time = 0;
-  /** The last message to the engine, and the one that last started it. */
-  #sent = 0;
+  /** The message that last started it. */
   #started = 0;
 
   constructor(onChange: () => void, onError: (message: string) => void) {
@@ -82,12 +88,12 @@ export class Player {
   }
 
   get state(): State {
-    return this.#state;
+    return this.#wanted ? this.#output.state : "stopped";
   }
 
   /** Whether you can hear it, or are about to. */
   get going(): boolean {
-    return this.#state === "playing" || this.#state === "starting";
+    return this.state === "running" || this.state === "starting";
   }
 
   get what(): Playing {
@@ -114,7 +120,7 @@ export class Player {
   }
   set loop(loop: boolean) {
     this.#loop = loop;
-    this.#send({ do: "loop", loop });
+    this.#output.send({ do: "loop", loop });
     this.#onChange();
   }
 
@@ -125,8 +131,8 @@ export class Player {
   /** Where what you're hearing has got to. */
   get position(): number {
     const { steps, tempo } = this.#plan;
-    if (this.#state === "stopped" || !this.#output?.node || !steps) return this.#position;
-    const ran = Math.max(0, this.#output.context.currentTime - this.#time) * tempo * 4 / 60;
+    if (!this.#wanted || !steps) return this.#position;
+    const ran = Math.max(0, this.#output.now - this.#time) * tempo * 4 / 60;
     const at = this.#position + ran;
     return this.#loop ? at % steps : Math.min(at, steps);
   }
@@ -145,7 +151,7 @@ export class Player {
   /** Hear one thing by itself, and remember what was playing if this is part of it. */
   alone(what: Playing, from: number): void {
     const at = this.#what === "song" ? null : this.position;
-    const last = this.#state === "stopped" ? [] : [{ what: this.#what, at }];
+    const last = this.#wanted ? [{ what: this.#what, at }] : [];
     this.#before = [...this.#before, ...last].filter((each) => within(this.#song, what, each.what));
     this.#start(what, from);
   }
@@ -161,7 +167,7 @@ export class Player {
   /** Stop, with the song where it was. */
   home(): void {
     const at = this.place;
-    if (this.#state !== "stopped") this.pause();
+    if (this.#wanted) this.pause();
     if (this.#what === "song") return;
     this.#what = "song";
     this.#follow(at, "ring");
@@ -177,14 +183,14 @@ export class Player {
   pause(): void {
     const at = this.position;
     this.#stopped();
-    this.#send({ do: "pause" });
+    this.#output.send({ do: "pause" });
     this.#move(at);
     this.#onChange();
   }
 
   /** Go somewhere in the song. While something else is playing by itself, the song waits where it is. */
   seek(step: number): void {
-    if (this.#state !== "stopped") {
+    if (this.#wanted) {
       if (this.whole) this.#start(this.#what, step);
       return;
     }
@@ -195,152 +201,66 @@ export class Player {
 
   /** If the browser stopped it, go on from there because you pressed play. Says whether it had. */
   goOn(): boolean {
-    if (this.#state !== "stilled") return false;
-    this.#ask();
+    if (this.state !== "stilled") return false;
+    this.#output.ask();
     return true;
   }
 
   /** The same, if it will. That can take a press, so try again whenever there is one. */
   carryOn(): void {
-    if (this.#state === "stilled") this.#open().context.resume().catch(() => {});
+    if (this.state === "stilled") this.#output.wake();
   }
 
+  /** Play something by hand. If the engine hasn't come yet, the last thing you pressed plays when it does. */
   touch(touch: Touch): void {
-    const { context, node } = this.#open();
-    if (node) this.#send({ do: "touch", touch });
+    this.#output.wake();
+    if (this.#output.ready) this.#output.send({ do: "touch", touch });
     else this.#touched = touch;
-    if (context.state !== "running") context.resume().catch(() => {});
   }
 
   #start(what: Playing, from: number): void {
     this.#place = this.place;
     this.#what = what;
     this.#plan = plan(this.#song, what);
-    this.#ask();
+    this.#wanted = true;
     this.#move(this.steps ? from % this.steps : 0);
-    this.#send(
+    this.#started = this.#output.send(
       { do: "follow", plan: this.#plan, ending: "ring" },
       { do: "play", from: this.#position },
     );
-    this.#started = this.#sent;
+    this.#output.ask();
+  }
+
+  #stopped(): void {
+    this.#wanted = false;
+    this.#before = [];
   }
 
   /** Send the engine what you're hearing as it is now. The place stays, or comes round if it's shorter. */
   #follow(at: number, ending: Ending, first: readonly Command[] = []): void {
     this.#plan = plan(this.#song, this.#what);
-    this.#send(...first, { do: "follow", plan: this.#plan, ending });
+    this.#output.send(...first, { do: "follow", plan: this.#plan, ending });
     this.#move(this.steps ? at % this.steps : 0);
   }
 
   /** Be at a step. While it plays the engine gets there by itself, and otherwise it has to be told. */
   #move(step: number): void {
     this.#position = step;
-    this.#time = this.#output?.context.currentTime ?? 0;
-    if (this.#state === "stopped") this.#send({ do: "move", to: step });
+    this.#time = this.#output.now;
+    if (!this.#wanted) this.#output.send({ do: "move", to: step });
   }
 
-  /** You pressed something to hear it, so ask the browser for sound. If it won't, that's the end of it. */
-  #ask(): void {
-    const output = this.#open(), { context, node } = output;
-    clearTimeout(this.#waiting);
-    this.#state = node && context.state === "running" ? "playing" : "starting";
-    if (this.#state === "starting") this.#waiting = setTimeout(() => this.#waited(), MOMENT);
-    if (context.state !== "running") {
-      context.resume().catch(() => {
-        if (this.#output !== output || this.#state === "stopped" || context.state === "running") return;
-        this.pause();
-        this.#onError("Your browser isn't letting any sound out. Press play to try again.");
-      });
-    }
-    this.#onChange();
-  }
-
-  /** It's been a moment, and there's still nothing to hear. */
-  #waited(): void {
-    if (this.#output?.context.state === "running") this.#onError("The sound is still loading.");
-    else {
-      this.#state = "stilled";
-      this.#onChange();
-    }
-  }
-
-  #stopped(): void {
-    clearTimeout(this.#waiting);
-    this.#state = "stopped";
-    this.#before = [];
-  }
-
-  #send(...commands: readonly Command[]): void {
-    this.#sent++;
-    this.#output?.node?.port.postMessage({ number: this.#sent, commands } satisfies Message);
-  }
-
-  /** Browsers only allow sound after a press, so this runs inside one. One that has closed can't start again. */
-  #open(): Output {
-    if (this.#output && this.#output.context.state !== "closed") return this.#output;
-    this.#position = this.position;
-    const context = new AudioContext({ latencyHint: "interactive" });
-    const output: Output = this.#output = { context, node: null };
-    context.onstatechange = () => {
-      if (this.#output !== output) return;
-      if (context.state !== "running" && this.#state !== "stopped") this.#state = "stilled";
-      this.#arrived(output);
-    };
-    this.#connect(output).catch((error) =>
-      this.#broke(output, `Sound couldn't start. ${error instanceof Error ? error.message : error}`)
-    );
-    return output;
-  }
-
-  async #connect(output: Output): Promise<void> {
-    const { context } = output;
-    await context.audioWorklet.addModule(new URL("./worklet.ts", import.meta.url).href);
-    if (this.#output !== output) return;
-    const node = new AudioWorkletNode(context, "aster", { numberOfInputs: 0, outputChannelCount: [2] });
-    node.port.onmessage = ({ data }: MessageEvent<Report>) => {
-      node.port.postMessage("read" satisfies Message);
-      if (this.#output === output) this.#hear(data);
-    };
-    node.onprocessorerror = () =>
-      this.#broke(
-        output,
-        "The sound stopped. Press play to start it again. If it stops again, undo your last change.",
-      );
-    node.connect(context.destination);
-    // Until now it had only the place, so from here the time counts.
-    output.node = node;
-    this.#time = context.currentTime;
-    const touch = this.#touched, at = this.#position;
+  /** Everything a new engine needs to know. */
+  #all(): Command[] {
+    const touch = this.#touched;
     this.#touched = null;
-    this.#send(
+    return [
       { do: "tune", kits: this.#kits },
       { do: "follow", plan: this.#plan, ending: "ring" },
       { do: "loop", loop: this.#loop },
-      this.#state === "stopped" ? { do: "move", to: at } : { do: "play", from: at },
+      this.#wanted ? { do: "play", from: this.position } : { do: "move", to: this.position },
       ...(touch ? [{ do: "touch", touch } as const] : []),
-    );
-    this.#started = this.#sent;
-    this.#arrived(output);
-  }
-
-  /** The sound takes both the browser and the engine, and either can be last. */
-  #arrived({ context, node }: Output): void {
-    if (this.#state !== "stopped" && context.state === "running") {
-      this.#state = node ? "playing" : "starting";
-      if (node) clearTimeout(this.#waiting);
-    }
-    this.#onChange();
-  }
-
-  /** There's no mending an engine that has failed, so the next press gets another. */
-  #broke(output: Output, why: string): void {
-    if (this.#output !== output) return;
-    this.#position = this.position;
-    this.#output = this.#touched = null;
-    if (output.context.state !== "closed") output.context.close().catch(() => {});
-    this.#stopped();
-    this.#onError(why);
-    this.#onChange();
+    ];
   }
 
   #hear(report: Report): void {
@@ -362,7 +282,7 @@ export class Player {
       });
     });
     // Where it was before you last pressed play is somewhere it isn't any more.
-    if (this.#state === "stopped" || report.heard < this.#started) return;
+    if (!this.#wanted || report.heard < this.#started) return;
     this.#position = report.position;
     this.#time = report.time;
     if (report.playing) return;
