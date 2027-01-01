@@ -59,7 +59,7 @@ class Gain {
 
 /** One part on its way in. Its notes come together, go through its effects and into a strip. */
 class Channel {
-  /** The track it's for. One the plan no longer has rings out with no name. */
+  /** The track it's for. What you play by hand has none, and nor does one the plan no longer has. Those ring out. */
   key: string;
   readonly strip = new Float32Array(BLOCK);
   readonly sides = [this.strip];
@@ -234,12 +234,10 @@ export class Engine {
   readonly #notes: readonly Note[];
   #plan = still;
   #kits: Kits = {};
-  /** What you play by hand goes this way. */
-  readonly #hand: Channel;
   /** The channel for each of the plan's tracks. */
   #tracks: readonly Channel[] = [];
-  /** All of those, and any for a track the plan no longer has, until it has rung out. */
-  #channels: readonly Channel[];
+  /** All of those, and any others until they've rung out. */
+  #channels: readonly Channel[] = [];
   /** Each comes before any it sends to. Those the plan no longer has come first, until they've rung out. */
   #buses: Bus[] = [];
   #loop = true;
@@ -262,13 +260,11 @@ export class Engine {
 
   constructor(rate: number) {
     this.#rate = rate;
-    const tables = new Tables(rate);
-    this.#hand = new Channel("", rate);
-    this.#hand.level.set(1);
-    this.#channels = [this.#hand];
+    // Nothing goes there. It's only for voices that haven't had a note yet.
+    const tables = new Tables(rate), nowhere = new Channel("", rate);
     this.#notes = Array.from(
       { length: VOICES },
-      (_, i) => new Note(new Voice(rate, tables, 7919 * (i + 1)), this.#hand),
+      (_, i) => new Note(new Voice(rate, tables, 7919 * (i + 1)), nowhere),
     );
     this.#around = {
       rate,
@@ -347,13 +343,17 @@ export class Engine {
     }
   }
 
+  /** Each thing you press goes its own way, so the last one rings out where it was. */
   #play({ sound, piece, pitches, force, seconds, out, through }: ByHand): void {
-    const hand = this.#hand, patch = this.#kits[sound]?.[piece];
-    hand.chain.through(through, hand.settled);
-    hand.out = this.#buses.findLast((each) => each.id === out) ?? null;
-    for (const { voice, channel } of this.#notes) if (voice.active && channel === hand) voice.release();
+    for (const { voice, cue } of this.#notes) if (voice.active && !cue) voice.release();
+    const patch = this.#kits[sound]?.[piece];
     if (!patch) return;
-    for (const pitch of pitches) this.#start(patch, { pitch, force }, seconds * this.#rate, hand);
+    const channel = new Channel("", this.#rate);
+    channel.level.set(1);
+    channel.chain.through(through, true);
+    channel.out = this.#buses.findLast((each) => each.id === out) ?? null;
+    this.#channels = [...this.#channels.filter((each) => each.key || !each.settled), channel];
+    for (const pitch of pitches) this.#start(patch, { pitch, force }, seconds * this.#rate, channel);
   }
 
   /** Notes already sounding move to the new version of their sound. */
@@ -384,9 +384,8 @@ export class Engine {
       ear.hears = wanted.hears;
       return ear;
     });
-    const buses = this.#route(plan.lanes), before = this.#channels, hand = this.#hand;
-    if (hand.out) hand.out = buses.find((each) => each.id === hand.out!.id) ?? hand.out;
-    const notes = this.#notes.filter(({ voice, channel }) => voice.active && channel !== hand);
+    const buses = this.#route(plan.lanes), before = this.#channels;
+    const notes = this.#notes.filter(({ voice, cue }) => voice.active && cue);
     const wanted = new Map(
       plan.tracks.flatMap(({ key, visits }) => visits.map((each) => [each, key] as const)),
     );
@@ -400,10 +399,10 @@ export class Engine {
       return channel;
     });
     // One that's gone keeps its gains until the last of its notes has rung out.
-    const used = new Set([hand, ...tracks]), gone = before.filter((each) => !used.has(each) && !each.settled);
+    const gone = before.filter((each) => !tracks.includes(each) && !each.settled);
     for (const channel of gone) channel.key = "";
     this.#tracks = tracks;
-    this.#channels = [...used, ...gone];
+    this.#channels = [...tracks, ...gone];
     const newSpeed = plan.speed !== this.#plan.speed;
     this.#plan = plan;
     this.#levels = levelsOf(plan);
@@ -423,7 +422,7 @@ export class Engine {
     }
     if (ending === "ring") return;
     if (!this.playing) return this.#silence();
-    for (const note of this.#notes) if (note.voice.active && note.channel === hand) this.#end(note);
+    for (const note of this.#notes) if (note.voice.active && !note.cue) this.#end(note);
   }
 
   /**
@@ -566,6 +565,7 @@ export class Engine {
       this.#end(note);
     }
     note.voice.start(patch, pitch, force, gate);
+    channel.quiet = 0;
     note.channel = channel;
     note.visit = visit;
     note.cue = cue;

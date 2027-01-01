@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
+import type { ByHand } from "../web/song/byhand.ts";
 import { firstLight } from "../web/song/example.ts";
 import { changePart, removePart, resize, visit } from "../web/song/edit.ts";
 import { addEffect, characters } from "../web/song/effects.ts";
-import { find, get, playedBy, type Song, speedOf } from "../web/song/model.ts";
+import { type Effect, find, get, playedBy, type Song, speedOf } from "../web/song/model.ts";
 import { kits, type Patch, type Stage } from "../web/song/patch.ts";
 import { strips } from "../web/song/mixing.ts";
 import { type Plan, plan } from "../web/song/plan.ts";
@@ -397,6 +398,37 @@ Deno.test("trying something else also stops what you played by hand, and nothing
   render(engine, rate / 8);
   assert.equal(engine.voices, 2);
   engine.send(follow({ ...song }, "cut"));
+  assert.equal(engine.voices, 1);
+});
+
+Deno.test("what you press next leaves the last thing you pressed to ring out where it was", () => {
+  const warm: Effect = { ...characters.drive[0]!, id: "warm" };
+  const song = { ...onePart([]), lanes: [{ ...out, level: 0.9 }, { ...out, id: "other", level: 0.2 }] };
+  const first = { sound: "s", piece: 0, pitches: [57], force: 0.9, seconds: 1, out: "out", through: [warm] };
+  const next = { ...first, pitches: [76], out: "other", through: [] }, nothing = { ...first, pitches: [] };
+  const hear = (...presses: ByHand[]) => {
+    const engine = new Engine(rate);
+    engine.send({ do: "tune", kits: { s: [plain("saw")] } }, follow(song));
+    return presses.map((notes) => {
+      engine.send({ do: "byHand", notes });
+      return render(engine, rate / 8).left;
+    })[1]!;
+  };
+  const both = hear(first, next), rung = hear(first, nothing), alone = hear(nothing, next);
+  assert.ok(Math.min(...[rung, alone].map(loudest)) > 0.001, "you can hear both");
+  assert.ok(loudest(both.map((value, i) => value - rung[i]! - alone[i]!)) < 1e-6);
+  const clean = hear({ ...first, through: [] }, nothing);
+  assert.ok(loudest(rung.map((value, i) => value - clean[i]!)) > 0.001, "and through what it was given");
+});
+
+Deno.test("what you press is heard even when the song changes straight after, and the next press lets it go", () => {
+  const notes = { sound: "s", piece: 0, pitches: [57], force: 0.9, seconds: 9, out: "out", through: [] };
+  const engine = new Engine(rate), song = onePart([]), press = { do: "byHand", notes } as const;
+  engine.send({ do: "tune", kits: { s: [pure()] } }, follow(song));
+  engine.send(press, follow({ ...song }));
+  assert.ok(loudest(render(engine, rate / 8).left) > 0.001);
+  engine.send(press);
+  render(engine, rate / 2);
   assert.equal(engine.voices, 1);
 });
 
