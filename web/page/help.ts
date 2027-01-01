@@ -11,10 +11,28 @@ export function reporting(version: string, browser: string): string {
   return form.href;
 }
 
+/** Is it open? Then nothing you do is for the sky behind it. */
+export const helping = () => by("help", HTMLDialogElement).open;
+
 export function help(): void {
+  const help = by("help", HTMLDialogElement);
   by("report", HTMLAnchorElement).href = reporting(by("version").textContent, navigator.userAgent);
   button("how").onclick = () => {
     by("files").hidePopover();
-    by("help").showPopover();
+    help.showModal();
+    // Not on Close, where Space would press it instead of going down the page.
+    help.focus();
+  };
+  button("enough").onclick = () => help.close();
+  /** Everything beside it counts as the help itself, but isn't where the help is. */
+  const beside = ({ target, clientX: x, clientY: y }: MouseEvent) => {
+    const { left, top, right, bottom } = help.getBoundingClientRect();
+    return target === help && (x < left || x > right || y < top || y > bottom);
+  };
+  let began = false;
+  help.onpointerdown = (event) => began = beside(event);
+  // You can go past its edge while you're choosing words to copy.
+  help.onclick = (event) => {
+    if (began && beside(event)) help.close();
   };
 }

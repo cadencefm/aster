@@ -39,8 +39,8 @@ canvas {
   touch-action: none;
   outline: none;
 }
-/* Pressing beside what's open over the sky closes it, and does nothing else. */
-body:has(:popover-open) canvas {
+/* Pressing the sky while the song's menu is open closes the menu, and that's all it does. */
+body:has(#files:popover-open) canvas {
   pointer-events: none;
 }
 button,
@@ -294,13 +294,24 @@ header > * {
 #files {
   inset: 58px auto auto 24px;
   min-width: 176px;
+  max-height: calc(100dvh - 70px);
   margin: 0;
-  padding: 7px;
+  padding: 7px 7px 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding-bottom: 60px;
   color: inherit;
   border-radius: 16px;
   background: #11182dfa;
   border: 1px solid #f3d9a44d;
   box-shadow: 0 18px 50px #0009;
+}
+#files:popover-open {
+  display: flex;
+  flex-direction: column;
+}
+#files > * {
+  flex-shrink: 0;
 }
 #files button {
   display: block;
@@ -326,6 +337,11 @@ header > * {
   color: var(--ink);
   margin: 0 -5px;
 }
+/* In a short window the list is what gives way, until there's only room for three. */
+#songs:has(:nth-child(4)) {
+  flex-shrink: 1;
+  min-height: 116px;
+}
 #songs {
   max-width: 300px;
   max-height: min(46vh, 420px);
@@ -349,14 +365,13 @@ header > * {
   flex: none;
   opacity: 0.6;
 }
-#how {
-  position: relative;
-  margin-top: 15px;
-}
-#how::before {
-  content: "";
-  position: absolute;
-  inset: -8px 0 auto;
+/* Help keeps its place at the bottom while the rest goes by. */
+.last {
+  position: sticky;
+  bottom: 0;
+  margin-top: 7px;
+  padding: 7px 0;
+  background: #11182d;
   border-top: 1px solid #ffffff1f;
 }
 
@@ -364,6 +379,7 @@ header > * {
 #help {
   inset: 0;
   width: min(1020px, 100vw - 24px);
+  max-width: none;
   max-height: calc(100dvh - 24px);
   margin: auto;
   padding: 0 24px;
@@ -376,7 +392,7 @@ header > * {
   border: 1px solid #f3d9a44d;
   box-shadow: 0 18px 50px #0009;
 }
-#help:popover-open {
+#help[open] {
   display: grid;
   gap: 20px 32px;
 }
@@ -444,6 +460,11 @@ header > * {
 .title button,
 .links a {
   color: var(--warm);
+}
+/* As big as a finger. */
+#enough {
+  margin: -10px -14px;
+  padding: 10px 14px;
 }
 .keys .by-hand,
 body:not(.keys) .by-key {

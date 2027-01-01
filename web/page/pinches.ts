@@ -1,6 +1,7 @@
 // A pinch on a trackpad. Wherever on the page it is, it's for the sky. If the browser made the page bigger
 // instead, nothing in the sky could make it smaller again.
 import type { Hands } from "../sky/hands.ts";
+import { helping } from "./help.ts";
 
 /** How Safari says it. `scale` is how far apart the fingers are, next to where they began. */
 interface Pinch extends Event {
@@ -15,12 +16,14 @@ const isPinch = (event: Event): event is Pinch =>
 export function pinches(sky: HTMLCanvasElement, hands: Hands): void {
   // Other browsers say it's a wheel, turned with Ctrl held. The sky hears about its own.
   addEventListener("wheel", (event) => {
-    if (event.ctrlKey && event.target !== sky) hands.wheel(event);
+    if (!event.ctrlKey || event.target === sky) return;
+    if (helping()) event.preventDefault();
+    else hands.wheel(event);
   }, { passive: false });
   let scale = 1;
   const pinch = (event: Event) => {
     event.preventDefault();
-    if (!isPinch(event)) return;
+    if (!isPinch(event) || helping()) return;
     if (event.type === "gesturechange") hands.pinch(event.scale / scale, event);
     scale = event.scale;
   };

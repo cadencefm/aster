@@ -147,8 +147,9 @@ export class Page {
     // What a key types, which for Enter is a new line. Without that it presses nothing.
     const typed = key === "Enter" ? "\r" : key.length === 1 ? key : "";
     const text = typed && !holding.length ? { text: typed } : {};
-    // Chrome closes what's open over the page itself, and knows Escape by its number.
-    const number = key === "Escape" ? { windowsVirtualKeyCode: 27 } : {};
+    // Chrome closes what's open over the page and scrolls by itself, and knows the keys for it by number.
+    const windowsVirtualKeyCode = { Escape: 27, PageDown: 34 }[key];
+    const number = windowsVirtualKeyCode ? { windowsVirtualKeyCode } : {};
     await this.send("Input.dispatchKeyEvent", { type: "keyDown", key, code, modifiers, ...text, ...number });
     await this.send("Input.dispatchKeyEvent", { type: "keyUp", key, code, modifiers });
   }

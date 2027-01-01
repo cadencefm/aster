@@ -65,16 +65,16 @@
       <button type="button" id="audio">Save as audio</button>
       <button type="button" id="discard" popovertarget="files">Remove this song</button>
       <div id="songs" role="group" aria-label="Your songs"></div>
-      <button type="button" id="how">Help</button>
+      <div class="last"><button type="button" id="how">Help</button></div>
     </div>
 
     <!-- The guide says all of this at more length, in the same words. -->
-    <div id="help" popover role="dialog" aria-labelledby="helping" tabindex="-1" autofocus>
+    <dialog id="help" aria-labelledby="helping" tabindex="-1">
       <div class="title">
         <h1 id="helping">How to use Aster</h1>
-        <button type="button" popovertarget="help" popovertargetaction="hide">Close</button>
+        <button type="button" id="enough">Close</button>
       </div>
-      <p>Everything you make is a ring that plays clockwise from the top. Lines join them, and carry the sound out to where
+      <p>Everything you make is a ring. Music goes round it clockwise from the top, and lines carry the sound out to where
         you hear it.</p>
       <section>
         <h2>Write</h2>
@@ -82,7 +82,7 @@
           <dt>Add a note</dt>
           <dd>Press in the ring. Further out is higher.</dd>
           <dt>Hold it for longer</dt>
-          <dd>Go clockwise as you press, or drag the bar at its end.</dd>
+          <dd>Go clockwise as you press. Later, press it, then drag the bar at its end.</dd>
           <dt>Move it</dt>
           <dd>Drag it round to change when it plays, or in and out to change its pitch.</dd>
           <dt>Remove it</dt>
@@ -117,7 +117,7 @@
           <dd><span class="by-key">Q, or </span>press <b>Back</b>.</dd>
           <dt>See the whole sky</dt>
           <dd class="by-key">Esc.</dd>
-          <dd class="by-hand">Press <b>Back</b> until you’re there.</dd>
+          <dd class="by-hand">Press <b>Back</b> until you’re there, or <b>Fit</b> if you’ve come closer.</dd>
           <dt>Move the sky</dt>
           <dd class="by-mouse">Scroll, or drag it.</dd>
           <dd class="by-touch">Drag with two fingers.</dd>
@@ -136,7 +136,7 @@
           <dt>Turn a dial</dt>
           <dd>Slide up and down from its middle.</dd>
           <dt>Make an instrument louder, or move it to one side</dt>
-          <dd>Go to its strip, near the edge of the sky, and drag the handle.</dd>
+          <dd>Once it’s in a section, it has a strip near the edge of the sky. Go there and drag the handle.</dd>
         </dl>
       </section>
       <div class="links">
@@ -145,7 +145,7 @@
         <a href="https://github.com/cadencefm/aster" target="_blank">See how it’s made</a>
         <small>Aster <span id="version">from its source</span></small>
       </div>
-    </div>
+    </dialog>
 
     <footer>
       <nav id="compass" aria-label="What next">
