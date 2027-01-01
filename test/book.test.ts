@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import { Book } from "../web/book.ts";
 import { Pocket, Shelf } from "../web/shelf.ts";
 import { addPhrase, emptySong, NEW, rename, title } from "../web/song/edit.ts";
 import { firstLight } from "../web/song/example.ts";
 import { read, write } from "../web/song/file.ts";
-import { limits, type Song } from "../web/song/model.ts";
+import { limits, once, type Song } from "../web/song/model.ts";
 import { unused } from "../web/song/things.ts";
 
 /** Somewhere to keep things, as a browser has. It can be full. */
@@ -263,7 +265,7 @@ Deno.test("a song there was no room for is kept as soon as there is, whichever y
   book.filed(first);
   assert.equal(book.unkept, undefined);
   book.undo();
-  assert.equal(book.song, first);
+  assert.deepEqual(book.song, first);
   add(book, "Second");
   assert.equal(book.unkept, book.song);
   const second = book.song;
@@ -837,4 +839,20 @@ Deno.test("whatever two tabs do, everything you kept is in the browser or an und
     }
     assert.equal(kept.size, 0, `two tabs lost ${kept.size} of what was kept, from seed ${seed}`);
   }
+});
+
+Deno.test("undo remembers every song, and not all that was worked out from them", async () => {
+  setFlagsFromString("--expose-gc");
+  const tidy = runInNewContext("gc") as () => void;
+  const notes = once((_: Song) => ({ list: [] })), made: WeakRef<object>[] = [];
+  const pockets = [new Pocket(), new Pocket()] as const;
+  const book = new Book(new Shelf(...pockets), (song) => made.push(new WeakRef(notes(song))), assert.fail);
+  for (let i = 0; i < 20; i++) add(book, `m${i}`);
+  // What you've only just made is never tidied away.
+  await new Promise((done) => setTimeout(done));
+  tidy();
+  const left = made.filter((each) => each.deref()).length;
+  assert(left <= 1, `${left} are still here`);
+  for (let i = 0; i < 20; i++) book.undo();
+  assert.deepEqual(names(book.song), []);
 });

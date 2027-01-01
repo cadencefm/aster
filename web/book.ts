@@ -305,8 +305,9 @@ export class Book {
     return fits;
   }
 
+  /** A song keeps whatever is worked out from it. That's far bigger than the song, and a copy leaves it behind. */
   #here(): Step {
-    return { place: this.#place, song: this.#kept };
+    return { place: this.#place, song: { ...this.#kept } };
   }
 
   #push(step: Step): void {
