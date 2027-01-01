@@ -14,6 +14,8 @@ export type Ending = "ring" | "cut";
 export type Command =
   | { readonly do: "tune"; readonly kits: Kits }
   | { readonly do: "follow"; readonly plan: Plan; readonly ending: Ending }
+  /** Another song comes next. Its things can have the same ids, and they aren't the same things. */
+  | { readonly do: "leave" }
   | { readonly do: "loop"; readonly loop: boolean }
   /** Be at a step while nothing plays, so shapes are where you'd see them there. */
   | { readonly do: "move"; readonly to: number }

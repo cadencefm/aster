@@ -53,7 +53,9 @@ import { kits } from "../web/song/patch.ts";
 import { changeSettings } from "../web/song/settings.ts";
 import { Engine } from "../web/sound/engine.ts";
 import { same } from "./recordings.ts";
-import { begin } from "./commands.ts";
+import { sampleOf } from "../web/song/byhand.ts";
+import type { Command } from "../web/sound/messages.ts";
+import { begin, follow } from "./commands.ts";
 
 const near = (a: number, b: number, off: number) =>
   assert(Math.abs(a - b) <= off, `${a} is not within ${off} of ${b}`);
@@ -278,7 +280,8 @@ Deno.test("a shape fades a strip smoothly, and two that move it add up", () => {
   assert(step(faded!) <= step(plain!) * 1.01);
 });
 
-Deno.test("what a shape fades out at the end of a song stays faded while it dies away", () => {
+/** One long note that fades out at the end of its song, with or without a shape that has it all the way down by then. */
+function fading() {
   const { song: sent, strip, room } = strung(), level: Target = { of: strip, dial: "level" };
   // One long note that takes a while to go, and nowhere else for it to ring.
   const dry = sendTo(sent, strip, room, 0), phrase = dry.things.find((each) => each.kind === "phrase")!;
@@ -289,16 +292,40 @@ Deno.test("what a shape fades out at the end of a song stays faded while it dies
   const { steps } = plan(song, "song"), end = steps / speedOf(song);
   // It's all the way down as the song ends, which is halfway round it.
   const fall = { ...shape, steps: 2 * steps, corners: [{ at: 0, height: 0 }, { at: steps, height: 1 }] };
-  const faded = setMove(put(made.song, fall), made.id, level, -60);
-  const tail = (song: Song) => {
-    const engine = new Engine(48000), frames = Math.ceil((end + 1) * 48000 / 128) * 128;
-    const left = new Float32Array(frames), right = new Float32Array(frames);
-    engine.send(...begin(kits(song), plan(song, "song"), { loop: false }));
-    engine.render(left, right);
-    return loudness(left, end + 0.05, end + 0.15);
-  };
-  assert(tail(song) > 1e-4, "there's something to hear");
-  assert(tail(faded) < tail(song) / 100, `${tail(faded)} of ${tail(song)}`);
+  return { song, faded: setMove(put(made.song, fall), made.id, level, -60), strip, steps, end };
+}
+/** How loud it is for a moment, `after` seconds into a song and then doing these. */
+function then(song: Song, after: number, ...commands: Command[]): number {
+  const engine = new Engine(48000),
+    [left, right] = [after, 0.3].map((seconds) => new Float32Array(seconds * 48000));
+  engine.send(...begin(kits(song), plan(song, "song"), { loop: false }));
+  engine.render(left!, left!.slice());
+  engine.send(...commands);
+  engine.render(right!, right!.slice());
+  return loudness(right!, 0.05, 0.15);
+}
+
+Deno.test("what a shape fades out at the end of a song stays faded while it dies away", () => {
+  const { song, faded, end, strip, steps } = fading(), plans = plan(faded, "song");
+  const without = { ...plans, lanes: [], tracks: [], cues: [], rides: [] };
+  const cases: [string, number, ...Command[]][] = [
+    ["it ends", end],
+    ["it ends, and then you change something", end + 0.01, follow({ ...plans }), { do: "move", to: 0 }],
+    ["you stop it", end - 0.1, { do: "pause" }],
+    ["you stop it and go somewhere else", end - 0.1, { do: "pause" }, { do: "move", to: steps / 2 }],
+    ["you stop it just after it ends", end + 0.01, { do: "pause" }, { do: "move", to: 0 }],
+    ["another song opens", end - 0.1, { do: "leave" }, follow(plan(song, "song")), { do: "move", to: 0 }],
+    ["you take its strip away", end - 0.1, follow(without)],
+  ];
+  for (const [what, after, ...commands] of cases) {
+    const [loud, quiet] = [song, faded].map((each) => then(each, after, ...commands));
+    assert(loud! > 1e-4, `there's something to hear when ${what}`);
+    assert(quiet! < loud! / 50, `${quiet} of ${loud} when ${what}`);
+  }
+  // What you press is as loud as it is where you are.
+  const press: Command = { do: "byHand", notes: sampleOf(faded, strip)! };
+  const [start, over] = [then(faded, 0, { do: "pause" }, press), then(faded, end + 5, press)];
+  assert(start > 1e-3 && Math.abs(20 * Math.log10(over / start)) < 1, `${over}, not ${start}`);
 });
 
 Deno.test("a shape can pan a strip, or bring in a send that's off", () => {

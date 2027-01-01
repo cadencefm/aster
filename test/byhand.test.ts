@@ -3,6 +3,7 @@ import { type ByHand, chordOn, noteOn, sampleOf, strikeOn } from "../web/song/by
 import { addEffect, wherePlayed } from "../web/song/effects.ts";
 import { firstLight } from "../web/song/example.ts";
 import { find, get, type Id, isEffect, isPlayed, type Song } from "../web/song/model.ts";
+import { comeOutAlone, onlyThrough, strips } from "../web/song/mixing.ts";
 import { plan } from "../web/song/plan.ts";
 import { playsThrough } from "../web/song/playing.ts";
 import { strikes } from "../web/song/strikes.ts";
@@ -68,6 +69,21 @@ Deno.test("everything that makes or changes a sound can be heard by itself", () 
     assert.ok(heard, `${kind} ${id}`);
     assert.ok(["sound", "kit"].includes(find(song, heard.sound)!.kind), `${kind} ${id}`);
     assert.notEqual(heard.out, null, `${kind} ${id} comes out somewhere`);
+  }
+});
+
+Deno.test("a strip, or an effect on one, is heard on something that comes out there", () => {
+  const { sounds } = get(song, all("kit")[0]!.id, "kit");
+  // Every drum gets a strip to itself, one after another.
+  const apart = sounds.reduce((next, drum) => comeOutAlone(next, drum).song, song);
+  assert.ok(strips(apart).length > strips(song).length + 1);
+  for (const { id, name } of strips(apart)) {
+    const on = onlyThrough(apart, id), made = addEffect(apart, [{ strip: id }]);
+    for (const heard of [sampleOf(apart, id), sampleOf(made.song, made.id)]) {
+      // With all its drums somewhere else, nothing comes out on the kit's own.
+      if (name === "Kit") assert.equal(heard, undefined);
+      else assert.ok(on.has(heard!.out!), `${name}: ${heard!.out}`);
+    }
   }
 });
 

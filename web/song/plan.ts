@@ -96,8 +96,8 @@ function ride(shape: Shape, from: number, to: number): Ride {
 
 /**
  * How far shapes have moved each thing from where it rests at a step, by the names of what they move. What
- * moves the same thing adds up. At the very end they're still where they finished, so what's dying away stays
- * as they left it. Anything that asks often can have the answer put in a map it already has.
+ * moves the same thing adds up. At the very end they're where they finished. Anything that asks often can have
+ * the answer put in a map it already has.
  */
 export function liftsAt(
   { rides, steps }: Pick<Plan, "rides" | "steps">,

@@ -10,6 +10,7 @@ import { addShape, setMove } from "../web/song/shaping.ts";
 import { type ByHand, chordOn } from "../web/song/byhand.ts";
 import { Player } from "../web/sound/player.ts";
 import { browser, listen, opens, rate, sounds, turn } from "./browser.ts";
+import { visitId } from "./ids.ts";
 import { same } from "./recordings.ts";
 
 /** A page that has just opened, and hasn't made a sound yet. */
@@ -17,6 +18,8 @@ function open(say: (message: string) => void = (message) => assert.fail(message)
   opens();
   return new Player(() => browser.told++, say);
 }
+
+const soundOfChords = (song: Song) => song.things.find((each) => each.kind === "chords")!.sound;
 
 /** The small song with a shape that opens the filter its chords go through. */
 function opened(song: Song): Song {
@@ -624,28 +627,135 @@ Deno.test("a song that doesn't loop stops when it ends, and goes back to the sta
   assert.ok(player.position < 2);
 });
 
-Deno.test("shapes stay where they finished once a song has ended, until you play it or go somewhere", async () => {
-  const made = addShape(firstLight(), { of: strips(firstLight())[0]!.id, dial: "level" }), player = open();
-  player.load(made.song);
-  player.loop = false;
-  player.play(player.steps - 4);
+Deno.test("a song that has ended is at its start, even in the moment before the page hears that it has", async () => {
+  const song = firstLight();
+  const after: [string, (player: Player) => void][] = [
+    ["nothing", () => {}],
+    ["stopping it", (player) => player.pause()],
+    [
+      "a longer song",
+      (player) =>
+        player.load({ ...song, visits: [...song.visits, { ...song.visits[0]!, id: visitId("more") }] }),
+    ],
+    ["a shorter song", (player) => player.load({ ...song, visits: song.visits.slice(0, 2) })],
+  ];
+  for (const [what, act] of after) {
+    const player = open();
+    player.load(song);
+    player.loop = false;
+    player.play(player.steps - 1);
+    await turn();
+    listen(0.05);
+    // The engine gets to the end, and its reports are late.
+    listen(0.3, false);
+    act(player);
+    listen(0.1);
+    assert.deepEqual([player.state, player.position], ["stopped", 0], what);
+  }
+});
+
+Deno.test("the song stays where it was however short a thing you hear by itself, and if that's taken away", async () => {
+  const { song, player, section, part, first } = await halfway();
+  player.play(100);
+  listen(1);
+  player.pause();
+  const { place } = player,
+    short = song.things.filter((each) => each.kind === "phrase" || each.kind === "beat");
+  assert.ok(short.length > 2 && place > 100);
+  for (const { id } of short) {
+    for (const leave of [() => player.home(), () => player.back(), () => player.pause()]) {
+      player.alone({ thing: id }, 0);
+      listen(0.5);
+      leave();
+      assert.equal(player.place, place);
+    }
+  }
+  player.alone({ section, part }, 0);
+  listen(0.5);
+  player.load(removePart(song, section, part));
+  about(player, "song", place);
+  assert.ok(first);
+});
+
+Deno.test("no note stays lit once the sound has broken or the browser has closed it", async () => {
+  for (const end of [() => browser.thread!.broken(), () => browser.turn("closed")]) {
+    const { player, song } = await halfway(() => {});
+    assert.ok(player.sounding.size > 0);
+    const { thread } = browser;
+    listen(0.1, false);
+    end();
+    thread!.page.deliver();
+    assert.equal(player.sounding.size, 0);
+    player.byHand(chordOn(song, song.things.find(({ kind }) => kind === "chords")!.id, 0));
+    await turn();
+    assert.equal(player.sounding.size, 0, "nothing has sounded since");
+    listen(0.1);
+    assert.ok(player.sounding.size > 0);
+  }
+});
+
+Deno.test("what you pressed while the sound was loading plays once, and not in the next song", async () => {
+  const song = firstLight(), notes = chordOn(song, song.things.find(({ kind }) => kind === "chords")!.id, 0);
+  const player = open(() => {});
+  player.load(song);
+  player.byHand(notes);
   await turn();
-  const ended = () => {
-    player.play(player.steps - 4);
-    listen(1);
-    assert.equal(player.state, "stopped");
-    return [...player.lifts.values()];
+  assert.ok(sounds(listen(1)));
+  browser.thread!.broken();
+  player.byHand({ ...notes, pitches: [] });
+  await turn();
+  assert.ok(!sounds(listen(1)), "the sound came back, and it isn't pressed again");
+
+  const other = open();
+  other.load(song);
+  other.byHand(notes);
+  other.leave();
+  other.load({ ...song });
+  await turn();
+  assert.ok(!sounds(listen(1)));
+});
+
+Deno.test("sound that arrives late is where you are, so what you press is as loud as the page shows it", async () => {
+  const song = firstLight(), strip = stripOf(song, soundOfChords(song), 0)!.id;
+  const made = addShape(song, { of: strip, dial: "level" });
+  const faded = setMove(made.song, made.id, { of: strip, dial: "level" }, -30);
+  const { steps } = get(faded, made.id, "shape");
+  const press = async (at: number, before: boolean) => {
+    const player = open(() => {});
+    player.load(faded);
+    player.seek(at);
+    const notes = chordOn(faded, faded.things.find(({ kind }) => kind === "chords")!.id, 0);
+    if (!before) {
+      player.byHand({ ...notes, pitches: [] });
+      await turn();
+      listen(0.1);
+    }
+    player.byHand(notes);
+    await turn();
+    return Math.max(...listen(0.5).map(Math.abs));
   };
-  const last = liftsAt(plan(made.song, "song"), player.steps - 0.001), left = ended();
-  assert.ok(last.size > 0 && Math.abs(left[0]! - [...last.values()][0]!) < 0.01, `left at ${left}`);
-  player.load({ ...made.song, name: "Another name" });
-  assert.deepEqual([...player.lifts.values()], left);
-  about(player, "song", 0);
-  const start = [...liftsAt(plan(made.song, "song"), 0).values()];
-  assert.notDeepEqual(start, left);
-  player.seek(0);
-  assert.deepEqual([...player.lifts.values()], start);
-  ended();
+  const [top, low] = [await press(0, true), await press(steps / 2, true)];
+  assert.ok(low > 1e-5 && low < top / 10, `${low} of ${top}`);
+  const near = low / await press(steps / 2, false);
+  assert.ok(near > 0.9 && near < 1.1, `${near} times as loud as if it had been there already`);
+});
+
+Deno.test("shapes are where you are, as soon as you go there", async () => {
+  const of = strips(firstLight())[0]!.id,
+    made = addShape(firstLight(), { of, dial: "level" }),
+    player = open();
+  const there = (at: number) => assert.deepEqual(player.lifts, liftsAt(plan(made.song, "song"), at));
+  player.load(made.song);
+  for (const at of [0, 20, 100]) {
+    player.seek(at);
+    there(at);
+  }
+  player.loop = false;
+  player.play(player.steps - 1);
+  await turn();
+  listen(1);
+  there(0);
+  player.seek(20);
   player.leave();
-  assert.deepEqual([...player.lifts.values()], start);
+  there(0);
 });

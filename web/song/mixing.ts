@@ -9,6 +9,7 @@ import {
   isPlayed,
   limits,
   once,
+  type Played,
   type Song,
   soundOf,
   type Strip,
@@ -67,16 +68,23 @@ export function returns(song: Song): readonly Strip[] {
   return strips(song).filter((strip) => !strip.hears.length);
 }
 
+/** A melody, a beat or some chords, and the first drum of its kit to come out on a strip. Any other sound is one. */
+export interface Out {
+  readonly of: Played;
+  readonly piece: number;
+}
+
 /** Every melody, beat or set of chords that comes out on a strip. A return has whatever is on its way there. */
-export function heardOn(song: Song, id: Id): Id[] {
-  const { hears } = get(song, id, "strip"), on = onlyThrough(song, id);
-  const sounds = new Set(
-    hears.length ? hears : strips(song).filter((each) => on.has(each.id)).flatMap((each) => each.hears),
-  );
-  return song.things.filter(isPlayed).filter((thing) => {
-    const sound = get(song, soundOf(song, thing));
-    return sounds.has(sound.id) || sound.kind === "kit" && sound.sounds.some((drum) => sounds.has(drum));
-  }).map(({ id }) => id);
+export const heardOn = (song: Song, id: Id): Id[] => outOn(song, id).map(({ of }) => of.id);
+
+/** The same, with which part of each. */
+export function outOn(song: Song, id: Id): Out[] {
+  const on = onlyThrough(song, id);
+  return song.things.filter(isPlayed).flatMap((of) => {
+    const sound = get(song, soundOf(song, of)), pieces = sound.kind === "kit" ? sound.sounds : [sound.id];
+    const piece = pieces.findIndex((_, piece) => on.has(stripOf(song, sound.id, piece)?.id ?? id));
+    return piece < 0 ? [] : [{ of, piece }];
+  });
 }
 
 /**

@@ -17,6 +17,7 @@ import { Output } from "./output.ts";
 type State = "stopped" | Output["state"];
 
 const silent: Loud = { left: 0, right: 0 };
+const none: { readonly all: readonly Sounding[]; readonly time: number } = { all: [], time: 0 };
 const nothing = () => ({ main: silent, strips: new Map<Id, Loud>(), presses: new Map<Id, Pressed>() });
 
 const louder = (a: Loud, b: Loud): Loud => ({
@@ -31,6 +32,7 @@ export class Player {
     arrived: () => this.#all(),
     reported: (report) => this.#hear(report),
     changed: () => this.#onChange(),
+    gone: () => this.#notes = none,
     refused: () => {
       if (!this.#wanted) return;
       this.pause();
@@ -48,7 +50,7 @@ export class Player {
   /** How loud everything has been since the page last took it. */
   #since = nothing();
   /** The notes the engine had sounding at a time, by the output's clock. */
-  #notes: { readonly all: readonly Sounding[]; readonly time: number } = { all: [], time: 0 };
+  #notes = none;
   /** The last message the engine had read by then. */
   #read = 0;
   #song = emptySong();
@@ -93,7 +95,7 @@ export class Player {
       this.#sounds = sounds;
       this.#kits = kits({ things: sounds });
     }
-    this.#follow(this.#at, ending, changed ? [{ do: "tune", kits: this.#kits }] : []);
+    this.#follow(this.position, ending, changed ? [{ do: "tune", kits: this.#kits }] : []);
   }
 
   get state(): State {
@@ -144,14 +146,11 @@ export class Player {
 
   /** Where what you're hearing has got to. Once it has ended, it's back at the start, where it would play from. */
   get position(): number {
-    return this.#at < this.steps ? this.#at : 0;
-  }
-  get #at(): number {
     const { steps, speed } = this.#plan;
     if (!this.#wanted || !steps) return this.#position;
-    const ran = Math.max(0, this.#output.now - this.#time) * speed;
-    const at = this.#position + ran;
-    return this.#loop ? at % steps : Math.min(at, steps);
+    const at = this.#position + Math.max(0, this.#output.now - this.#time) * speed;
+    if (this.#loop) return at % steps;
+    return at < steps ? at : 0;
   }
 
   /** Every note you can hear right now, by the sound it goes through. */
@@ -175,7 +174,7 @@ export class Player {
 
   /** How far shapes have moved things there, by the names of what they move. */
   get lifts(): Lifts {
-    return liftsAt(this.#plan, this.#at);
+    return liftsAt(this.#plan, this.position);
   }
 
   /** Play the song. To hear anything else, use `alone`, which remembers the way back. */
@@ -212,14 +211,17 @@ export class Player {
   /** Stop, and be at the start of whatever song comes next. */
   leave(): void {
     this.home();
-    this.#output.send(...this.#move(0));
+    this.#waiting = null;
+    this.#sounds = [];
+    this.#kits = {};
+    this.#go(0, { do: "leave" });
     this.#onChange();
   }
 
   pause(): void {
     const at = this.position;
     this.#stopped();
-    this.#output.send({ do: "pause" }, ...this.#move(at));
+    this.#go(at, { do: "pause" });
     this.#onChange();
   }
 
@@ -230,7 +232,7 @@ export class Player {
       return;
     }
     this.home();
-    this.#output.send(...this.#move(step));
+    this.#go(step);
     this.#onChange();
   }
 
@@ -258,11 +260,8 @@ export class Player {
     this.#what = what;
     this.#plan = plan(this.#song, what);
     this.#wanted = true;
-    this.#move(this.steps ? from % this.steps : 0);
-    this.#told = this.#output.send(
-      { do: "follow", plan: this.#plan, ending: "ring" },
-      { do: "play", from: this.#position },
-    );
+    const at = this.steps ? from % this.steps : 0;
+    this.#told = this.#go(at, { do: "follow", plan: this.#plan, ending: "ring" }, { do: "play", from: at });
     this.#output.ask();
   }
 
@@ -271,23 +270,24 @@ export class Player {
     this.#before = [];
   }
 
-  /**
-   * Send the engine what you're hearing as it is now. The place stays, or comes round if it's shorter. What has
-   * ended has still ended.
-   */
+  /** Send the engine what you're hearing as it is now. The place stays, or comes round if it's shorter. */
   #follow(at: number, ending: Ending, first: readonly Command[] = []): void {
-    const ended = !this.#wanted && at > 0 && at >= this.steps;
     this.#plan = plan(this.#song, this.#what);
-    const follow: Command = { do: "follow", plan: this.#plan, ending };
-    const to = ended ? this.steps : this.steps ? at % this.steps : 0;
-    this.#told = this.#output.send(...first, follow, ...this.#move(to));
+    this.#told = this.#go(
+      this.steps ? at % this.steps : 0,
+      ...first,
+      { do: "follow", plan: this.#plan, ending },
+    );
   }
 
-  /** Be at a step. While it plays the engine gets there by itself, and otherwise it has to be told this. */
-  #move(step: number): Command[] {
+  /**
+   * Be at a step, and have the engine be there too once it has done these. While it plays it gets there by
+   * itself. Says which message that was.
+   */
+  #go(step: number, ...first: readonly Command[]): number {
     this.#position = step;
     this.#time = this.#output.now;
-    return this.#wanted ? [] : [{ do: "move", to: step }];
+    return this.#output.send(...first, ...(this.#wanted ? [] : [{ do: "move", to: step } as const]));
   }
 
   /** Everything a new engine needs to know. */
@@ -298,7 +298,7 @@ export class Player {
       { do: "tune", kits: this.#kits },
       { do: "follow", plan: this.#plan, ending: "ring" },
       { do: "loop", loop: this.#loop },
-      this.#wanted ? { do: "play", from: this.position } : { do: "move", to: this.#at },
+      this.#wanted ? { do: "play", from: this.position } : { do: "move", to: this.position },
       ...(notes ? [{ do: "byHand", notes } as const] : []),
     ];
   }
