@@ -56,6 +56,13 @@ export function kits(song: Pick<Song, "things">): Kits {
 /** A gain nobody could hear anything through. */
 const SILENT = 1e-6;
 
+/** Whether every number is one a speaker could play. One that isn't stays in whatever it goes through, and spreads. */
+function sane(strip: Float32Array, count: number): boolean {
+  let sum = 0;
+  for (let n = 0; n < count; n++) sum += strip[n]!;
+  return Number.isFinite(sum);
+}
+
 /** A gain on its way to where the song puts it, so it never jumps. */
 class Gain {
   now = 0;
@@ -552,6 +559,10 @@ export class Engine {
         channel = this.#channels[track]!,
         { strip } = channel;
       voice.render(count, this.#lifts);
+      if (!sane(out, count)) {
+        voice.stop();
+        continue;
+      }
       channel.quiet = 0;
       for (let n = 0; n < count; n++) strip[n]! += out[n]!;
       for (const ear of this.#ears) {
@@ -573,6 +584,10 @@ export class Engine {
         channel.rest *= this.#restFade;
       }
       channel.chain.run(channel.sides, count, glide, around);
+      if (!sane(strip, count)) {
+        strip.fill(0);
+        channel.chain.clear();
+      }
       channel.out?.add(strip, level, count);
       strip.fill(0, 0, count);
       channel.quiet += count;
@@ -623,6 +638,11 @@ export class Engine {
       return;
     }
     bus.chain.run(bus.sides, count, glide, around);
+    if (!sane(a, count) || !sane(b, count)) {
+      a.fill(0);
+      b.fill(0);
+      bus.chain.clear();
+    }
     let { peakLeft, peakRight } = bus;
     for (let n = 0; n < count; n++) {
       toLeft.now += toLeft.step;

@@ -340,6 +340,8 @@ export const limits = {
   sends: 16,
   visits: 512,
   things: 1024,
+  /** Notes in all of it. On a computer six times slower than a new one, an edit to this many takes 0.2 s. */
+  plays: 200_000,
   name: 40,
   layers: 8,
   ratio: [0.01, 32],
@@ -369,6 +371,11 @@ export function once<From extends object, T>(work: (from: From) => T): (from: Fr
 }
 
 const byId = once((things: readonly Thing[]) => new Map(things.map((thing) => [thing.id, thing])));
+
+/** The middle of the sky, where the whole song comes together. It holds the visits, so it isn't one of the things. */
+export const CORE = "core";
+/** What the page calls something besides a thing. Nothing in a song can have one of these as its id. */
+export const reserved: readonly string[] = [CORE, "song"];
 
 export function find(song: Pick<Song, "things">, id: Id): Thing | undefined {
   return byId(song.things).get(id);

@@ -4,6 +4,7 @@ import type { Choice } from "../desk.ts";
 import { faded } from "../song/fader.ts";
 import {
   type Chords,
+  CORE,
   find,
   type Follow,
   get,
@@ -39,7 +40,6 @@ import { colour, type Look, type Moment, nowhere } from "./look.ts";
 import type { Line } from "./orbits.ts";
 import { across, along, blend, nearest, round, split } from "./paths.ts";
 import { DISPLAY, INK, LIVE, Pen, PLAIN, sheer } from "./pen.ts";
-import { CORE } from "./seats.ts";
 import { cornerOf, type Lane, lineOf, whole } from "./shaped.ts";
 import { echo, main, room, strip } from "./strips.ts";
 import { drawSource, drawVoicing } from "./voicing.ts";

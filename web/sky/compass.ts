@@ -35,6 +35,7 @@ import {
 } from "../song/edit.ts";
 import {
   type Chords,
+  CORE,
   find,
   get,
   type Id,
@@ -61,7 +62,6 @@ import { type Chosen, isWritten, nothing, source, type Written } from "./chosen.
 import { type Compass, nearest, rings } from "./choices.ts";
 import { effect, putIt, waysThrough } from "./effects.ts";
 import { mixer } from "./mixer.ts";
-import { CORE } from "./seats.ts";
 import { moving } from "./moving.ts";
 import { workshop } from "./workshop.ts";
 

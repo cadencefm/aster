@@ -14,11 +14,11 @@ import {
 import { read } from "../web/song/file.ts";
 import { addEffect, wherePlayed } from "../web/song/effects.ts";
 import { addShape } from "../web/song/shaping.ts";
-import { get, isPlayed, playedBy, sections, type Song, users } from "../web/song/model.ts";
+import { CORE, get, isPlayed, playedBy, sections, type Song, users } from "../web/song/model.ts";
 import { offLine, onLine, placeAt } from "../web/sky/beads.ts";
 import { apartBy, clearOf, orbits } from "../web/sky/orbits.ts";
 import type { Point } from "../web/sky/ring.ts";
-import { CORE, neighbours } from "../web/sky/seats.ts";
+import { neighbours } from "../web/sky/seats.ts";
 
 const TAU = Math.PI * 2;
 const songs = [

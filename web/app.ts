@@ -13,7 +13,6 @@ import { Layout } from "./sky/layout.ts";
 import { Loudness } from "./sky/loudness.ts";
 import { blank, colour, kindName, type Look, nowhere, type Offer } from "./sky/look.ts";
 import { between, type Point } from "./sky/ring.ts";
-import { CORE } from "./sky/seats.ts";
 import { sample, sounding, voiceOf } from "./sky/workshop.ts";
 import { goingThrough } from "./song/effects.ts";
 import { alter, emptySong, heardAs, type Made, NEW } from "./song/edit.ts";
@@ -21,6 +20,7 @@ import { firstLight } from "./song/example.ts";
 import { read, write } from "./song/file.ts";
 import { unused } from "./song/things.ts";
 import {
+  CORE,
   find,
   get,
   type Id,

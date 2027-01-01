@@ -18,6 +18,7 @@ import {
   type Beat,
   type Chords,
   type Compressor,
+  CORE,
   type Envelope,
   type Filter,
   find,
@@ -61,7 +62,6 @@ import { heldBack, ratioFor } from "../sound/compressor.ts";
 import { offLine, placeAt } from "./beads.ts";
 import { join } from "./join.ts";
 import type { Hung } from "./layout.ts";
-import { CORE } from "./seats.ts";
 import {
   apart,
   BAR_TURN,

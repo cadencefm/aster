@@ -41,13 +41,14 @@ export function stripFor(song: Song, sound: Id): Strip | undefined {
 
 /** The strip one drum of a kit comes out on: its own, or the one for the whole kit. */
 export function stripOf(song: Song, sound: Id, piece: number): Strip | undefined {
-  return stripFor(song, drumOf(song, sound, piece)) ?? stripFor(song, sound);
+  const drum = drumOf(song, sound, piece);
+  return drum === undefined ? undefined : stripFor(song, drum) ?? stripFor(song, sound);
 }
 
-/** The sound of one drum of a kit. A sound by itself is its own. */
-export function drumOf(song: Song, sound: Id, piece: number): Id {
+/** The sound of one drum, if its kit has that many. A beat can come from a bigger kit. A sound by itself is its own. */
+export function drumOf(song: Song, sound: Id, piece: number): Id | undefined {
   const thing = find(song, sound);
-  return (thing?.kind === "kit" ? thing.sounds[piece] : undefined) ?? sound;
+  return thing?.kind === "kit" ? thing.sounds[piece] : sound;
 }
 
 /** Where you'd hear a sound that may be inside others: on the strip of the nearest one that has one. */
@@ -90,7 +91,10 @@ export function heardOn(song: Song, id: Id): Id[] {
  * everything on its way there, though all you hear is what comes back.
  */
 export function onlyThrough(song: Song, id: Id): ReadonlySet<Id> {
-  return new Set(strips(song).filter((each) => reaches(song, each.id, id)).map((each) => each.id));
+  const on = new Set([id]);
+  // Each comes before any it sends to, so going backwards meets those first.
+  for (const each of strips(song).toReversed()) if (each.sends.some(({ to }) => on.has(to))) on.add(each.id);
+  return on;
 }
 
 export function changeStrip(
@@ -102,11 +106,6 @@ export function changeStrip(
   return put(song, { ...next, level: clamp(next.level, ...limits.level), side: clamp(next.side, -1, 1) });
 }
 
-/** Whether what a strip sends ends up somewhere, by whatever way it gets there. */
-function reaches(song: Song, from: Id, to: Id): boolean {
-  return from === to || get(song, from, "strip").sends.some((send) => reaches(song, send.to, to));
-}
-
 /**
  * Send some of a strip to another, enough to hear unless you say how much.
  * Turned all the way down, it's still there to turn up.
@@ -115,7 +114,7 @@ export function sendTo(song: Song, id: Id, to: Id, level = 0.25): Song {
   const strip = get(song, id, "strip"), at = strip.sends.findIndex((send) => send.to === to);
   const send = { to, level: clamp(level, ...limits.level) };
   if (at >= 0) return put(song, { ...strip, sends: strip.sends.with(at, send) });
-  if (reaches(song, to, id)) throw new Error("That would go round in a circle.");
+  if (onlyThrough(song, id).has(to)) throw new Error("That would go round in a circle.");
   if (strip.sends.length >= limits.sends) throw new Error(`${strip.name} can't send anywhere else.`);
   return put(song, { ...strip, sends: [...strip.sends, send] });
 }

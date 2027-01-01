@@ -357,6 +357,42 @@ function together(song: Song, materials: readonly Material[]): number {
   return all <= 64 * STEPS_PER_BAR ? all : Math.max(...turns);
 }
 
+/** How many notes there are in one turn of a material. A shape has none, and still has to be played. */
+function notesIn(song: Song, material: Material): number {
+  switch (material.kind) {
+    case "phrase":
+      return material.notes.length;
+    case "beat":
+      return material.hits.length;
+    case "chords":
+      return material.chords.reduce((sum, chord) => sum + chordTones(chord).length, 0);
+    case "follow": {
+      const tune = get(song, material.phrase, "phrase");
+      return tune.notes.length * cycle(song, material) / tune.steps;
+    }
+    case "shape":
+      return 1;
+  }
+}
+
+/**
+ * About how many notes there are to play, whether that's the song, one of its sections or everything in the sky.
+ * It never makes them, because a small file can ask for billions. What stops partway counts as if it went on.
+ */
+export const busiest = once((song: Song): number => {
+  const turns = (material: Material, steps: number) =>
+    Math.ceil(steps / cycle(song, material)) * notesIn(song, material);
+  const played = (section: Section, visit?: Song["visits"][number]) =>
+    section.parts.flatMap((part) => passages(song, section, partOn(part, visit)))
+      .reduce((sum, { from, to, plays }) => sum + (plays ? turns(plays, to - from) : 0), 0);
+  const all = sky(song), steps = together(song, all);
+  return [
+    song.visits.reduce((sum, visit) => sum + played(get(song, visit.section, "section"), visit), 0),
+    ...sections(song).map((section) => played(section)),
+    all.reduce((sum, material) => sum + turns(material, steps), 0),
+  ].reduce((a, b) => Math.max(a, b));
+});
+
 /** The strip you're hearing alone, when you're playing one or an effect that's only on strips. */
 function onStrip(song: Song, playing: Playing): Strip | undefined {
   const thing = lone(song, playing);
@@ -511,8 +547,10 @@ export function plan(song: Song, playing: Playing): Plan {
     sound: Id,
     piece: number,
   ): Place | undefined => {
+    const drum = drumOf(song, sound, piece);
+    if (drum === undefined) return undefined;
     const strip = stripOf(song, sound, piece)!, silent = heard && !heard.has(strip.id);
-    if (silent && !pushing.has(drumOf(song, sound, piece))) return undefined;
+    if (silent && !pushing.has(drum)) return undefined;
     const end = `/${sound}/${silent ? "unheard" : strip.id}`, already = places.get(visit + end);
     if (already) return already;
     let on = known.get(key + end);

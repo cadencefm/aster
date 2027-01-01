@@ -1,5 +1,6 @@
 // What gathers around the ring you're at, and where each of those things sits.
 import {
+  CORE,
   find,
   get,
   type Id,
@@ -15,9 +16,6 @@ import {
 import { alongOne, goingThrough } from "../song/effects.ts";
 import { strips } from "../song/mixing.ts";
 import { type Point, TAU } from "./ring.ts";
-
-/** The ring in the middle, where the whole song comes together. It holds the visits, so it isn't one of the things. */
-export const CORE = "core";
 
 /** Everything directly wired to a thing, and everything it keeps to itself. */
 export function neighbours(song: Song, id: Id): Id[] {

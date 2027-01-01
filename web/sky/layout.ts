@@ -1,14 +1,14 @@
 // Where everything is right now, and where you're looking from. Going to a ring
 // only moves the camera. As a ring grows, what it's wired to drifts in to its
 // edge, and drifts home to its orbit again as you leave.
-import { type Id, isMaterial, type Song } from "../song/model.ts";
+import { CORE, type Id, isMaterial, type Song } from "../song/model.ts";
 import { alongOne, type Bead, beadsOn } from "../song/effects.ts";
 import { onLane, onLine } from "./beads.ts";
 import { between as distance, part, type View } from "./camera.ts";
 import { fan, notch, past, reachOf, turns, type Way } from "./fan.ts";
 import { apart, between, ease, feelOf, mix, type Point, type Ring, TAU } from "./ring.ts";
 import { besides, type Orbits, orbits, sizes } from "./orbits.ts";
-import { CORE, directions, type Seat, seats } from "./seats.ts";
+import { directions, type Seat, seats } from "./seats.ts";
 
 export interface Stage {
   readonly width: number;

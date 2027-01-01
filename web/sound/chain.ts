@@ -158,5 +158,6 @@ export class Chain {
 /** Whether one is the other after a change, and not something else in its place. */
 function same(a: Effect, b: Effect): boolean {
   if (a.kind === "compressor" && b.kind === "compressor" && a.by !== b.by) return false;
-  return a.id === b.id;
+  // Another song can use the same id for something else.
+  return a.id === b.id && a.kind === b.kind;
 }

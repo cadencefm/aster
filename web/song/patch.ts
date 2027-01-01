@@ -1,6 +1,6 @@
 // How a sound runs. In the song, a sound points at the waves, filters and
 // envelopes it's made from. Here they're put in the order they have to run in.
-import { get, type Id, type Song, type WaveShape } from "./model.ts";
+import { find, get, type Id, type Song, type WaveShape } from "./model.ts";
 
 /** One stage of a patch. A stage can only listen to stages listed before it. */
 export type Stage =
@@ -97,7 +97,7 @@ export function patchOf(song: Pick<Song, "things">, id: Id): Patch {
     if (already !== undefined) return already;
     const thing = get(song, id, "sound"), loudness = envelope(thing.loudness);
     let hears = thing.hears.map(({ of, level }) => {
-      const { kind } = song.things.find((each) => each.id === of)!;
+      const { kind } = find(song, of)!;
       return kind === "noise" ? add({ kind, level }) : kind === "sound" ? sound(of, level) : wave(of, level);
     });
     for (const each of thing.through) {

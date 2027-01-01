@@ -27,7 +27,16 @@ import {
 } from "../web/song/edit.ts";
 import { firstLight } from "../web/song/example.ts";
 import { read, write } from "../web/song/file.ts";
-import { find, get, limits, type Played, playedBy, type Song, soundOf } from "../web/song/model.ts";
+import {
+  find,
+  get,
+  limits,
+  type Played,
+  playedBy,
+  type Song,
+  soundOf,
+  type Thing,
+} from "../web/song/model.ts";
 import { stripOf } from "../web/song/mixing.ts";
 import { chordName, chordNumeral, chordTones, noteName, pitch } from "../web/song/pitch.ts";
 import { cycle, heads, heardIn, plan, strikes } from "../web/song/play.ts";
@@ -242,6 +251,50 @@ Deno.test("a damaged file says what's wrong with it", () => {
     /Chords is missing its sound/,
   );
   assert.throws(damage((song) => song.things[1].id = song.things[0].id), /two things share an id/);
+  assert.throws(damage((song) => song.visits[0].changes.gone = { silent: true }), /doesn't have/);
+});
+
+Deno.test("nothing in a file can be taken for the whole song", () => {
+  const { song, tune } = small(), text = write(song);
+  for (const id of ["core", "song"]) {
+    assert.throws(() => read(text.replaceAll(`"${tune}"`, `"${id}"`)), /Aster uses that word/);
+  }
+});
+
+Deno.test("a small file that asks for more notes than can be played isn't opened, however it asks", () => {
+  const { song, tune, chords, section } = small(), into = get(song, section, "section");
+  const opens = (change: Partial<Song>) => () =>
+    read(JSON.stringify({ format: "aster", ...song, ...change }));
+  const many = <T>(count: number, make: (i: number) => T) => Array.from({ length: count }, (_, i) => make(i));
+  const swap = (to: Thing) => (each: Thing) => each.id === to.id ? to : each;
+  const notes = many(limits.notes, () => ({ at: 0, degree: 0, length: 1, force: 0.5 }));
+  const busy = { ...get(song, tune, "phrase"), steps: 1, notes }, things = song.things.map(swap(busy));
+  const parts = many(limits.parts, (i) => ({ ...into.parts[0]!, id: `part${i}` }));
+  const long = swap({ ...into, bars: limits.bars[1], parts });
+  const too = /more notes than Aster can play/;
+
+  // A song that goes on and on, and one section that does.
+  const visits = many(limits.visits, (i) => ({ ...song.visits[0]!, id: `visit${i}` }));
+  assert.throws(opens({ things: song.things.map(long), visits }), too);
+  assert.throws(opens({ things: things.map(long) }), too);
+  // With no sections yet, everything in the sky goes round together.
+  const sky = things.filter(({ kind }) => kind !== "section");
+  const tunes = many(20, (i) => ({ ...busy, id: `tune${i}` }));
+  assert.throws(opens({ things: [...sky, ...tunes], visits: [] }), too);
+  // A melody over chords of another length takes a long time to come round.
+  const over = sky.map((each): Thing =>
+    each.kind === "chords"
+      ? { ...each, chords: [{ steps: 127, root: 0, seventh: false }] }
+      : each.kind === "phrase"
+      ? { ...each, steps: 128 }
+      : each
+  );
+  const made = follow(song, tune, chords), one = get(made.song, made.id, "follow");
+  const follows = many(20, (i) => ({ ...one, id: `over${i}` }));
+  assert.throws(opens({ things: [...over, ...follows], visits: [] }), too);
+
+  // One melody can have all the notes there's room for.
+  opens({ things })();
 });
 
 Deno.test("until there is a section, play sounds everything in the sky", () => {

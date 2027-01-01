@@ -9,6 +9,7 @@ import { setSwing, swingOf } from "../song/swing.ts";
 import {
   type Chords,
   type Compressor,
+  CORE,
   type Drive,
   type Echo,
   type Filter,
@@ -27,7 +28,6 @@ import {
   type Strip,
   type Wave,
 } from "../song/model.ts";
-import { CORE } from "./seats.ts";
 import type { Look } from "./look.ts";
 
 export interface Control {

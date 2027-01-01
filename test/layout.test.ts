@@ -3,8 +3,8 @@ import { firstLight } from "../web/song/example.ts";
 import { part } from "../web/sky/camera.ts";
 import { Layout } from "../web/sky/layout.ts";
 import { orbits } from "../web/sky/orbits.ts";
-import { CORE, neighbours, seats } from "../web/sky/seats.ts";
-import { type Id, keepers, kept, limits } from "../web/song/model.ts";
+import { neighbours, seats } from "../web/sky/seats.ts";
+import { CORE, type Id, keepers, kept, limits } from "../web/song/model.ts";
 
 const TAU = Math.PI * 2;
 

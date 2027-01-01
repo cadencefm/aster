@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { Layout } from "../web/sky/layout.ts";
-import { CORE, neighbours } from "../web/sky/seats.ts";
+import { neighbours } from "../web/sky/seats.ts";
 import {
   addEffect,
   alongOne,
@@ -29,10 +29,21 @@ import {
 } from "../web/song/edit.ts";
 import { firstLight } from "../web/song/example.ts";
 import { read, write } from "../web/song/file.ts";
-import { type Drive, find, get, type Id, keepers, limits, type Song } from "../web/song/model.ts";
-import { plan } from "../web/song/play.ts";
+import {
+  CORE,
+  type Drive,
+  type Effect,
+  find,
+  get,
+  type Id,
+  keepers,
+  limits,
+  type Song,
+} from "../web/song/model.ts";
+import type { Stage } from "../web/song/patch.ts";
+import { type Plan, plan } from "../web/song/play.ts";
 import { Driven } from "../web/sound/drive.ts";
-import { Engine, kits } from "../web/sound/engine.ts";
+import { Engine, type Kits, kits } from "../web/sound/engine.ts";
 
 const rate = 48000, block = 128;
 const warm: Drive = { kind: "drive", id: "d", name: "Warm", push: 22, edge: 0.35, level: 0.26 };
@@ -200,6 +211,19 @@ function render(engine: Engine, frames: number): Float32Array {
   return left;
 }
 
+/** A plain note that stays as loud for as long as it's held. */
+const held: Kits = {
+  s: [{
+    of: "s",
+    rings: false,
+    stages: [
+      { kind: "envelope", rise: 0.05, fall: 1, hold: 1, tail: 0.1 },
+      { kind: "wave", of: "w", shape: "sine", ratio: 1, cents: 0, level: 0.3 },
+      { kind: "level", hears: [1], by: 0, level: 1 },
+    ],
+  }],
+};
+
 function drones(onStrip: boolean): void {
   // One long low note, so anything sudden is a click.
   const drone = (all: readonly Drive[]) => ({
@@ -223,17 +247,7 @@ function drones(onStrip: boolean): void {
   });
   const engine = new Engine(rate);
   engine.send({
-    kits: {
-      s: [{
-        of: "s",
-        rings: false,
-        stages: [
-          { kind: "envelope", rise: 0.05, fall: 1, hold: 1, tail: 0.1 },
-          { kind: "wave", of: "w", shape: "sine", ratio: 1, cents: 0, level: 0.3 },
-          { kind: "level", hears: [1], by: 0, level: 1 },
-        ],
-      }],
-    },
+    kits: held,
     plan: drone([]),
     play: 0,
   });
@@ -258,6 +272,68 @@ function drones(onStrip: boolean): void {
     );
   }
 }
+
+/** Two long notes, each on a strip of its own. What the first goes through is up to you. */
+function pair(through: readonly Effect[], onStrip: boolean): Plan {
+  const lane = { level: 1, side: 0, direct: true, sends: [], moved: false };
+  const track = { sound: "s", level: 1 }, cue = { at: 0, length: 250, force: 0.7, piece: 0, visit: 0 };
+  return {
+    steps: 256,
+    tempo: 120,
+    level: 1,
+    rides: [],
+    compressors: [],
+    ears: [],
+    lanes: [{ ...lane, id: "one", through: onStrip ? through : [] }, { ...lane, id: "two", through: [] }],
+    tracks: [
+      { ...track, key: "a", visits: ["a"], out: 0, through: onStrip ? [] : through },
+      { ...track, key: "b", visits: ["b"], out: 1, through: [] },
+    ],
+    cues: [{ ...cue, pitch: 40, track: 0 }, { ...cue, pitch: 52, track: 1 }],
+  };
+}
+
+Deno.test("another song can use the same id for another effect", () => {
+  const room = { kind: "room", id: "fx", name: "Walls", seconds: 1 } as const;
+  const play = (id: string) => {
+    const engine = new Engine(rate);
+    engine.send({ kits: held, plan: pair([{ ...warm, id }], true), play: 0 });
+    render(engine, 9600);
+    engine.send({ plan: pair([room], true) });
+    return render(engine, 9600);
+  };
+  assert.deepEqual(play("fx"), play("another"));
+});
+
+Deno.test("a bad number costs one part a moment, and nothing else notices", () => {
+  const levels = (engine: Engine) => {
+    render(engine, 9600);
+    engine.meters(meters);
+    return [meters[0]!, meters[2]!];
+  };
+  const meters = new Float32Array(4), bad = { ...warm, push: NaN };
+  for (const onStrip of [false, true]) {
+    const engine = new Engine(rate);
+    engine.send({ kits: held, plan: pair([warm], onStrip), play: 0 });
+    levels(engine);
+    const before = levels(engine);
+    engine.send({ plan: pair([bad], onStrip) });
+    const during = levels(engine);
+    engine.send({ plan: pair([warm], onStrip) });
+    levels(engine);
+    const after = levels(engine), near = (a: number, b: number) => Math.abs(a - b) < 0.001;
+    assert.ok(during[0] === 0 && near(during[1]!, before[1]!), `${before} became ${during}`);
+    assert.ok(near(after[0]!, before[0]!) && near(after[1]!, before[1]!), `${before} became ${after}`);
+  }
+  // A note of its own that goes wrong is over, and the next one is fine.
+  const engine = new Engine(rate), broken = { ...held.s![0]!, stages: held.s![0]!.stages.slice() };
+  broken.stages[1] = { ...broken.stages[1]!, ratio: NaN } as Stage;
+  const touch = { sound: "s", piece: 0, pitches: [60], force: 0.7, seconds: 0.1, out: "one", through: [] };
+  engine.send({ kits: { s: [broken] }, plan: pair([], true), touch });
+  assert.deepEqual(levels(engine), [0, 0]);
+  engine.send({ kits: held, touch });
+  assert.ok(levels(engine)[0]! > 0.05);
+});
 
 Deno.test("putting a drive on, moving it and taking it off while you listen never clicks", () => {
   drones(false);
