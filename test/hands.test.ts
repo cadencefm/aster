@@ -10,7 +10,7 @@ import { on, outOf, type Point, spanOf } from "../web/sky/ring.ts";
 import { addPhrase, emptySong, resize } from "../web/song/edit.ts";
 import { read } from "../web/song/file.ts";
 import { find, get, type Id, type Song } from "../web/song/model.ts";
-import { cycle } from "../web/song/play.ts";
+import { cycle } from "../web/song/strikes.ts";
 import { addShape } from "../web/song/shaping.ts";
 
 /** A hand at a ring that fills the window. */

@@ -21,11 +21,14 @@ worked out from a song can be kept until there's a new one.
 - `web/song/` is the song and the rules of music. It knows nothing about drawing, sound or the browser. Every
   change is a function from one song to the next: `edit.ts` for what you write, `making.ts` for sounds and
   what they're made from, and `things.ts` for what both do, like copying a thing with everything it needs.
-  `patch.ts` turns a sound into the list of stages a voice runs. `swing.ts` bends time between how music is
-  written and how it's heard. `shape.ts` is a shape's line and what it does to it, and `shaping.ts` wires it
-  to what it moves. `effects.ts` puts parts and strips through effects, and says which bead is on which line.
-  `mixing.ts` works out where every instrument comes out and what it sends, and `fader.ts` how far a level
-  travels. `triggers.ts` says what sets off what while the song plays, from the core out to the sounds.
+  `strikes.ts` says what notes a thing has and when they strike, `ways.ts` what each is heard through and
+  where, `playing.ts` what's playing and where in it the music is, and `plan.ts` turns that into what the
+  engine needs. `patch.ts` turns a sound into the list of stages a voice runs. `swing.ts` bends time between
+  how music is written and how it's heard. `shape.ts` is a shape's line and what it does to it, and
+  `shaping.ts` wires it to what it moves. `effects.ts` puts parts and strips through effects, and says which
+  bead is on which line. `mixing.ts` works out where every instrument comes out and what it sends, and
+  `fader.ts` how far a level travels. `triggers.ts` says what sets off what while the song plays, from the
+  core out to the sounds.
 - `web/sound/` turns a plan of notes into sound. It runs on the audio thread, where stopping to clear up
   memory can leave a gap in the sound, so anything that runs for every sample should reuse what it has. It
   doesn't everywhere yet, and a drive leaves the most behind. `player.ts` is the page's end of it, and the
@@ -99,7 +102,7 @@ at it, so look at `connect` in `file.ts`, and at `movable` in `shape.ts` if a sh
 
 ## From a note to your ears
 
-1. `play.ts` reads the song and writes a plan: every note in time order, which part it's on, and what that
+1. `plan.ts` reads the song and writes a plan: every note in time order, which part it's on, and what that
    part goes through.
 2. The page sends the plan to the audio thread. The engine carries on from where it was, and it alone knows
    what's sounding. It looks for each of those notes in the new plan: the same pitch in the same visit, held

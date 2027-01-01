@@ -40,19 +40,10 @@ import { isPart } from "./song/making.ts";
 import { canRemove, heardOn, sendersTo, stripAround, stripOf } from "./song/mixing.ts";
 import { scales, tonicName } from "./song/pitch.ts";
 import { triggers } from "./song/triggers.ts";
-import {
-  alike,
-  byItself,
-  effects,
-  firstThrough,
-  heads,
-  heardIn,
-  type Playing,
-  soonest,
-  spotAt,
-  strikes,
-  usual,
-} from "./song/play.ts";
+import { alike, byItself, heads, type Playing } from "./song/playing.ts";
+import { effects, soonest } from "./song/plan.ts";
+import { firstThrough, heardIn, usual } from "./song/ways.ts";
+import { spotAt, strikes } from "./song/strikes.ts";
 import { Player } from "./sound/player.ts";
 import { Fields } from "./fields.ts";
 import { Songs } from "./songs.ts";

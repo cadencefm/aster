@@ -31,7 +31,7 @@ import {
   type Visit,
 } from "./model.ts";
 import { STAGES, stagesOf } from "./patch.ts";
-import { playable } from "./play.ts";
+import { playable } from "./plan.ts";
 import { scales } from "./pitch.ts";
 
 const format = "aster";

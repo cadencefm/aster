@@ -23,7 +23,7 @@ import {
   type Song,
   type Target,
 } from "../web/song/model.ts";
-import { liftsAt, plan } from "../web/song/play.ts";
+import { liftsAt, plan } from "../web/song/plan.ts";
 import {
   dialOf,
   dials,

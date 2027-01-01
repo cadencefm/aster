@@ -3,7 +3,8 @@
 import { emptySong } from "../song/edit.ts";
 import { isVoicing, type Song, type Thing } from "../song/model.ts";
 import { type Kits, kits } from "../song/patch.ts";
-import { byItself, has, liftsAt, plan, type Playing, within } from "../song/play.ts";
+import { byItself, has, type Playing, within } from "../song/playing.ts";
+import { liftsAt, plan } from "../song/plan.ts";
 import type { Command, Ending, Report, Touch } from "./messages.ts";
 import { Output } from "./output.ts";
 

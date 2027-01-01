@@ -16,7 +16,7 @@ import {
   takeOut,
 } from "../web/song/edit.ts";
 import { get, limits, type Song } from "../web/song/model.ts";
-import { strikes } from "../web/song/play.ts";
+import { strikes } from "../web/song/strikes.ts";
 import { carried, choose, handled, inSlice, leading, nothing } from "../web/sky/chosen.ts";
 import { spanOf } from "../web/sky/ring.ts";
 

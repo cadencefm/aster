@@ -4,7 +4,9 @@ import { addEffect, wherePlayed } from "../web/song/effects.ts";
 import { firstLight } from "../web/song/example.ts";
 import { read } from "../web/song/file.ts";
 import { isMaterial, needs, type Song } from "../web/song/model.ts";
-import { heads, plan, spots } from "../web/song/play.ts";
+import { heads } from "../web/song/playing.ts";
+import { plan } from "../web/song/plan.ts";
+import { spots } from "../web/song/strikes.ts";
 import { HOP, LANDED, type Trigger, triggers } from "../web/song/triggers.ts";
 
 const fivefold = read(Deno.readTextFileSync(new URL("fivefold.aster.json", import.meta.url)));

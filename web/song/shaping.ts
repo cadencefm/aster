@@ -18,7 +18,7 @@ import {
   soundsOf,
   type Target,
 } from "./model.ts";
-import { heardIn } from "./play.ts";
+import { heardIn } from "./ways.ts";
 import { add, type Made, put } from "./things.ts";
 
 /** How far a shape moves something to begin with. What's quiet comes up, and what's loud goes down. */

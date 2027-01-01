@@ -4,7 +4,7 @@ import type { Listed, Shelf } from "./shelf.ts";
 import { emptySong, isNamed } from "./song/edit.ts";
 import { read, write } from "./song/file.ts";
 import type { Song } from "./song/model.ts";
-import { playable } from "./song/play.ts";
+import { playable } from "./song/plan.ts";
 
 const DEEPEST = 200;
 

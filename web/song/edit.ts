@@ -31,7 +31,7 @@ import {
 import { addSound, copySound, isPart, takeApart } from "./making.ts";
 import { removeStrip } from "./mixing.ts";
 import { glass, halo, kit, round } from "./sounds.ts";
-import { usual } from "./play.ts";
+import { usual } from "./ways.ts";
 import { stretched } from "./shape.ts";
 import { add, copyIn, fresh, type Made, prune, put, unnumbered } from "./things.ts";
 

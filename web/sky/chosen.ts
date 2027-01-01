@@ -2,7 +2,7 @@
 // hands and the painter both read this, so a handle is always where you see it.
 import type { Moved } from "../song/edit.ts";
 import { type Beat, type Follow, get, type Phrase, type Song, type Thing } from "../song/model.ts";
-import { cycle, type Strike, strikes } from "../song/play.ts";
+import { cycle, type Strike, strikes } from "../song/strikes.ts";
 import { apart, between, on, outOf, outOfPiece, type Point, type Ring, type Span } from "./ring.ts";
 
 /** A ring you write single notes or hits in. */

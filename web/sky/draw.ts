@@ -28,7 +28,7 @@ import {
   wires,
 } from "../song/model.ts";
 import { chordName, chordNumeral, chordTones, noteName } from "../song/pitch.ts";
-import { chordSteps, cycle, partStrikes, passages, spots, type Strike, strikes } from "../song/play.ts";
+import { chordSteps, cycle, partStrikes, passages, spots, type Strike, strikes } from "../song/strikes.ts";
 import { alongOne, onSound } from "../song/effects.ts";
 import { strips } from "../song/mixing.ts";
 import { HOP, LANDED, type Trigger } from "../song/triggers.ts";

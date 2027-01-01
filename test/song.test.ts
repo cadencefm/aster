@@ -42,7 +42,10 @@ import {
 } from "../web/song/model.ts";
 import { stripOf } from "../web/song/mixing.ts";
 import { chordName, chordNumeral, chordTones, noteName, pitch } from "../web/song/pitch.ts";
-import { busiest, cycle, heads, heardIn, plan, strikes, VOICES } from "../web/song/play.ts";
+import { busiest, plan, VOICES } from "../web/song/plan.ts";
+import { cycle, strikes } from "../web/song/strikes.ts";
+import { heads } from "../web/song/playing.ts";
+import { heardIn } from "../web/song/ways.ts";
 import { addShape } from "../web/song/shaping.ts";
 import { addEffect } from "../web/song/effects.ts";
 import { put } from "../web/song/things.ts";

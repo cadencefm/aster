@@ -11,7 +11,7 @@ import {
 } from "../web/song/effects.ts";
 import { changeStrip, stripFor } from "../web/song/mixing.ts";
 import { find, get, keepers, type Song, users, wires } from "../web/song/model.ts";
-import { plan } from "../web/song/play.ts";
+import { plan } from "../web/song/plan.ts";
 import { heldAt, heldOut } from "../web/sky/ring.ts";
 import { kits } from "../web/song/patch.ts";
 import { Engine } from "../web/sound/engine.ts";

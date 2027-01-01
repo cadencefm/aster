@@ -2,7 +2,7 @@
 // so what you see is what you can hold.
 import type { Filter, Material, Section, Song, Thing, Wave, WaveShape } from "../song/model.ts";
 import { get } from "../song/model.ts";
-import { cycle, strikes } from "../song/play.ts";
+import { cycle, strikes } from "../song/strikes.ts";
 import { heardAt, swingOf, writtenAt } from "../song/swing.ts";
 
 export const TAU = 2 * Math.PI;

@@ -43,7 +43,7 @@ import {
   type Song,
 } from "../web/song/model.ts";
 import { type Kits, kits, type Stage } from "../web/song/patch.ts";
-import { type Plan, plan } from "../web/song/play.ts";
+import { type Plan, plan } from "../web/song/plan.ts";
 import { Driven } from "../web/sound/drive.ts";
 import { Engine } from "../web/sound/engine.ts";
 import { begin, follow } from "./commands.ts";

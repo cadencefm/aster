@@ -5,7 +5,7 @@ import { addEffect, characters } from "../web/song/effects.ts";
 import { find, get, playedBy, type Song } from "../web/song/model.ts";
 import { kits, type Patch, type Stage } from "../web/song/patch.ts";
 import { strips } from "../web/song/mixing.ts";
-import { type Plan, plan } from "../web/song/play.ts";
+import { type Plan, plan } from "../web/song/plan.ts";
 import { kit, presets } from "../web/song/sounds.ts";
 import { put } from "../web/song/things.ts";
 import { Engine } from "../web/sound/engine.ts";

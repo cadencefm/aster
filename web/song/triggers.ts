@@ -15,7 +15,8 @@ import {
   STEPS_PER_BAR,
   STEPS_PER_BEAT,
 } from "./model.ts";
-import { byItself, cycle, passages, type Playing, spots, strikes } from "./play.ts";
+import { byItself, type Playing } from "./playing.ts";
+import { cycle, passages, spots, strikes } from "./strikes.ts";
 import { heardAt, swingOf } from "./swing.ts";
 
 /** One thing setting off another that it points at. */

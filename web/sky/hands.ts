@@ -45,7 +45,7 @@ import { changeMaking } from "../song/making.ts";
 import { changeStrip, sendTo } from "../song/mixing.ts";
 import { drawTo, moveCorner, removeCorner, settle } from "../song/shape.ts";
 import { chordTones, pitch } from "../song/pitch.ts";
-import { chordAt, chordSteps, cycle, spots, type Strike, strikes } from "../song/play.ts";
+import { chordAt, chordSteps, cycle, spots, type Strike, strikes } from "../song/strikes.ts";
 import {
   carried,
   choose,

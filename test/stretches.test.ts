@@ -30,7 +30,9 @@ import {
   STEPS_PER_BAR,
   stretchAt,
 } from "../web/song/model.ts";
-import { heads, partStrikes, plan, type Playing } from "../web/song/play.ts";
+import { heads, type Playing } from "../web/song/playing.ts";
+import { partStrikes } from "../web/song/strikes.ts";
+import { plan } from "../web/song/plan.ts";
 
 /** A section of eight bars with one part. Each beat hits its own drum on its first step. */
 function eight() {

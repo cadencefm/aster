@@ -1,7 +1,7 @@
 // What the page and the audio thread say to each other.
 import type { Effect, Id } from "../song/model.ts";
 import type { Kits } from "../song/patch.ts";
-import type { Plan } from "../song/play.ts";
+import type { Plan } from "../song/plan.ts";
 
 /** Notes you play by hand. */
 export interface Touch {

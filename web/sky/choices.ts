@@ -1,7 +1,7 @@
 // What the compass offers: something to do straight away, or rings to choose from.
 import type { Choice, Option } from "../desk.ts";
 import { find, type Id, type Song, type Thing } from "../song/model.ts";
-import { heardIn } from "../song/play.ts";
+import { heardIn } from "../song/ways.ts";
 import { MANY, type Way } from "./fan.ts";
 
 export type Compass = Partial<Record<Way, Option>>;

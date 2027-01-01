@@ -20,7 +20,7 @@ import {
   type Sound,
   type Wave,
 } from "../song/model.ts";
-import { notesThrough, type Sounding } from "../song/play.ts";
+import { notesThrough, type Sounding } from "../song/playing.ts";
 import { colour, type Look, type Moment } from "./look.ts";
 import { INK, LIVE, type Pen, sheer } from "./pen.ts";
 import {

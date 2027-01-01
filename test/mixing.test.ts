@@ -39,7 +39,9 @@ import {
   strips,
 } from "../web/song/mixing.ts";
 import { get, type Id, isPlayed, type Song } from "../web/song/model.ts";
-import { byItself, plan, soonest, strikes } from "../web/song/play.ts";
+import { byItself } from "../web/song/playing.ts";
+import { plan, soonest } from "../web/song/plan.ts";
+import { strikes } from "../web/song/strikes.ts";
 import { rename } from "../web/song/things.ts";
 import { kits } from "../web/song/patch.ts";
 import { Engine } from "../web/sound/engine.ts";

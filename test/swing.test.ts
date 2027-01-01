@@ -4,7 +4,8 @@ import { addBeat, addPhrase, addSection, bringIn, emptySong, setHit, visit } fro
 import { read, write } from "../web/song/file.ts";
 import { get, type Id, type Song } from "../web/song/model.ts";
 import { put } from "../web/song/things.ts";
-import { heads, plan } from "../web/song/play.ts";
+import { heads } from "../web/song/playing.ts";
+import { plan } from "../web/song/plan.ts";
 import { heardAt, setSwing, swingOf, writtenAt } from "../web/song/swing.ts";
 
 const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-9, `${a} is ${b}`);

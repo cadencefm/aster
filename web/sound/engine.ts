@@ -4,7 +4,7 @@ import type { Id } from "../song/model.ts";
 import type { Kits, Patch } from "../song/patch.ts";
 import { dialOf } from "../song/shape.ts";
 import { aside, faded } from "../song/fader.ts";
-import { type Cue, type Lane, type LaneSend, liftsAt, type Plan, VOICES } from "../song/play.ts";
+import { type Cue, type Lane, type LaneSend, liftsAt, type Plan, VOICES } from "../song/plan.ts";
 import { type Around, Chain, sane, type Sides } from "./chain.ts";
 import type { Command, Ending, Levels, Touch } from "./messages.ts";
 import { Tables } from "./tables.ts";

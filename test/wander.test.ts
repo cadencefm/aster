@@ -9,7 +9,7 @@ import { addPhrase, emptySong, remove, rename } from "../web/song/edit.ts";
 import { firstLight } from "../web/song/example.ts";
 import { read, write } from "../web/song/file.ts";
 import { CORE, type Id, type Song } from "../web/song/model.ts";
-import { plan } from "../web/song/play.ts";
+import { plan } from "../web/song/plan.ts";
 import { kits } from "../web/song/patch.ts";
 
 const LONG = "A long walk home through the quiet snow";
