@@ -13,9 +13,11 @@ import { changeStrip, stripFor } from "../web/song/mixing.ts";
 import { find, get, keepers, type Song, users, wires } from "../web/song/model.ts";
 import { plan } from "../web/song/play.ts";
 import { heldAt, heldOut } from "../web/sky/ring.ts";
-import { Engine, kits } from "../web/sound/engine.ts";
+import { kits } from "../web/song/patch.ts";
+import { Engine } from "../web/sound/engine.ts";
 import { heldBack, ratioFor } from "../web/sound/compressor.ts";
 import { orbits } from "../web/sky/orbits.ts";
+import { begin, follow } from "./commands.ts";
 
 const RATE = 48000;
 const fivefold = read(await Deno.readTextFile(new URL("./fivefold.aster.json", import.meta.url)));
@@ -28,7 +30,7 @@ const ducked = addEffect(fivefold, [{ strip: bass }], duck(kick));
 
 function play(song: Song, what: string, from: number, seconds: number, each?: (engine: Engine) => void) {
   const engine = new Engine(RATE), made = plan(song, what);
-  engine.send({ kits: kits(song), plan: made, loop: false, play: from });
+  engine.send(...begin(kits(song), made, { from, loop: false }));
   const count = Math.round(seconds * RATE / 128) * 128;
   const left = new Float32Array(count), right = new Float32Array(count);
   for (let at = 0; at < count; at += 128) {
@@ -97,15 +99,13 @@ Deno.test("by itself, the bass still makes room for a kick you can't hear", () =
 Deno.test("a kick turned all the way down still pushes", () => {
   const strip = stripFor(ducked.song, kick)!;
   const ghost = changeStrip(ducked.song, strip.id, { level: 0 });
-  const { lanes } = plan(ghost, "song");
   let held = 0;
-  const { made } = play(ghost, "song", hit, 0.2, (engine) => {
-    const meters = new Float32Array(engine.metered);
-    engine.meters(meters);
-    held = Math.max(held, meters[2 * lanes.length + 1]!);
+  const { made, engine } = play(ghost, "song", hit, 0.2, (engine) => {
+    held = Math.max(held, engine.meters().pressed[1]!);
   });
   assert.equal(made.compressors[0], ducked.id);
   assert.ok(held > 3, `${held} dB`);
+  assert.ok(engine.meters().pressed.every((each) => each === 0), "it starts again once it's asked");
 });
 
 Deno.test("a compressor comes, goes and changes what it goes by without a click", () => {
@@ -116,7 +116,7 @@ Deno.test("a compressor comes, goes and changes what it goes by without a click"
   const steady = play(fivefold, bass, hit, 2);
   const changed = play(fivefold, bass, hit, 2, (engine) => {
     if (++block % 150) return;
-    engine.send({ plan: plan(versions[at++ % versions.length]!, bass) });
+    engine.send(follow(plan(versions[at++ % versions.length]!, bass)));
   });
   assert.ok(at >= 4 && steepest(steady.left) > 0.001);
   assert.ok(steepest(changed.left) < steepest(steady.left) * 1.5);

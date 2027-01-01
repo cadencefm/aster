@@ -19,10 +19,13 @@ function serve(request: Request) {
   return site(new Request(url));
 }
 
+/** Somewhere Aster is published already, to try that instead of what's in dist/. */
+const published = Deno.env.get("SITE");
+
 async function visit(use: (page: Page) => Promise<void>, how?: Parameters<typeof browse>[2]) {
   const server = Deno.serve({ hostname: "127.0.0.1", port: 0, onListen: () => {} }, serve);
   try {
-    await browse(`http://127.0.0.1:${server.addr.port}${folder}`, async (page) => {
+    await browse(published ?? `http://127.0.0.1:${server.addr.port}${folder}`, async (page) => {
       await page.until("!document.querySelector('#welcome').hidden", "an empty sky");
       await use(page);
       assert.deepEqual(page.wrong, []);
@@ -152,30 +155,25 @@ Deno.test("two pages with the same song follow each other, and so does the list 
     const press = pressing(page);
     await press("#example");
     await page.until("document.title.startsWith('First light')", "the small song");
-    await page.ask(`(() => {
-      const other = document.createElement("iframe");
-      other.src = location.href;
-      other.style = "position: fixed; right: 0; bottom: 0; width: 800px; height: 600px";
-      document.body.append(other);
-    })()`);
-    const other = "document.querySelector('iframe').contentDocument";
-    await page.until(`${other}?.title.startsWith("First light")`, "the same song in another page");
+    const other = await page.beside(await page.ask("location.href"));
+    await other.until("document.title.startsWith('First light')", "the same song in another page");
     await press("#menu");
     const set = (what: string, value: string) =>
-      page.ask(`(() => {
-        const field = ${other}.querySelector("${what}");
+      other.ask(`(() => {
+        const field = document.querySelector("${what}");
         field.value = "${value}";
         field.dispatchEvent(new Event("change"));
       })()`);
     await set("#tempo", "111");
     await page.until("document.querySelector('#tempo').value === '111'", "the other page's tempo");
-    await page.ask(`${other}.querySelector("#new").click()`);
+    await other.ask("document.querySelector('#new').click()");
     await set("#tempo", "77");
     await page.until(`${listed} === "New song,First light"`, "the other page's new song in the list");
     assert.equal(
       await page.ask("document.querySelector('#songs [aria-current] span').textContent"),
       "First light",
     );
+    assert.deepEqual(other.wrong, []);
   });
 });
 
@@ -675,7 +673,7 @@ Deno.test("a sharp is heard as soon as you choose it, before the melody is in a 
       window.heard = [];
       const send = MessagePort.prototype.postMessage;
       MessagePort.prototype.postMessage = function (message, ...rest) {
-        window.heard.push(...(message?.command?.touch?.pitches ?? []));
+        for (const each of message?.commands ?? []) window.heard.push(...(each.touch?.pitches ?? []));
         return send.call(this, message, ...rest);
       };
     })()`);

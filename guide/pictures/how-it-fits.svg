@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 948 280" role="img"
+  font-family="Avenir Next, Open Sans, system-ui, sans-serif">
+  <title>Your hands ask for a different song. What you see and what you hear both come from it.</title>
+  <rect width="948" height="280" rx="12" fill="#0b1020" />
+  <defs>
+    <marker id="end" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0L10 5L0 10z" fill="#f3d9a4" />
+    </marker>
+  </defs>
+  <g fill="none" stroke="#f3d9a4" stroke-width="1.6" marker-end="url(#end)">
+    <path d="M174 140H250" />
+    <path d="M424 126C464 120 464 60 500 60" />
+    <path d="M694 60H770" />
+    <path d="M424 154C540 200 640 220 770 220" />
+    <path d="M849 90V186" />
+  </g>
+  <g fill="#121a33" stroke="#a897e8" stroke-width="1.4">
+    <rect x="24" y="110" width="150" height="60" rx="10" />
+    <rect x="254" y="110" width="170" height="60" rx="10" />
+    <rect x="504" y="30" width="190" height="60" rx="10" />
+    <rect x="774" y="30" width="150" height="60" rx="10" />
+    <rect x="774" y="190" width="150" height="60" rx="10" />
+  </g>
+  <g fill="#dfe4f5" font-size="15" text-anchor="middle">
+    <text x="99" y="136">Hands and keys</text>
+    <text x="339" y="136">The song</text>
+    <text x="599" y="56">What to play, and when</text>
+    <text x="849" y="56">What you hear</text>
+    <text x="849" y="216">What you see</text>
+  </g>
+  <g fill="#b4bdd8" font-size="12" text-anchor="middle">
+    <text x="99" y="156">web/sky/hands.ts</text>
+    <text x="339" y="156">web/book.ts</text>
+    <text x="599" y="76">web/song/play.ts</text>
+    <text x="849" y="76">web/sound</text>
+    <text x="849" y="236">web/sky</text>
+    <text x="212" y="130">a different</text>
+    <text x="212" y="158">song</text>
+    <text x="840" y="132" text-anchor="end">where it's got to,</text>
+    <text x="840" y="150" text-anchor="end">how loud it is</text>
+  </g>
+</svg>

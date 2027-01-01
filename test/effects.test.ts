@@ -40,10 +40,11 @@ import {
   limits,
   type Song,
 } from "../web/song/model.ts";
-import type { Stage } from "../web/song/patch.ts";
+import { type Kits, kits, type Stage } from "../web/song/patch.ts";
 import { type Plan, plan } from "../web/song/play.ts";
 import { Driven } from "../web/sound/drive.ts";
-import { Engine, type Kits, kits } from "../web/sound/engine.ts";
+import { Engine } from "../web/sound/engine.ts";
+import { begin, follow } from "./commands.ts";
 
 const rate = 48000, block = 128;
 const warm: Drive = { kind: "drive", id: "d", name: "Warm", push: 22, edge: 0.35, level: 0.26 };
@@ -200,7 +201,7 @@ Deno.test("the order of two drives is something you can hear", () => {
 
 function sounding(song: Song): Engine {
   const engine = new Engine(rate);
-  engine.send({ kits: kits(song), plan: plan(song, "song"), loop: true, play: 0 });
+  engine.send(...begin(kits(song), plan(song, "song")));
   return engine;
 }
 function render(engine: Engine, frames: number): Float32Array {
@@ -246,11 +247,7 @@ function drones(onStrip: boolean): void {
     cues: [{ at: 0, length: 250, pitch: 40, force: 0.7, piece: 0, track: 0, visit: 0 }],
   });
   const engine = new Engine(rate);
-  engine.send({
-    kits: held,
-    plan: drone([]),
-    play: 0,
-  });
+  engine.send(...begin(held, drone([])));
   render(engine, 24064);
   const soft = { ...warm, id: "a", push: 6, edge: 0, level: 0.5 };
   const flat = { ...warm, id: "b", push: 9, edge: 0, level: 0.6 };
@@ -264,7 +261,7 @@ function drones(onStrip: boolean): void {
   const harder = { ...flat, push: 12, edge: 1 };
   const steps = [[soft], [soft, flat], [flat, soft], [harder, soft], [harder], []];
   for (const [i, all] of steps.entries()) {
-    engine.send({ plan: drone(all) });
+    engine.send(follow(drone(all)));
     const change = steepest(render(engine, 4096)), rest = steepest(render(engine, 8192));
     assert.ok(
       change < Math.max(rest * 4, 2e-4),
@@ -297,9 +294,9 @@ Deno.test("another song can use the same id for another effect", () => {
   const room = { kind: "room", id: "fx", name: "Walls", seconds: 1 } as const;
   const play = (id: string) => {
     const engine = new Engine(rate);
-    engine.send({ kits: held, plan: pair([{ ...warm, id }], true), play: 0 });
+    engine.send(...begin(held, pair([{ ...warm, id }], true)));
     render(engine, 9600);
-    engine.send({ plan: pair([room], true) });
+    engine.send(follow(pair([room], true)));
     return render(engine, 9600);
   };
   assert.deepEqual(play("fx"), play("another"));
@@ -308,18 +305,18 @@ Deno.test("another song can use the same id for another effect", () => {
 Deno.test("a bad number costs one part a moment, and nothing else notices", () => {
   const levels = (engine: Engine) => {
     render(engine, 9600);
-    engine.meters(meters);
-    return [meters[0]!, meters[2]!];
+    const { loud } = engine.meters();
+    return [loud[0]!, loud[2]!];
   };
-  const meters = new Float32Array(4), bad = { ...warm, push: NaN };
+  const bad = { ...warm, push: NaN };
   for (const onStrip of [false, true]) {
     const engine = new Engine(rate);
-    engine.send({ kits: held, plan: pair([warm], onStrip), play: 0 });
+    engine.send(...begin(held, pair([warm], onStrip)));
     levels(engine);
     const before = levels(engine);
-    engine.send({ plan: pair([bad], onStrip) });
+    engine.send(follow(pair([bad], onStrip)));
     const during = levels(engine);
-    engine.send({ plan: pair([warm], onStrip) });
+    engine.send(follow(pair([warm], onStrip)));
     levels(engine);
     const after = levels(engine), near = (a: number, b: number) => Math.abs(a - b) < 0.001;
     assert.ok(during[0] === 0 && near(during[1]!, before[1]!), `${before} became ${during}`);
@@ -331,7 +328,7 @@ Deno.test("a bad number costs one part a moment, and nothing else notices", () =
   const both = pair([], true), cues = [...both.cues, { ...both.cues[0]!, piece: 1 }];
   const [alone, together] = [both, { ...both, cues }].map((plan) => {
     const engine = new Engine(rate);
-    engine.send({ kits: { s: [good!, broken] }, plan, play: 0 });
+    engine.send(...begin({ s: [good!, broken] }, plan));
     return levels(engine);
   });
   assert.deepEqual(together, alone);
@@ -356,7 +353,7 @@ Deno.test("two parts through one drive never mix inside it, and what stops is si
   const drums = quick.things.find((each) => each.kind === "beat")!;
   const engine = sounding(addEffect(quick, wherePlayed(quick, drums.id)).song);
   render(engine, 96000);
-  engine.send({ pause: true });
+  engine.send({ do: "pause" });
   render(engine, 48000 * 25);
   assert.ok(render(engine, 4800).every((each) => each === 0));
 });

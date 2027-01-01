@@ -41,7 +41,9 @@ import {
 import { get, type Id, type Song } from "../web/song/model.ts";
 import { byItself, plan, soonest } from "../web/song/play.ts";
 import { rename } from "../web/song/things.ts";
-import { Engine, kits } from "../web/sound/engine.ts";
+import { kits } from "../web/song/patch.ts";
+import { Engine } from "../web/sound/engine.ts";
+import { begin } from "./commands.ts";
 
 const rate = 48000, block = 128;
 const soundOn = (song: Song, id: Id) => {
@@ -160,7 +162,7 @@ function heard(engine: Engine, frames: number): { left: Float32Array; right: Flo
 }
 function playing(song: Song): Engine {
   const engine = new Engine(rate);
-  engine.send({ kits: kits(song), plan: plan(song, "song"), loop: true, play: 0 });
+  engine.send(...begin(kits(song), plan(song, "song")));
   return engine;
 }
 
@@ -169,13 +171,19 @@ Deno.test("turning a strip down turns down what it sends, and the meters follow 
   const strip = stripFor(song, soundOn(song, id))!,
     at = strips(song).findIndex((each) => each.id === strip.id);
   const level = (song: Song) => {
-    const engine = playing(song), into = new Float32Array(engine.metered);
+    const engine = playing(song);
     heard(engine, 9600);
-    engine.meters(into);
-    return into;
+    return engine.meters().loud;
   };
   const before = level(song), after = level(changeStrip(song, strip.id, { level: strip.level / 2 }));
   for (const [i, each] of before.entries()) assert.ok(Math.abs(after[i]! - each / 2) < 1e-6, `strip ${i}`);
+  const engine = playing(song);
+  heard(engine, 9600);
+  const { strips: names, loud, left } = engine.meters();
+  assert.ok(left > 0.01);
+  assert.deepEqual(names.filter((_, i) => loud[2 * i]! > 0.05), [strip.id]);
+  const again = engine.meters();
+  assert.ok(again.left === 0 && again.loud.every((each) => each === 0), "it starts again once it's asked");
   // In the middle, it's as loud on both sides.
   assert.ok(before[2 * at]! > 0.05 && before[2 * at] === before[2 * at + 1]);
 });
@@ -186,7 +194,7 @@ Deno.test("what a song rings with is over in its own time, however long that is"
   for (const seconds of [0.5, 3]) {
     const engine = playing(changeEffect(song, walls.id, "room", { seconds }));
     heard(engine, 4800);
-    engine.send({ pause: true });
+    engine.send({ do: "pause" });
     const { left } = heard(engine, rate * 12), last = left.findLastIndex((each) => Math.abs(each) > 0) / rate;
     assert.ok(last > seconds && last < seconds * 2 + 1.5, `${seconds} s of room lasts ${last} s`);
   }
@@ -309,7 +317,7 @@ Deno.test("every strip by itself adds up to the whole song", () => {
   const song = firstLight(), frames = rate * 6;
   const alone = (what: string) => {
     const engine = new Engine(rate);
-    engine.send({ kits: kits(song), plan: plan(song, what), loop: true, play: 0 });
+    engine.send(...begin(kits(song), plan(song, what)));
     return heard(engine, frames).left;
   };
   const whole = alone("song"), sum = new Float32Array(frames);

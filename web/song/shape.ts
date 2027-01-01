@@ -6,7 +6,6 @@ import {
   type Corner,
   type Drive,
   type Filter,
-  find,
   get,
   type Id,
   limits,
@@ -50,21 +49,6 @@ export function dials(thing: Movable): Target[] {
   if (thing.kind !== "strip") return [{ of }];
   const sends = thing.sends.map(({ to }): Target => ({ of, dial: { sends: to } }));
   return [{ of, dial: "level" }, ...sends, { of, dial: "side" }];
-}
-
-/** How far everything that shapes move is from where it rests, given where each shape has got to. */
-export function lifts(song: Song, heads: ReadonlyMap<Id, number>): Map<string, number> {
-  const all = new Map<string, number>();
-  for (const [id, head] of heads) {
-    const shape = find(song, id);
-    if (shape?.kind !== "shape") continue;
-    const height = levelAt(shape, head);
-    for (const move of shape.moves) {
-      const dial = dialOf(move);
-      all.set(dial, (all.get(dial) ?? 0) + move.by * height);
-    }
-  }
-  return all;
 }
 
 const height = (value: number) => Math.round(clamp(value, 0, 1) * 1000) / 1000;
