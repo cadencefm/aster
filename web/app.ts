@@ -4,6 +4,7 @@ import { Shelf } from "./desk/shelf.ts";
 import { Bar } from "./page/bar.ts";
 import { Frames } from "./page/frames.ts";
 import { Doing } from "./page/doing.ts";
+import { help } from "./page/help.ts";
 import { Keyboard, listen } from "./page/keys.ts";
 import { Panel } from "./page/panel.ts";
 import { pinches } from "./page/pinches.ts";

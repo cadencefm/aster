@@ -13,5 +13,8 @@ export function reporting(version: string, browser: string): string {
 
 export function help(): void {
   by("report", HTMLAnchorElement).href = reporting(by("version").textContent, navigator.userAgent);
-  button("how").onclick = () => by("help").showPopover();
+  button("how").onclick = () => {
+    by("files").hidePopover();
+    by("help").showPopover();
+  };
 }

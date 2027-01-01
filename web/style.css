@@ -39,6 +39,10 @@ canvas {
   touch-action: none;
   outline: none;
 }
+/* Pressing beside what's open over the sky closes it, and does nothing else. */
+body:has(:popover-open) canvas {
+  pointer-events: none;
+}
 button,
 input,
 select {
@@ -344,6 +348,112 @@ header > * {
 #songs small {
   flex: none;
   opacity: 0.6;
+}
+#how {
+  position: relative;
+  margin-top: 15px;
+}
+#how::before {
+  content: "";
+  position: absolute;
+  inset: -8px 0 auto;
+  border-top: 1px solid #ffffff1f;
+}
+
+/* Over the sky, and as tall as there's room for. */
+#help {
+  inset: 0;
+  width: min(1020px, 100vw - 24px);
+  max-height: calc(100dvh - 24px);
+  margin: auto;
+  padding: 0 24px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  outline: none;
+  color: inherit;
+  border-radius: 20px;
+  background: #11182dfa;
+  border: 1px solid #f3d9a44d;
+  box-shadow: 0 18px 50px #0009;
+}
+#help:popover-open {
+  display: grid;
+  gap: 20px 32px;
+}
+@media (min-width: 620px) {
+  #help {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (min-width: 1000px) {
+  #help {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+#help > :not(section) {
+  grid-column: 1 / -1;
+}
+.title,
+.links {
+  display: flex;
+  align-items: baseline;
+}
+/* The way out keeps its place while the rest goes by. */
+.title {
+  position: sticky;
+  top: 0;
+  justify-content: space-between;
+  margin: 0 -24px -12px;
+  padding: 16px 24px 8px;
+  background: #11182d;
+}
+.links {
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  padding: 14px 0 18px;
+  border-top: 1px solid #ffffff1f;
+}
+#help h1 {
+  margin: 0;
+  font: 500 22px var(--display);
+}
+#help h2 {
+  margin: 0 0 8px;
+  font: 500 17px var(--display);
+  color: var(--warm);
+}
+#help p,
+#help dl {
+  margin: 0;
+}
+#help dt {
+  margin-top: 9px;
+}
+#help dd {
+  margin: 1px 0 0;
+  color: var(--soft);
+}
+.links small {
+  margin-left: auto;
+  color: var(--soft);
+}
+.title button,
+.links a {
+  color: var(--warm);
+}
+.keys .by-hand,
+body:not(.keys) .by-key {
+  display: none;
+}
+@media (hover: none) {
+  .by-mouse {
+    display: none;
+  }
+}
+@media (hover: hover) {
+  .by-touch {
+    display: none;
+  }
 }
 #songs [aria-current] span {
   color: #f3d9a4;

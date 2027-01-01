@@ -3,7 +3,7 @@
 Every change you make is kept in this browser straight away, so there's nothing to save as you go. Press the
 song's name at the top to see all your songs and go from one to another.
 
-![The song's menu: its name, then New song, Open First light, Open a file, Save to a file, Save as audio and Remove this song, with your songs underneath.](pictures/menu.webp)
+![The song's menu: its name, then New song, Open First light, Open a file, Save to a file, Save as audio and Remove this song, with your songs and Help underneath.](pictures/menu.webp)
 
 **Your browser can clear them.** Safari does after a week without a visit, and clearing your browsing data
 does in any of them. For anything you'd miss, open the same menu and choose **Save to a file**. **Open a
