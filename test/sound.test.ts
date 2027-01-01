@@ -5,7 +5,7 @@ import { addEffect, characters } from "../web/song/effects.ts";
 import { find, get, playedBy, type Song } from "../web/song/model.ts";
 import type { Patch } from "../web/song/patch.ts";
 import { strips } from "../web/song/mixing.ts";
-import { plan, replayed } from "../web/song/play.ts";
+import { type Plan, plan, replayed } from "../web/song/play.ts";
 import { kit, presets } from "../web/song/sounds.ts";
 import { put } from "../web/song/things.ts";
 import { Engine, kits } from "../web/sound/engine.ts";
@@ -292,6 +292,105 @@ Deno.test("a note that makes room for another fades from where it was", () => {
   };
   const before = jump(at - 2000, at - 1), then = jump(at - 1, at + 64);
   assert.ok(then < before * 1.5, `jumps by ${then}, and by ${before} before`);
+});
+
+/** A sine that rises, then holds for as long as the note does. */
+const pure = (rise = 0.005, tail = 0.1): Patch => ({
+  of: "s",
+  rings: false,
+  stages: [
+    { kind: "envelope", rise, fall: 1, hold: 1, tail },
+    { kind: "wave", of: "w", shape: "sine", ratio: 1, cents: 0, level: 0.5 },
+    { kind: "level", hears: [1], by: 0, level: 0.02 },
+  ],
+});
+interface Held {
+  readonly at: number;
+  readonly pitch: number;
+  readonly length?: number;
+  readonly force?: number;
+}
+/** Notes on one plain part, with nothing else in the song. */
+function onePart(notes: readonly Held[], tempo = 120): Plan {
+  return {
+    steps: 64,
+    tempo,
+    level: 1,
+    lanes: [out],
+    tracks: [{ key: "a", visits: ["a"], sound: "s", out: 0, level: 1, through: [] }],
+    cues: notes.map(({ at, pitch, length = 64, force = 0.7 }) => (
+      { at, length, pitch, force, piece: 0, track: 0, visit: 0 }
+    )),
+    rides: [],
+    compressors: [],
+    ears: [],
+  };
+}
+/** How loud a pitch is, `seconds` after a step. */
+function crowd(
+  patch: Patch,
+  notes: readonly Held[],
+): (pitch: number, step: number, seconds?: number) => number {
+  const engine = new Engine(rate), step = rate / 8;
+  engine.send({ kits: { s: [patch] }, plan: onePart(notes), play: 0 });
+  const { left } = render(engine, step * 24);
+  return (pitch, at, seconds = 0.1) => {
+    const from = Math.round(at * step + seconds * rate);
+    return amount(left.subarray(from, from + rate / 2), 440 * 2 ** ((pitch - 69) / 12));
+  };
+}
+const many = (count: number, pitch = 40): Held[] => Array.from({ length: count }, () => ({ at: 0, pitch }));
+
+Deno.test("a chord sounds whole however many notes are already held", () => {
+  const chord = [64, 68, 71, 75, 78, 82];
+  const alone = crowd(pure(), chord.map((pitch) => ({ at: 8, pitch })));
+  const among = crowd(pure(), [...many(64), ...chord.map((pitch) => ({ at: 8, pitch }))]);
+  for (const pitch of chord) assert.ok(Math.abs(among(pitch, 8) - alone(pitch, 8)) < 1, `${pitch} is there`);
+});
+
+Deno.test("a chord that rises slowly isn't cut short by the next one", () => {
+  const first = [64, 68, 71, 75, 78, 82], second = [66, 70, 73, 77, 80, 84];
+  const notes = [...first.map((pitch) => ({ at: 8, pitch })), ...second.map((pitch) => ({ at: 9, pitch }))];
+  const alone = crowd(pure(0.5), notes), among = crowd(pure(0.5), [...many(64), ...notes]);
+  for (const { pitch } of notes) {
+    assert.ok(Math.abs(among(pitch, 9, 0.5) - alone(pitch, 9, 0.5)) < 1, `${pitch} is there`);
+  }
+});
+
+Deno.test("the quietest note makes room, and one you've let go of before one you're holding", () => {
+  const held = many(62), next = { at: 8, pitch: 90 };
+  const gone = (level: number) => level < -90;
+  // Two notes stand out from the rest. Only one of them has to go.
+  const soft = crowd(pure(), [...held, { at: 0, pitch: 64, force: 0.2 }, { at: 0, pitch: 76 }, next]);
+  assert.ok(gone(soft(64, 8)) && !gone(soft(76, 8)) && !gone(soft(90, 8)), "the quiet one goes");
+  const left = crowd(pure(0.005, 4), [
+    ...held,
+    { at: 0, pitch: 64, force: 0.4 },
+    { at: 0, pitch: 76, length: 7 },
+    next,
+  ]);
+  assert.ok(gone(left(76, 8)) && !gone(left(64, 8)) && !gone(left(90, 8)), "the one on its way out goes");
+});
+
+Deno.test("sending the song again before any sample never loses or repeats a note, or changes how it ends", () => {
+  // Uneven times, so notes and the end fall a little before and a little after a sample.
+  const notes = Array.from({ length: 21 }, (_, i) => ({ at: i * 0.217, pitch: 50 + i, length: 0.1 }));
+  const kits = { s: [pure(0.001, 0.01)] };
+  for (const loop of [true, false]) {
+    for (const tempo of [71, 120, 133.7, 158]) {
+      const sent = { ...onePart(notes, tempo), steps: 4.57 };
+      const frames = Math.round(rate * 60 / (tempo * 4) * 11);
+      const [steady, busy] = [new Engine(rate), new Engine(rate)];
+      for (const engine of [steady, busy]) engine.send({ kits, plan: sent, loop, play: 0 });
+      const left = new Float32Array(frames), right = new Float32Array(frames);
+      for (let at = 0; at < frames; at++) {
+        busy.send({ plan: sent });
+        busy.render(left.subarray(at, at + 1), right.subarray(at, at + 1));
+      }
+      same(left, render(steady, frames, 1).left);
+      assert.equal(busy.playing, loop);
+    }
+  }
 });
 
 /** The small song's chords on their own and dry, in a section that comes round twice, and the part that plays them. */
