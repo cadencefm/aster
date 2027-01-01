@@ -427,6 +427,14 @@ Deno.test("on a phone, the whole sky is in the middle of the room there is when 
   assert.ok(2 * r > 0.6 * down, `it's ${2 * r} high, in ${down}`);
 });
 
+Deno.test("on a phone, the room between the bars is bigger when you aren't at a ring", () => {
+  const { layout, song, go } = settled(firstLight(), { ...phones.upright, under: 84 });
+  const { top, bottom, height } = phones.upright;
+  assert.deepEqual(layout.room, { top, bottom: height - 84 });
+  go(song.things[0]!.id);
+  assert.deepEqual(layout.room, { top, bottom: height - bottom });
+});
+
 Deno.test("in the corners of a small window, seats keep their order, and are as big as leaves room for names", () => {
   const ids = Array.from({ length: 8 }, (_, i) => thingId(`${i}`));
   const seated = new Map(ids.map((id, i) => [id, { angle: (i + 0.5) / 8 * TAU, room: Infinity }]));
