@@ -295,7 +295,7 @@ Deno.test("a song with fifteen sections opens, saves unchanged and plays every p
 
 Deno.test("a note can sit half a step outside the key, and keeps that wherever it goes", () => {
   const { song, tune, chords } = small(), plain = strikes(song, tune);
-  const sharp = alter(song, tune, [0], 1), phrase = get(sharp, tune, "phrase");
+  const sharp = alter(song, tune, [0], 1);
   const [first, ...others] = strikes(sharp, tune);
   assert.equal(first!.pitch, plain[0]!.pitch + 1);
   assert.equal(first!.degree, plain[0]!.degree);

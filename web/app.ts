@@ -62,6 +62,8 @@ import { Player } from "./sound/player.ts";
 const by = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const button = (id: string) => by<HTMLButtonElement>(id);
 
+/** How many frames in a row can fail before you're told. */
+const TRIES = 20;
 const ways: Readonly<Record<string, Way>> = { KeyW: "up", KeyA: "left", KeyS: "down", KeyD: "right" };
 
 function entry(label: string, value = label): HTMLOptionElement {
@@ -99,6 +101,8 @@ class App implements Desk {
   #before = performance.now();
   #awake = false;
   #stale = true;
+  /** How many frames in a row have failed. */
+  #failed = 0;
   #levels = [0, 0];
   readonly #loudness = new Loudness();
   /** How many notes or hits the ring you're at had. If that changes, what you chose may have moved. */
@@ -356,9 +360,33 @@ class App implements Desk {
   refresh(): void {
     this.#stale = true;
     if (this.#awake) return;
-    this.#awake = true;
     this.#before = performance.now();
-    requestAnimationFrame((now) => this.#frame(now));
+    this.#soon();
+  }
+
+  /** Draw the next frame when the browser is ready, and go on for as long as anything moves. */
+  #soon(): void {
+    this.#awake = true;
+    requestAnimationFrame((now) => {
+      try {
+        if (this.#frame(now)) this.#soon();
+        else this.#awake = false;
+        this.#failed = 0;
+      } catch (error) {
+        this.#again(error);
+      }
+    });
+  }
+
+  /** One bad frame doesn't take the rest with it. If they keep failing, say so, and try less often. */
+  #again(error: unknown): void {
+    this.#stale = true;
+    if (++this.#failed === 1) reportError(error);
+    if (this.#failed === TRIES) {
+      this.say("The picture is stuck, but your song is still here. Try undo, or save it to a file.");
+    }
+    if (this.#failed < TRIES) this.#soon();
+    else setTimeout(() => this.#soon(), 250);
   }
 
   // ---- Following the song -------------------------------------------------
@@ -678,7 +706,8 @@ class App implements Desk {
     this.refresh();
   }
 
-  #frame(now: number): void {
+  /** Draw everything as it is now, and say whether there's more to come. */
+  #frame(now: number): boolean {
     // A slow computer can say a frame began before we asked for it, and nothing should move backwards.
     const seconds = between((now - this.#before) / 1000, 0, 0.05);
     this.#before = now;
@@ -722,9 +751,7 @@ class App implements Desk {
     this.#compass();
     this.#transport(song, position);
     const fading = this.#meter(seconds);
-    if (player.playing || !arrived || fading || this.#stale) {
-      requestAnimationFrame((next) => this.#frame(next));
-    } else this.#awake = false;
+    return player.playing || !arrived || fading || this.#stale;
   }
 
   /** Where a compass point sits, level with the ring it belongs to. */

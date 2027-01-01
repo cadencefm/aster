@@ -231,3 +231,61 @@ Deno.test("you can hear one section or one part by itself, then the song again f
     await page.until(`${playing} && ${says} === "Hear just this"`, "the song again");
   });
 });
+
+/** Count the frames that are drawn, and make the next few go wrong part of the way through. */
+const spoil = (frames: number) =>
+  `(() => {
+  const canvas = CanvasRenderingContext2D.prototype;
+  window.sound ??= { reset: canvas.reset, stroke: canvas.stroke };
+  let left = ${frames}, bad = false;
+  window.drawn = 0;
+  canvas.reset = function () {
+    bad = left-- > 0;
+    if (!bad) window.drawn++;
+    window.sound.reset.call(this);
+  };
+  canvas.stroke = function (...path) {
+    if (bad) throw new Error("This frame is spoilt.");
+    window.sound.stroke.apply(this, path);
+  };
+})()`;
+
+Deno.test("a frame that goes wrong doesn't stop the ones after it, and you're told if they all do", async () => {
+  await visit(async (page) => {
+    await pressing(page)("#example");
+    await pressing(page)("#play");
+    await page.until(playing, "it to play");
+    const said = "document.querySelector('#message').textContent";
+    await page.ask(`(() => {
+      window.reported = [];
+      addEventListener("error", (event) => {
+        event.preventDefault();
+        window.reported.push(event.message);
+      });
+    })()`);
+
+    await page.ask(spoil(1));
+    await page.until("window.drawn > 5", "the picture to go on");
+    assert.equal(await page.ask("window.reported.length"), 1);
+    assert.equal(await page.ask(said), "");
+
+    await page.ask(spoil(Infinity));
+    await page.until(`${said}.startsWith("The picture is stuck")`, "it to say so");
+    assert.equal(await page.ask("window.reported.length"), 2);
+    assert.ok(await page.ask(playing), "the music goes on");
+    await page.ask(spoil(0));
+    await page.until("window.drawn > 5", "the picture to come back");
+  });
+});
+
+Deno.test("a window too short for the sky still draws, and so does a taller one after it", async () => {
+  await visit(async (page) => {
+    await pressing(page)("#example");
+    for (const height of [265, 120, 800]) {
+      await page.size(1280, height);
+      await page.ask(spoil(0));
+      await page.key("x");
+      await page.until("window.drawn > 0", `a window ${height} pixels tall to draw`);
+    }
+  });
+});

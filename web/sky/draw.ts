@@ -149,6 +149,7 @@ export class Painter {
   readonly #pen: Pen;
   #width = 0;
   #height = 0;
+  #density = 1;
 
   constructor(canvas: HTMLCanvasElement) {
     this.#c = canvas.getContext("2d")!;
@@ -158,17 +159,26 @@ export class Painter {
   resize(width: number, height: number, density: number): void {
     this.#width = width;
     this.#height = height;
+    this.#density = density;
     const { canvas } = this.#c;
     canvas.width = Math.round(width * density);
     canvas.height = Math.round(height * density);
-    this.#c.setTransform(density, 0, 0, density, 0, 0);
-    this.#c.lineCap = "round";
-    this.#c.lineJoin = "round";
+  }
+
+  /** Start with nothing drawn and nothing waiting to be, even if the last frame failed half way. */
+  #clean(): void {
+    const c = this.#c;
+    c.reset();
+    c.scale(this.#density, this.#density);
+    c.lineCap = "round";
+    c.lineJoin = "round";
+    this.#threads.clear();
+    this.#pours.length = this.#turns.length = this.#named.length = 0;
   }
 
   draw(frame: Frame): void {
     const { song, look, layout } = frame;
-    this.#c.clearRect(0, 0, this.#width, this.#height);
+    this.#clean();
     const lines = wires(song);
     // A crowded sky softens its wires a little, so the ones you point at or hear stand out.
     const rest = Math.max(0.52, Math.min(0.66, 20 / lines.length)) * (look.hover && !look.near ? 0.8 : 1);
