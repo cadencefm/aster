@@ -1215,9 +1215,10 @@ export class Hands {
     const far = (knob: Knob) => apart(on(ring, knob.turn, knob.out), from);
     const held = knobs.reduce((best, each) => far(each) < far(best) ? each : best, knobs[0]!);
     if (far(held) > 26) return { move: () => {}, end: () => this.#sample(id) };
-    const turned = winding(ring, on(ring, held.turn, 1));
+    // It moves as far as your hand does, from wherever you took hold of it.
+    const turned = winding(ring, from), { out } = where(ring, from);
     return {
-      move: (to) => draft.show(held.set(turned(to), where(ring, to).out)),
+      move: (to) => draft.show(held.set(turned(to), held.out + where(ring, to).out - out)),
       end: () => {
         draft.keep();
         this.#desk.preview(sampleOf(this.#desk.book.song, id));

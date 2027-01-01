@@ -6,9 +6,11 @@ import { inside } from "../web/sky/look.ts";
 import { on, outOf, type Point, spanOf } from "../web/sky/ring.ts";
 import { taking } from "../web/sky/taking.ts";
 import { addPhrase, emptySong, removeChord, removePart, removeVisit, resize } from "../web/song/edit.ts";
+import { addEffect, characters } from "../web/song/effects.ts";
 import { firstLight } from "../web/song/example.ts";
 import { read } from "../web/song/file.ts";
-import { CORE, get, type Song, type Where } from "../web/song/model.ts";
+import { CORE, get, type Id, type Song, type Thing, type Where } from "../web/song/model.ts";
+import { isRecord } from "../web/song/records.ts";
 import { cycle } from "../web/song/strikes.ts";
 import { addShape } from "../web/song/shaping.ts";
 import { TestDesk } from "./desk.ts";
@@ -387,3 +389,47 @@ Deno.test("a pinch that starts on a label puts its choices away and moves the sk
   next.lift(label);
   assert.ok(choosing.open);
 });
+
+Deno.test("take hold of any knob wherever you like, and if you put your hand back it's where it was", () => {
+  let song = firstLight();
+  const first = (kind: Thing["kind"]) => song.things.find((each) => each.kind === kind)!.id;
+  for (const kind of ["drive", "compressor"] as const) {
+    song = addEffect(song, [{ strip: first("strip") }], characters[kind][0]!).song;
+  }
+  const sends = song.things.find((each) => each.kind === "strip" && each.sends.length > 1)!.id;
+  const knobs: readonly (readonly [Id, readonly string[]])[] = [
+    [first("sound"), ["cutoff", "fall", "hold", "rise", "tail"]],
+    [first("envelope"), ["fall", "hold", "rise", "tail"]],
+    [first("filter"), ["cutoff", "sweep.octaves"]],
+    [first("drive"), ["level", "push"]],
+    [first("compressor"), ["over", "ratio"]],
+    [sends, ["level", "sends.0.level", "sends.1.level", "side"]],
+    [first("room"), ["seconds"]],
+    [first("echo"), ["again", "steps"]],
+  ];
+  for (const [id, all] of knobs) {
+    const { down, move, up, inside, desk } = at(song, id), was = desk.book.song, turned = new Set<string>();
+    const { kind } = get(song, id);
+    for (let turn = 0.02; turn < 1; turn += 0.02) {
+      for (let out = 0.1; out < 0.98; out += 0.04) {
+        const from = inside(turn, out);
+        down(from);
+        move(inside(turn + 0.05, out - 0.08));
+        for (const each of differences(was, desk.book.song)) turned.add(each.replace(/^things\.\d+\./, ""));
+        move(from);
+        const left = differences(was, desk.book.song);
+        up(from);
+        assert.deepEqual(left, [], `${kind}, held ${turn.toFixed(2)} round and ${out.toFixed(2)} out`);
+      }
+    }
+    assert.deepEqual([...turned].sort(), all, `what you can take hold of in a ${kind}`);
+  }
+});
+
+/** Every number that isn't the same in two songs with the same things in them. */
+function differences(one: unknown, other: unknown, name = ""): string[] {
+  if (typeof one === "number" && typeof other === "number") return Math.abs(one - other) < 1e-6 ? [] : [name];
+  if (!isRecord(one) || !isRecord(other)) return one === other ? [] : [name];
+  return [...new Set([...Object.keys(one), ...Object.keys(other)])]
+    .flatMap((key) => differences(one[key], other[key], name ? `${name}.${key}` : key));
+}
