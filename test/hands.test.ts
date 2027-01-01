@@ -2,16 +2,26 @@ import { Book } from "../web/desk/book.ts";
 import type { Way } from "../web/sky/fan.ts";
 import assert from "node:assert/strict";
 import { Hands } from "../web/sky/hands.ts";
-import { inside } from "../web/sky/look.ts";
-import { on, outOf, type Point, spanOf } from "../web/sky/ring.ts";
+import { inside, spanAt } from "../web/sky/look.ts";
+import { HUB, on, outOf, type Point, spanOf } from "../web/sky/ring.ts";
 import { taking } from "../web/sky/taking.ts";
-import { addPhrase, emptySong, removeChord, removePart, removeVisit, resize } from "../web/song/edit.ts";
+import {
+  addChord,
+  addChords,
+  addPhrase,
+  emptySong,
+  follow,
+  removeChord,
+  removePart,
+  removeVisit,
+  resize,
+} from "../web/song/edit.ts";
 import { addEffect, characters } from "../web/song/effects.ts";
 import { firstLight } from "../web/song/example.ts";
 import { read } from "../web/song/file.ts";
 import { CORE, get, type Id, type Song, type Thing, type Where } from "../web/song/model.ts";
 import { isRecord } from "../web/song/records.ts";
-import { cycle } from "../web/song/strikes.ts";
+import { cycle, strikes } from "../web/song/strikes.ts";
 import { addShape } from "../web/song/shaping.ts";
 import { TestDesk } from "./desk.ts";
 
@@ -424,6 +434,49 @@ Deno.test("take hold of any knob wherever you like, and if you put your hand bac
     }
     assert.deepEqual([...turned].sort(), all, `what you can take hold of in a ${kind}`);
   }
+});
+
+Deno.test("the rings for pitches stay where they are for as long as you're there, whatever you write", () => {
+  // A bass that goes down with its chords, so what you write over one of them is lower over another.
+  const phrase = addPhrase(emptySong(), "bass"), chords = addChords(phrase.song);
+  const made = follow(addChord(chords.song, chords.id, 0, -3), phrase.id, chords.id);
+  const { desk, look, press, cursor, book } = at(made.song, made.id);
+  const thing = () => get(book.song, made.id, "follow"), ring = desk.layout.ring(made.id)!;
+  const before = spanAt(look, book.song, thing()), steps = cycle(book.song, thing());
+  const spot = (at: number, degree: number) => on(ring, at / steps, outOf(before, degree));
+  for (const at of [0, 4, steps / 2 + 8]) {
+    for (const degree of [before.low, before.high]) press(spot(at + (degree < 0 ? 0 : 2), degree));
+  }
+  const all = strikes(book.song, made.id), span = spanAt(look, book.song, thing());
+  assert.equal(book.song.things.find((each) => each.kind === "phrase")!.notes.length, 6);
+  assert.deepEqual(span, before);
+  desk.go(made.id);
+  assert.deepEqual(spanAt(look, book.song, thing()), before, "going to the ring you're at is staying there");
+
+  // Some of them don't fit over the other chord. They're past the last ring, where you can still take hold of them.
+  const past = all.filter(({ degree }) => degree < span.low || degree > span.high);
+  assert.ok(past.length > 0);
+  for (const strike of past) {
+    const out = outOf(span, strike.degree);
+    assert.ok(
+      out > HUB + 0.02 && out < 0.95 && (out < outOf(span, span.low) || out > outOf(span, span.high)),
+    );
+    const head = on(ring, strike.at / steps, out);
+    assert.equal(cursor(head), "grab");
+    press(head, on(ring, (strike.at + 1) / steps, out), on(ring, (strike.at + 1) / steps, out));
+    const now = strikes(book.song, made.id).filter(({ note }) => note === strike.note);
+    assert.ok(
+      now.some(({ at, degree }) => at === strike.at + 1 && degree === strike.degree),
+      "it moved along only",
+    );
+    book.undo();
+  }
+
+  // Somewhere else and back, there's room for all of it.
+  desk.go(null);
+  desk.go(made.id);
+  const again = spanAt(look, book.song, thing());
+  assert.ok(all.every(({ degree }) => degree >= again.low && degree <= again.high));
 });
 
 /** Every number that isn't the same in two songs with the same things in them. */

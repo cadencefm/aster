@@ -62,7 +62,7 @@ import {
 } from "./chosen.ts";
 import { offLine, placeAt } from "./beads.ts";
 import { join } from "./join.ts";
-import type { Look } from "./look.ts";
+import { type Look, spanAt } from "./look.ts";
 import type { Hung } from "./layout.ts";
 import {
   apart,
@@ -89,12 +89,12 @@ import {
   pieceAt,
   type Point,
   pushFor,
+  RIM,
   type Ring,
   secondsFor,
   type Slot,
   slotAt,
   type Span,
-  spanOf,
   STEP_TURN,
   TAU,
   THROUGH_OUT,
@@ -151,8 +151,6 @@ const CLICK = Math.log(1.25);
 /** How far off its line you pull a bead to take it off. */
 const OFF = 30;
 const REMOVE_INSIDE = HUB - 0.04, REMOVE_OUTSIDE = 1.16;
-/** The rim itself, clear of the highest note. Drag along it to choose a stretch of time. */
-const RIM = 0.955;
 
 /** The corner of a shape under a point, the closest first. */
 function cornerAt(ring: Ring, shape: Shape, at: Point): number | null {
@@ -464,7 +462,7 @@ export class Hands {
    */
   #noteAt(ring: Ring, thing: Written, at: Point, spare = 0.5): { strike: Strike; end: boolean } | null {
     const { book: { song }, look } = this.#desk;
-    const steps = cycle(song, thing), span = spanOf(song, thing);
+    const steps = cycle(song, thing), span = spanAt(look, song, thing);
     const spot = where(ring, at), ends = handled(ring, song, thing, span, look.chosen);
     let best: { strike: Strike; end: boolean } | null = null, nearest = 15;
     for (const strike of strikes(song, thing.id)) {
@@ -489,7 +487,7 @@ export class Hands {
   /** The chosen note whose loudness is under your hand. */
   #knobAt(ring: Ring, thing: Written, at: Point): Strike | null {
     const { look, book: { song } } = this.#desk;
-    const span = spanOf(song, thing);
+    const span = spanAt(look, song, thing);
     let best: Strike | null = null, nearest = 11;
     for (const strike of handled(ring, song, thing, span, look.chosen)) {
       const knob = apart(knobOf(ring, headOf(ring, song, thing, span, strike), strike.force), at);
@@ -864,7 +862,7 @@ export class Hands {
 
   #write(draft: Draft, ring: Ring, thing: Written, from: Point, adding: boolean): Gesture {
     const { book: { song }, look } = this.#desk;
-    look.span = { id: thing.id, span: spanOf(song, thing) };
+    look.span = { id: thing.id, span: spanAt(look, song, thing) };
     look.rim = null;
     const knob = adding ? null : this.#knobAt(ring, thing, from);
     if (knob) return this.#turn(draft, ring, thing, knob, from);
@@ -932,7 +930,7 @@ export class Hands {
   #sweep(ring: Ring, thing: Written, from: Point): Gesture {
     const { look, book: { song } } = this.#desk;
     const before = look.chosen, steps = cycle(song, thing), all = strikes(song, thing.id);
-    const spot = where(ring, from), turned = winding(ring, from), span = spanOf(song, thing);
+    const spot = where(ring, from), turned = winding(ring, from), span = spanAt(look, song, thing);
     const already = all.filter((strike) => before.notes.includes(strike.note));
     return {
       move: (at) => {
@@ -955,7 +953,7 @@ export class Hands {
 
   #drawNote(draft: Draft, ring: Ring, thing: Phrase | Follow, from: Point): Gesture {
     const { look } = this.#desk, { from: kept } = draft;
-    const steps = cycle(kept, thing), span = spanOf(kept, thing);
+    const steps = cycle(kept, thing), span = spanAt(look, kept, thing);
     const phrase = get(kept, thing.kind === "follow" ? thing.phrase : thing.id, "phrase");
     const spot = where(ring, from);
     const at = Math.round(spot.turn * steps) % steps;
@@ -1016,9 +1014,11 @@ export class Hands {
   ): Gesture {
     const { look } = this.#desk;
     const { id } = source(kept, thing), notes = this.#together(strike), before = look.chosen;
-    const group = notes === before.notes, steps = cycle(kept, thing), span = spanOf(kept, thing);
+    const group = notes === before.notes, steps = cycle(kept, thing), span = spanAt(look, kept, thing);
     const start = thing.kind === "beat" ? strike.piece : strike.degree;
-    const grip = where(ring, from).out - rowOf(kept, thing, span, { ...strike, alter: 0 });
+    const middle = rowOf(kept, thing, span, { ...strike, alter: 0 }), grip = where(ring, from).out - middle;
+    // One past the edge is drawn closer than it is, so go by how many rings your hand has crossed.
+    const edge = this.#rowAt(thing, span, middle);
     const turned = winding(ring, from), fresh = kept !== draft.from;
     let heard = start, leaving = false, moved = false;
     look.held = { notes, doing: "moving" };
@@ -1029,7 +1029,7 @@ export class Hands {
         if (!moved) return;
         const { out } = where(ring, at), later = Math.round(turned(at) * steps);
         leaving = out < REMOVE_INSIDE || out > REMOVE_OUTSIDE;
-        const row = this.#rowAt(thing, span, out - grip);
+        const row = start + this.#rowAt(thing, span, out - grip) - edge;
         const next = shift(kept, id, notes, { steps: later, up: row - start });
         draft.show(next.song);
         look.held = { notes: next.notes, doing: leaving ? "leaving" : "moving" };
@@ -1075,7 +1075,7 @@ export class Hands {
   #turn(draft: Draft, ring: Ring, thing: Written, strike: Strike, from: Point): Gesture {
     const { look } = this.#desk, { from: kept } = draft;
     const notes = this.#together(strike), { id } = source(kept, thing);
-    const turned = winding({ ...headOf(ring, kept, thing, spanOf(kept, thing), strike), r: 1 }, from);
+    const turned = winding({ ...headOf(ring, kept, thing, spanAt(look, kept, thing), strike), r: 1 }, from);
     let louder = 0;
     look.held = { notes, doing: "loudness" };
     return {
@@ -1094,7 +1094,7 @@ export class Hands {
 
   /** Press an empty step to add a hit, and keep going round to add more on the same drum. */
   #paint(draft: Draft, ring: Ring, thing: Beat, from: Point): Gesture {
-    const piece = this.#rowAt(thing, spanOf(draft.from, thing), where(ring, from).out);
+    const piece = this.#rowAt(thing, spanAt(this.#desk.look, draft.from, thing), where(ring, from).out);
     const stepAt = (at: Point) => Math.round(where(ring, at).turn * thing.steps) % thing.steps;
     let last = -1;
     const paint = (step: number) => {

@@ -9,6 +9,7 @@ import type { Player } from "../sound/player.ts";
 import { CORE, find, type Id, type Song, type Where } from "../song/model.ts";
 import type { Layout } from "../sky/layout.ts";
 import { blank, keepUp, type Look } from "../sky/look.ts";
+import { writtenIn } from "../sky/ring.ts";
 import type { ByHand } from "../song/byhand.ts";
 import type { Made } from "../song/things.ts";
 import { whyOf } from "../why.ts";
@@ -84,6 +85,10 @@ export class Desk {
     this.#page.leaving();
     this.close();
     if (id === null) this.#trail = [];
+    const near = find(book.song, id);
+    if (look.written?.id !== id) {
+      look.written = near ? { id: near.id, range: writtenIn(book.song, near) } : null;
+    }
     look.near = id;
     look.item = item ?? null;
     look.bar = 0;

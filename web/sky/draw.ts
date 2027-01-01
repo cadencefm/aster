@@ -41,7 +41,7 @@ import { counted } from "./amounts.ts";
 import { DIAL_TURN, dialSize, handled, headOf, knobOf, rowOf, type Written } from "./chosen.ts";
 import type { Way } from "./fan.ts";
 import type { Hung, Layout, Shown } from "./layout.ts";
-import { colour, type Look, type Moment, nowhere } from "./look.ts";
+import { colour, type Look, type Moment, nowhere, spanAt } from "./look.ts";
 import type { Line } from "./orbits.ts";
 import { across, along, blend, nearest, round, split } from "./paths.ts";
 import { DISPLAY, INK, LIVE, Pen, PLAIN, sheer } from "./pen.ts";
@@ -905,7 +905,7 @@ export class Painter {
     const { song, look } = frame;
     if (thing.kind !== "phrase" && thing.kind !== "follow") return;
     const steps = cycle(song, thing);
-    const span = look.span?.id === thing.id ? look.span.span : spanOf(song, thing);
+    const span = spanAt(look, song, thing);
     this.#clock(ring, steps, hex, open);
     if (thing.kind === "follow") this.#harmony(song, ring, thing, span, open);
     else {
