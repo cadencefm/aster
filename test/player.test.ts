@@ -294,8 +294,14 @@ Deno.test("if the song gets shorter than where you were, its place comes round",
   player.load(shorter);
   assert.ok(at > player.steps);
   about(player, "song", at % player.steps);
-  player.play(player.steps + 4);
-  about(player, "song", 4);
+  const hear = (from: number) => {
+    player.pause();
+    listen(10);
+    player.play(from);
+    return listen(0.5);
+  };
+  const [past, within] = [hear(player.steps + 4), hear(4)];
+  assert.ok(past.every((value, i) => Math.abs(value - within[i]!) < 1e-3), "and so does where you play from");
 });
 
 Deno.test("turning a sound while it plays is heard at once", async () => {
@@ -391,11 +397,13 @@ Deno.test("a browser can take a moment to start, and you can stop it before it h
   player.play(20);
   await turn();
   assert.equal(player.state, "starting", "it's on its way");
+  player.pause();
+  player.play(20);
+  assert.equal(browser.waits.size, 1, "each press gets a whole moment");
   browser.wait();
   assert.equal(player.state, "stilled", "it has had long enough");
   assert.ok(player.goOn());
   assert.equal(player.state, "starting");
-  assert.equal(browser.waits.size, 1, "it gets a whole moment again");
   player.pause();
   browser.turn("running");
   assert.equal(player.state, "stopped");
