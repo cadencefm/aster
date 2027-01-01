@@ -63,8 +63,8 @@ export class Player {
   /** Where it was at a time, by the output's clock. */
   #position = 0;
   #time = 0;
-  /** The message that last started it. */
-  #started = 0;
+  /** The message that last said what to play or where. Until the engine has heard that, it's somewhere else. */
+  #told = 0;
 
   constructor(onChange: () => void, onError: (message: string) => void) {
     this.#onChange = onChange;
@@ -224,7 +224,7 @@ export class Player {
     this.#plan = plan(this.#song, what);
     this.#wanted = true;
     this.#move(this.steps ? from % this.steps : 0);
-    this.#started = this.#output.send(
+    this.#told = this.#output.send(
       { do: "follow", plan: this.#plan, ending: "ring" },
       { do: "play", from: this.#position },
     );
@@ -239,7 +239,7 @@ export class Player {
   /** Send the engine what you're hearing as it is now. The place stays, or comes round if it's shorter. */
   #follow(at: number, ending: Ending, first: readonly Command[] = []): void {
     this.#plan = plan(this.#song, this.#what);
-    this.#output.send(...first, { do: "follow", plan: this.#plan, ending });
+    this.#told = this.#output.send(...first, { do: "follow", plan: this.#plan, ending });
     this.#move(this.steps ? at % this.steps : 0);
   }
 
@@ -281,8 +281,7 @@ export class Player {
         held: Math.max(held, report.pressed[2 * i + 1]!),
       });
     });
-    // Where it was before you last pressed play is somewhere it isn't any more.
-    if (!this.#wanted || report.heard < this.#started) return;
+    if (!this.#wanted || report.heard < this.#told) return;
     this.#position = report.position;
     this.#time = report.time;
     if (report.playing) return;
