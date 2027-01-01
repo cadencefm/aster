@@ -22,6 +22,11 @@ Deno.test("each finger on the keys holds its own, slides along to the next, and 
     await settle(page);
     await pressing(page)("#play-by-hand");
     await settle(page);
+    assert.ok(
+      await page.ask(`[...document.querySelectorAll("footer, #says")].every((each) =>
+        each.getBoundingClientRect().bottom <= document.querySelector("#piano").getBoundingClientRect().top)`),
+      "they're under everything else",
+    );
     const first: number = await page.ask(`Number(document.querySelector("#bed").firstChild.dataset.key)`);
     const [a, b, c] = await Promise.all([0, 4, 5].map((up) => front(page, first + up)));
     await page.fingers(a!, b!);

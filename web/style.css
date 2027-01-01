@@ -15,6 +15,11 @@
 body.piano {
   --bed: 158px;
 }
+@media (max-height: 700px) {
+  body.piano {
+    --bed: 112px;
+  }
+}
 * {
   box-sizing: border-box;
 }
