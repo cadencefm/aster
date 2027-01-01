@@ -121,15 +121,19 @@ Deno.test("a long name for a song leaves room for everything beside it", async (
     for (const letter of long) await page.key(letter);
     await page.key("Enter");
     await page.until(`document.querySelector("#title").textContent === "${long}"`, "the new name");
-    for (const width of [1280, 921, 800, 781, 700, 390, 320]) {
-      await page.size(width, 800);
-      const [menu, play, line, title] = await page.ask(`(() => {
-        const at = (what) => document.querySelector(what).getBoundingClientRect();
-        return [at("#menu").right, at("#play").left, at("#title").height, at("#title").width];
-      })()`);
-      assert.ok(title > 90, `there's room for ${title} of it, ${width} wide`);
-      assert.ok(menu <= play, `it ends at ${menu}, and Play begins at ${play}, ${width} wide`);
-      assert.ok(line < 40, `it's ${line} tall, ${width} wide`);
+    for (const letters of ["our", "wider"]) {
+      if (letters === "wider") await page.ask(wide);
+      for (const width of [1280, 921, 800, 781, 700, 390, 320]) {
+        await page.size(width, 800);
+        const [menu, play, line, title] = await page.ask(`(() => {
+          const at = (what) => document.querySelector(what).getBoundingClientRect();
+          return [at("#menu").right, at("#play").left, at("#title").height, at("#title").width];
+        })()`);
+        const where = `${width} wide, in ${letters} letters`;
+        assert.ok(title > 90, `there's room for ${title} of it, ${where}`);
+        assert.ok(menu <= play, `it ends at ${menu}, and Play begins at ${play}, ${where}`);
+        assert.ok(line < 40, `it's ${line} tall, ${where}`);
+      }
     }
   });
 });

@@ -986,6 +986,9 @@ footer > * {
   #place {
     min-width: 70px;
   }
+  .settings {
+    gap: 4px;
+  }
   .settings label:first-child {
     font-size: 0;
   }
@@ -1136,7 +1139,6 @@ footer > * {
     grid-column: 1 / -1;
     justify-self: stretch;
     justify-content: space-between;
-    gap: 4px;
   }
   /* With wide letters, a scale says less of its name so undo still fits. */
   #scale,
@@ -1195,6 +1197,12 @@ footer > * {
   }
 }
 @media (max-width: 360px) {
+  header {
+    column-gap: 4px;
+  }
+  .transport {
+    gap: 2px;
+  }
   .does button {
     padding-inline: 3px;
     font-size: 12px;
