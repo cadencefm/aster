@@ -1,6 +1,7 @@
+import { put } from "../web/song/things.ts";
 import assert from "node:assert/strict";
 import { Layout } from "../web/sky/layout.ts";
-import { CORE, neighbours } from "../web/sky/seats.ts";
+import { neighbours } from "../web/sky/seats.ts";
 import {
   addEffect,
   alongOne,
@@ -29,10 +30,21 @@ import {
 } from "../web/song/edit.ts";
 import { firstLight } from "../web/song/example.ts";
 import { read, write } from "../web/song/file.ts";
-import { type Drive, find, get, type Id, keepers, limits, type Song } from "../web/song/model.ts";
-import { plan } from "../web/song/play.ts";
+import {
+  CORE,
+  type Drive,
+  type Effect,
+  find,
+  get,
+  type Id,
+  keepers,
+  limits,
+  type Part,
+  type Song,
+} from "../web/song/model.ts";
+import { type Kits, kits, type Stage } from "../web/song/patch.ts";
+import { type Plan, plan } from "../web/song/play.ts";
 import { Driven } from "../web/sound/drive.ts";
-import { kits } from "../web/song/patch.ts";
 import { Engine } from "../web/sound/engine.ts";
 import { begin, follow } from "./commands.ts";
 
@@ -202,6 +214,19 @@ function render(engine: Engine, frames: number): Float32Array {
   return left;
 }
 
+/** A plain note that stays as loud for as long as it's held. */
+const held: Kits = {
+  s: [{
+    of: "s",
+    rings: false,
+    stages: [
+      { kind: "envelope", rise: 0.05, fall: 1, hold: 1, tail: 0.1 },
+      { kind: "wave", of: "w", shape: "sine", ratio: 1, cents: 0, level: 0.3 },
+      { kind: "level", hears: [1], by: 0, level: 1 },
+    ],
+  }],
+};
+
 function drones(onStrip: boolean): void {
   // One long low note, so anything sudden is a click.
   const drone = (all: readonly Drive[]) => ({
@@ -224,17 +249,7 @@ function drones(onStrip: boolean): void {
     cues: [{ at: 0, length: 250, pitch: 40, force: 0.7, piece: 0, track: 0, visit: 0 }],
   });
   const engine = new Engine(rate);
-  engine.send(...begin({
-    s: [{
-      of: "s",
-      rings: false,
-      stages: [
-        { kind: "envelope", rise: 0.05, fall: 1, hold: 1, tail: 0.1 },
-        { kind: "wave", of: "w", shape: "sine", ratio: 1, cents: 0, level: 0.3 },
-        { kind: "level", hears: [1], by: 0, level: 1 },
-      ],
-    }],
-  }, drone([])));
+  engine.send(...begin(held, drone([])));
   render(engine, 24064);
   const soft = { ...warm, id: "a", push: 6, edge: 0, level: 0.5 };
   const flat = { ...warm, id: "b", push: 9, edge: 0, level: 0.6 };
@@ -256,6 +271,127 @@ function drones(onStrip: boolean): void {
     );
   }
 }
+
+/** Two long notes, each on a strip of its own. What the first goes through is up to you. */
+function pair(through: readonly Effect[], onStrip: boolean): Plan {
+  const lane = { level: 1, side: 0, direct: true, sends: [], moved: false };
+  const track = { sound: "s", level: 1 }, cue = { at: 0, length: 250, force: 0.7, piece: 0, visit: 0 };
+  return {
+    steps: 256,
+    tempo: 120,
+    level: 1,
+    rides: [],
+    compressors: [],
+    ears: [],
+    lanes: [{ ...lane, id: "one", through: onStrip ? through : [] }, { ...lane, id: "two", through: [] }],
+    tracks: [
+      { ...track, key: "a", visits: ["a"], out: 0, through: onStrip ? [] : through },
+      { ...track, key: "b", visits: ["b"], out: 1, through: [] },
+    ],
+    cues: [{ ...cue, pitch: 40, track: 0 }, { ...cue, pitch: 52, track: 1 }],
+  };
+}
+
+Deno.test("another song can use the same id for another effect", () => {
+  const room = { kind: "room", id: "fx", name: "Walls", seconds: 1 } as const;
+  const play = (id: string) => {
+    const engine = new Engine(rate);
+    engine.send(...begin(held, pair([{ ...warm, id }], true)));
+    render(engine, 9600);
+    engine.send(follow(pair([room], true)));
+    return render(engine, 9600);
+  };
+  assert.deepEqual(play("fx"), play("another"));
+});
+
+Deno.test("a bad number costs one part a moment, and nothing else notices", () => {
+  const levels = (engine: Engine) => {
+    render(engine, 9600);
+    const { loud } = engine.meters();
+    return [loud[0]!, loud[2]!];
+  };
+  const bad = { ...warm, push: NaN };
+  for (const onStrip of [false, true]) {
+    const engine = new Engine(rate);
+    engine.send(...begin(held, pair([warm], onStrip)));
+    levels(engine);
+    const before = levels(engine);
+    engine.send(follow(pair([bad], onStrip)));
+    const during = levels(engine);
+    engine.send(follow(pair([warm], onStrip)));
+    levels(engine);
+    const after = levels(engine), near = (a: number, b: number) => Math.abs(a - b) < 0.001;
+    assert.ok(during[0] === 0 && near(during[1]!, before[1]!), `${before} became ${during}`);
+    assert.ok(near(after[0]!, before[0]!) && near(after[1]!, before[1]!), `${before} became ${after}`);
+  }
+  // One drum that goes wrong leaves the rest of its kit alone.
+  const [good] = held.s!, broken = { ...good!, stages: good!.stages.slice() };
+  broken.stages[1] = { ...broken.stages[1]!, ratio: NaN } as Stage;
+  const both = pair([], true), cues = [...both.cues, { ...both.cues[0]!, piece: 1 }];
+  const [alone, together] = [both, { ...both, cues }].map((plan) => {
+    const engine = new Engine(rate);
+    engine.send(...begin({ s: [good!, broken] }, plan));
+    return levels(engine);
+  });
+  assert.deepEqual(together, alone);
+});
+
+Deno.test("sound turned up past what numbers can hold is never heard, and the rest plays on", () => {
+  const plain = pair([], true), [one, two] = plain.lanes, huge = 1e42;
+  const squeeze = (gain: number): Effect => (
+    { kind: "compressor", id: "loud", name: "Loud", over: 0, ratio: 1, attack: 0.01, release: 0.1, gain }
+  );
+  // Turned up on its own strip, for everything, or by what it's sent to, where a drive would remember it.
+  const ways: ((side: number, up: boolean) => Plan)[] = [
+    (side, up) => ({ ...plain, lanes: [{ ...one!, side, level: up ? huge : 1 }, two!] }),
+    (side, up) => ({ ...plain, lanes: [{ ...one!, side }, { ...two!, side }], level: up ? huge : 1 }),
+    (side, up) => ({
+      ...plain,
+      lanes: [
+        { ...one!, side, direct: false, sends: [{ to: 2, level: 1, dial: "s" }] },
+        two!,
+        { ...two!, id: "back", through: [squeeze(up ? 900 : 0), warm] },
+      ],
+    }),
+  ];
+  for (const [i, way] of ways.entries()) {
+    for (const side of [-1, 0, 1]) {
+      const said = `${i} on ${side}`,
+        [turned, left] = [true, false].map((ever) => {
+          const engine = new Engine(rate);
+          const play = (up: boolean) => {
+            engine.send(follow(way(side, up && ever)));
+            render(engine, 9600);
+            engine.meters();
+            const heard = render(engine, 9600), { loud, left, right } = engine.meters();
+            assert.ok([...heard, ...loud, left, right].every(Number.isFinite), said);
+            return { heard: heard.some((each) => Math.abs(each) > 0.01), loud: [...loud] };
+          };
+          engine.send(...begin(held, way(side, false)));
+          const during = play(true);
+          play(false);
+          // It glides all the way back down, like any other level.
+          render(engine, 2 * rate);
+          return { during, after: play(false) };
+        });
+      if (i !== 1) assert.ok(turned!.during.heard, `${said} took the other strip with it`);
+      turned!.after.loud.forEach((loud, n) => {
+        assert.ok(Math.abs(loud - left!.after.loud[n]!) < 0.001, `${said} came back at ${loud}`);
+      });
+    }
+  }
+});
+
+Deno.test("by itself, something goes through what it does in the first part that plays it", () => {
+  const { song, tune, section } = start(), [at] = wherePlayed(song, tune);
+  const made = addEffect(song, [at!]), whole = get(made.song, section, "section");
+  const part = whole.parts.find(({ through }) => through.length)!;
+  const through = (parts: readonly Part[]) =>
+    plan(put(made.song, { ...whole, parts }), tune).tracks.map(({ through }) => through.map(({ id }) => id));
+  const plainly = { ...part, id: "plainly", through: [] };
+  assert.deepEqual(through([part, plainly]), [[made.id]]);
+  assert.deepEqual(through([plainly, part]), [[]]);
+});
 
 Deno.test("putting a drive on, moving it and taking it off while you listen never clicks", () => {
   drones(false);

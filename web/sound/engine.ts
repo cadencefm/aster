@@ -4,13 +4,12 @@ import type { Id } from "../song/model.ts";
 import type { Kits, Patch } from "../song/patch.ts";
 import { dialOf } from "../song/shape.ts";
 import { aside, faded } from "../song/fader.ts";
-import { type Cue, type Lane, type LaneSend, liftsAt, type Plan } from "../song/play.ts";
-import { type Around, Chain, type Sides } from "./chain.ts";
+import { type Cue, type Lane, type LaneSend, liftsAt, type Plan, VOICES } from "../song/play.ts";
+import { type Around, Chain, sane, type Sides } from "./chain.ts";
 import type { Command, Ending, Levels, Touch } from "./messages.ts";
 import { Tables } from "./tables.ts";
 import { BLOCK, Voice } from "./voice.ts";
 
-const VOICES = 64;
 /** How long after the last of a sound there's nothing left of it, in samples. */
 const SETTLES = 4 * BLOCK;
 
@@ -629,6 +628,10 @@ export class Engine {
       if (!voice.active) continue;
       const { out } = voice, sound = voice.patch!.of, { strip } = channel;
       voice.render(count, this.#lifts);
+      if (!sane(out, count)) {
+        voice.stop();
+        continue;
+      }
       channel.quiet = 0;
       for (let n = 0; n < count; n++) strip[n]! += out[n]!;
       for (const ear of this.#ears) {
@@ -668,6 +671,12 @@ export class Engine {
       right[i] = right[i]! * this.#level.now + rest.right;
       rest.left *= this.#restFade;
       rest.right *= this.#restFade;
+    }
+    if (!sane(left, count, from) || !sane(right, count, from)) {
+      left.fill(0, from, from + count);
+      right.fill(0, from, from + count);
+    }
+    for (let i = from; i < from + count; i++) {
       loudest.left = Math.max(loudest.left, Math.abs(left[i]!));
       loudest.right = Math.max(loudest.right, Math.abs(right[i]!));
     }
@@ -700,16 +709,22 @@ export class Engine {
       return;
     }
     bus.chain.run(bus.sides, count, glide, around);
+    for (let n = 0; n < count; n++) {
+      a[n]! *= toLeft.now += toLeft.step;
+      b[n]! *= toRight.now += toRight.step;
+    }
+    // Turning it up can be what takes it too far.
+    if (!sane(a, count) || !sane(b, count)) {
+      a.fill(0, 0, count);
+      b.fill(0, 0, count);
+    }
     let { peakLeft, peakRight } = bus;
     for (let n = 0; n < count; n++) {
-      toLeft.now += toLeft.step;
-      toRight.now += toRight.step;
       direct.now += direct.step;
-      const l = a[n]! *= toLeft.now, r = b[n]! *= toRight.now;
-      left[from + n]! += l * direct.now;
-      right[from + n]! += r * direct.now;
-      peakLeft = Math.max(peakLeft, Math.abs(l));
-      peakRight = Math.max(peakRight, Math.abs(r));
+      left[from + n]! += a[n]! * direct.now;
+      right[from + n]! += b[n]! * direct.now;
+      peakLeft = Math.max(peakLeft, Math.abs(a[n]!));
+      peakRight = Math.max(peakRight, Math.abs(b[n]!));
     }
     bus.peakLeft = peakLeft;
     bus.peakRight = peakRight;

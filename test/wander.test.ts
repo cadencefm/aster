@@ -5,11 +5,10 @@ import { controls } from "../web/sky/controls.ts";
 import { join } from "../web/sky/join.ts";
 import { blank } from "../web/sky/look.ts";
 import { orbits } from "../web/sky/orbits.ts";
-import { CORE } from "../web/sky/seats.ts";
 import { addPhrase, emptySong, remove, rename } from "../web/song/edit.ts";
 import { firstLight } from "../web/song/example.ts";
 import { read, write } from "../web/song/file.ts";
-import type { Id, Song } from "../web/song/model.ts";
+import { CORE, type Id, type Song } from "../web/song/model.ts";
 import { plan } from "../web/song/play.ts";
 import { kits } from "../web/song/patch.ts";
 

@@ -8,6 +8,7 @@ import {
   type Filter,
   get,
   type Id,
+  joined,
   limits,
   type Shape,
   type Song,
@@ -33,7 +34,8 @@ export function levelAt({ steps, corners }: Pick<Shape, "steps" | "corners">, st
 
 /** The name of one thing a shape can move. What moves the same thing adds up under it. */
 export function dialOf({ of, dial }: Target): string {
-  return dial === undefined ? of : `${of} ${typeof dial === "string" ? dial : `to ${dial.sends}`}`;
+  if (dial === undefined) return of;
+  return typeof dial === "string" ? joined(of, dial) : joined(of, "to", dial.sends);
 }
 
 type Movable = Filter | Wave | Drive | Compressor | Strip;

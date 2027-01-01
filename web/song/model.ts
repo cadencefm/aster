@@ -340,6 +340,10 @@ export const limits = {
   sends: 16,
   visits: 512,
   things: 1024,
+  /** Notes in all of it. On a new computer, an edit to this many takes 0.1 s. */
+  plays: 200_000,
+  /** Effects in all of it. Each echo can have 1 MB of sound to remember. */
+  running: 500,
   name: 40,
   layers: 8,
   ratio: [0.01, 32],
@@ -368,7 +372,15 @@ export function once<From extends object, T>(work: (from: From) => T): (from: Fr
   };
 }
 
+/** Between ids that are joined into one name. An id can't have it, so no two names come out the same. */
+const BETWEEN = "/";
+export const joined = (...ids: readonly string[]): string => ids.join(BETWEEN);
+export const joinable = (id: Id): boolean => !id.includes(BETWEEN);
+
 const byId = once((things: readonly Thing[]) => new Map(things.map((thing) => [thing.id, thing])));
+
+/** The middle of the sky, where the whole song comes together. It holds the visits, so it isn't one of the things. */
+export const CORE = "core";
 
 export function find(song: Pick<Song, "things">, id: Id): Thing | undefined {
   return byId(song.things).get(id);

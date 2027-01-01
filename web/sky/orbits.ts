@@ -7,6 +7,7 @@
 // What a sound or a kit keeps to itself goes round it the same way, close in. All
 // of it comes from the music, so nothing needs putting away.
 import {
+  CORE,
   find,
   type Id,
   isEffect,
@@ -23,7 +24,7 @@ import {
   users,
 } from "../song/model.ts";
 import { mix, type Point, type Ring, TAU } from "./ring.ts";
-import { CORE, firstHeard, off } from "./seats.ts";
+import { firstHeard, off } from "./seats.ts";
 
 /** How big each ring is in the sky, before you come any closer. */
 export const sizes: Record<Kind, number> = {

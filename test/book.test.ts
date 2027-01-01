@@ -4,7 +4,7 @@ import { Pocket, Shelf } from "../web/shelf.ts";
 import { addPhrase, emptySong, NEW, rename, title } from "../web/song/edit.ts";
 import { firstLight } from "../web/song/example.ts";
 import { write } from "../web/song/file.ts";
-import type { Song } from "../web/song/model.ts";
+import { limits, type Song } from "../web/song/model.ts";
 import { unused } from "../web/song/things.ts";
 
 /** Somewhere to keep things, as a browser has. It can be full. */
@@ -200,6 +200,35 @@ Deno.test("a change that would leave a song that can't be opened isn't kept", ()
   assert.equal(complaints.length, 1);
   assert.match(said.join(), /couldn't keep that/);
   assert.deepEqual(names(browser.tab().book.song), ["First"]);
+});
+
+Deno.test("a pull that would ask for more notes than can be played stops, and nothing tries to play them", () => {
+  const browser = new Browser(), { book, said } = browser.tab();
+  add(book, "First");
+  const kept = book.song, tune = kept.things.find((each) => each.kind === "phrase")!;
+  const notes = Array.from({ length: limits.notes }, () => ({ at: 0, degree: 0, length: 1, force: 0.5 }));
+  const part = { level: 1, through: [], octave: 0, silent: false };
+  const parts = Array.from({ length: limits.parts }, (_, i) => ({
+    ...part,
+    id: `part${i}`,
+    stretches: [{ from: 0, plays: tune.id }],
+  }));
+  const full = (bars: number): Song => ({
+    ...kept,
+    things: [
+      ...kept.things.map((each) => each === tune ? { ...tune, steps: 1, notes } : each),
+      { kind: "section", id: "section1", name: "Verse", bars, parts },
+    ],
+  });
+  book.keep(full(1));
+  assert.deepEqual(said, []);
+  const before = book.song;
+  book.attempt(full(8));
+  assert.equal(book.song, before);
+  book.keep(full(8));
+  assert.equal(book.song, before);
+  assert.match(said.at(-1)!, /more than Aster can play/);
+  assert.equal(browser.tab().book.song.things.length, before.things.length);
 });
 
 Deno.test("when there's no more room, what you had is still there", () => {

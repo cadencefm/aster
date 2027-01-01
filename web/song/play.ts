@@ -2,6 +2,7 @@
 // and the sound engine all read the same strikes.
 import { dialOf, levelAt } from "./shape.ts";
 import {
+  type Beat,
   type Chords,
   type Effect,
   find,
@@ -11,6 +12,8 @@ import {
   isEffect,
   isMaterial,
   isPlayed,
+  joined,
+  limits,
   type Material,
   type Mix,
   once,
@@ -32,6 +35,7 @@ import {
   type Strip,
   type Thing,
   users,
+  type Visit,
 } from "./model.ts";
 import { drumOf, heardOn, onlyThrough, stripOf, strips } from "./mixing.ts";
 import { heardAt, swingOf, writtenAt } from "./swing.ts";
@@ -149,6 +153,14 @@ function chordStrikes(song: Song, chords: Chords): Strike[] {
 const byTime = (a: { at: number }, b: { at: number }) => a.at - b.at;
 const known = once((_: Song) => new Map<Id, readonly Strike[]>());
 
+/** A beat can come from a bigger kit. It keeps the hits this one has no drum for, and nothing plays them. */
+function beatStrikes(song: Song, { sound, hits }: Beat): Strike[] {
+  const drums = get(song, sound, "kit").sounds.length;
+  return hits.flatMap(({ at, force, piece }, note) =>
+    piece < drums ? [{ at, length: 1, degree: 0, alter: 0, pitch: 60, force, piece, note }] : []
+  );
+}
+
 /**
  * One turn of a material, in time order. A shape never strikes. It takes an id because the same material in
  * the song before a change has other notes.
@@ -166,16 +178,7 @@ export function strikes(song: Song, id: Id): readonly Strike[] {
       ? chordStrikes(song, material)
       : material.kind === "shape"
       ? []
-      : material.hits.map((hit, note) => ({
-        at: hit.at,
-        length: 1,
-        degree: 0,
-        alter: 0,
-        pitch: 60,
-        force: hit.force,
-        piece: hit.piece,
-        note,
-      }));
+      : beatStrikes(song, material);
     known(song).set(id, made = list.sort(byTime));
   }
   return made;
@@ -353,15 +356,12 @@ function sky(song: Song): Material[] {
 function movedBy(song: Song, shape: Shape): { material: Played; through: readonly Id[] }[] {
   const heard = new Set(shape.moves.flatMap(({ of }) => heardThrough(song, of)));
   const runs = new Set(shape.moves.flatMap(({ of }) => runsIn(song, of)));
-  const parts = shape.moves.flatMap(({ of }) => partsThrough(song, of));
+  const way = firstWay(shape.moves.flatMap(({ of }) => partsThrough(song, of)));
   return sky(song).filter(isPlayed).filter((each) => {
     const sound = find(song, soundOf(song, each))!;
     if (heard.has(each.id)) return true;
     return sound.kind === "kit" ? sound.sounds.some((id) => runs.has(id)) : runs.has(sound.id);
-  }).map((material) => {
-    const part = parts.find((part) => playedBy(part).includes(material.id));
-    return { material, through: part?.through ?? usual(song, material.id) };
-  });
+  }).map((material) => ({ material, through: way.get(material.id) ?? usual(song, material.id) }));
 }
 
 /** Long enough for every ring to come round together, unless that would take all night. */
@@ -370,6 +370,77 @@ function together(song: Song, materials: readonly Material[]): number {
   const all = turns.reduce((a, b) => a * b / gcd(a, b), 1);
   return all <= 64 * STEPS_PER_BAR ? all : Math.max(...turns);
 }
+
+/** About how many notes there are in one turn of a material. */
+function notesIn(song: Song, material: Material): number {
+  switch (material.kind) {
+    case "phrase":
+      return material.notes.length;
+    case "beat":
+      return material.hits.length;
+    case "chords":
+      return material.chords.reduce((sum, chord) => sum + chordTones(chord).length, 0);
+    case "follow": {
+      const tune = get(song, material.phrase, "phrase");
+      return tune.notes.length * cycle(song, material) / tune.steps;
+    }
+    case "shape":
+      return 0;
+  }
+}
+
+/**
+ * About how many notes there are to play at the most, whatever you play by itself. It never makes them, because
+ * a small file can ask for billions. What stops partway counts as if it went on, and so does a part that's
+ * silent, because you can still hear it alone.
+ */
+export const busiest = once((song: Song): number => {
+  /** A shape is one thing to run however often it comes round. */
+  const turns = (material: Material, steps: number) =>
+    material.kind === "shape" ? 1 : Math.ceil(steps / cycle(song, material)) * notesIn(song, material);
+  const notes = (playing: Playing) => {
+    const { steps, sections, materials } = course(song, playing);
+    const arranged = sections.flatMap(({ section, visit }) =>
+      section.parts.flatMap((part) => passages(song, section, partOn(part, visit)))
+    );
+    return arranged.reduce((sum, { from, to, plays }) => sum + (plays ? turns(plays, to - from) : 0), 0) +
+      materials.reduce((sum, { material }) => sum + turns(material, steps), 0);
+  };
+  const alone = song.things.filter((each) => each.kind === "section" || isMaterial(each));
+  return alone.reduce((most, { id }) => Math.max(most, notes(id)), notes("song"));
+});
+
+/** How many effects there are to run at the most. Each strip has its own, and so does each track. */
+const running = once((song: Song): number => {
+  const tracks = new Map<string, number>();
+  for (const section of sections(song)) {
+    for (const visit of [undefined, ...visitsTo(song, section)]) {
+      for (const written of section.parts) {
+        const part = partOn(written, visit), count = part.through.length;
+        const sounds = count ? playedBy(part).map((id) => find(song, id)!).filter(isPlayed) : [];
+        for (const id of sounds.map((each) => soundOf(song, each))) {
+          const sound = find(song, id)!, pieces = sound.kind === "kit" ? [...sound.sounds.keys()] : [0];
+          for (const piece of pieces) {
+            const strip = stripOf(song, id, piece)?.id ?? "";
+            tracks.set(joined(mixOf(section, written, visit), id, strip), count);
+          }
+        }
+      }
+    }
+  }
+  return strips(song).reduce((sum, { through }) => sum + through.length, 0) +
+    tracks.values().reduce((sum, count) => sum + count, 0);
+});
+
+const visitsTo = (song: Song, { id }: Section) => song.visits.filter(({ section }) => section === id);
+
+/** Visits with the same mix for a part share its tracks, so its effects carry on between them. */
+const mixOf = ({ id }: Section, part: Part, visit?: Visit): string =>
+  visit && remixed(part, visit) ? joined(id, part.id, visit.id) : joined(id, part.id);
+
+/** Whether there's little enough in a song for a browser to play it. */
+export const playable = (song: Song): boolean =>
+  busiest(song) <= limits.plays && running(song) <= limits.running;
 
 /** The strip you're hearing alone, when you're playing one or an effect that's only on strips. */
 function onStrip(song: Song, playing: Playing): Strip | undefined {
@@ -383,23 +454,39 @@ function onStrip(song: Song, playing: Playing): Strip | undefined {
 export function usual(song: Song, id: Id): readonly Id[] {
   return ways(song).get(id) ?? [];
 }
-const ways = once((song: Song): ReadonlyMap<Id, readonly Id[]> => {
+const ways = once((song: Song) => firstWay(sections(song).flatMap((section) => section.parts)));
+/** What each thing goes through in the first of some parts that plays it. */
+function firstWay(parts: readonly Part[]): ReadonlyMap<Id, readonly Id[]> {
   const first = new Map<Id, readonly Id[]>();
-  for (const part of sections(song).flatMap((section) => section.parts)) {
+  for (const part of parts) {
     for (const id of playedBy(part)) if (!first.has(id)) first.set(id, part.through);
   }
   return first;
-});
-/** Every way a section's parts play: as they're written, and on each visit. */
-function waysOf(song: Song, { id, parts }: Section): Part[] {
-  const visits = song.visits.filter(({ section }) => section === id);
-  return parts.flatMap((part) => [part, ...visits.map((visit) => partOn(part, visit))]);
 }
+
+/** Every way a section's parts play: as they're written, and however a visit changes them. */
+function waysOf(song: Song, section: Section): Part[] {
+  const visits = visitsTo(song, section);
+  // A visit that changes nothing plays a part as it's written.
+  return section.parts.flatMap((part) => [...new Set([part, ...visits.map((visit) => partOn(part, visit))])]);
+}
+
 /** Every part that goes through an effect, whenever it plays or only on one visit. */
-function partsThrough(song: Song, effect: Id): Part[] {
-  return sections(song).flatMap((section) => waysOf(song, section))
-    .filter(({ through }) => through.includes(effect));
+function partsThrough(song: Song, effect: Id): readonly Part[] {
+  return goers(song).get(effect) ?? [];
 }
+const goers = once((song: Song): ReadonlyMap<Id, readonly Part[]> => {
+  const all = new Map<Id, Part[]>();
+  for (const part of sections(song).flatMap((section) => waysOf(song, section))) {
+    for (const effect of part.through) {
+      const others = all.get(effect);
+      if (others) others.push(part);
+      else all.set(effect, [part]);
+    }
+  }
+  return all;
+});
+
 /** Everything you hear through a strip, or through an effect on parts or strips. */
 function heardThrough(song: Song, id: Id): Id[] {
   const thing = find(song, id)!;
@@ -416,6 +503,32 @@ export function firstThrough(song: Song, effect: Id): { of: Played; through: rea
   }
   return undefined;
 }
+/** What goes round, and how long that takes: sections one after another, or materials all at once. */
+interface Course {
+  readonly steps: number;
+  readonly sections: readonly {
+    readonly section: Section;
+    readonly start: number;
+    readonly visit?: Visit;
+  }[];
+  readonly materials: ByItself["materials"];
+}
+function course(song: Song, playing: Playing): Course {
+  const { song: whole, section, materials } = byItself(song, playing), first = materials[0]?.material;
+  if (section) return { steps: cycle(song, section), sections: [{ section, start: 0 }], materials: [] };
+  if (first) {
+    const steps = whole ? together(song, materials.map(({ material }) => material)) : cycle(song, first);
+    return { steps, sections: [], materials };
+  }
+  if (whole) {
+    const sections = spots(song).map((spot) => ({ ...spot, visit: song.visits[spot.index]! }));
+    const steps = sections.reduce((sum, { section }) => sum + cycle(song, section), 0);
+    return { steps, sections, materials: [] };
+  }
+  const thing = lone(song, playing);
+  return { steps: thing ? cycle(song, thing) : 0, sections: [], materials: [] };
+}
+
 /** What plays when the whole song doesn't: one section, or things going round by themselves and what they go through. */
 export interface ByItself {
   /** The song goes round, or everything in the sky until there is one. */
@@ -428,7 +541,7 @@ export interface ByItself {
 const alone = once((_: Song) => new Map<string, ByItself>());
 /** The sky asks many times a second, so it's worked out once for each song. */
 export function byItself(song: Song, playing: Playing): ByItself {
-  const key = typeof playing === "object" ? `${playing.section}/${playing.part}` : playing;
+  const key = typeof playing === "object" ? joined(playing.section, playing.part) : playing;
   let known = alone(song).get(key);
   if (!known) alone(song).set(key, known = hearing(song, playing));
   return known;
@@ -503,10 +616,22 @@ const lanes = once((song: Song): readonly Lane[] => {
   }));
 });
 
+/** The most notes that can sound at once. */
+export const VOICES = 64;
+
+/** When more notes begin together than can sound, the loudest of them do. */
+function loudest(cues: readonly Cue[], tracks: readonly Track[]): readonly Cue[] {
+  const loud = ({ force, track }: Cue) => force * tracks[track]!.level;
+  if (cues.every(({ at }, i) => cues[i + VOICES]?.at !== at)) return cues;
+  return [...Map.groupBy(cues, ({ at }) => at).values()].flatMap((all) =>
+    all.length > VOICES ? all.toSorted((a, b) => loud(b) - loud(a)).slice(0, VOICES) : all
+  );
+}
+
 export function plan(song: Song, playing: Playing): Plan {
   const tracks: Track[] = [];
   const cues: Cue[] = [], rides: Ride[] = [];
-  const { song: whole, strip: alone, section, materials } = byItself(song, playing);
+  const { strip: alone } = byItself(song, playing), { steps, sections, materials } = course(song, playing);
   const heard = alone && onlyThrough(song, alone.id);
   const compressors = song.things.filter((each) => each.kind === "compressor");
   const ears = [...new Set(compressors.flatMap(({ by }) => by ?? []))].map((by): Ear => {
@@ -525,26 +650,27 @@ export function plan(song: Song, playing: Playing): Plan {
     sound: Id,
     piece: number,
   ): Place | undefined => {
-    const strip = stripOf(song, sound, piece)!, silent = heard && !heard.has(strip.id);
-    if (silent && !pushing.has(drumOf(song, sound, piece))) return undefined;
-    const end = `/${sound}/${silent ? "unheard" : strip.id}`, already = places.get(visit + end);
+    const strip = stripOf(song, sound, piece), silent = heard && strip && !heard.has(strip.id);
+    if (!strip || silent && !pushing.has(drumOf(song, sound, piece))) return undefined;
+    const named = (from: string) => joined(from, sound, silent ? "" : strip.id);
+    const already = places.get(named(visit));
     if (already) return already;
-    let on = known.get(key + end);
+    let on = known.get(named(key));
     if (!on) {
       const visits: string[] = [], out = silent ? null : outs.indexOf(strip.id);
-      const track = { key: key + end, visits, sound, out, level, through: effects(song, through) };
-      known.set(key + end, on = { track: tracks.push(track) - 1, visits });
+      const track = { key: named(key), visits, sound, out, level, through: effects(song, through) };
+      known.set(named(key), on = { track: tracks.push(track) - 1, visits });
     }
-    const place = { track: on.track, visit: on.visits.push(visit + end) - 1 };
-    places.set(visit + end, place);
+    const place = { track: on.track, visit: on.visits.push(named(visit)) - 1 };
+    places.set(named(visit), place);
     return place;
   };
   const lay = (section: Section, start: number, visit?: Song["visits"][number]) => {
     for (const written of section.parts) {
       const part = partOn(written, visit), heard = passages(song, section, part);
       if (part.silent) continue;
-      const all = `${section.id}/${part.id}`, one = visit ? `${all}/${visit.id}` : all;
-      const mix = { ...part, key: visit && remixed(written, visit) ? one : all, visit: one };
+      const key = mixOf(section, written, visit);
+      const mix = { ...part, key, visit: joined(section.id, part.id, ...visit ? [visit.id] : []) };
       for (const { from, to, plays } of heard) {
         if (plays?.kind === "shape") rides.push(ride(plays, start + from, start + to));
       }
@@ -559,7 +685,7 @@ export function plan(song: Song, playing: Playing): Plan {
   };
   const layAlone = (material: Material, end: number, way: readonly Id[]) => {
     if (material.kind === "shape") return void rides.push(ride(material, 0, end));
-    const key = `alone/${material.id}`, mix = { key, visit: key, level: 1, through: way };
+    const key = joined("", material.id), mix = { key, visit: key, level: 1, through: way };
     const sound = soundOf(song, material);
     for (let start = 0; start < end; start += cycle(song, material)) {
       for (const strike of strikes(song, material.id)) {
@@ -569,25 +695,8 @@ export function plan(song: Song, playing: Playing): Plan {
       }
     }
   };
-  const first = materials[0]?.material;
-  let steps = 0;
-  if (section) {
-    steps = cycle(song, section);
-    lay(section, 0);
-  } else if (first) {
-    steps = whole ? together(song, materials.map(({ material }) => material)) : cycle(song, first);
-    for (const { material, through } of materials) layAlone(material, steps, through);
-  } else if (whole) {
-    for (const visit of song.visits) {
-      const section = get(song, visit.section, "section");
-      lay(section, steps, visit);
-      steps += section.bars * STEPS_PER_BAR;
-    }
-  } else {
-    const thing = lone(song, playing);
-    if (thing) steps = cycle(song, thing);
-  }
-  cues.sort(byTime);
+  for (const { section, start, visit } of sections) lay(section, start, visit);
+  for (const { material, through } of materials) layAlone(material, steps, through);
   const { tempo, level } = song;
   // On the way to a return, all that's heard is what goes there.
   const mixed = lanes(song).map((lane) =>
@@ -601,7 +710,7 @@ export function plan(song: Song, playing: Playing): Plan {
     level,
     lanes: mixed,
     tracks,
-    cues,
+    cues: loudest(cues.sort(byTime), tracks),
     rides,
     compressors: compressors.map(({ id }) => id),
     ears,

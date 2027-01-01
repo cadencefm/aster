@@ -30,6 +30,7 @@ import {
   changeStrip,
   comeOutAlone,
   heardOn,
+  removeStrip,
   returns,
   sendTo,
   stopSending,
@@ -37,8 +38,8 @@ import {
   stripOf,
   strips,
 } from "../web/song/mixing.ts";
-import { get, type Id, type Song } from "../web/song/model.ts";
-import { byItself, plan, soonest } from "../web/song/play.ts";
+import { get, type Id, isPlayed, type Song } from "../web/song/model.ts";
+import { byItself, plan, soonest, strikes } from "../web/song/play.ts";
 import { rename } from "../web/song/things.ts";
 import { kits } from "../web/song/patch.ts";
 import { Engine } from "../web/sound/engine.ts";
@@ -117,6 +118,43 @@ Deno.test("a file whose sound has nowhere to come out, or that sends in a circle
     broken((all) => all.forEach((each) => each.sends = [{ to: each.id, level: 1 }])),
     /sends to itself/,
   );
+});
+
+Deno.test("strips that send on to each other in every way they can are still quick to follow", () => {
+  let { song } = addPhrase(emptySong());
+  const [room] = returns(song), ids = Array.from({ length: 60 }, (_, i) => `line${i}`);
+  const sends = (from: number) => [...ids.slice(from, from + 12), room!.id].map((to) => ({ to, level: 0.1 }));
+  const first = strips(song)[0]!;
+  const lines = ids.map((id, i) => ({ ...room!, id, name: id, through: [], sends: sends(i + 1) }));
+  song = {
+    ...song,
+    things: [...song.things.map((each) => each === first ? { ...first, sends: sends(0) } : each), ...lines],
+  };
+  // There are more ways through these than anything could count.
+  assert.deepEqual(read(write(song)), song);
+  assert.throws(() => sendTo(song, room!.id, ids[0]!), /circle/);
+  assert.equal(plan(song, ids.at(-1)!).lanes.filter(({ direct }) => !direct).length, strips(song).length - 3);
+  assert.deepEqual(heardOn(song, ids.at(-1)!), song.things.filter(isPlayed).map(({ id }) => id));
+});
+
+Deno.test("a beat from a bigger kit plays the drums its new kit has", () => {
+  const { song, id } = addBeat(emptySong()), kit = get(song, soundOn(song, id), "kit");
+  const last = kit.sounds.length - 1;
+  const hit = setHit(setHit(song, id, 0, 0, true), id, last, 4, true);
+  const smaller: Song = {
+    ...hit,
+    things: hit.things.map((each) => each === kit ? { ...kit, sounds: kit.sounds.slice(0, last) } : each),
+  };
+  assert.deepEqual(plan(smaller, id).cues.map(({ piece }) => piece), [0]);
+  // You never see one you can't hear, and it's back when there's a drum for it.
+  assert.deepEqual(strikes(smaller, id).map(({ piece }) => piece), [0]);
+  assert.deepEqual(strikes(hit, id).map(({ piece, note }) => [piece, note]), [[0, 0], [last, 1]]);
+  // The same when every drum it has comes out by itself.
+  const each = kit.sounds.slice(0, last).reduce((next, drum) => comeOutAlone(next, drum).song, smaller);
+  const apart = removeStrip(each, stripFor(each, kit.id)!.id);
+  assert.equal(stripFor(apart, kit.id), undefined);
+  assert.deepEqual(plan(apart, id).cues.map(({ piece }) => piece), [0]);
+  assert.deepEqual(read(write(apart)), apart);
 });
 
 function heard(engine: Engine, frames: number): { left: Float32Array; right: Float32Array } {

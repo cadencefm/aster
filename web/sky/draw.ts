@@ -4,6 +4,7 @@ import type { Choice } from "../desk.ts";
 import { faded } from "../song/fader.ts";
 import {
   type Chords,
+  CORE,
   find,
   type Follow,
   get,
@@ -11,6 +12,7 @@ import {
   isEffect,
   isMaterial,
   isPlayed,
+  joined,
   type Material,
   once,
   partOn,
@@ -39,7 +41,6 @@ import { colour, type Look, type Moment, nowhere } from "./look.ts";
 import type { Line } from "./orbits.ts";
 import { across, along, blend, nearest, round, split } from "./paths.ts";
 import { DISPLAY, INK, LIVE, Pen, PLAIN, sheer } from "./pen.ts";
-import { CORE } from "./seats.ts";
 import { cornerOf, type Lane, lineOf, whole } from "./shaped.ts";
 import { echo, main, room, strip } from "./strips.ts";
 import { drawSource, drawVoicing } from "./voicing.ts";
@@ -266,7 +267,7 @@ export class Painter {
       // Lights go from what uses a thing out to the thing, whichever end the wire is written from.
       const outward = wire.verb === "plays";
       const [user, used] = outward ? [wire.from, wire.to] : [wire.to, wire.from];
-      for (const trigger of this.#set.get(`${user} ${used}`) ?? []) {
+      for (const trigger of this.#set.get(joined(user, used)) ?? []) {
         this.#light(frame, outward ? path : path.toReversed(), trigger, light);
       }
     }
@@ -550,7 +551,7 @@ export class Painter {
   #sort(triggers: readonly Trigger[]) {
     this.#set.clear();
     for (const trigger of triggers) {
-      const key = trigger.from === null ? `${trigger.visit}` : `${trigger.from} ${trigger.to}`;
+      const key = trigger.from === null ? `${trigger.visit}` : joined(trigger.from, trigger.to);
       const others = this.#set.get(key);
       if (others) others.push(trigger);
       else this.#set.set(key, [trigger]);

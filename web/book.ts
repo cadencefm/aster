@@ -4,6 +4,7 @@ import type { Kept, Shelf } from "./shelf.ts";
 import { emptySong, isNamed } from "./song/edit.ts";
 import { read, write } from "./song/file.ts";
 import type { Song } from "./song/model.ts";
+import { playable } from "./song/play.ts";
 
 const DEEPEST = 200;
 
@@ -76,13 +77,14 @@ export class Book {
 
   /** Hear and see a change without keeping it. */
   attempt(song: Song): void {
-    if (song === this.#song) return;
+    if (song === this.#song || !this.#fits(song)) return;
     this.#song = song;
     this.#onChange(song);
   }
 
   keep(song: Song = this.#song): void {
     if (song !== this.#kept) {
+      if (!this.#fits(song)) return this.drop();
       let text: string | null;
       try {
         text = textOf(song);
@@ -177,6 +179,13 @@ export class Book {
     this.#kept = song;
     this.#seen = text;
     return true;
+  }
+
+  /** One pull can turn a few notes into millions, so that stops before anything tries to play them. */
+  #fits(song: Song): boolean {
+    const fits = playable(song);
+    if (!fits) this.#onError("That's more than Aster can play.");
+    return fits;
   }
 
   #here(): Step {

@@ -5,6 +5,7 @@ import {
   type Change,
   type Chord,
   comesOut,
+  CORE,
   type Dial,
   effectKinds,
   find,
@@ -12,6 +13,7 @@ import {
   type Hit,
   type Id,
   isVoicing,
+  joinable,
   type Kind,
   type Layer,
   limits,
@@ -28,7 +30,8 @@ import {
   type Thing,
   type Visit,
 } from "./model.ts";
-import { patchOf, STAGES } from "./patch.ts";
+import { STAGES, stagesOf } from "./patch.ts";
+import { playable } from "./play.ts";
 import { scales } from "./pitch.ts";
 
 const format = "aster";
@@ -131,6 +134,14 @@ function chord(entry: Entry): Chord {
 }
 
 const name = (entry: Entry) => entry.text(limits.name);
+/** What Aster calls the core and the whole song, where something else would have its id. */
+const ours: readonly string[] = [CORE, "song"];
+
+function id(entry: Entry): Id {
+  const value = entry.text(limits.name);
+  if (ours.includes(value)) entry.fail("something else, because Aster uses that word");
+  return joinable(value) ? value : entry.fail("something without a slash in it");
+}
 
 function making(entry: Entry, kind: Making["kind"], named: { id: Id; name: string }): Making {
   switch (kind) {
@@ -204,7 +215,7 @@ function way(entry: Entry): Id[] {
 
 function part(entry: Entry): Part {
   return {
-    id: entry.at("id").text(limits.name),
+    id: id(entry.at("id")),
     stretches: row(entry.at("stretches")),
     level: entry.at("level").number(limits.level),
     through: way(entry.at("through")),
@@ -236,7 +247,7 @@ const kinds: Readonly<Record<Kind, true>> = {
 
 function thing(entry: Entry): Thing {
   const named = {
-    id: entry.at("id").text(limits.name),
+    id: id(entry.at("id")),
     name: entry.at("name").text(limits.name),
   };
   const kind = entry.at("kind").choice(Object.keys(kinds) as Kind[]);
@@ -440,7 +451,7 @@ export function read(text: string): Song {
     level: entry.at("level").number(limits.level),
     things: entry.at("things").list(limits.things, thing),
     visits: entry.at("visits").list(limits.visits, (each): Visit => ({
-      id: each.at("id").text(limits.name),
+      id: id(each.at("id")),
       section: each.at("section").text(limits.name),
       changes: each.at("changes").record(change),
     })),
@@ -457,7 +468,7 @@ function connect(song: Song): void {
       throw new Error(`This file can't be opened: ${from} is missing its ${options[0]}.`);
     }
   };
-  const playable = (all: readonly Change[], from: string) => {
+  const complete = (all: readonly Change[], from: string) => {
     for (const id of all.flatMap(playedBy)) want(id, ["phrase", "chords", "follow", "beat", "shape"], from);
     for (const { through = [] } of all) {
       unique([...through], "effects on a part");
@@ -484,7 +495,7 @@ function connect(song: Song): void {
         break;
       case "section":
         unique(each.parts.map((part) => part.id), "parts");
-        playable(each.parts, each.name);
+        complete(each.parts, each.name);
         break;
       case "shape":
         unique(each.moves.map(dialOf), "things a shape moves");
@@ -538,10 +549,17 @@ function connect(song: Song): void {
   }
   for (const each of song.visits) {
     want(each.section, ["section"], "the song");
-    playable(Object.values(each.changes), "a visit");
+    const { parts } = get(song, each.section, "section");
+    if (Object.keys(each.changes).some((id) => !parts.some((part) => part.id === id))) {
+      throw new Error("This file can't be opened: a visit changes a part its section doesn't have.");
+    }
+    complete(Object.values(each.changes), "a visit");
   }
   runs(song);
   mixed(song);
+  if (!playable(song)) {
+    throw new Error("This file can't be opened: there's more in it than Aster can play.");
+  }
 }
 
 /** Whatever plays has to come out somewhere, once, and nothing can be sent round in a circle. */
@@ -555,29 +573,33 @@ function mixed(song: Song): void {
       );
     }
   }
-  const follow = (id: Id, from: readonly Id[]): void => {
-    if (from.includes(id)) {
-      throw new Error(`This file can't be opened: ${find(song, id)!.name} sends to itself.`);
-    }
-    for (const { to } of get(song, id, "strip").sends) follow(to, [...from, id]);
+  refuseCircles(all.map(({ id }) => id), (id) => get(song, id, "strip").sends.map(({ to }) => to), (id) => {
+    throw new Error(`This file can't be opened: ${find(song, id)!.name} sends to itself.`);
+  });
+}
+
+/** Follow everything to where it leads, each once, and say if something leads back to itself. */
+function refuseCircles(all: readonly Id[], leads: (id: Id) => readonly Id[], round: (id: Id) => never): void {
+  const clear = new Set<Id>(), on = new Set<Id>();
+  const follow = (id: Id): void => {
+    if (on.has(id)) round(id);
+    if (clear.has(id)) return;
+    on.add(id);
+    for (const each of leads(id)) follow(each);
+    on.delete(id);
+    clear.add(id);
   };
-  for (const { id } of all) follow(id, []);
+  for (const id of all) follow(id);
 }
 
 /** Every sound has to have an order to run in, and room to run. */
 function runs(song: Song): void {
-  const clear = new Set<Id>();
-  const follow = (id: Id, from: readonly Id[]): void => {
-    if (from.includes(id)) {
-      throw new Error(`This file can't be opened: ${find(song, id)!.name} is made from itself.`);
-    }
-    if (clear.has(id)) return;
-    for (const each of needs(song, id)) follow(each, [...from, id]);
-    clear.add(id);
-  };
-  for (const each of song.things) if (isVoicing(each)) follow(each.id, []);
+  refuseCircles(song.things.filter(isVoicing).map(({ id }) => id), (id) => needs(song, id), (id) => {
+    throw new Error(`This file can't be opened: ${find(song, id)!.name} is made from itself.`);
+  });
   for (const each of song.things) {
-    if (each.kind === "sound" && patchOf(song, each.id).stages.length > STAGES) {
+    // A wave nothing plays yet still has a picture, which runs what shakes it.
+    if ((each.kind === "sound" || each.kind === "wave") && !stagesOf(song, each.id)) {
       throw new Error(`This file can't be opened: ${each.name} has more than ${STAGES} stages.`);
     }
   }

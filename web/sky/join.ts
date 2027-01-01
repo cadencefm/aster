@@ -6,6 +6,7 @@ import { heardOn, returns, sendTo, strips } from "../song/mixing.ts";
 import { dials, movable } from "../song/shape.ts";
 import { wireTo } from "../song/shaping.ts";
 import {
+  CORE,
   find,
   type Id,
   isEffect,
@@ -17,7 +18,6 @@ import {
   type Thing,
 } from "../song/model.ts";
 import type { Slot } from "./ring.ts";
-import { CORE } from "./seats.ts";
 
 /** What a shape does to what you drop it on. */
 const VERBS = {

@@ -13,7 +13,6 @@ import { Layout } from "./sky/layout.ts";
 import { Loudness } from "./sky/loudness.ts";
 import { blank, colour, kindName, type Look, nowhere, type Offer } from "./sky/look.ts";
 import { between, type Point } from "./sky/ring.ts";
-import { CORE } from "./sky/seats.ts";
 import { sample, sounding, voiceOf } from "./sky/workshop.ts";
 import { goingThrough } from "./song/effects.ts";
 import { alter, emptySong, heardAs, type Made, NEW } from "./song/edit.ts";
@@ -21,6 +20,7 @@ import { firstLight } from "./song/example.ts";
 import { read, write } from "./song/file.ts";
 import { unused } from "./song/things.ts";
 import {
+  CORE,
   find,
   get,
   type Id,
@@ -451,7 +451,7 @@ class App implements Desk {
   /** Is there nothing to hear in a ring, because nothing has been put there yet? */
   #empty(song: Song, id: Id): boolean {
     const thing = find(song, id);
-    return thing?.kind === "section" ? !thing.parts.length : this.#written(song, id) === 0;
+    return thing?.kind === "section" ? !thing.parts.length : isWritten(thing) && !strikes(song, id).length;
   }
 
   #changed(song: Song): void {
@@ -802,7 +802,8 @@ class App implements Desk {
     const { going } = player, stale = this.#stale;
     this.#stale = false;
     // Trying a choice leaves everything where it is.
-    const arrived = layout.advance(look.offer?.from ?? song, look.carried, seconds, look.visit);
+    const still = layout.advance(look.offer?.from ?? song, look.carried, seconds, look.visit);
+    by("sky").ariaBusy = String(!still);
     if (layout.near !== look.near) this.#arrive(layout.near);
     const { position } = player;
     this.#loudness.hear(player.loud, player.pressed, seconds);
@@ -839,7 +840,7 @@ class App implements Desk {
         heard: this.#loudness.heard,
       },
     });
-    return going || !arrived || fading || this.#stale;
+    return going || !still || fading || this.#stale;
   }
 
   /** Where a compass point sits, level with the ring it belongs to. */
