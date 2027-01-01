@@ -201,7 +201,10 @@ export function passages(song: Song, section: Section, part: Part): Passage[] {
 
 const rows = once((_: Song) => new Map<Part["stretches"], Map<string, readonly Strike[]>>());
 
-/** A part's strikes across its whole section, on the steps they're written. What it plays starts over with each stretch. */
+/**
+ * A part's strikes across its whole section, on the steps they're written. What it plays starts over with each
+ * stretch, and is let go where that ends.
+ */
 export function partStrikes(song: Song, section: Section, part: Part): readonly Strike[] {
   let known = rows(song).get(part.stretches);
   if (!known) rows(song).set(part.stretches, known = new Map());
@@ -212,8 +215,10 @@ export function partStrikes(song: Song, section: Section, part: Part): readonly 
     if (!plays) continue;
     for (let start = from; start < to; start += cycle(song, plays)) {
       for (const strike of strikes(song, plays.id)) {
-        if (start + strike.at >= to) break;
-        all.push({ ...strike, at: start + strike.at, pitch: strike.pitch + 12 * part.octave });
+        const at = start + strike.at;
+        if (at >= to) break;
+        const length = Math.min(strike.length, to - at);
+        all.push({ ...strike, at, length, pitch: strike.pitch + 12 * part.octave });
       }
     }
   }
