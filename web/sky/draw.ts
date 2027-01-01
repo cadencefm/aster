@@ -169,6 +169,8 @@ export class Painter {
   #clean(): void {
     const c = this.#c;
     c.reset();
+    // Safari leaves parts of the last frame on the screen unless it's told to clear them too.
+    c.clearRect(0, 0, c.canvas.width, c.canvas.height);
     c.scale(this.#density, this.#density);
     c.lineCap = "round";
     c.lineJoin = "round";

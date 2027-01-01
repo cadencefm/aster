@@ -54,6 +54,8 @@ sounds in this sky. Read it before adding either, and add what you learn.
 
 - Run `deno task check`, and `deno task browser` when you change the page, the sound or the build.
 - Try it in the browser while a song plays, at a small size too. Then try undoing it.
+- Browsers disagree most about drawing, sound and touch. If you changed how one of those works, look at it in
+  Safari as well, because the checks only open Chrome.
 - Ask what a musician would. Does what I see match what I hear? If I closed this song and opened it again,
   would it sound the same? Can I get back to where I was?
 - Have someone who didn't write it read all of it once, and try to break it. They pick the change someone is
