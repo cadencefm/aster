@@ -3,15 +3,26 @@ import {
   addBeat,
   addPhrase,
   addSection,
+  another,
   bringIn,
   changePart,
   emptySong,
   remove,
   resize,
+  visit,
 } from "../web/song/edit.ts";
 import { copySound } from "../web/song/making.ts";
 import { read, write } from "../web/song/file.ts";
-import { find, get, playedBy, type Shape, type Song, type Target } from "../web/song/model.ts";
+import {
+  type Compressor,
+  type Drive,
+  find,
+  get,
+  playedBy,
+  type Shape,
+  type Song,
+  type Target,
+} from "../web/song/model.ts";
 import { heads, plan } from "../web/song/play.ts";
 import {
   dialOf,
@@ -36,6 +47,7 @@ import {
   sendTo,
   stopSending,
   stripFor,
+  strips,
 } from "../web/song/mixing.ts";
 import { Engine, kits } from "../web/sound/engine.ts";
 import { same } from "./recordings.ts";
@@ -347,4 +359,42 @@ Deno.test("a shape can loosen a compressor, and only what it moves", () => {
   assert(loudness(held!, 3.95, 4.05) < loudness(free!, 3.95, 4.05) / 4);
   near(loudness(eased!, 3.95, 4.05) / loudness(free!, 3.95, 4.05), 1, 0.1);
   near(loudness(eased!, 0.1, 0.15) / loudness(held!, 0.1, 0.15), 1, 0.2);
+});
+
+Deno.test("a shape by itself is heard on everything that goes through what it moves", () => {
+  const { song, section } = held(), part = get(song, section, "section").parts[0]!.id;
+  const [note] = plan(song, section).cues, strip = strips(song).find(({ hears }) => hears.length)!.id;
+  for (const route of [{ section, part }, { strip }]) {
+    for (const like of [characters.drive[0]!, characters.compressor[0]!]) {
+      const { song: through, id } = addEffect(song, [route], like);
+      for (const target of dials(get(through, id, like.kind) as Drive | Compressor)) {
+        const shaped = addShape(through, target), { cues, rides } = plan(shaped.song, shaped.id);
+        assert.equal(rides.length, 1);
+        assert.equal(
+          cues[0]?.pitch,
+          note!.pitch,
+          `a ${like.kind} on ${"strip" in route ? "a strip" : "a part"}`,
+        );
+      }
+    }
+  }
+});
+
+Deno.test("a shape by itself is heard through the effect it moves, wherever else the same music plays", () => {
+  const { song, section } = held(), part = get(song, section, "section").parts[0]!.id;
+  const again = visit(song, section, song.visits.length - 1), other = another(song, section);
+  for (
+    const [whole, at] of [
+      // Only the second section that plays it goes through the drive, or only the second visit.
+      [other.song, { section: other.id, part }],
+      [again, { section, part, visit: 1 }],
+    ] as const
+  ) {
+    const { song: driven, id } = addEffect(whole, [at], characters.drive[0]!);
+    const shaped = addShape(driven, dials(get(driven, id, "drive"))[0]!);
+    assert.deepEqual(
+      plan(shaped.song, shaped.id).tracks.map(({ through }) => through.map((each) => each.id)),
+      [[id]],
+    );
+  }
 });

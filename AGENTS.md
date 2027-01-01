@@ -17,6 +17,8 @@ sounds in this sky. Read it before adding either, and add what you learn.
 - Find what already decides it. Where a ring sits, what a key offers and when a note plays are each worked out
   in one place. Change that place, and don't work it out again beside it. If you have to get round it, it's
   the wrong shape, so fix that first.
+- Find who remembers it. Where you are, what's playing and what you're holding each need one owner that
+  everything else asks. When two places each remember half, they come to disagree.
 - If you've been given one piece of something bigger, look a step either side of it: what calls this, and what
   will the musician notice?
 
@@ -25,6 +27,13 @@ sounds in this sky. Read it before adding either, and add what you learn.
 - When something is easy to get wrong, change it so the mistake can't be made. A type that won't compile is
   best, then a test of something a person would notice. A test that searches our source for words only teaches
   people to use other words.
+- When something works for one kind of thing, ask about every other kind it could be. The ones you missed
+  don't fail. They just do nothing.
+- Test with real hands. People press a little off, too early, and change their minds. A test that presses
+  exactly on the spot can pass while half of what they write goes missing. So can one that only tries the
+  length of note and size of ring you had in mind.
+- When you split one thing into several, or share one between several, ask what else it was carrying. Giving
+  each visit its own channel also gave each one a compressor that started over.
 - See a new test fail before you trust it. Break what it guards, watch it fail, then put it back.
 - Measure before you pick a limit, somewhere as slow as it has to work. A guess that's fine on your computer
   can fail on someone else's.
@@ -42,11 +51,15 @@ sounds in this sky. Read it before adding either, and add what you learn.
 
 - Run `deno task check`, and `deno task browser` when you change the page, the sound or the build.
 - Try it in the browser while a song plays, at a small size too. Then try undoing it.
+- Ask what a musician would. Does what I see match what I hear? If I closed this song and opened it again,
+  would it sound the same? Can I get back to where I was?
 - Have someone who didn't write it read all of it once, and try to break it. They pick the change someone is
   likely to make next, take the most tempting wrong turn, and see whether anything stops them. They also ask
   what was changed only to satisfy a check.
-- A problem they report says how to make it happen. Make it happen yourself before you fix it, and try the
-  same thing again after.
+- A problem they report says how to make it happen. Make it happen yourself before you fix it or write it
+  down, because it may have changed since they looked. Try the same thing again after.
+- What you found and didn't fix goes in an [issue](CONTRIBUTING.md#find-something-to-do), so nobody has to
+  find it twice.
 - Say what you checked and what you couldn't. A test can show that a sound stayed the same, but only listening
   says whether it's any good.
 

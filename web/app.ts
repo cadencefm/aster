@@ -45,6 +45,7 @@ import { scales, tonicName } from "./song/pitch.ts";
 import { lifts } from "./song/shape.ts";
 import { triggers } from "./song/triggers.ts";
 import {
+  alike,
   byItself,
   effects,
   firstThrough,
@@ -93,8 +94,8 @@ class App implements Desk {
   #trail: { id: Id; visit: number | null }[] = [];
   /** The key that opened the choices, while it's still down. */
   #opener: string | null = null;
-  /** Where the player was before you began trying choices. */
-  #aside: { readonly what: Playing; readonly at: number } | null = null;
+  /** Whether what's playing is only a choice you're trying. */
+  #trying = false;
   #before = performance.now();
   #awake = false;
   #stale = true;
@@ -148,8 +149,8 @@ class App implements Desk {
     look.spot = id === null && !this.book.song.things.length ? { x: 0, y: 0 } : null;
     look.hover = null;
     this.#count = this.#written(this.book.song, this.look.near) ?? 0;
-    if (id === CORE) look.item ??= spotAt(this.book.song, this.player.position)?.index ?? 0;
-    if (!this.player.playing) this.player.aim("song");
+    if (id === CORE) look.item ??= spotAt(this.book.song, this.player.place)?.index ?? 0;
+    if (!this.player.playing) this.player.home();
     this.refresh();
   }
 
@@ -268,10 +269,10 @@ class App implements Desk {
     if (isVoicing(find(choice.song, choice.shows)!)) return sample(this, choice.shows);
     if (player.playing || this.#empty(choice.song, choice.shows)) return;
     if (choice.item !== undefined) return strum(this, choice.shows, choice.item);
-    this.#aside = { what: player.what, at: player.position };
+    this.#trying = true;
     // What's new is on the strip you're at, so that's what to listen to.
     const what = find(choice.song, look.near ?? "")?.kind === "strip" ? look.near! : choice.shows;
-    player.play(what, this.#from(choice.song, what));
+    player.alone(what, this.#from(choice.song, what));
   }
 
   turn(by: number, gliding = false): void {
@@ -321,12 +322,9 @@ class App implements Desk {
 
   /** Stop what you were trying and put the player back where it was. */
   #hushed(): void {
-    if (!this.#aside) return;
-    const { what, at } = this.#aside;
-    this.#aside = null;
-    this.player.pause();
-    this.player.aim(what);
-    this.player.seek(at);
+    if (!this.#trying) return;
+    this.#trying = false;
+    this.player.back();
   }
 
   /** With choices open, keys move the way they point: along them, out to keep one, or back in to leave. */
@@ -408,10 +406,6 @@ class App implements Desk {
     if (bare) look.spot ??= { x: 0, y: 0 };
     else if (this.#bare && !look.offer) look.spot = null;
     this.#bare = bare;
-    if (this.player.what !== "song" && !this.#there(this.player.what)) {
-      this.player.pause();
-      this.player.what = "song";
-    }
     this.player.load(song);
     this.#relist();
     this.refresh();
@@ -420,9 +414,7 @@ class App implements Desk {
   /** It's a different song now, so look at all of it from its start. */
   #elsewhere(): void {
     this.#place = this.book.place;
-    if (this.player.playing) this.player.pause();
-    this.player.what = "song";
-    this.player.seek(0);
+    this.player.leave();
     this.#loudness.forget();
     this.#putAway();
     this.layout.reset();
@@ -436,15 +428,18 @@ class App implements Desk {
     if (this.player.playing) return this.player.pause();
     const { song } = this.book, { near, visit } = this.look;
     if (!song.things.some(isMaterial)) return this.say("Make something to play first.");
-    const at = byItself(song, this.player.what).song ? this.player.position : 0;
+    const at = this.player.place;
     // From a section on one of its visits, play starts there.
-    this.player.play("song", near && visit !== null && at === 0 ? this.#visitStart(visit) : at);
+    this.player.play(near && visit !== null && at === 0 ? this.#visitStart(visit) : at);
   }
 
-  /** Where to start playing something. One strip, or all of them again, carries on from where the song is. */
+  /**
+   * Where to start playing something. One strip, or all of them again, carries on from where
+   * the song is. A part starts from the bar you pressed.
+   */
   #from(song: Song, what: Playing): number {
-    const [now, next] = [this.player.what, what].map((each) => byItself(song, each).song);
-    return next ? soonest(song, what, now ? this.player.position : 0) : 0;
+    if (typeof what === "object") return soonest(song, what, this.look.bar * STEPS_PER_BAR);
+    return byItself(song, what).song ? soonest(song, what, this.player.place) : 0;
   }
 
   #visitStart(visit: number): number {
@@ -455,13 +450,29 @@ class App implements Desk {
     );
   }
 
+  /** What the other keys are about too: the part you chose, or the ring you're at. */
+  #here(): Playing | null {
+    const { near, item } = this.look;
+    if (near === null) return null;
+    if (near === CORE) return "song";
+    const thing = find(this.book.song, near), part = thing?.kind === "section" && thing.parts[item ?? -1];
+    return part ? { section: near, part: part.id } : near;
+  }
+
+  /** Whether you're hearing what's here and nothing else. */
+  #hearing(): boolean {
+    const here = this.#here();
+    return here !== null && this.player.playing && alike(this.player.what, here);
+  }
+
   #alone(): void {
-    const { near } = this.look;
-    if (!near) return;
-    const thing = find(this.book.song, near), what = near === CORE ? "song" : near;
-    if (this.player.playing && this.player.what === what) return this.player.pause();
+    const { near } = this.look, here = this.#here(), { player, book: { song } } = this;
+    if (here === null) return;
+    if (this.#hearing()) return player.back();
+    const thing = find(song, near!);
     if (thing && isVoicing(thing)) return sample(this, thing.id);
-    this.player.play(what, this.#from(this.book.song, what));
+    if (here === "song") player.play(this.#from(song, here));
+    else player.alone(here, this.#from(song, here));
   }
 
   // ---- The page -----------------------------------------------------------
@@ -689,6 +700,11 @@ class App implements Desk {
         playing: player.playing,
         whole: byItself(song, player.what).song,
         position,
+        parts: typeof player.what === "object"
+          ? new Set(
+            byItself(song, player.what).section?.parts.filter(({ silent }) => !silent).map(({ id }) => id),
+          )
+          : null,
         heads: sounding.all,
         struck: sounding.struck,
         triggers: player.playing
@@ -753,7 +769,10 @@ class App implements Desk {
       const spot = spotAt(song, position);
       local -= spot?.start ?? 0;
       text = spot ? `${spot.section.name} ` : song.things.length ? "Everything " : "";
-    } else text = `${find(song, player.what)?.name ?? ""} `;
+    } else {
+      const { what } = player;
+      text = `${find(song, typeof what === "object" ? what.section : what)?.name ?? ""} `;
+    }
     const bar = Math.floor(local / STEPS_PER_BAR) + 1;
     const beat = Math.floor(local % STEPS_PER_BAR / STEPS_PER_BEAT) + 1;
     text += `${bar}.${beat}`;
@@ -817,9 +836,8 @@ class App implements Desk {
     by("kind").textContent = (thing?.name ?? song.name).startsWith(kind) ? "" : kind;
     this.#value("name", thing?.name ?? song.name);
     by("reach").textContent = look.offer ? this.#asked(look.offer) : this.#reach(song);
-    const alone = player.playing && player.what === (look.near === CORE ? "song" : look.near);
-    button("alone").querySelector("span")!.textContent = alone
-      ? "Stop"
+    button("alone").querySelector("span")!.textContent = this.#hearing()
+      ? player.aside ? "Hear the rest" : "Stop"
       : !thing
       ? "Hear it all"
       : isVoicing(thing)

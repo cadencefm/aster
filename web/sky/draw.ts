@@ -1279,7 +1279,8 @@ export class Painter {
       const { inner, outer } = band(thing.parts.length, index), middle = (inner + outer) / 2;
       const chosen = open > 0.5 && look.near === thing.id && look.item === index;
       const here = chosen ? stretchAt(part, look.bar) : -1;
-      const dim = part.silent ? 0.2 : 1;
+      const quietly = head !== undefined && moment.parts ? !moment.parts.has(part.id) : part.silent;
+      const dim = quietly ? 0.2 : 1;
       const changed = visit?.changes[part.id] !== undefined;
       const notes = partStrikes(song, thing, part), { low, high } = reach(notes);
       // Too small to tell one note from the next, a stretch is one mark.
@@ -1320,7 +1321,7 @@ export class Painter {
         if (plays.kind === "shape") {
           const out = (height: number) => mix(inner + 0.012, outer - 0.012, height);
           const lane = { from: start, to: end, steps: to - from, out };
-          this.#line(ring, plays, lane, shade, dim * 0.2, mix(1, 1.8, open) * (part.silent ? 0.5 : 1));
+          this.#line(ring, plays, lane, shade, dim * 0.2, mix(1, 1.8, open) * (quietly ? 0.5 : 1));
           continue;
         }
         const lane = { ...ring, ...feelOf(song, plays, steps) };
@@ -1328,7 +1329,7 @@ export class Painter {
         const quiet: { from: number; to: number; out: number }[] = [], loud: typeof quiet = [];
         for (; next < notes.length && notes[next]!.at < to; next++) {
           const { at, length, pitch, piece } = notes[next]!;
-          const live = played !== undefined && !part.silent && played >= at && played < at + length;
+          const live = played !== undefined && !quietly && played >= at && played < at + length;
           (live ? loud : quiet).push({
             from: at / steps,
             to: Math.min(1, (at + Math.max(0.55, length * 0.9)) / steps),

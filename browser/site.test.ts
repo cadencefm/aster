@@ -197,3 +197,37 @@ Deno.test("the small song opens and plays on a phone, by touch", async () => {
     await page.until(`${loudness} > 5`, "sound");
   }, { width: 390, height: 844 });
 });
+
+Deno.test("you can hear one section or one part by itself, then the song again from where it was", async () => {
+  await visit(async (page) => {
+    const place = "document.querySelector('#place').textContent";
+    const says = "document.querySelector('#alone span').textContent";
+    const settle = () => new Promise((done) => setTimeout(done, 1500));
+    await pressing(page)("#example");
+    await settle();
+    // The core, then the first thing round it, then into that.
+    const { x, y } = await page.middle("#sky");
+    await page.press(x, y - 24);
+    await settle();
+    await page.press(x + 100, y - 90);
+    await page.key("s");
+    await page.key(" ");
+    await page.until(`${place}.startsWith("Dawn 2")`, "the song's second bar");
+    await page.key("f");
+    await page.until(`${place}.startsWith("Dawn 1")`, "the section by itself, from its start");
+    await page.key("f");
+    await page.until(`${place}.startsWith("Dawn 2")`, "the song where it was", 1);
+    assert.ok(await page.ask(playing));
+    assert.equal(await page.ask(says), "Hear just this");
+
+    // A part you choose starts from its bar, and stops with the song still waiting where it was.
+    await settle();
+    await page.press(x + 100, y - 100);
+    await page.key("f");
+    await page.until(`${says} !== "Hear just this"`, "the part by itself");
+    await page.key(" ");
+    await page.until(`!${playing}`, "a stop");
+    await page.key(" ");
+    await page.until(`${playing} && ${says} === "Hear just this"`, "the song again");
+  });
+});

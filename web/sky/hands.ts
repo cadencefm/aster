@@ -415,26 +415,30 @@ export class Hands {
     return apart(on(ring, 0, 1), at) < 16;
   }
 
-  #noteAt(ring: Ring, thing: Written, at: Point): { strike: Strike; end: boolean } | null {
-    const { song } = this.#desk.book;
+  /**
+   * The note or hit under a point. A note that shows its handles also has an end to hold. The last half
+   * step of a note is `spare`, because a press there means the step after it. Nothing is when you aren't writing.
+   */
+  #noteAt(ring: Ring, thing: Written, at: Point, spare = 0.5): { strike: Strike; end: boolean } | null {
+    const { book: { song }, look } = this.#desk;
     const steps = cycle(song, thing), span = spanOf(song, thing);
-    const spot = where(ring, at);
+    const spot = where(ring, at), ends = handled(ring, song, thing, span, look.chosen);
     let best: { strike: Strike; end: boolean } | null = null, nearest = 15;
     for (const strike of strikes(song, thing)) {
       const out = rowOf(song, thing, span, strike);
       const head = apart(on(ring, strike.at / steps, out), at);
-      if (thing.kind === "beat") {
-        // Leave room to press the empty step beside a hit.
-        const reach = Math.PI * out * ring.r / steps;
-        if (head < Math.min(nearest, Math.max(6, reach))) [best, nearest] = [{ strike, end: false }, head];
-        continue;
+      // Leave room to press the empty step beside it.
+      const reach = Math.PI * out * ring.r / steps;
+      if (head < Math.min(nearest, Math.max(6, reach))) [best, nearest] = [{ strike, end: false }, head];
+      if (thing.kind === "beat") continue;
+      if (ends.includes(strike)) {
+        const tail = apart(on(ring, (strike.at + strike.length) / steps, out), at) + 3;
+        if (tail < Math.min(12, nearest)) [best, nearest] = [{ strike, end: true }, tail];
       }
-      if (head < nearest) [best, nearest] = [{ strike, end: false }, head];
-      const tail = apart(on(ring, (strike.at + strike.length) / steps, out), at) + 3;
-      if (tail < Math.min(12, nearest)) [best, nearest] = [{ strike, end: true }, tail];
       const along = ((spot.turn - strike.at / steps + 1) % 1) * steps;
       const off = Math.abs(spot.out - out) * ring.r + 6;
-      if (along < strike.length && off < nearest) [best, nearest] = [{ strike, end: false }, off];
+      const over = Math.floor(along + spare) % steps < strike.length;
+      if (over && off < nearest) [best, nearest] = [{ strike, end: false }, off];
     }
     return best;
   }
@@ -821,7 +825,7 @@ export class Hands {
     if (knob) return this.#turn(ring, thing, knob, from);
     const found = this.#noteAt(ring, thing, from);
     if (found && adding) return this.#include(thing, found.strike);
-    if (found?.end) return this.#stretch(ring, thing, found.strike, from);
+    if (found?.end && thing.kind !== "beat") return this.#stretch(ring, thing, found.strike, from);
     if (found) return this.#moveNotes(ring, thing, found.strike, from, song);
     if (where(ring, from).out > RIM) return this.#slice(ring, thing, from);
     if (adding) return this.#sweep(ring, thing, from);
@@ -994,18 +998,26 @@ export class Hands {
     };
   }
 
-  #stretch(ring: Ring, thing: Written, strike: Strike, from: Point): Gesture {
+  #stretch(ring: Ring, thing: Phrase | Follow, strike: Strike, from: Point): Gesture {
     const { book, look } = this.#desk;
     const kept = book.song, steps = cycle(kept, thing), notes = this.#together(strike);
     const { id } = source(kept, thing), turned = winding(ring, from);
+    let dragged = false;
     look.held = { notes, doing: "moving" };
     return {
       move: (at) => {
+        dragged ||= apart(from, at) > SLOP;
+        if (!dragged) return;
         const longer = Math.round(turned(at) * steps);
         this.#length = Math.max(1, Math.round(strike.length + longer));
         book.attempt(shift(kept, id, notes, { longer }).song);
       },
-      end: () => book.keep(),
+      end: () => {
+        if (dragged) return book.keep();
+        // The next note begins where this one ends, so a press there writes it.
+        const next = on(ring, (strike.at + strike.length) / steps, where(ring, from).out);
+        this.#drawNote(ring, thing, next).end(next);
+      },
     };
   }
 
@@ -1155,7 +1167,6 @@ export class Hands {
       end: () => {
         if (!dragged) {
           if (byItself(this.#desk.book.song, player.what).song || !player.playing) {
-            player.aim("song");
             player.seek(all[start]!.start);
           }
         }
@@ -1307,7 +1318,7 @@ export class Hands {
       if (corner !== null) this.#desk.keep((song) => removeCorner(song, thing.id, corner));
       return;
     }
-    const note = isWritten(thing) ? this.#noteAt(ring, thing, at) : null;
+    const note = isWritten(thing) ? this.#noteAt(ring, thing, at, 0) : null;
     if (note) this.#desk.keep((song) => takeOut(song, source(song, thing as Written).id, [note.strike.note]));
   }
 
@@ -1324,7 +1335,7 @@ export class Hands {
       ? find(book.song, look.near)
       : undefined;
     const note = !closer && !wider && this.#scroll !== "view" && isWritten(thing)
-      ? this.#noteAt(layout.ring(thing.id)!, thing, at)
+      ? this.#noteAt(layout.ring(thing.id)!, thing, at, 0)
       : null;
     this.#scroll ??= note ? "loudness" : "view";
     clearTimeout(this.#settling);

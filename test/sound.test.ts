@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
 import { firstLight } from "../web/song/example.ts";
-import type { Song } from "../web/song/model.ts";
+import { changePart, removePart, resize, visit } from "../web/song/edit.ts";
+import { addEffect, characters } from "../web/song/effects.ts";
+import { find, get, playedBy, type Song } from "../web/song/model.ts";
 import type { Patch } from "../web/song/patch.ts";
+import { strips } from "../web/song/mixing.ts";
 import { plan, replayed } from "../web/song/play.ts";
 import { kit, presets } from "../web/song/sounds.ts";
+import { put } from "../web/song/things.ts";
 import { Engine, kits } from "../web/sound/engine.ts";
 import { Tables } from "../web/sound/tables.ts";
 import { Voice } from "../web/sound/voice.ts";
@@ -71,7 +75,7 @@ const plain = (wave: "saw" | "square" | "triangle"): Patch => ({
   rings: false,
   stages: [
     { kind: "envelope", rise: 0.005, fall: 1, hold: 1, tail: 0.1 },
-    { kind: "wave", shape: wave, ratio: 1, cents: 0, level: 0.5 },
+    { kind: "wave", of: "w", shape: wave, ratio: 1, cents: 0, level: 0.5 },
     { kind: "level", hears: [1], by: 0, level: 1 },
   ],
 });
@@ -79,7 +83,8 @@ const plain = (wave: "saw" | "square" | "triangle"): Patch => ({
 Deno.test("a layer that is a sound fades by itself, and the note ends when everything in it has", () => {
   const life = (fall: number, hold = 0) =>
     ({ kind: "envelope", rise: 0.001, fall, hold, tail: 0.05 }) as const;
-  const tone = (ratio: number) => ({ kind: "wave", shape: "sine", ratio, cents: 0, level: 0.5 }) as const;
+  const tone = (ratio: number) =>
+    ({ kind: "wave", of: "w", shape: "sine", ratio, cents: 0, level: 0.5 }) as const;
   const drum = (fall: number): Patch => ({
     of: "s",
     rings: true,
@@ -180,7 +185,7 @@ Deno.test("while music plays, trying something else cuts only the notes it takes
     ),
   };
   const after = plan(without, "song"), gone = replayed(before, after);
-  assert.equal(gone.length, 1);
+  assert.equal(gone.length, song.visits.filter((visit) => visit.section === section.id).length);
   assert.deepEqual(replayed(before, plan({ ...song, level: 0.5 }, "song")), []);
   const [cut, rings] = [true, false].map((cuts) => {
     const engine = playing(song);
@@ -244,18 +249,26 @@ Deno.test("no starting sound clicks, drifts off centre or gets stuck", () => {
 Deno.test("a note that makes room for another fades from where it was", () => {
   // Sixty-four slow notes fill every voice, and the next one starts part of the way through a block.
   const engine = new Engine(rate), tempo = 120, step = rate * 60 / (tempo * 4), late = 7 + 77 / step;
-  const cue = (at: number, pitch: number) => ({ at, length: 64, pitch, force: 0.7, piece: 0, track: 0 });
+  const cue = (at: number, pitch: number) => ({
+    at,
+    length: 64,
+    pitch,
+    force: 0.7,
+    piece: 0,
+    track: 0,
+    visit: 0,
+  });
   const cues = [...Array.from({ length: 64 }, (_, i) => cue(0, 40 + i % 5)), cue(late, 100)];
   const soft: Patch = {
     of: "s",
     rings: false,
     stages: [
       { kind: "envelope", rise: 0.5, fall: 1, hold: 1, tail: 0.1 },
-      { kind: "wave", shape: "sine", ratio: 1, cents: 0, level: 0.5 },
+      { kind: "wave", of: "w", shape: "sine", ratio: 1, cents: 0, level: 0.5 },
       { kind: "level", hears: [1], by: 0, level: 0.02 },
     ],
   };
-  const track = { key: "a", sound: "s", out: 0, level: 1, through: [] };
+  const track = { key: "a", visits: ["a"], sound: "s", out: 0, level: 1, through: [] };
   engine.send({
     kits: { s: [soft] },
     plan: {
@@ -279,4 +292,88 @@ Deno.test("a note that makes room for another fades from where it was", () => {
   };
   const before = jump(at - 2000, at - 1), then = jump(at - 1, at + 64);
   assert.ok(then < before * 1.5, `jumps by ${then}, and by ${before} before`);
+});
+
+/** The small song's chords on their own and dry, in a section that comes round twice, and the part that plays them. */
+function chordsAlone(): { song: Song; section: string; part: string } {
+  let song: Song = firstLight();
+  song = visit({ ...song, visits: song.visits.slice(0, 1) }, song.visits[0]!.section, 0);
+  const section = song.visits[0]!.section, { parts } = get(song, section, "section");
+  const pad = parts.find((part) => playedBy(part).some((id) => find(song, id)!.kind === "chords"))!;
+  for (const { id } of parts) if (id !== pad.id) song = removePart(song, section, id);
+  for (const strip of strips(song)) song = put(song, { ...strip, through: [], sends: [] });
+  return { song, section, part: pad.id };
+}
+const power = (samples: Float32Array) =>
+  10 * Math.log10(samples.reduce((sum, value) => sum + value * value, 0) / samples.length + 1e-12);
+
+Deno.test("silencing a part lets go of its whole chord, the way pausing does", () => {
+  const { song, section, part } = chordsAlone();
+  const after = (change: (engine: Engine) => void) => {
+    const engine = playing(song);
+    render(engine, perStep(song) * 4);
+    assert.ok(engine.voices > 2, "a chord is sounding");
+    change(engine);
+    return render(engine, rate).left;
+  };
+  const paused = after((engine) => engine.send({ pause: true }));
+  for (const visit of [undefined, 0]) {
+    const silenced = changePart(song, section, part, { silent: true }, visit);
+    same(after((engine) => engine.send({ plan: plan(silenced, "song") })), paused);
+  }
+});
+
+Deno.test("turning a part up on one visit reaches the chord that's sounding", () => {
+  const { song, section, part } = chordsAlone(), engine = playing(song);
+  render(engine, perStep(song) * 4);
+  const before = power(render(engine, perStep(song)).left);
+  const { level } = get(song, section, "section").parts[0]!;
+  engine.send({ plan: plan(changePart(song, section, part, { level: level * 2 }, 0), "song") });
+  render(engine, perStep(song));
+  assert.ok(power(render(engine, perStep(song)).left) > before + 4);
+
+  // Undo reaches it too, and from then on it's as if nothing had happened.
+  const steady = playing(song);
+  render(steady, perStep(song) * 7);
+  engine.send({ plan: plan(song, "song") });
+  render(engine, perStep(song));
+  render(steady, perStep(song));
+  const after = render(engine, rate * 2).left, never = render(steady, rate * 2).left;
+  assert.ok(after.every((value, i) => Math.abs(value - never[i]!) < 1e-4));
+});
+
+Deno.test("turning a part up on one visit leaves the others as they were", () => {
+  const { song, section, part } = chordsAlone(), engine = playing(song), steady = playing(song);
+  render(engine, perStep(song) * 4);
+  render(steady, perStep(song) * 4);
+  engine.send({ plan: plan(changePart(song, section, part, { level: 2 }, 1), "song") });
+  const bars = get(song, section, "section").bars, first = perStep(song) * (16 * bars - 5);
+  same(render(engine, first).left, render(steady, first).left);
+  render(engine, perStep(song) * 5);
+  render(steady, perStep(song) * 5);
+  assert.ok(
+    power(render(engine, perStep(song)).left) > power(render(steady, perStep(song)).left) + 4,
+  );
+});
+
+Deno.test("turning a part up on a visit that's just begun reaches it, though the last visit is still fading", () => {
+  const { song, section, part } = chordsAlone(), engine = playing(song), steady = playing(song);
+  const { level } = get(song, section, "section").parts[0]!, { bars } = get(song, section, "section");
+  const start = perStep(song) * (16 * bars + 0.2);
+  render(engine, start);
+  const sounding = engine.voices;
+  render(steady, start);
+  engine.send({ plan: plan(changePart(song, section, part, { level: level * 2 }, 1), "song") });
+  assert.ok(engine.voices === sounding && sounding > 4, "both visits are sounding");
+  const [up, before] = [engine, steady].map((each) => power(render(each, perStep(song) * 4).left));
+  assert.ok(up! > before! + 4, `${up} dB, from ${before} dB`);
+});
+
+Deno.test("a part's compressor carries on from one visit to the next, as if they were one long section", () => {
+  const { song, section, part } = chordsAlone();
+  const { song: twice } = addEffect(song, [{ section, part }], characters.compressor[0]!);
+  const { bars } = get(twice, section, "section");
+  const once = resize({ ...twice, visits: twice.visits.slice(0, 1) }, section, 2 * bars);
+  const [visits, long] = [twice, once].map((each) => render(playing(each), perStep(song) * 32 * bars).left);
+  same(visits!, long!);
 });

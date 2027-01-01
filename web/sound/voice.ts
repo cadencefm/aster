@@ -26,9 +26,12 @@ export function touchGain(force: number): number {
 }
 
 export class Voice {
-  /** Index of the channel this note goes to, or -1 once that channel has gone. */
+  /** Index of the channel this note goes to. */
   track = 0;
-  cue = 0;
+  /** The visit it's part of, so a change to the song can find it. A note played by hand has none. */
+  visit = "";
+  /** How many notes started before it. */
+  order = 0;
   patch: Patch | null = null;
   loudness = 0;
   /** The sample it got to. */
@@ -166,7 +169,7 @@ export class Voice {
     count: number,
     lifts: Lifts,
   ) {
-    const lifted = stage.moved === undefined ? 1 : 2 ** ((lifts.get(stage.moved) ?? 0) / 12);
+    const lifted = 2 ** ((lifts.get(stage.of) ?? 0) / 12);
     const hz = this.#hz * stage.ratio * 2 ** (stage.cents / 1200) * lifted;
     const table = this.#tables.pick(stage.shape, stage.bend ? hz * 2 ** (stage.bend.semitones / 12) : hz);
     const size = table.length - 1;
@@ -213,7 +216,7 @@ export class Voice {
     const sweep = stage.sweep && strips[stage.sweep.by]!;
     const octaves = stage.sweep?.octaves ?? 0;
     const base = Math.log2(stage.cutoff) + stage.track * (this.#pitch - 60) / 12 +
-      stage.touch * (this.#force - 0.7) + (stage.moved === undefined ? 0 : lifts.get(stage.moved) ?? 0);
+      stage.touch * (this.#force - 0.7) + (lifts.get(stage.of) ?? 0);
     const top = Math.log2(this.#rate * 0.45);
     const damp = 2 * (1 - 0.94 * stage.peak);
     let low = this.#memory[memory]!, band = this.#memory[memory + 1]!;

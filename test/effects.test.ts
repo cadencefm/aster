@@ -90,7 +90,7 @@ Deno.test("one visit can go through a drive the others don't, and stops being di
   assert.deepEqual(beadsOn(made.song, 0), []);
   assert.deepEqual(beadsOn(made.song, 1).map(({ all }) => all), [[there]]);
   const { tracks } = plan(made.song, "song");
-  assert.deepEqual(tracks.map((track) => track.through.length).toSorted(), [0, 0, 1]);
+  assert.deepEqual(tracks.filter((track) => track.through.length).map((track) => track.through.length), [1]);
   assert.deepEqual(takeOff(made.song, made.id, [there]), song);
   assert.deepEqual(remove(made.song, made.id), song);
 });
@@ -218,8 +218,8 @@ function drones(onStrip: boolean): void {
       sends: [],
       moved: false,
     }],
-    tracks: [{ key: "a", sound: "s", out: 0, level: 1, through: onStrip ? [] : all }],
-    cues: [{ at: 0, length: 250, pitch: 40, force: 0.7, piece: 0, track: 0 }],
+    tracks: [{ key: "a", visits: ["a"], sound: "s", out: 0, level: 1, through: onStrip ? [] : all }],
+    cues: [{ at: 0, length: 250, pitch: 40, force: 0.7, piece: 0, track: 0, visit: 0 }],
   });
   const engine = new Engine(rate);
   engine.send({
@@ -229,7 +229,7 @@ function drones(onStrip: boolean): void {
         rings: false,
         stages: [
           { kind: "envelope", rise: 0.05, fall: 1, hold: 1, tail: 0.1 },
-          { kind: "wave", shape: "sine", ratio: 1, cents: 0, level: 0.3 },
+          { kind: "wave", of: "w", shape: "sine", ratio: 1, cents: 0, level: 0.3 },
           { kind: "level", hears: [1], by: 0, level: 1 },
         ],
       }],
