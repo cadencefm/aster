@@ -37,6 +37,9 @@ export interface Draft {
   drop(): void;
 }
 
+/** Hears about every song you see, and what it was before. That's nothing when it's another song and not a change. */
+type Listener = (song: Song, before: Song | null) => void;
+
 /** What's kept of a song. There's nothing to keep of an empty sky you haven't changed or named. */
 function textOf(song: Song): string | null {
   const text = write(song);
@@ -66,20 +69,17 @@ export class Book {
   readonly #filed = new Set<string>();
   #past: Step[] = [];
   #future: Step[] = [];
-  readonly #onChange: (song: Song, another: boolean) => void;
+  /** The song the page last heard about. */
+  #told: Song;
+  readonly #onChange: Listener;
   readonly #onError: (message: string) => void;
 
-  /** `onChange` hears about every song you see, and whether it's another one and not a change to the last. */
-  constructor(
-    shelf: Shelf,
-    onChange: (song: Song, another: boolean) => void,
-    onError: (message: string) => void,
-  ) {
+  constructor(shelf: Shelf, onChange: Listener, onError: (message: string) => void) {
     this.#shelf = shelf;
     this.#onChange = onChange;
     this.#onError = onError;
     this.#place = shelf.fresh();
-    this.#kept = emptySong();
+    this.#told = this.#kept = emptySong();
   }
 
   /** Pick up where this tab left off. A song that can't be read stays where it is, and you start another. */
@@ -229,7 +229,9 @@ export class Book {
   }
 
   #tell(another = false): void {
-    this.#onChange(this.song, another);
+    const before = this.#told;
+    this.#told = this.song;
+    this.#onChange(this.song, another ? null : before);
   }
 
   /** Make this the song, unless it can't be kept. Either way, nothing is being tried any more. */

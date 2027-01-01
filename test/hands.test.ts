@@ -2,14 +2,13 @@ import assert from "node:assert/strict";
 import { Book } from "../web/book.ts";
 import type { Desk } from "../web/desk.ts";
 import { Pocket, Shelf } from "../web/shelf.ts";
-import { nothing } from "../web/sky/chosen.ts";
 import { Hands } from "../web/sky/hands.ts";
 import { Layout } from "../web/sky/layout.ts";
-import { blank } from "../web/sky/look.ts";
+import { blank, keepUp } from "../web/sky/look.ts";
 import { on, outOf, type Point, spanOf } from "../web/sky/ring.ts";
 import { addPhrase, emptySong, resize } from "../web/song/edit.ts";
 import { read } from "../web/song/file.ts";
-import { find, get, type Id, type Song } from "../web/song/model.ts";
+import { get, type Id, type Song } from "../web/song/model.ts";
 import { cycle } from "../web/song/strikes.ts";
 import { addShape } from "../web/song/shaping.ts";
 
@@ -17,14 +16,8 @@ import { addShape } from "../web/song/shaping.ts";
 function at(song: Song, id: Id) {
   Object.assign(globalThis, { matchMedia: () => ({ matches: true }) });
   const shelf = new Shelf(new Pocket(), new Pocket()), look = blank(), layout = new Layout();
-  const written = (song: Song) => {
-    const thing = find(song, id);
-    return thing?.kind === "phrase" ? thing.notes : [];
-  };
-  let count = 0;
-  const book = new Book(shelf, (song) => {
-    if (written(song).length !== count) look.chosen = nothing;
-    count = written(song).length;
+  const book = new Book(shelf, (song, before) => {
+    if (before) keepUp(look, song, before);
     layout.advance(song, null, 1);
   }, assert.fail);
   book.change(() => song);

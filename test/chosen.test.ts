@@ -15,7 +15,9 @@ import {
   shift,
   takeOut,
 } from "../web/song/edit.ts";
-import { get, limits, type Song } from "../web/song/model.ts";
+import { CORE, get, limits, type Song } from "../web/song/model.ts";
+import { firstLight } from "../web/song/example.ts";
+import { blank, keepUp, type Look } from "../web/sky/look.ts";
 import { strikes } from "../web/song/strikes.ts";
 import { carried, choose, handled, inSlice, leading, nothing } from "../web/sky/chosen.ts";
 import { spanOf } from "../web/sky/ring.ts";
@@ -176,4 +178,29 @@ Deno.test("when a hit you drag takes another's place, the one that leads is stil
     const after = carried(song, beat, chosen, moved, 1);
     assert.equal(leading(moved.song, get(moved.song, id, "beat"), after)?.at, picked[0]!.at + 1);
   }
+});
+
+Deno.test("when the song changes, you let go of whatever that took away", () => {
+  const song = firstLight(), look = blank(), chosen = { notes: [1], lead: null, slice: null };
+  const melody = song.things.find(({ kind }) => kind === "phrase")!.id;
+  const keep = (at: Partial<Look>, next: Song, before = song) => {
+    Object.assign(look, blank(), at);
+    keepUp(look, next, before);
+    return look;
+  };
+  const louder = { ...song, level: 0.5 };
+  assert.equal(keep({ near: melody, chosen }, louder).chosen, chosen);
+  assert.deepEqual(keep({ near: melody, chosen }, takeOut(song, melody, [0])).chosen, nothing);
+
+  const [visit] = song.visits, last = song.visits.length - 1;
+  assert.equal(keep({ near: visit!.section, visit: 0, item: 0, bar: 1 }, louder).visit, 0);
+  const shorter = keep({ near: visit!.section, visit: 0, item: 50, bar: 99 }, { ...song, visits: [] });
+  assert.deepEqual([shorter.visit, shorter.item], [null, null]);
+  assert.equal(shorter.bar, get(song, visit!.section, "section").bars - 1);
+  assert.equal(keep({ near: CORE, item: last }, { ...song, visits: song.visits.slice(1) }).item, null);
+
+  const empty = emptySong(), spot = { x: 5, y: 5 };
+  assert.ok(keep({}, empty).spot, "an empty sky offers you a start");
+  assert.equal(keep({ spot }, song, empty).spot, null);
+  assert.equal(keep({ spot }, louder).spot, spot, "a spot you pressed waits for you");
 });

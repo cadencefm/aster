@@ -12,7 +12,7 @@ import { opposite, type Way } from "./sky/fan.ts";
 import { Hands } from "./sky/hands.ts";
 import { Layout } from "./sky/layout.ts";
 import { Loudness } from "./sky/loudness.ts";
-import { blank, colour, kindName, type Look, nowhere, type Offer } from "./sky/look.ts";
+import { blank, colour, keepUp, kindName, type Look, nowhere, type Offer } from "./sky/look.ts";
 import { between, type Point } from "./sky/ring.ts";
 import { goingThrough } from "./song/effects.ts";
 import { alter } from "./song/edit.ts";
@@ -110,7 +110,7 @@ class App implements Desk {
   readonly player = new Player(() => this.refresh(), (message) => this.say(message));
   readonly book = new Book(
     Shelf.ofBrowser(),
-    (song, another) => this.#changed(song, another),
+    (song, before) => this.#changed(song, before),
     (message) => this.say(message),
   );
   readonly #fields = new Fields(() => this.book.song, (change) => this.keep(change));
@@ -122,8 +122,6 @@ class App implements Desk {
     begin: (left) => this.book.draft(left),
   });
   readonly #painter = new Painter(by<HTMLCanvasElement>("sky"));
-  /** Whether there was nothing in the sky. */
-  #bare = true;
   /** The rings you came through, so you can go back the way you came. */
   #trail: { id: Id; visit: number | null }[] = [];
   /** The key that opened the choices, while it's still down. */
@@ -136,8 +134,6 @@ class App implements Desk {
   /** How many frames in a row have failed. */
   #failed = 0;
   readonly #loudness = new Loudness();
-  /** How many notes or hits the ring you're at had. If that changes, what you chose may have moved. */
-  #count = 0;
   #hush: ReturnType<typeof setTimeout> | undefined;
   /** Choices turning past. You try the one that comes to rest. */
   readonly #spinning = new Settling(120, () => this.#rest());
@@ -193,7 +189,6 @@ class App implements Desk {
     look.visit = inside.visit ?? null;
     look.spot = id === null && !this.book.song.things.length ? { x: 0, y: 0 } : null;
     look.hover = null;
-    this.#count = this.#written(this.book.song, this.look.near) ?? 0;
     if (id === CORE) look.item ??= spotAt(this.book.song, this.player.place)?.index ?? 0;
     if (this.player.stopped) this.player.home();
     this.refresh();
@@ -430,46 +425,19 @@ class App implements Desk {
     return id === CORE ? this.book.song.visits.length > 0 : find(this.book.song, id) !== undefined;
   }
 
-  /** How many notes or hits are written in a ring, if it's somewhere you write. */
-  #written(song: Song, id: Id | null): number | undefined {
-    const thing = id === null ? undefined : find(song, id);
-    if (!isWritten(thing)) return undefined;
-    const written = source(song, thing);
-    return written.kind === "beat" ? written.hits.length : written.notes.length;
-  }
-
   /** Is there nothing to hear in a ring, because nothing has been put there yet? */
   #empty(song: Song, id: Id): boolean {
     const thing = find(song, id);
     return thing?.kind === "section" ? !thing.parts.length : isWritten(thing) && !strikes(song, id).length;
   }
 
-  #changed(song: Song, another: boolean): void {
+  #changed(song: Song, before: Song | null): void {
     const { look } = this, { offer } = look;
-    if (another) this.#elsewhere();
+    if (!before) this.#elsewhere();
     // Choices are made from one song. If that changes some other way, they no longer apply.
     if (offer && !offer.draft.open) this.#putAway();
     if (look.near && !this.#there(look.near)) this.go(null);
-    const near = look.near ? find(song, look.near) : undefined;
-    // Notes are chosen by their place in the list, so adding or taking one away lets go of them.
-    const count = this.#written(this.book.song, this.look.near) ?? 0;
-    if (count !== this.#count) look.chosen = nothing;
-    this.#count = count;
-    const inside = near?.kind === "chords"
-      ? near.chords.length
-      : near?.kind === "section"
-      ? near.parts.length
-      : look.near === CORE
-      ? song.visits.length
-      : 0;
-    if (look.item !== null && look.item >= inside) look.item = null;
-    if (near?.kind === "section") look.bar = Math.min(look.bar, near.bars - 1);
-    if (look.visit !== null && song.visits[look.visit]?.section !== look.near) look.visit = null;
-    // An empty sky offers you a start. Once there's something in it again, that's out of the way.
-    const bare = !song.things.length;
-    if (bare) look.spot ??= { x: 0, y: 0 };
-    else if (this.#bare && !look.offer) look.spot = null;
-    this.#bare = bare;
+    if (before) keepUp(look, song, before);
     // With choices open you're trying one after another, so each makes way for the next.
     this.player.load(song, look.offer ? "cut" : "ring");
     this.#songs.refresh();

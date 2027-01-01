@@ -1,13 +1,13 @@
 // What you're looking at and holding. None of this is part of the song.
 import type { Draft } from "../book.ts";
-import { find, get, type Id, once, type Song, type Thing } from "../song/model.ts";
+import { CORE, find, get, type Id, once, type Song, type Thing } from "../song/model.ts";
 import type { Bead } from "../song/effects.ts";
 import { heardOn, strips } from "../song/mixing.ts";
 import type { Trigger } from "../song/triggers.ts";
 import type { Choice } from "../desk.ts";
 import type { Spot } from "../song/visits.ts";
 import type { Loud, Pressed, Sounding } from "../sound/messages.ts";
-import { type Chosen, nothing } from "./chosen.ts";
+import { type Chosen, nothing, stillChosen } from "./chosen.ts";
 import type { Way } from "./fan.ts";
 import type { Point, Slot, Span } from "./ring.ts";
 
@@ -70,6 +70,25 @@ export function blank(): Look {
     span: null,
     offer: null,
   };
+}
+
+/** Let go of whatever a change to the song took away, or moved from where you chose it. */
+export function keepUp(look: Look, song: Song, before: Song): void {
+  const near = look.near === null ? undefined : find(song, look.near);
+  if (near) look.chosen = stillChosen(look.chosen, near.id, song, before);
+  const inside = near?.kind === "chords"
+    ? near.chords.length
+    : near?.kind === "section"
+    ? near.parts.length
+    : look.near === CORE
+    ? song.visits.length
+    : 0;
+  if (look.item !== null && look.item >= inside) look.item = null;
+  if (near?.kind === "section") look.bar = Math.min(look.bar, near.bars - 1);
+  if (look.visit !== null && song.visits[look.visit]?.section !== look.near) look.visit = null;
+  // An empty sky offers you a start. Once there's something in it again, that's out of the way.
+  if (!song.things.length) look.spot ??= { x: 0, y: 0 };
+  else if (!before.things.length && !look.offer) look.spot = null;
 }
 
 /** No playheads, for when nothing is playing. */

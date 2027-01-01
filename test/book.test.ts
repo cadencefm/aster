@@ -453,24 +453,28 @@ Deno.test("a song in a file is safe for as long as it's just as it is there", ()
   }
 });
 
-Deno.test("the page hears about every song you see, and whether it's another one", () => {
-  const heard: [string, boolean][] = [], shelf = new Shelf(new Drawer(), new Drawer());
-  const book = new Book(shelf, ({ name }, another) => heard.push([name, another]), assert.fail);
+Deno.test("the page hears about every song you see, and what it was before unless it's another one", () => {
+  const heard: [string, number | null][] = [], shelf = new Shelf(new Drawer(), new Drawer());
+  const book = new Book(
+    shelf,
+    ({ name }, before) => heard.push([name, before && names(before).length]),
+    assert.fail,
+  );
   const hears = (what: () => void) => {
     heard.length = 0;
     what();
     return heard.at(-1);
   };
-  assert.deepEqual(hears(() => book.restore()), ["New song", true]);
-  assert.deepEqual(hears(() => add(book, "First")), ["New song", false]);
-  assert.deepEqual(hears(() => book.begin(emptySong("Another"))), ["Another", true]);
-  assert.deepEqual(hears(() => add(book, "Second")), ["Another", false]);
-  assert.deepEqual(hears(() => book.undo()), ["Another", false]);
-  assert.deepEqual(hears(() => book.undo()), ["New song", true]);
-  assert.deepEqual(hears(() => book.redo()), ["Another", true]);
-  assert.deepEqual(hears(() => book.open(shelf.places()[1]!)), ["New song", true]);
-  assert.deepEqual(hears(() => book.remove()), ["New song", true]);
-  assert.deepEqual(hears(() => book.undo()), ["New song", false]);
+  assert.deepEqual(hears(() => book.restore()), ["New song", null]);
+  assert.deepEqual(hears(() => add(book, "First")), ["New song", 0]);
+  assert.deepEqual(hears(() => book.begin(emptySong("Another"))), ["Another", null]);
+  assert.deepEqual(hears(() => add(book, "Second")), ["Another", 0]);
+  assert.deepEqual(hears(() => book.undo()), ["Another", 1]);
+  assert.deepEqual(hears(() => book.undo()), ["New song", null]);
+  assert.deepEqual(hears(() => book.redo()), ["Another", null]);
+  assert.deepEqual(hears(() => book.open(shelf.places()[1]!)), ["New song", null]);
+  assert.deepEqual(hears(() => book.remove()), ["New song", null]);
+  assert.deepEqual(hears(() => book.undo()), ["New song", 0]);
 });
 
 Deno.test("a song there was no room for still says so once a newer Aster has its place", () => {
