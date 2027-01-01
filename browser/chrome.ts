@@ -24,12 +24,20 @@ const placeOf = (key: string) => letters[key] ?? `${/\d/.test(key) ? "Digit" : "
 const held = { alt: 1, ctrl: 2, meta: 4, shift: 8 };
 type Held = keyof typeof held;
 
+interface Window {
+  readonly width: number;
+  readonly height: number;
+  readonly density?: number;
+}
+
 export class Page {
   /** Errors, and files that didn't arrive. */
   readonly wrong: string[] = [];
   readonly #socket: WebSocket;
   readonly #waiting = new Map<number, PromiseWithResolvers<Answer>>();
   #session: string | undefined;
+  /** How many dots the screen has for each one the page asks for, across and down. */
+  #density = 1;
   /** Every page talks to Chrome on the same line, so they count together. */
   static #sent = 0;
 
@@ -74,19 +82,20 @@ export class Page {
   }
 
   /** Open a page in a window of its own. */
-  async start(url: string, width: number, height: number) {
+  async start(url: string, { width, height, density = 1 }: Window) {
     const { targetId } = await this.send("Target.createTarget", { url: "about:blank", newWindow: true });
     const { sessionId } = await this.send("Target.attachToTarget", { targetId, flatten: true });
     this.#session = sessionId;
+    this.#density = density;
     for (const each of ["Runtime", "Log", "Page"]) await this.send(`${each}.enable`);
     await this.size(width, height);
     await this.go(url);
   }
 
   /** Open another page beside this one, the way you'd have two windows open. */
-  async beside(url: string, { width = 800, height = 600 } = {}): Promise<Page> {
+  async beside(url: string, window: Window = { width: 800, height: 600 }): Promise<Page> {
     const page = new Page(this.#socket);
-    await page.start(url, width, height);
+    await page.start(url, window);
     return page;
   }
 
@@ -106,7 +115,8 @@ export class Page {
 
   async size(width: number, height: number) {
     const mobile = width < 768;
-    await this.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile });
+    const how = { width, height, deviceScaleFactor: this.#density, mobile };
+    await this.send("Emulation.setDeviceMetricsOverride", how);
     await this.send("Emulation.setTouchEmulationEnabled", { enabled: mobile });
   }
 
@@ -223,7 +233,7 @@ export class Page {
 export async function browse(
   url: string,
   use: (page: Page) => Promise<void>,
-  { width = 1280, height = 800 } = {},
+  window: Window = { width: 1280, height: 800 },
 ): Promise<void> {
   const chrome = Deno.env.get("CHROME") ?? places.find((each) => {
     try {
@@ -237,7 +247,7 @@ export async function browse(
   try {
     await run(chrome, home, async (socket) => {
       const page = new Page(socket);
-      await page.start(url, width, height);
+      await page.start(url, window);
       await use(page);
     });
   } finally {

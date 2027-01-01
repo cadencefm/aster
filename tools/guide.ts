@@ -49,6 +49,9 @@ function relink(text: string, path: string, change: (wanted: string, part: strin
 
 /** Links are written so they work in the repository. Point them at the same things from the guide. */
 function linked(text: string, path: string): string {
+  if (/!\[\s*\]/.test(text)) {
+    lost.push(`${path} has a picture without the words for someone who can't see it.`);
+  }
   const up = "../".repeat(inGuide(path)!.split("/").length - 1);
   return relink(text, path, (wanted) => {
     const here = inGuide(wanted);
@@ -71,13 +74,13 @@ for (
   if (path.endsWith(".md")) await put(new URL(to, src), linked(await Deno.readTextFile(file), path));
   else await put(new URL(to, /\.(toml|css)$/.test(path) ? book : src), await Deno.readFile(file));
 }
+/** From the top of the repository, because mdBook doesn't know a space or an accent in a path we've encoded. */
+const made = ["build", from(root, book), "--dest-dir", from(root, out)];
 await put(new URL("theme/favicon.svg", book), await Deno.readFile(new URL("web/aster.svg", root)));
 
 await clear(out);
 try {
-  const { success } = await new Deno.Command("mdbook", {
-    args: ["build", book.pathname, "--dest-dir", out.pathname],
-  }).spawn().status;
+  const { success } = await new Deno.Command("mdbook", { args: made, cwd: root }).spawn().status;
   if (!success) Deno.exit(1);
 } catch (error) {
   if (!(error instanceof Deno.errors.NotFound)) throw error;
