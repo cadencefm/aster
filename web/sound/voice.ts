@@ -1,7 +1,6 @@
 // One sounding note. A voice runs its patch stage by stage, each into its own
 // strip of samples. Nothing here allocates once the voices exist.
 import { type Patch, type Stage, STAGES } from "../song/patch.ts";
-import type { Cue } from "../song/play.ts";
 import type { Tables } from "./tables.ts";
 
 export const BLOCK = 128;
@@ -27,16 +26,6 @@ export function touchGain(force: number): number {
 }
 
 export class Voice {
-  /** Index of the channel this note goes to. */
-  track = 0;
-  /** The visit it's part of, so a change to the song can find it. A note played by hand has none. */
-  visit = "";
-  /** What it's playing in the song as it is now. Nothing if it was played by hand, or the song has lost it. */
-  cue: Cue | null = null;
-  /** The last change to the song took it away. */
-  gone = false;
-  /** How many notes started before it. */
-  order = 0;
   patch: Patch | null = null;
   #loudness = 0;
   /** The sample it got to. */

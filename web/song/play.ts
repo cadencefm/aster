@@ -1,6 +1,6 @@
 // What a thing sounds like, and where in it the music is. The rings, the meters
 // and the sound engine all read the same strikes.
-import { dialOf } from "./shape.ts";
+import { dialOf, levelAt } from "./shape.ts";
 import {
   type Chords,
   type Effect,
@@ -282,6 +282,20 @@ export interface Ride {
 }
 function ride(shape: Shape, from: number, to: number): Ride {
   return { from, to, shape, moves: shape.moves.map((move) => ({ dial: dialOf(move), by: move.by })) };
+}
+
+/**
+ * How far shapes have moved each thing from where it rests at a step, by the names of what they move. What
+ * moves the same thing adds up. Anything that asks often can have the answer put in a map it already has.
+ */
+export function liftsAt(rides: readonly Ride[], step: number, into = new Map<string, number>()) {
+  into.clear();
+  for (const { from, to, shape, moves } of rides) {
+    if (step < from || step >= to) continue;
+    const height = levelAt(shape, (step - from) % shape.steps);
+    for (const { dial, by } of moves) into.set(dial, (into.get(dial) ?? 0) + by * height);
+  }
+  return into;
 }
 
 export interface Ear {

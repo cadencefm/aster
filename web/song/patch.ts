@@ -124,3 +124,18 @@ export function patchOf(song: Pick<Song, "things">, id: Id): Patch {
   sound(id, 1);
   return { of: id, stages, rings: get(song, id, "sound").rings };
 }
+
+/** What each sound and kit runs. A sound has one patch, and a kit one for each drum. */
+export type Kits = Readonly<Record<string, readonly Patch[]>>;
+
+export function kits(song: Pick<Song, "things">): Kits {
+  return Object.fromEntries(
+    song.things.flatMap((thing) =>
+      thing.kind === "sound"
+        ? [[thing.id, [patchOf(song, thing.id)]]]
+        : thing.kind === "kit"
+        ? [[thing.id, thing.sounds.map((id) => patchOf(song, id))]]
+        : []
+    ),
+  );
+}
