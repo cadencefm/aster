@@ -147,7 +147,10 @@ export class Page {
     // What a key types, which for Enter is a new line. Without that it presses nothing.
     const typed = key === "Enter" ? "\r" : key.length === 1 ? key : "";
     const text = typed && !holding.length ? { text: typed } : {};
-    await this.send("Input.dispatchKeyEvent", { type: "keyDown", key, code, modifiers, ...text });
+    // Chrome closes what's open over the page and scrolls by itself, and knows the keys for it by number.
+    const windowsVirtualKeyCode = { Escape: 27, PageDown: 34 }[key];
+    const number = windowsVirtualKeyCode ? { windowsVirtualKeyCode } : {};
+    await this.send("Input.dispatchKeyEvent", { type: "keyDown", key, code, modifiers, ...text, ...number });
     await this.send("Input.dispatchKeyEvent", { type: "keyUp", key, code, modifiers });
   }
 
@@ -256,6 +259,10 @@ export async function browse(
 /** How long Chrome has to start. A machine that has never run it can need more than twenty seconds. */
 const STARTING = 60_000;
 
+/** Somebody's computer has a mouse. One that only runs tests may not, and then a page is told there's only touch. */
+const mouse =
+  "--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4";
+
 /** Start Chrome, talk to it, and see that it's gone afterwards however that went. */
 async function run(chrome: string, home: string, use: (socket: WebSocket) => Promise<void>): Promise<void> {
   const running = new Deno.Command(chrome, {
@@ -265,6 +272,7 @@ async function run(chrome: string, home: string, use: (socket: WebSocket) => Pro
       "--no-first-run",
       "--no-default-browser-check",
       "--disable-extensions",
+      mouse,
       "--remote-debugging-port=0",
       `--user-data-dir=${home}`,
       "about:blank",

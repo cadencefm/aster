@@ -39,6 +39,10 @@ canvas {
   touch-action: none;
   outline: none;
 }
+/* Pressing the sky while the song's menu is open closes the menu, and that's all it does. */
+body:has(#files:popover-open) canvas {
+  pointer-events: none;
+}
 button,
 input,
 select {
@@ -290,13 +294,24 @@ header > * {
 #files {
   inset: 58px auto auto 24px;
   min-width: 176px;
+  max-height: calc(100dvh - 70px);
   margin: 0;
-  padding: 7px;
+  padding: 7px 7px 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding-bottom: 60px;
   color: inherit;
   border-radius: 16px;
   background: #11182dfa;
   border: 1px solid #f3d9a44d;
   box-shadow: 0 18px 50px #0009;
+}
+#files:popover-open {
+  display: flex;
+  flex-direction: column;
+}
+#files > * {
+  flex-shrink: 0;
 }
 #files button {
   display: block;
@@ -322,6 +337,11 @@ header > * {
   color: var(--ink);
   margin: 0 -5px;
 }
+/* In a short window the list is what gives way, until there's only room for three. */
+#songs:has(:nth-child(4)) {
+  flex-shrink: 1;
+  min-height: 116px;
+}
 #songs {
   max-width: 300px;
   max-height: min(46vh, 420px);
@@ -344,6 +364,121 @@ header > * {
 #songs small {
   flex: none;
   opacity: 0.6;
+}
+/* Help keeps its place at the bottom while the rest goes by. */
+.last {
+  position: sticky;
+  bottom: 0;
+  margin-top: 7px;
+  padding: 7px 0;
+  background: #11182d;
+  border-top: 1px solid #ffffff1f;
+}
+
+/* Over the sky, and as tall as there's room for. */
+#help {
+  inset: 0;
+  width: min(1020px, 100vw - 24px);
+  max-width: none;
+  max-height: calc(100dvh - 24px);
+  margin: auto;
+  padding: 0 24px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  outline: none;
+  color: inherit;
+  border-radius: 20px;
+  background: #11182dfa;
+  border: 1px solid #f3d9a44d;
+  box-shadow: 0 18px 50px #0009;
+}
+#help[open] {
+  display: grid;
+  gap: 20px 32px;
+}
+@media (min-width: 620px) {
+  #help {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (min-width: 1000px) {
+  #help {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+#help > :not(section) {
+  grid-column: 1 / -1;
+}
+.title,
+.links {
+  display: flex;
+  align-items: baseline;
+}
+/* The way out keeps its place while the rest goes by. */
+.title {
+  position: sticky;
+  top: 0;
+  justify-content: space-between;
+  margin: 0 -24px -12px;
+  padding: 16px 24px 8px;
+  background: #11182d;
+}
+.links {
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  padding: 14px 0 18px;
+  border-top: 1px solid #ffffff1f;
+}
+#help h1 {
+  margin: 0;
+  font: 500 22px var(--display);
+}
+#help h2 {
+  margin: 0 0 8px;
+  font: 500 17px var(--display);
+  color: var(--warm);
+}
+#help p,
+#help dl {
+  margin: 0;
+}
+#help dt {
+  margin-top: 9px;
+}
+#help dd {
+  margin: 1px 0 0;
+  color: var(--soft);
+}
+/* Without a keyboard it starts after the key. */
+#help dd::first-letter {
+  text-transform: uppercase;
+}
+.links small {
+  margin-left: auto;
+  color: var(--soft);
+}
+.title button,
+.links a {
+  color: var(--warm);
+}
+/* As big as a finger. */
+#enough {
+  margin: -10px -14px;
+  padding: 10px 14px;
+}
+.keys .by-hand,
+body:not(.keys) .by-key {
+  display: none;
+}
+@media (hover: none) {
+  .by-mouse {
+    display: none;
+  }
+}
+@media (hover: hover) {
+  .by-touch {
+    display: none;
+  }
 }
 #songs [aria-current] span {
   color: #f3d9a4;

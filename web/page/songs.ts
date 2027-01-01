@@ -50,6 +50,14 @@ export class Songs {
       file.value = "";
       if (chosen) void this.#try(async () => this.#opened(await chosen.text()));
     };
+    // Before 18.3, an iPhone or an iPad leaves it open when you press beside it.
+    const beside = ({ target }: PointerEvent) =>
+      target instanceof Node && ![by("files"), by("menu")].some((each) => each.contains(target));
+    let began = false;
+    addEventListener("pointerdown", (event) => began = beside(event), true);
+    addEventListener("pointerup", (event) => {
+      if (began && beside(event)) by("files").hidePopover();
+    }, true);
     by("files").addEventListener("beforetoggle", (event) => {
       if (event.newState !== "open") return;
       by("songs").replaceChildren();

@@ -38,6 +38,8 @@ its own view. The core waits in the corner whenever it's out of sight.
 
 ## Keys
 
+**Help**, at the bottom of the menu behind the song's name, has the most useful of these on one page.
+
 The four keys around a ring always say what comes next. Undo covers everything, including starting a new song:
 press ⌘Z or Ctrl+Z, with Shift to redo.
 

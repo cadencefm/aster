@@ -4,6 +4,7 @@ import { Shelf } from "./desk/shelf.ts";
 import { Bar } from "./page/bar.ts";
 import { Frames } from "./page/frames.ts";
 import { Doing } from "./page/doing.ts";
+import { help } from "./page/help.ts";
 import { Keyboard, listen } from "./page/keys.ts";
 import { Panel } from "./page/panel.ts";
 import { pinches } from "./page/pinches.ts";
@@ -85,6 +86,7 @@ class App {
       keyboard: this.#keyboard,
     });
     pinches(this.#sky, this.#hands);
+    help();
     new Recordings(book, (message) => this.#say(message));
     addEventListener("resize", () => this.#resize());
     // If the browser stopped the music, it goes on when you come back or touch anything. A button does what it

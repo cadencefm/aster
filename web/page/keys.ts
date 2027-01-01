@@ -5,6 +5,7 @@ import { type Way, ways } from "../sky/fan.ts";
 import { Hands } from "../sky/hands.ts";
 import type { Does, Doing } from "./doing.ts";
 import { by } from "./elements.ts";
+import { helping } from "./help.ts";
 import type { Fields } from "./fields.ts";
 
 /** What a key does by itself. It goes by where the key is, so your left hand can stay in one place. */
@@ -136,6 +137,7 @@ export function listen({ doing, desk, fields, hands, dials, keyboard }: Asks): v
       if (takes(target, event, target === pressed)) return;
       target.blur();
     } else keyboard.use();
+    if (helping()) return;
     if (event.metaKey || event.ctrlKey) {
       const wants = shortcut(event);
       if (!wants) return;
