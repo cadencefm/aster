@@ -57,6 +57,19 @@ function at(song: Song, id: Where) {
     move: (at: Point) => fire("pointermove", at),
     up: (at: Point) => fire("pointerup", at),
     escape: () => hands.cancel(),
+    /** Put a finger down, and move it. It can go down on the label for a key, which opens what that offers. */
+    finger(pointerId: number, at: Point, way?: Way) {
+      const more = { pointerId, pointerType: "touch" };
+      if (way) {
+        desk.choosing.offer(way);
+        const event = Object.assign(new Event("pointerdown"), { ...more, clientX: at.x, clientY: at.y });
+        hands.choose(event as PointerEvent, true);
+      } else fire("pointerdown", at, 0, more);
+      return {
+        move: (to: Point) => fire("pointermove", to, 0, more),
+        lift: (from: Point) => fire("pointerup", from, 0, more),
+      };
+    },
     /** Tap the label for a key, which opens what it offers. */
     tap(way: Way) {
       desk.choosing.offer(way);
@@ -350,4 +363,27 @@ Deno.test("a tap that opens choices leaves them there to try", () => {
   assert.equal(book.song, choice!.song);
   desk.choosing.decide();
   assert.deepEqual(book.song, choice!.song);
+});
+
+Deno.test("a pinch that starts on a label puts its choices away and moves the sky, and the song stays as it was", () => {
+  const song = firstLight(), section = song.things.find((each) => each.kind === "section")!.id;
+  const { finger, desk, book, look } = at(song, section), { layout, choosing } = desk;
+  const before = book.song, label = { x: 300, y: 400 }, sky = { x: 420, y: 400 };
+  const one = finger(1, label, "left");
+  assert.ok(choosing.open);
+  const other = finger(2, sky);
+  assert.ok(!choosing.open);
+  other.move({ x: 560, y: 400 });
+  one.move({ x: 200, y: 400 });
+  assert.ok(layout.moved);
+  other.lift({ x: 560, y: 400 });
+  one.lift({ x: 200, y: 400 });
+  assert.equal(book.song, before);
+  assert.equal(look.near, section);
+
+  // The next finger is only one again.
+  const next = finger(3, label, "left");
+  assert.ok(choosing.open && choosing.offer("left"));
+  next.lift(label);
+  assert.ok(choosing.open);
 });

@@ -464,6 +464,90 @@ Deno.test("the small song opens and plays on a phone, by touch", async () => {
   }, { width: 390, height: 844 });
 });
 
+Deno.test("a finger can slide from a label to one of its choices and keep it, in one movement", async () => {
+  for (const [width, height] of [[1180, 820], [390, 664]] as const) {
+    await visit(async (page) => {
+      await pressing(page)("#example");
+      await settle(page);
+      await pressing(page)("#whole");
+      await settle(page);
+      await page.key("s");
+      await settle(page);
+      const before = await page.ask(`${song}.things.length`) as number;
+      const from = await page.middle("[data-way=left]"), to = await page.middle("#room");
+      // What it says is as old as the last picture, so wait for the next.
+      const frame = "new Promise(requestAnimationFrame).then(() => new Promise(requestAnimationFrame))";
+      const says = () =>
+        page.ask(`${frame}.then(() => document.querySelector("#reach").textContent)`) as Promise<string>;
+      await page.fingers(from);
+      // They open beside the ring or on it, to the left. So go to the middle, then out that way.
+      let on = "";
+      for (let x = to.x; x > 0 && !/to keep it/.test(on); x -= 12) {
+        await page.fingers({ x, y: to.y });
+        on = await says();
+      }
+      assert.match(on, /to keep it/, `${width} wide`);
+      await page.fingers();
+      await settle(page);
+      assert.ok(await page.ask(`${song}.things.length`) as number > before, `${width} wide: ${on}`);
+      assert.doesNotMatch(await says(), /to keep it/);
+    }, { width, height });
+  }
+});
+
+Deno.test("however you pinch, and whatever is under it, the sky comes closer and the page stays its own size", async () => {
+  const things = ["#sky", "[data-way=up]", "[data-way=left]", "#play", "#title", "#who", ".dial", "#hint"];
+  type Pinch = (page: Page, at: { x: number; y: number }) => Promise<void>;
+  /** Safari says it its own way, and only for itself. Chrome passes on whatever it's given. */
+  const safari: Pinch = async (page, { x, y }) => {
+    const clear = await page.ask(`["start", "change", "change", "end"].map((when, i) => {
+      const at = { scale: 1 + i * 0.15, clientX: ${x}, clientY: ${y} };
+      const event = new Event("gesture" + when, { bubbles: true, cancelable: true });
+      document.elementFromPoint(${x}, ${y}).dispatchEvent(Object.assign(event, at));
+      return when === "end" || event.defaultPrevented;
+    })`);
+    assert.deepEqual(clear, [true, true, true, true], "Safari would have made the page bigger");
+  };
+  const trackpad: Pinch = async (page, { x, y }) => {
+    await page.ask(
+      `window.wheels = [], addEventListener("wheel", (event) => wheels.push(event.defaultPrevented))`,
+    );
+    for (let i = 0; i < 6; i++) await page.wheel(x, y, -6, { ctrl: true });
+    await page.until("wheels.length", "the wheel");
+    assert.ok(
+      (await page.ask("wheels") as boolean[]).every(Boolean),
+      "Chrome would have made the page bigger",
+    );
+  };
+  const fingers: Pinch = async (page, { x, y }) => {
+    await page.fingers({ x, y });
+    for (let i = 0; i <= 10; i++) await page.fingers({ x, y }, { x: x + 20 + 12 * i, y: y + 10 + 6 * i });
+    await page.fingers();
+  };
+  await visit(async (page) => {
+    await page.calm();
+    await pressing(page)("#example");
+    await settle(page);
+    for (const [how, pinch] of Object.entries({ safari, trackpad, fingers })) {
+      for (const on of things) {
+        await page.key("Escape");
+        await page.key("Escape");
+        await settle(page);
+        await pressing(page)("#whole");
+        await settle(page);
+        await pinch(page, await page.middle(on));
+        await settle(page);
+        assert.equal(await page.ask("visualViewport.scale"), 1, `${how} on ${on}`);
+        // Two fingers on the bar or the panel are for those. On the sky or a label they're for the sky.
+        const moves = how !== "fingers" || on === "#sky";
+        if (moves) {
+          assert.ok(await page.ask("document.querySelector('#fit').checkVisibility()"), `${how} on ${on}`);
+        }
+      }
+    }
+  }, { width: 1180, height: 820 });
+});
+
 Deno.test("you can hear one section or one part by itself, then the song again from where it was", async () => {
   await visit(async (page) => {
     const place = "document.querySelector('#place').textContent";

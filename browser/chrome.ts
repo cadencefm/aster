@@ -152,20 +152,43 @@ export class Page {
     await this.send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: 1, clickCount: 1 });
   }
 
+  /** Ask for less movement, as some people do, so everything is there as soon as you go to it. */
+  async calm() {
+    const features = [{ name: "prefers-reduced-motion", value: "reduce" }];
+    await this.send("Emulation.setEmulatedMedia", { features });
+  }
+
+  /** Turn the wheel somewhere, with Ctrl held if you like, which is how a pinch on a trackpad arrives. */
+  async wheel(x: number, y: number, deltaY: number, { ctrl = false } = {}) {
+    const modifiers = ctrl ? 2 : 0;
+    await this.send("Input.dispatchMouseEvent", { type: "mouseWheel", x, y, deltaX: 0, deltaY, modifiers });
+  }
+
+  #down = 0;
+  /** Where your fingers are on the glass. More than before puts the new ones down, and none lifts them all. */
+  async fingers(...at: readonly { x: number; y: number }[]) {
+    const type = !at.length ? "touchEnd" : at.length > this.#down ? "touchStart" : "touchMove";
+    this.#down = at.length;
+    await this.send("Input.dispatchTouchEvent", {
+      type,
+      touchPoints: at.map((each, id) => ({ ...each, id })),
+    });
+  }
+
   async tap(x: number, y: number) {
-    await this.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
-    await this.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await this.fingers({ x, y });
+    await this.fingers();
   }
 
   /** Move a finger across the page. */
   async swipe(from: { x: number; y: number }, to: { x: number; y: number }) {
     const steps = 8;
-    await this.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [from] });
+    await this.fingers(from);
     for (let i = 1; i <= steps; i++) {
       const x = from.x + (to.x - from.x) * i / steps, y = from.y + (to.y - from.y) * i / steps;
-      await this.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y }] });
+      await this.fingers({ x, y });
     }
-    await this.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await this.fingers();
   }
 
   /** Look at another tab, then come back. */

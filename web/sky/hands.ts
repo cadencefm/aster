@@ -254,7 +254,7 @@ export class Hands {
       event.preventDefault();
       this.#erase(this.#at(event));
     });
-    canvas.addEventListener("wheel", (event) => this.#wheel(event), { passive: false });
+    canvas.addEventListener("wheel", (event) => this.wheel(event), { passive: false });
   }
 
   get busy(): boolean {
@@ -299,7 +299,7 @@ export class Hands {
     this.#desk.refresh();
   }
 
-  #at(event: MouseEvent): Point {
+  #at(event: Pick<MouseEvent, "clientX" | "clientY">): Point {
     const box = this.#canvas.getBoundingClientRect();
     return { x: event.clientX - box.left, y: event.clientY - box.top };
   }
@@ -354,7 +354,7 @@ export class Hands {
   /** Slide across the choices to try them, and let go on one to keep it. */
   choose(event: PointerEvent, opened = false): void {
     const { offer } = this.#desk.look, from = this.#at(event);
-    if (!offer) return;
+    if (!offer || !this.#alone(event)) return;
     this.#canvas.setPointerCapture(event.pointerId);
     const before = this.#chosen();
     const gesture = !opened && this.#desk.layout.turns ? this.#spin(from) : this.#aimed(from, opened);
@@ -379,7 +379,7 @@ export class Hands {
         if (meant && this.#desk.layout.choiceAt(at) !== null) this.#desk.choosing.decide();
         else if (!stays) this.#desk.close();
       },
-      cancel: () => this.#desk.choosing.consider(null),
+      cancel: () => opened ? this.#desk.close() : this.#desk.choosing.consider(null),
     };
   }
 
@@ -546,17 +546,20 @@ export class Hands {
 
   // ---- Starting a gesture -----------------------------------------------
 
-  #down(event: PointerEvent) {
-    if (event.pointerType === "touch") {
-      this.#fingers.set(event.pointerId, this.#at(event));
-      if (this.#fingers.size === 2) {
-        this.cancel();
-        this.#grip = this.#gripped();
-        this.#aim = null;
-      }
-      if (this.#fingers.size > 1) return;
+  /** Whether this is the only finger down. A second one means you're moving the view, whatever the first was doing. */
+  #alone(event: PointerEvent): boolean {
+    if (event.pointerType !== "touch") return true;
+    this.#fingers.set(event.pointerId, this.#at(event));
+    if (this.#fingers.size === 2) {
+      this.cancel();
+      this.#grip = this.#gripped();
+      this.#aim = null;
     }
-    if (event.button !== 0 || this.#press) return;
+    return this.#fingers.size === 1;
+  }
+
+  #down(event: PointerEvent) {
+    if (!this.#alone(event) || event.button !== 0 || this.#press) return;
     if (this.#desk.look.offer) return this.choose(event);
     const { look, layout, book } = this.#desk, before = this.#chosen();
     const draft = book.draft(), at = this.#at(event);
@@ -1354,31 +1357,45 @@ export class Hands {
     if (note) this.#desk.keep((song) => takeOut(song, source(song, thing).id, [note.strike.note]));
   }
 
-  #wheel(event: WheelEvent) {
+  /** Pinch on a trackpad, to come this much closer. Fingers on the glass are followed one by one instead. */
+  pinch(by: number, event: Pick<MouseEvent, "clientX" | "clientY">): void {
+    if (this.#press || this.#fingers.size) return;
+    const scroll = this.#scrolled() ?? (this.#scroll = { does: "view" });
+    this.#scrolling.more();
+    // What's left of a pinch that has taken you somewhere shouldn't take you any further.
+    if (scroll.does === "view" && this.#closer(by, this.#at(event))) this.#scroll = { does: "nothing" };
+    this.#desk.refresh();
+  }
+
+  /** What the wheel is in the middle of. If something else has happened since, what comes now is another change. */
+  #scrolled() {
+    if (this.#scroll?.does === "loudness" && !this.#scroll.draft.open) this.#scroll = null;
+    return this.#scroll;
+  }
+
+  wheel(event: WheelEvent): void {
     event.preventDefault();
+    if (event.ctrlKey || event.metaKey) {
+      return this.pinch(Math.exp(between(-event.deltaY * 0.012, -CLICK, CLICK)), event);
+    }
     if (this.#press) return;
-    const { look, layout, book } = this.#desk;
-    const at = this.#at(event), closer = event.ctrlKey || event.metaKey, wider = event.shiftKey;
-    if (look.offer && layout.turns && !closer) {
+    const { look, layout, book } = this.#desk, at = this.#at(event), wider = event.shiftKey;
+    if (look.offer && layout.turns) {
       const { deltaX, deltaY } = event;
       return this.#past((Math.abs(deltaX) > Math.abs(deltaY) ? deltaX : deltaY) / layout.notch);
     }
     const thing = look.near !== null && look.near !== CORE && !look.offer && layout.within(look.near)
       ? find(book.song, look.near)
       : undefined;
-    // Something else has happened since, so what comes now is another change.
-    if (this.#scroll?.does === "loudness" && !this.#scroll.draft.open) this.#scroll = null;
-    const note = !closer && !wider && this.#scroll?.does !== "view" && isWritten(thing)
+    const before = this.#scrolled();
+    const note = !wider && before?.does !== "view" && isWritten(thing)
       ? this.#noteAt(layout.ring(thing.id)!, thing, at, 0)
       : null;
-    const scroll = this.#scroll ??= note ? { does: "loudness", draft: book.draft("keep") } : { does: "view" };
+    const scroll = before ??
+      (this.#scroll = note ? { does: "loudness", draft: book.draft("keep") } : { does: "view" });
     this.#scrolling.more();
     if (scroll.does === "view") {
-      if (closer) {
-        // What's left of a pinch that has taken you somewhere shouldn't take you any further.
-        const by = Math.exp(between(-event.deltaY * 0.012, -CLICK, CLICK));
-        if (this.#closer(by, at)) this.#scroll = { does: "nothing" };
-      } else if (wider) {
+      if (wider) {
         // Holding Shift turns a mouse's wheel sideways, so take whichever way it moved.
         layout.spread(Math.exp(-(event.deltaY || event.deltaX) * 0.004), at);
       } else layout.pan({ x: -event.deltaX, y: -event.deltaY });

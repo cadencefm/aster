@@ -19,6 +19,8 @@ body {
   margin: 0;
   overflow: hidden;
   background: #080c1a;
+  /* Pinching is for the sky. If it made the page bigger, nothing in the sky could make it smaller again. */
+  touch-action: pan-x pan-y;
 }
 canvas {
   position: fixed;
@@ -250,6 +252,8 @@ header > * {
   position: fixed;
   left: 0;
   top: 0;
+  /* A press here can slide on to a choice in the sky. */
+  touch-action: none;
   display: flex;
   align-items: center;
   gap: 8px;

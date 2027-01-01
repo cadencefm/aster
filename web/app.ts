@@ -6,6 +6,7 @@ import { Frames } from "./page/frames.ts";
 import { Doing } from "./page/doing.ts";
 import { Keyboard, listen } from "./page/keys.ts";
 import { Panel } from "./page/panel.ts";
+import { pinches } from "./page/pinches.ts";
 import { Points } from "./page/points.ts";
 import { controls } from "./sky/controls.ts";
 import { Dials } from "./sky/dials.ts";
@@ -79,6 +80,7 @@ class App {
       dials: this.#dials,
       keyboard: this.#keyboard,
     });
+    pinches(this.#sky, this.#hands);
     addEventListener("resize", () => this.#resize());
     // If the browser stopped the music, it goes on when you come back or touch anything. A button does what it
     // says once you let go and it's clicked. If the music went on before that, Play would stop it again.
