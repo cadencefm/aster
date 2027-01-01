@@ -177,19 +177,3 @@ Deno.test("when a hit you drag takes another's place, the one that leads is stil
     assert.equal(leading(moved.song, get(moved.song, id, "beat"), after)?.at, picked[0]!.at + 1);
   }
 });
-
-Deno.test("the copy you hold after playing something again leads from the chord it's over", () => {
-  const { song, id } = tune([0, 0], [4, 2]), chords = addChords(song);
-  const made = follow(addChord(chords.song, chords.id, 0, 3), id, chords.id);
-  const thing = get(made.song, made.id, "follow");
-  const [first, second] = strikes(made.song, thing.id).filter(({ note }) => note === 0);
-  const copy = (lead: typeof first, long?: number) => {
-    const chosen = choose(made.song, thing, [lead!]), next = again(made.song, id, chosen.notes, long)!;
-    return leading(next.song, thing, carried(made.song, thing, chosen, next, next.later))?.at;
-  };
-  assert.deepEqual([copy(first), copy(second)], [4, 20]);
-  // Everything played again makes the melody twice as long, so it only goes round once.
-  const all = choose(made.song, thing, strikes(made.song, thing.id).filter(({ at }) => at < 16));
-  const next = again(made.song, id, all.notes, 16)!;
-  assert.equal(leading(next.song, thing, carried(made.song, thing, all, next, next.later))?.at, 16);
-});

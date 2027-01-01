@@ -365,3 +365,16 @@ Deno.test("if the browser closes the sound for good, pressing anything opens it 
     assert.ok(listen(1).some((value) => Math.abs(value) > 0.01), "you can hear it");
   }
 });
+
+Deno.test("trying something while the song plays leaves the rest of it sounding", async () => {
+  const { song, player, section, part } = await halfway();
+  player.play(0);
+  listen(0.2);
+  const before = browser.engine.voices;
+  player.swap(() => player.load(removePart(song, section, part)));
+  const after = browser.engine.voices;
+  assert.ok(after > 0 && after < before, `${after} of ${before} go on`);
+  player.pause();
+  player.swap(() => player.load(song));
+  assert.equal(browser.engine.voices, 0, "once it's stopped, so does every tail");
+});
