@@ -134,7 +134,9 @@ export class Page {
   /** Press a key. On a keyboard that isn't a US one, `code` is where it is and `key` is what's printed on it. */
   async key(key: string, { code = placeOf(key), holding = [] as Held[] } = {}) {
     const modifiers = holding.reduce((all, each) => all | held[each], 0);
-    const text = key.length === 1 && !holding.length ? { text: key } : {};
+    // What a key types, which for Enter is a new line. Without that it presses nothing.
+    const typed = key === "Enter" ? "\r" : key.length === 1 ? key : "";
+    const text = typed && !holding.length ? { text: typed } : {};
     await this.send("Input.dispatchKeyEvent", { type: "keyDown", key, code, modifiers, ...text });
     await this.send("Input.dispatchKeyEvent", { type: "keyUp", key, code, modifiers });
   }
