@@ -802,7 +802,8 @@ class App implements Desk {
     const { going } = player, stale = this.#stale;
     this.#stale = false;
     // Trying a choice leaves everything where it is.
-    const arrived = layout.advance(look.offer?.from ?? song, look.carried, seconds, look.visit);
+    const still = layout.advance(look.offer?.from ?? song, look.carried, seconds, look.visit);
+    by("sky").ariaBusy = String(!still);
     if (layout.near !== look.near) this.#arrive(layout.near);
     const { position } = player;
     this.#loudness.hear(player.loud, player.pressed, seconds);
@@ -839,7 +840,7 @@ class App implements Desk {
         heard: this.#loudness.heard,
       },
     });
-    return going || !arrived || fading || this.#stale;
+    return going || !still || fading || this.#stale;
   }
 
   /** Where a compass point sits, level with the ring it belongs to. */
