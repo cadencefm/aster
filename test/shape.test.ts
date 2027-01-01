@@ -322,6 +322,10 @@ Deno.test("what a shape fades out at the end of a song stays faded while it dies
     assert(loud! > 1e-4, `there's something to hear when ${what}`);
     assert(quiet! < loud! / 50, `${quiet} of ${loud} when ${what}`);
   }
+  // Play it again straight away, and it's as loud as if it had never faded.
+  const play: Command = { do: "play", from: 0 };
+  const [plain, again] = [song, faded].map((each) => then(each, end + 0.01, play));
+  assert(again! > 0.9 * plain!, `${again} of ${plain}`);
   // What you press is as loud as it is where you are.
   const press: Command = { do: "byHand", notes: sampleOf(faded, strip)! };
   const [start, over] = [then(faded, 0, { do: "pause" }, press), then(faded, end + 5, press)];

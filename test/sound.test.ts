@@ -472,6 +472,56 @@ Deno.test("pressing something again and again sounds the way it does in the song
   }
 });
 
+/** A press of a square wave through some effects, and how it comes out. */
+const pressed = (through: readonly Effect[], way: Partial<ByHand> = {}): Command => ({
+  do: "byHand",
+  notes: {
+    sound: thingId("s"),
+    piece: 0,
+    pitches: [57],
+    force: 0.9,
+    seconds: 1 / 8,
+    out: out.id,
+    through,
+    ...way,
+  },
+});
+const quiet = () => follow({ ...onePart([]), cues: [] });
+
+Deno.test("something you pressed long ago sounds the same when you press it again, whatever has changed since", () => {
+  for (const like of [...characters.drive, ...characters.compressor]) {
+    const press = pressed([{ ...like, id: thingId("e") }]), engine = new Engine(rate);
+    engine.send({ do: "tune", kits: { s: [plain("square")] } }, quiet(), press);
+    const first = render(engine, rate / 4).left;
+    render(engine, 10 * rate);
+    engine.send(quiet());
+    render(engine, rate);
+    engine.send(press);
+    const again = render(engine, rate / 4).left, off = loudest(again.map((value, n) => value - first[n]!));
+    assert.ok(loudest(first) > 0.01 && off < 0.01 * loudest(first), `${like.name}: ${off} out`);
+  }
+});
+
+Deno.test("pressing it another way leaves what's still ringing to go the way it went", () => {
+  const [drive, press] = [characters.drive[0]!, characters.compressor.at(-1)!].map((like, i) => ({
+    ...like,
+    id: thingId(`e${i}`),
+  }));
+  const ring = (then: readonly Effect[], way: Partial<ByHand> = {}) => {
+    const engine = new Engine(rate);
+    engine.send({ do: "tune", kits: { s: [plain("square")] } }, quiet(), pressed([drive!]));
+    render(engine, rate / 16);
+    // No notes, so all you hear is what was there.
+    engine.send(pressed(then, { pitches: [], ...way }));
+    return render(engine, rate / 8).left;
+  };
+  const same = ring([drive!]);
+  assert.ok(loudest(same) > 0.01);
+  for (const other of [ring([]), ring([press!]), ring([drive!, press!]), ring([], { out: null })]) {
+    assert.ok(loudest(other.map((value, n) => value - same[n]!)) < 1e-6);
+  }
+});
+
 Deno.test("another song leaves what was ringing as it was, and starts with nothing left over", () => {
   const through = [{ ...characters.compressor.at(-1)!, id: thingId("e") }];
   const kits = { s: [plain("saw")] }, others = { s: [plain("square")] };

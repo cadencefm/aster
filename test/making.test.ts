@@ -14,6 +14,7 @@ import {
   setLayer,
   setSound,
   share,
+  takeApart,
   unshare,
 } from "../web/song/making.ts";
 import {
@@ -155,6 +156,13 @@ Deno.test("a melody can have its own copy of a sound, and a drum can be played b
   const drummed = playThrough(beat.song, melody!, kit.sounds[0]!);
   same(drummed);
   assert.equal(keepers(drummed).has(kit.sounds[0]!), false);
+});
+
+Deno.test("whatever asks for it, a sound keeps what it can't do without", () => {
+  const { song, bell } = two(), { loudness, hears } = get(song, bell, "sound");
+  assert.throws(() => takeApart(song, loudness), /needs this to know how loud it is/);
+  const last = hears.slice(1).reduce((song, { of }) => takeApart(song, of), song);
+  assert.throws(() => takeApart(last, hears[0]!.of), /nothing left to hear/);
 });
 
 Deno.test("a file with a sound that can't run says why", () => {

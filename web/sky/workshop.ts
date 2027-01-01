@@ -10,7 +10,9 @@ import {
   addShaker,
   addSound,
   addWave,
+  letThrough,
   moves,
+  reshape,
   setSound,
   share,
   unshare,
@@ -34,7 +36,6 @@ import { emptySong, ownSound } from "../song/edit.ts";
 import { patchOf } from "../song/patch.ts";
 import { comeOutAlone, stripFor } from "../song/mixing.ts";
 import { keysOf } from "../song/records.ts";
-import { changeSettings } from "../song/settings.ts";
 import { outlet } from "../song/shaping.ts";
 import { drawn, playing, shaped, toMove } from "./moving.ts";
 import { type Preset, presets } from "../song/sounds.ts";
@@ -159,7 +160,7 @@ function wave(desk: Desk, thing: Wave): Compass {
         rings(
           keysOf(shapes).filter((shape) => shape !== thing.shape).map((shape) => () => ({
             label: shapes[shape],
-            song: changeSettings(song, id, "wave", { shape }),
+            song: reshape(song, id, shape),
             shows: id,
           })),
         ),
@@ -193,7 +194,7 @@ function filter(desk: Desk, thing: Filter): Compass {
         rings(
           keysOf(passes).filter((pass) => pass !== thing.pass).map((pass) => () => ({
             label: passes[pass],
-            song: changeSettings(song, id, "filter", { pass }),
+            song: letThrough(song, id, pass),
             shows: id,
           })),
         ),

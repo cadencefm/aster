@@ -19,10 +19,7 @@ import {
 import {
   type Beat,
   type Chords,
-  type Compressor,
   CORE,
-  type Envelope,
-  type Filter,
   find,
   type Follow,
   get,
@@ -46,7 +43,7 @@ import { drawTo, moveCorner, removeCorner, settle } from "../song/shape.ts";
 import { chordAt, chordSteps, cycle, type Strike, strikes } from "../song/strikes.ts";
 import { chordOn, noteOn, sampleOf } from "../song/byhand.ts";
 import { heldBack, ratioFor } from "../song/curves.ts";
-import { changeSettings } from "../song/settings.ts";
+import { changeMove, changeSettings, type Turn } from "../song/settings.ts";
 import { lengthOf, spotAt, spots } from "../song/visits.ts";
 import { whyOf } from "../why.ts";
 import {
@@ -84,6 +81,7 @@ import {
   HUB,
   lifeOf,
   loudAt,
+  loudFor,
   loudOut,
   loudTurn,
   on,
@@ -720,9 +718,9 @@ export class Hands {
       }
       case "compressor": {
         const start = loudTurn(thing.over), most = heldOut(heldBack(0, thing));
-        const change = (to: Partial<Compressor>) => changeSettings(song, thing.id, "compressor", to);
+        const change = (to: Turn<"compressor">) => changeSettings(song, thing.id, "compressor", to);
         return this.#knobs(draft, ring, thing.id, at, [
-          { turn: start, out: THROUGH_OUT, set: (by) => change({ over: -pushFor(start + by) }) },
+          { turn: start, out: THROUGH_OUT, set: (by) => change({ over: loudFor(start + by) }) },
           {
             turn: loudTurn(0),
             out: most,
@@ -1238,7 +1236,7 @@ export class Hands {
   /** How long a note takes to rise, fall and let go. */
   #life(id: Id): Knob[] {
     const song = this.#desk.book.song, envelope = get(song, id, "envelope"), life = lifeOf(envelope);
-    const shape = (change: Partial<Envelope>) => changeSettings(song, id, "envelope", change);
+    const shape = (change: Turn<"envelope">) => changeSettings(song, id, "envelope", change);
     return [
       {
         turn: life.top,
@@ -1264,17 +1262,16 @@ export class Hands {
   /** How bright a filter leaves things, and how far its envelope opens it. */
   #brightness(id: Id, turn?: number): Knob[] {
     const song = this.#desk.book.song, filter = get(song, id, "filter"), { cutoff, sweep } = filter;
-    const set = (change: Partial<Filter>) => changeSettings(song, id, "filter", change);
     const bright: Knob = {
       turn: turn ?? brightTurn(filter),
       out: brightOut(cutoff),
-      set: (_, out) => set({ cutoff: brightAt(out) }),
+      set: (_, out) => changeSettings(song, id, "filter", { cutoff: brightAt(out) }),
     };
     if (!sweep || turn !== undefined) return [bright];
     return [bright, {
       turn: openest(song, filter),
       out: brightOut(cutoff * 2 ** sweep.octaves),
-      set: (_, out) => set({ sweep: { ...sweep, octaves: Math.log2(brightAt(out) / cutoff) } }),
+      set: (_, out) => changeMove(song, id, "sweep", Math.log2(brightAt(out) / cutoff)),
     }];
   }
 

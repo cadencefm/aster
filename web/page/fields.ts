@@ -2,6 +2,7 @@
 // comes from the song, until you're in it. Then it's yours until you leave.
 import { CORE, find, limits, type Song, type Where } from "../song/model.ts";
 import { scales } from "../song/pitch.ts";
+import { changeSong } from "../song/settings.ts";
 import { by } from "./elements.ts";
 import { rename, title } from "../song/things.ts";
 
@@ -33,9 +34,8 @@ export class Fields {
     tempo: {
       says: ({ tempo }) => String(Math.round(tempo)),
       to: (song, typed) => {
-        const [low, high] = limits.tempo;
-        const tempo = Math.min(high, Math.max(low, Number(typed) || song.tempo));
-        return tempo === song.tempo ? song : { ...song, tempo };
+        const next = changeSong(song, { tempo: Number(typed) || song.tempo });
+        return next.tempo === song.tempo ? song : next;
       },
     },
     tonic: { says: ({ tonic }) => String(tonic), to: (song, typed) => ({ ...song, tonic: Number(typed) }) },

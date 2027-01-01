@@ -3,7 +3,7 @@
 import { emptySong } from "../song/edit.ts";
 import { type Id, isVoicing, type Song, type Thing } from "../song/model.ts";
 import { type Kits, kits } from "../song/patch.ts";
-import { byItself, has, type Playing, within } from "../song/playing.ts";
+import { type Alone, byItself, has, type Playing, within } from "../song/playing.ts";
 import { liftsAt, plan } from "../song/plan.ts";
 import type { ByHand } from "../song/byhand.ts";
 import type { Lifts } from "../song/shape.ts";
@@ -184,7 +184,7 @@ export class Player {
   }
 
   /** Hear one thing by itself, and remember what was playing if this is part of it. */
-  alone(what: Playing, from: number): void {
+  alone(what: Alone, from: number): void {
     const at = this.#what === "song" ? null : this.position;
     const last = this.#wanted ? [{ what: this.#what, at }] : [];
     this.#before = [...this.#before, ...last].filter((each) => within(this.#song, what, each.what));

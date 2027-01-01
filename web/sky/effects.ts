@@ -22,7 +22,7 @@ import {
   get,
   type Id,
   isPlayed,
-  shapesParts,
+  isShaper,
   type Song,
   type Thing,
   users,
@@ -38,7 +38,7 @@ const PUSHERS = 4;
  * one that makes room for another sound, or any that's already in the song.
  */
 export function waysThrough(song: Song, all: readonly Route[]): (() => Choice)[] {
-  const already = song.things.filter(shapesParts);
+  const already = song.things.filter(isShaper);
   const fresh = (label: string, like: Fresh) => () => {
     const made = addEffect(song, all, like);
     return { label, song: made.song, shows: made.id };

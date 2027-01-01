@@ -218,7 +218,10 @@ export interface Compressor extends Named {
   readonly by?: Id;
 }
 /** What a part or a strip can go through. A part only goes through what shapes it. */
-export type Effect = Drive | Room | Echo | Compressor;
+/** An effect that shapes what goes through it, so a part can go through it. */
+export type Shaper = Drive | Compressor;
+/** The others add something after it, so a part is sent to those. */
+export type Effect = Shaper | Room | Echo;
 
 /** How much of a strip goes to another, as well as on its way out. */
 export interface Send {
@@ -402,26 +405,23 @@ export function find(song: Pick<Song, "things">, at: Where | null | undefined): 
 
 /** Whether something is one of these kinds. */
 type Is<T extends Thing> = (thing: Thing | undefined) => thing is T;
-/** Every kind has to be written out, so a new one can't be forgotten. */
-export const oneOf =
-  <K extends Kind>(kinds: Readonly<Record<K, true>>) =>
-  (thing: Thing | undefined): thing is Extract<Thing, { kind: K }> =>
-    thing !== undefined && Object.hasOwn(kinds, thing.kind);
+/** Every kind has to be written out, and nothing else can be, so a new one can't be forgotten. */
+type Each<T extends Thing> = Readonly<Record<T["kind"], true>>;
+export const oneOf = <T extends Thing>(kinds: Each<T>) => (thing: Thing | undefined): thing is T =>
+  thing !== undefined && Object.hasOwn(kinds, thing.kind);
 
-const played = { phrase: true, chords: true, follow: true, beat: true } as const;
-const making = { wave: true, noise: true, envelope: true, filter: true } as const;
-export const isPlayed = oneOf<Played["kind"]>(played);
-export const isMaterial = oneOf<Material["kind"]>({ ...played, shape: true });
-export const isMaking = oneOf<Making["kind"]>(making);
-export const isInstrument = oneOf<Instrument["kind"]>({ sound: true, kit: true });
+const played: Each<Played> = { phrase: true, chords: true, follow: true, beat: true };
+const making: Each<Making> = { wave: true, noise: true, envelope: true, filter: true };
+const instrument: Each<Instrument> = { sound: true, kit: true };
+const shaper: Each<Shaper> = { drive: true, compressor: true };
+export const isPlayed = oneOf<Played>(played);
+export const isMaterial = oneOf<Material>({ ...played, shape: true });
+export const isMaking = oneOf<Making>(making);
+export const isInstrument = oneOf<Instrument>(instrument);
 /** An instrument, or something one is made from. */
-export const isVoicing = oneOf<Voicing["kind"]>({ ...making, sound: true, kit: true });
-
-/** These effects shape what goes through them, and the others add something after it. */
-const shaping = { drive: true, compressor: true } as const, adding = { room: true, echo: true } as const;
-/** The ones a part can go through. A part's sound is sent to the others. */
-export const shapesParts = oneOf(shaping);
-export const isEffect = oneOf<Effect["kind"]>({ ...shaping, ...adding });
+export const isVoicing = oneOf<Voicing>({ ...making, ...instrument });
+export const isShaper = oneOf<Shaper>(shaper);
+export const isEffect = oneOf<Effect>({ ...shaper, room: true, echo: true });
 
 /** Look up something a valid song always has. Say what it has to be, and you can't get anything else. */
 export function get(song: Pick<Song, "things">, id: Id): Thing;

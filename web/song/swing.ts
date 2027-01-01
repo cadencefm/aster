@@ -1,6 +1,6 @@
 // Swing: every second step comes late. Notes are written on even steps, and only
 // bend when they're heard or drawn, so changing the swing never moves what you wrote.
-import { get, type Id, type Material, type Song } from "./model.ts";
+import { clamp, get, type Id, limits, type Material, type Song } from "./model.ts";
 import { put } from "./things.ts";
 
 /** How late every second step is, as a share of a step. At a third, two steps make a triplet's long and short. */
@@ -12,8 +12,8 @@ export function swingOf(song: Song, material: Material): number {
 }
 
 /** Give a melody or beat its own swing. One that's the same as the song's goes along with the song. */
-export function setSwing(song: Song, id: Id, swing: number): Song {
-  const thing = get(song, id);
+export function setSwing(song: Song, id: Id, to: number): Song {
+  const thing = get(song, id), swing = clamp(to, ...limits.swing);
   if (thing.kind !== "phrase" && thing.kind !== "beat") return song;
   const { swing: _, ...rest } = thing;
   return put(song, swing === song.swing ? rest : { ...rest, swing });

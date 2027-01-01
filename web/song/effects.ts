@@ -10,6 +10,7 @@ import {
   type Id,
   isEffect,
   isPlayed,
+  isShaper,
   joined,
   limits,
   once,
@@ -19,7 +20,6 @@ import {
   playedBy,
   relinked,
   sections,
-  shapesParts,
   type Song,
   soundOf,
 } from "./model.ts";
@@ -169,7 +169,7 @@ function setThrough(song: Song, route: Route, through: readonly Id[]): Song {
 export function putThrough(song: Song, effect: Id, all: readonly Route[]): Song {
   const thing = get(song, effect);
   return all.reduce((next, route) => {
-    if (!("strip" in route || shapesParts(thing))) {
+    if (!("strip" in route || isShaper(thing))) {
       throw new Error(`Send a part's sound to ${thing.name}, instead of putting the part through it.`);
     }
     const through = throughOf(next, route);

@@ -131,14 +131,20 @@ export function sendersTo(song: Song, id: Id): readonly Strip[] {
   return strips(song).filter(({ sends }) => sends.some(({ to }) => to === id));
 }
 
-/** Whether anything would have nowhere to come out without a strip. A drum still comes out with the rest of its kit. */
-export function needsStrip(song: Song, strip: Strip): boolean {
+/**
+ * Why a strip has to stay, in words, or null if everything would still come out somewhere. A drum comes out with
+ * the rest of its kit.
+ */
+export function needsStrip(song: Song, strip: Strip): string | null {
   const left = { ...song, things: song.things.filter((each) => each.id !== strip.id) };
-  return song.things.some((each) => "sound" in each && !comesOut(left, each.sound));
+  const needed = song.things.some((each) => "sound" in each && !comesOut(left, each.sound));
+  return needed ? `${strip.name} has to come out somewhere.` : null;
 }
 
 /** Take away a strip nothing needs. A drum comes out with the rest of its kit again, and nothing sends to a return. */
 export function removeStrip(song: Song, id: Id): Song {
+  const why = needsStrip(song, get(song, id, "strip"));
+  if (why !== null) throw new Error(why);
   const left = sendersTo(song, id).reduce((next, from) => stopSending(next, from.id, id), song);
   return prune({ ...left, things: left.things.filter((each) => each.id !== id) });
 }

@@ -43,6 +43,14 @@ export function copySound(song: Song, id: Id): Made {
   };
 }
 
+/** Make a wave go round another way. */
+export const reshape = (song: Song, id: Id, shape: WaveShape): Song =>
+  put(song, { ...get(song, id, "wave"), shape });
+
+/** Have a filter let something else through. */
+export const letThrough = (song: Song, id: Id, pass: Filter["pass"]): Song =>
+  put(song, { ...get(song, id, "filter"), pass });
+
 /** Start a sound over from another. Everything that played through it still does. */
 export function setSound(song: Song, id: Id, from: Preset): Song {
   const at = song.things.findIndex((thing) => thing.id === id);
@@ -265,6 +273,8 @@ export function neededBy(song: Song, making: Id): string | null {
 /** Take a wave, a filter, an envelope or a sound out of every sound that uses it. They have to do without it. */
 export function takeApart(song: Song, making: Id): Song {
   if (!isPart(song, get(song, making))) return song;
+  const why = neededBy(song, making);
+  if (why !== null) throw new Error(why);
   const next = users(song, making).reduce((next, id) => put(next, without(get(next, id), making)), song);
   return prune(next);
 }

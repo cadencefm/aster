@@ -32,6 +32,7 @@ import {
   LEVEL_OUT,
   lifeOf,
   lifeTurn,
+  loudFor,
   loudOut,
   loudTurn,
   mix,
@@ -39,7 +40,6 @@ import {
   openest,
   outOfPiece,
   type Point,
-  pushFor,
   type Ring,
   shapeAt,
   swingOut,
@@ -380,8 +380,8 @@ function compressor({ pen, song, moment, ring, hex, open }: Scene, thing: Compre
   const { c } = pen, { name, over, ratio, by } = thing;
   // The curve starts wherever a shape has moved it to. The knobs stay where you put them.
   const start = clamp(over + (moment.lifts.get(thing.id) ?? 0), ...limits.over);
-  const outAt = (turn: number) => heldOut(heldBack(-pushFor(turn), { over: start, ratio }));
-  const from = loudTurn(-48), to = loudTurn(0), slices = open > 0.3 ? SLICES : 40;
+  const outAt = (turn: number) => heldOut(heldBack(loudFor(turn), { over: start, ratio }));
+  const from = loudTurn(limits.over[0]), to = loudTurn(0), slices = open > 0.3 ? SLICES : 40;
   c.beginPath();
   trace(pen, ring, from, to, outAt, slices);
   trace(pen, ring, to, from, () => THROUGH_OUT, slices);

@@ -134,10 +134,10 @@ export const byTime = (a: { at: number }, b: { at: number }) => a.at - b.at;
 
 const known = once((_: Song) => new Map<Id, readonly Strike[]>());
 
-/** A beat can come from a bigger kit. It keeps the hits this one has no drum for, and nothing plays them. */
 /** The pitch every drum is struck at. What it sounds like is up to its sound. */
 export const DRUM = 60;
 
+/** A beat can come from a bigger kit. It keeps the hits this one has no drum for, and nothing plays them. */
 function beatStrikes(song: Song, { sound, hits }: Beat): Strike[] {
   const drums = get(song, sound, "kit").sounds.length;
   return hits.flatMap(({ at, force, piece }, note) =>

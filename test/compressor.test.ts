@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { read, write } from "../web/song/file.ts";
 import { addEffect, duck, otherKinds, pushedBy, pushers, takeOff } from "../web/song/effects.ts";
 import { stripFor } from "../web/song/mixing.ts";
-import { find, get, keepers, type Song, speedOf, users, wires } from "../web/song/model.ts";
-import { plan } from "../web/song/plan.ts";
+import { find, get, keepers, type Song, speedOf, STEPS_PER_BAR, users, wires } from "../web/song/model.ts";
+import { plan, soonest } from "../web/song/plan.ts";
 import type { Playing } from "../web/song/playing.ts";
 import { heldAt, heldOut } from "../web/sky/ring.ts";
 import { kits } from "../web/song/patch.ts";
@@ -42,6 +42,8 @@ Deno.test("things are held down more the further past the start they go, and not
   assert.equal(heldBack(-23, how), 0);
   assert.ok(Math.abs(heldBack(-12, how) - 6) < 1e-9);
   assert.ok(Math.abs(heldBack(0, how) - 15) < 1e-9);
+  // It starts gently. Right where it starts, it's holding a little down already.
+  assert.ok(Math.abs(heldBack(-20, how) - 0.5625) < 1e-9);
   let before = 0;
   for (let loud = -30; loud <= 0; loud += 0.1) {
     const now = heldBack(loud, how);
@@ -86,6 +88,11 @@ Deno.test("by itself, the bass still makes room for a kick you can't hear", () =
   assert.ok(
     made.cues.filter(({ track }) => made.tracks[track]!.out === null).every(({ piece }) => piece === 0),
   );
+  // It starts where the bass does, and not at a kick that only pushes it.
+  for (let step = 0; step < made.steps; step += STEPS_PER_BAR) {
+    const [pushed, plain] = [ducked.song, fivefold].map((song) => soonest(song, { thing: bass }, step));
+    assert.equal(pushed, plain, `from ${step}`);
+  }
   // Without anything pushing, only the bass is there at all.
   assert.ok(plan(fivefold, { thing: bass }).tracks.every(({ out }) => out !== null));
 });

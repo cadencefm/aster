@@ -62,8 +62,9 @@ export function emptySong(name = NEW): Song {
 export function setOctave(song: Song, id: Id, octave: number): Song {
   const thing = find(song, id);
   if (thing?.kind !== "phrase" && thing?.kind !== "chords") return song;
-  return put(song, { ...thing, octave: Math.round(clamp(octave, ...limits.octave)) });
+  return put(song, { ...thing, octave: octaves(octave) });
 }
+const octaves = (octave: number) => Math.round(clamp(octave, ...limits.octave));
 
 /** A new material arrives with a sound, so nothing you make is silent by accident. */
 export function addPhrase(song: Song, role: "tune" | "bass" = "tune"): Made {
@@ -315,8 +316,13 @@ export function removeVisit(song: Song, index: number): Song {
  * Change a part everywhere its section plays, or on one visit. A visit only
  * keeps what differs, so a later change to the section still reaches it.
  */
-export function changePart(song: Song, section: Id, part: PartId, change: Change, index?: number): Song {
+export function changePart(song: Song, section: Id, part: PartId, to: Change, index?: number): Song {
   const into = get(song, section, "section");
+  const change = {
+    ...to,
+    ...(to.level === undefined ? {} : { level: clamp(to.level, ...limits.level) }),
+    ...(to.octave === undefined ? {} : { octave: octaves(to.octave) }),
+  };
   const written = partOf(into, part);
   if (index === undefined) {
     const parts = into.parts.map((each) => each.id === part ? { ...each, ...change } : each);
@@ -370,9 +376,7 @@ function withoutEffect(song: Song, id: Id): Song {
 
 /** Why something has to stay, in words, or null if you can remove it. */
 export function mustStay(song: Song, thing: Thing): string | null {
-  if (thing.kind === "strip") {
-    return needsStrip(song, thing) ? `${thing.name} has to come out somewhere.` : null;
-  }
+  if (thing.kind === "strip") return needsStrip(song, thing);
   if (isPart(song, thing)) return neededBy(song, thing.id);
   return thing.kind === "sound" || thing.kind === "kit" ? "Something still plays through this." : null;
 }
@@ -385,11 +389,11 @@ export function chordMustStay({ chords }: Chords): string | null {
 export function remove(song: Song, id: Id): Song {
   const thing = find(song, id);
   if (!thing) return song;
-  const why = mustStay(song, thing);
-  if (why !== null) throw new Error(why);
   if (isPart(song, thing)) return takeApart(song, id);
   if (isEffect(thing)) return withoutEffect(song, id);
   if (thing.kind === "strip") return removeStrip(song, id);
+  const why = mustStay(song, thing);
+  if (why !== null) throw new Error(why);
   let next = song;
   for (const each of song.things) {
     if (each.kind !== "follow") continue;

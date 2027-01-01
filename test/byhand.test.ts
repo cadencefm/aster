@@ -44,19 +44,36 @@ Deno.test("a chord you press has every note it has in the song, as loud", () => 
   const [chords] = all("chords"), { id } = chords!;
   get(song, id, "chords").chords.forEach((_, index) => {
     const written = strikes(song, id).filter(({ note }) => note === index);
-    const { pitches, force } = chordOn(song, id, index);
+    const { pitches, force, seconds } = chordOn(song, id, index);
     assert.deepEqual(pitches, written.map(({ pitch }) => pitch));
     assert.ok(pitches.length > 2);
+    // There's more in a chord to listen to than in one note.
+    assert.ok(seconds > 2 * strikeOn(song, id, written[0]!).seconds);
     assert.deepEqual(new Set(written.map((each) => each.force)), new Set([force]));
   });
 });
 
 Deno.test("a note in a melody that follows chords is played in the melody's range", () => {
-  const follow = get(song, all("follow")[0]!.id, "follow");
-  const [note] = noteOn(song, follow.id, 0, 0.5).pitches,
-    [sharp] = noteOn(song, follow.id, 0, 0.5, 1).pitches;
-  assert.equal(note, noteOn(song, follow.phrase, 0, 0.5).pitches[0]);
-  assert.equal(sharp, note! + 1);
+  const follows = all("follow").map(({ id }) => get(song, id, "follow"));
+  const notes = follows.map(({ id, phrase }) => {
+    const [[note], [sharp]] = [0, 1].map((alter) => noteOn(song, id, 0, 0.5, alter).pitches) as [
+      [number],
+      [number],
+    ];
+    assert.equal(note, noteOn(song, phrase, 0, 0.5).pitches[0]);
+    assert.equal(sharp, note + 1);
+    return note;
+  });
+  assert.ok(new Set(notes).size > 1, "they aren't all in the same range");
+});
+
+Deno.test("a sound is heard in the range of what plays it", () => {
+  const notes = song.things.filter((each) => each.kind === "phrase").map(({ id, sound }) => {
+    const [note] = sampleOf(song, sound)!.pitches;
+    assert.equal(note, noteOn(song, id, 0, 0.5).pitches[0]);
+    return note;
+  });
+  assert.ok(new Set(notes).size > 1, "they aren't all in the same range");
 });
 
 Deno.test("everything that makes or changes a sound can be heard by itself", () => {

@@ -701,9 +701,12 @@ Deno.test("what you pressed while the sound was loading plays once, and not in t
   player.byHand(notes);
   await turn();
   assert.ok(sounds(listen(1)));
+  listen(5);
   browser.thread!.broken();
-  player.byHand({ ...notes, pitches: [] });
+  player.load({ ...song, visits: [], things: [] });
+  player.play();
   await turn();
+  assert.equal(player.state, "running");
   assert.ok(!sounds(listen(1)), "the sound came back, and it isn't pressed again");
 
   const other = open();
@@ -713,6 +716,22 @@ Deno.test("what you pressed while the sound was loading plays once, and not in t
   other.load({ ...song });
   await turn();
   assert.ok(!sounds(listen(1)));
+});
+
+Deno.test("the next song can be the same one again, and what's still ringing isn't part of it", async () => {
+  const song = firstLight(), player = open();
+  player.load(song);
+  player.play(0);
+  await turn();
+  const first = listen(1);
+  assert.ok(player.sounding.size > 0);
+  player.leave();
+  player.load(song);
+  assert.ok(sounds(listen(0.1)), "it rings out");
+  assert.equal(player.sounding.size, 0);
+  listen(10);
+  player.play(0);
+  assert.ok(listen(1).every((value, i) => Math.abs(value - first[i]!) < 1e-6));
 });
 
 Deno.test("sound that arrives late is where you are, so what you press is as loud as the page shows it", async () => {

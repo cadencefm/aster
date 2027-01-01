@@ -14,6 +14,7 @@ import {
   isEffect,
   isInstrument,
   isMaterial,
+  isShaper,
   isVoicing,
   joinable,
   type Kind,
@@ -22,23 +23,26 @@ import {
   type Making,
   type Move,
   needs,
+  type Noise,
   type Note,
   oneOf,
   type Part,
   type PartId,
   playedBy,
   type Send,
-  shapesParts,
   type Song,
+  type Sound,
   type Stretch,
   type Thing,
   type Visit,
   type VisitId,
+  type Wave,
 } from "./model.ts";
 import { STAGES, stagesOf } from "./patch.ts";
 import { playable } from "./plan.ts";
 import { scales } from "./pitch.ts";
-import { isRecord, keysOf } from "./records.ts";
+import { isRecord, keysOf, mapped } from "./records.ts";
+import { turns } from "./settings.ts";
 
 const format = "aster";
 /** Goes up when songs saved before a change can't be read after it. One without a number is the first. */
@@ -146,6 +150,10 @@ function id<T extends Id | PartId | VisitId>(entry: Entry): T {
   return joinable(value) ? value as T : entry.fail("something without a slash in it");
 }
 
+/** Everything you can turn on a thing, each within how far it goes. */
+const turned = <K extends string>(entry: Entry, goes: Readonly<Record<K, Range>>) =>
+  mapped(goes, (range: Range, name) => entry.at(name).number(range));
+
 function making(entry: Entry, kind: Making["kind"], named: { id: Id; name: string }): Making {
   switch (kind) {
     case "wave": {
@@ -156,8 +164,7 @@ function making(entry: Entry, kind: Making["kind"], named: { id: Id; name: strin
         kind,
         ...named,
         shape: entry.at("shape").choice(["sine", "triangle", "saw", "square"]),
-        ratio: entry.at("ratio").number(limits.ratio),
-        cents: entry.at("cents").number(limits.cents),
+        ...turned(entry, turns.wave),
         ...(bend.missing ? {} : {
           bend: { by: name(bend.at("by")), semitones: bend.at("semitones").number(limits.bend) },
         }),
@@ -173,24 +180,14 @@ function making(entry: Entry, kind: Making["kind"], named: { id: Id; name: strin
     case "noise":
       return { kind, ...named };
     case "envelope":
-      return {
-        kind,
-        ...named,
-        rise: entry.at("rise").number(limits.seconds),
-        fall: entry.at("fall").number(limits.seconds),
-        hold: entry.at("hold").number(unit),
-        tail: entry.at("tail").number(limits.seconds),
-      };
+      return { kind, ...named, ...turned(entry, turns.envelope) };
     case "filter": {
       const sweep = entry.at("sweep");
       return {
         kind,
         ...named,
         pass: entry.at("pass").choice(["low", "high", "band"]),
-        cutoff: entry.at("cutoff").number(limits.cutoff),
-        peak: entry.at("peak").number(unit),
-        track: entry.at("track").number(unit),
-        touch: entry.at("touch").number(limits.touch),
+        ...turned(entry, turns.filter),
         ...(sweep.missing ? {} : {
           sweep: { by: name(sweep.at("by")), octaves: sweep.at("octaves").number(limits.sweep) },
         }),
@@ -347,39 +344,27 @@ function thing(entry: Entry): Thing {
       return {
         kind,
         ...named,
-        push: entry.at("push").number(limits.push),
-        edge: entry.at("edge").number(unit),
-        level: entry.at("level").number(unit),
+        ...turned(entry, turns.drive),
       };
     case "compressor": {
       const by = entry.at("by");
       return {
         kind,
         ...named,
-        over: entry.at("over").number(limits.over),
-        ratio: entry.at("ratio").number(limits.squeeze),
-        attack: entry.at("attack").number(limits.attack),
-        release: entry.at("release").number(limits.release),
-        gain: entry.at("gain").number(limits.gain),
+        ...turned(entry, turns.compressor),
         ...(by.missing ? {} : { by: name(by) }),
       };
     }
     case "room":
-      return { kind, ...named, seconds: entry.at("seconds").number(limits.room) };
+      return { kind, ...named, ...turned(entry, turns.room) };
     case "echo":
-      return {
-        kind,
-        ...named,
-        steps: entry.at("steps").number(limits.echo),
-        again: entry.at("again").number(limits.again),
-      };
+      return { kind, ...named, ...turned(entry, turns.echo) };
     case "strip":
       return {
         kind,
         ...named,
         hears: entry.at("hears").list(limits.hears, name),
-        level: entry.at("level").number(limits.level),
-        side: entry.at("side").number([-1, 1]),
+        ...turned(entry, turns.strip),
         through: way(entry.at("through")),
         sends: entry.at("sends").list(limits.sends, (each): Send => ({
           to: name(each.at("to")),
@@ -464,7 +449,7 @@ export function read(text: string): Song {
 }
 
 /** What a sound can hear. */
-const isLayer = oneOf({ wave: true, noise: true, sound: true });
+const isLayer = oneOf<Wave | Noise | Sound>({ wave: true, noise: true, sound: true });
 
 /** Every reference has to lead to the right kind of thing. */
 function connect(song: Song): void {
@@ -481,7 +466,7 @@ function connect(song: Song): void {
     for (const id of all.flatMap(playedBy)) want(id, "phrase", from, isMaterial);
     for (const { through = [] } of all) {
       unique([...through], "effects on a part");
-      for (const id of through) want(id, "drive", from, shapesParts);
+      for (const id of through) want(id, "drive", from, isShaper);
     }
   };
   unique(song.things.map((each) => each.id), "things");
@@ -509,7 +494,6 @@ function connect(song: Song): void {
       case "shape":
         unique(each.moves.map(dialOf), "things a shape moves");
         for (const move of each.moves) {
-          want(move.of, "filter", each.name, movable);
           const thing = find(song, move.of);
           if (!movable(thing) || !dials(thing).some((dial) => dialOf(dial) === dialOf(move))) {
             throw new Error(`This file can't be opened: ${each.name} moves something that isn't there.`);

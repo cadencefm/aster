@@ -29,7 +29,7 @@ export interface Chosen {
 
 export const nothing: Chosen = { notes: [], lead: null, slice: null };
 
-export const isWritten = oneOf<Written["kind"]>({ phrase: true, follow: true, beat: true });
+export const isWritten = oneOf<Written>({ phrase: true, follow: true, beat: true });
 
 /** How many notes or hits are written in a thing. */
 function written(song: Song, thing: Thing | undefined): number {

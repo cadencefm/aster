@@ -6,6 +6,7 @@ import { get, type Id, type Song } from "../web/song/model.ts";
 import { put } from "../web/song/things.ts";
 import { heads } from "../web/song/playing.ts";
 import { plan } from "../web/song/plan.ts";
+import { addShape } from "../web/song/shaping.ts";
 import { heardAt, setSwing, swingOf, writtenAt } from "../web/song/swing.ts";
 
 const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-9, `${a} is ${b}`);
@@ -63,6 +64,11 @@ Deno.test("what you press is the step you see, and the hand is on it when you he
   for (const cue of plan(swung, { thing: made.beat }).cues) {
     const written = heads(swung, { thing: made.beat }, cue.at).all.get(made.beat)!;
     near(written, Math.round(written));
+  }
+  // A shape is a line and not steps, so its hand goes round evenly.
+  const shape = addShape(swung);
+  for (const step of [0.5, 1.5]) {
+    near(heads(shape.song, { thing: shape.id }, step).all.get(shape.id)!, step);
   }
   assert.deepEqual(
     feelOf(swung, get(swung, made.tune, "phrase")),

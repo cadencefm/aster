@@ -79,6 +79,19 @@ Deno.test("F always does what it says, whatever you're at and whatever is playin
     assert.equal(await press(desk), label);
     assert.ok(desk.player.stopped);
 
+    // Something else in the same section is something else to hear.
+    if (item !== null) {
+      await press(desk);
+      desk.look.item = item + 1;
+      assert.equal(desk.listening.alone()!.label, label);
+      assert.equal(await press(desk), "Stop");
+      desk.look.item = item;
+      assert.equal(desk.listening.alone()!.label, label);
+      desk.look.item = item + 1;
+      assert.equal(await press(desk), label);
+      desk.look.item = item;
+    }
+
     desk.listening.toggle();
     assert.equal(await press(desk), "Hear the rest");
     assert.equal(await press(desk), label);
