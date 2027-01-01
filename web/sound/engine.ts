@@ -5,8 +5,9 @@ import type { Kits, Patch } from "../song/patch.ts";
 import { dialOf } from "../song/shape.ts";
 import { aside, faded } from "../song/fader.ts";
 import { type Cue, type Lane, type LaneSend, liftsAt, type Plan, VOICES } from "../song/plan.ts";
+import type { ByHand } from "../song/byhand.ts";
 import { type Around, Chain, sane, type Sides } from "./chain.ts";
-import type { Command, Ending, Levels, Touch } from "./messages.ts";
+import type { Command, Ending, Levels } from "./messages.ts";
 import { Tables } from "./tables.ts";
 import { BLOCK, Voice } from "./voice.ts";
 
@@ -337,8 +338,8 @@ export class Engine {
           this.playing = false;
           this.#letGo();
           break;
-        case "touch":
-          this.#play(command.touch);
+        case "byHand":
+          this.#play(command.notes);
           break;
         default:
           command satisfies never;
@@ -346,7 +347,7 @@ export class Engine {
     }
   }
 
-  #play({ sound, piece, pitches, force, seconds, out, through }: Touch): void {
+  #play({ sound, piece, pitches, force, seconds, out, through }: ByHand): void {
     const hand = this.#hand, patch = this.#kits[sound]?.[piece];
     hand.chain.through(through, hand.settled);
     hand.out = this.#buses.findLast((each) => each.id === out) ?? null;

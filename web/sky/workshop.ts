@@ -17,17 +17,13 @@ import {
 import {
   type Filter,
   find,
-  get,
   type Id,
-  isMaterial,
   kept,
   type Kit,
   type Making,
   needs,
-  type Played,
   type Song,
   type Sound,
-  soundOf,
   soundsOf,
   users,
   type Wave,
@@ -35,10 +31,7 @@ import {
 } from "../song/model.ts";
 import { ownSound } from "../song/edit.ts";
 import { patchOf } from "../song/patch.ts";
-import { pitch } from "../song/pitch.ts";
-import { comeOutAlone, heardOn, stripFor } from "../song/mixing.ts";
-import { byItself, heads } from "../song/playing.ts";
-import { firstThrough } from "../song/ways.ts";
+import { comeOutAlone, stripFor } from "../song/mixing.ts";
 import { outlet } from "../song/shaping.ts";
 import { drawn, playing, shaped, toMove } from "./moving.ts";
 import { type Preset, presets } from "../song/sounds.ts";
@@ -277,57 +270,4 @@ function back(desk: Desk, id: Id): Compass {
   const to = came ?? using[0];
   if (!to) return {};
   return { down: { label: `${came ? "Back to" : "To"} ${find(song, to)!.name}`, act: () => desk.go(to) } };
-}
-
-/** Everything that plays through a sound, or through any sound that uses a piece. */
-function players(song: Song, id: Id): Id[] {
-  return [
-    ...new Set(
-      users(song, id).flatMap((user) => isMaterial(find(song, user)!) ? [user] : players(song, user)),
-    ),
-  ];
-}
-
-/** Play the home note through a sound, in the range of what uses it. A piece plays the first sound it's in. */
-export function sample(desk: Desk, id: Id): void {
-  const { song } = desk.book, { strip } = byItself(song, { thing: id });
-  // Where sound comes out, you hear whatever comes out there first.
-  if (strip) return sample(desk, soundOf(song, find(song, heardOn(song, strip.id)[0]!) as Played));
-  const first = firstThrough(song, id)?.of;
-  const sound = first || find(song, id)?.kind === "kit" ? id : soundsOf(song, id)[0];
-  if (!sound) return;
-  const tuned = first?.kind === "follow" ? get(song, first.phrase, "phrase") : first;
-  const player = tuned ?? find(song, players(song, sound)[0] ?? "");
-  const home = player?.kind === "phrase" || player?.kind === "chords" ? pitch(song, 0, player.octave) : 60;
-  desk.hear(sound, [home], 0.75);
-}
-
-/** Whether a thing is part of what's playing at this moment. */
-export function sounding({ book: { song }, player }: Desk, id: Id): boolean {
-  if (player.state === "stopped") return false;
-  const now = heads(song, player.what, player.position).all;
-  return now.has(id) || players(song, id).some((each) => now.has(each));
-}
-
-/** The sound a material plays through, or the sound itself. */
-export function voiceOf(song: Song, id: Id): Id | undefined {
-  const thing = find(song, id);
-  switch (thing?.kind) {
-    case "follow":
-      return get(song, thing.phrase, "phrase").sound;
-    case "phrase":
-    case "chords":
-    case "beat":
-      return thing.sound;
-    case "sound":
-    case "kit":
-      return id;
-    case "drive":
-    case "compressor": {
-      const first = firstThrough(song, id);
-      return first && soundOf(song, first.of);
-    }
-    default:
-      return undefined;
-  }
 }

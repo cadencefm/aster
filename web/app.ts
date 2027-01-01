@@ -2,7 +2,7 @@
 import { Book } from "./book.ts";
 import type { Desk } from "./desk.ts";
 import { Shelf } from "./shelf.ts";
-import { compass, strum, takeAway } from "./sky/compass.ts";
+import { compass, takeAway } from "./sky/compass.ts";
 import { choose, isWritten, leading, nothing, source } from "./sky/chosen.ts";
 import { controls } from "./sky/controls.ts";
 import { Dials } from "./sky/dials.ts";
@@ -14,9 +14,8 @@ import { Layout } from "./sky/layout.ts";
 import { Loudness } from "./sky/loudness.ts";
 import { blank, colour, kindName, type Look, nowhere, type Offer } from "./sky/look.ts";
 import { between, type Point } from "./sky/ring.ts";
-import { sample, sounding, voiceOf } from "./sky/workshop.ts";
 import { goingThrough } from "./song/effects.ts";
-import { alter, heardAs } from "./song/edit.ts";
+import { alter } from "./song/edit.ts";
 import {
   CORE,
   find,
@@ -36,12 +35,21 @@ import {
   users,
 } from "./song/model.ts";
 import { isPart } from "./song/making.ts";
-import { canRemove, heardOn, sendersTo, stripAround, stripOf } from "./song/mixing.ts";
+import { canRemove, heardOn, sendersTo } from "./song/mixing.ts";
 import { scales, tonicName } from "./song/pitch.ts";
 import { triggers } from "./song/triggers.ts";
-import { alike, byItself, heads, isOnePart, type Playing, thingIn, visitAt } from "./song/playing.ts";
-import { effects, soonest } from "./song/plan.ts";
-import { firstThrough, heardIn, usual } from "./song/ways.ts";
+import {
+  alike,
+  byItself,
+  heads,
+  isOnePart,
+  type Playing,
+  playsThrough,
+  thingIn,
+  visitAt,
+} from "./song/playing.ts";
+import { soonest } from "./song/plan.ts";
+import { heardIn } from "./song/ways.ts";
 import { strikes } from "./song/strikes.ts";
 import { Player } from "./sound/player.ts";
 import { Fields } from "./fields.ts";
@@ -49,6 +57,7 @@ import { Songs } from "./songs.ts";
 import { button, by } from "./page.ts";
 import { upFrom } from "./song/decibels.ts";
 import type { Made } from "./song/things.ts";
+import { type ByHand, chordOn, sampleOf, strikeOn } from "./song/byhand.ts";
 import { type Spot, spotAt, spots, spotsOf } from "./song/visits.ts";
 
 /** How many frames in a row can fail before you're told. */
@@ -187,7 +196,7 @@ class App implements Desk {
     look.hover = null;
     this.#count = this.#written(this.book.song, this.look.near) ?? 0;
     if (id === CORE) look.item ??= spotAt(this.book.song, this.player.place)?.index ?? 0;
-    if (this.player.state === "stopped") this.player.home();
+    if (this.player.stopped) this.player.home();
     this.refresh();
   }
 
@@ -258,23 +267,12 @@ class App implements Desk {
     if (kept) this.go(made);
   }
 
-  hear(id: Id, pitches: readonly number[], force = 0.75, piece = 0): void {
-    const sound = voiceOf(this.book.song, id);
-    if (!sound) return;
-    // It goes through what it would in the song.
-    const { song } = this.book, thing = find(song, id);
-    const way = thing && isMaterial(thing)
-      ? usual(song, heardAs(song, id).id)
-      : firstThrough(song, id)?.through ?? [];
-    this.player.touch({
-      sound,
-      piece,
-      pitches,
-      force,
-      seconds: pitches.length > 1 ? 0.9 : 0.32,
-      through: effects(song, way),
-      out: (stripOf(song, sound, piece) ?? stripAround(song, sound))?.id ?? "",
-    });
+  hear(notes: ByHand | undefined): void {
+    if (notes) this.player.byHand(notes);
+  }
+
+  preview(notes: ByHand | undefined): void {
+    if (this.player.stopped) this.hear(notes);
   }
 
   // ---- Choices ------------------------------------------------------------
@@ -306,11 +304,14 @@ class App implements Desk {
     // One that can't be played leaves you with the song as it was, and not with the last one you tried.
     if (!shown) offer.draft.show(offer.draft.from);
     if (!choice || !shown) return;
-    // What's playing already lets you hear it. Otherwise play it by itself.
-    if (sounding(this, choice.shows)) return;
-    if (isVoicing(find(choice.song, choice.shows)!)) return sample(this, choice.shows);
-    if (player.state !== "stopped" || this.#empty(choice.song, choice.shows)) return;
-    if (choice.item !== undefined) return strum(this, choice.shows, choice.item);
+    if (isVoicing(find(choice.song, choice.shows)!)) {
+      // What's playing may already let you hear it. Otherwise play it by itself.
+      const heard = !player.stopped && playsThrough(choice.song, player.what, player.position, choice.shows);
+      if (!heard) this.hear(sampleOf(choice.song, choice.shows));
+      return;
+    }
+    if (!player.stopped || this.#empty(choice.song, choice.shows)) return;
+    if (choice.item !== undefined) return this.hear(chordOn(choice.song, choice.shows, choice.item));
     this.#trying = true;
     // What's new is on the strip you're at, so that's what to listen to.
     const what = { thing: find(choice.song, look.near ?? "")?.kind === "strip" ? look.near! : choice.shows };
@@ -519,7 +520,7 @@ class App implements Desk {
   /** Whether you're hearing what's here and nothing else. */
   #hearing(): boolean {
     const here = this.#here();
-    return here !== null && this.player.state !== "stopped" && alike(this.player.what, here);
+    return here !== null && !this.player.stopped && alike(this.player.what, here);
   }
 
   #alone(): void {
@@ -530,7 +531,7 @@ class App implements Desk {
       return;
     }
     const thing = find(song, near!);
-    if (thing && isVoicing(thing)) return sample(this, thing.id);
+    if (thing && isVoicing(thing)) return this.hear(sampleOf(song, thing.id));
     if (here === "song") player.play(this.#from(song, here));
     else player.alone(here, this.#from(song, here));
   }
@@ -972,7 +973,7 @@ class App implements Desk {
         act: () => {
           this.keep((song) => alter(song, id, picked, by));
           const lead = leading(this.book.song, thing, look.chosen);
-          if (lead && this.player.state === "stopped") this.hear(thing.id, [lead.pitch], lead.force);
+          if (lead) this.preview(strikeOn(this.book.song, thing.id, lead));
         },
       });
       chips = [

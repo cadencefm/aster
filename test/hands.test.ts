@@ -40,6 +40,7 @@ function at(song: Song, id: Id) {
     say: assert.fail,
     player: { playing: false },
     hear: () => {},
+    preview: () => {},
     refresh: () => {},
     keep: (change: (song: Song) => Song) => book.change(change),
   };

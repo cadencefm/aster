@@ -43,8 +43,8 @@ import { type Bead, changeEffect, onSound, slide, takeOff } from "../song/effect
 import { changeMaking } from "../song/making.ts";
 import { changeStrip, sendTo } from "../song/mixing.ts";
 import { drawTo, moveCorner, removeCorner, settle } from "../song/shape.ts";
-import { chordTones, pitch } from "../song/pitch.ts";
 import { chordAt, chordSteps, cycle, type Strike, strikes } from "../song/strikes.ts";
+import { chordOn, noteOn, sampleOf } from "../song/byhand.ts";
 import { lengthOf, spotAt, spots } from "../song/visits.ts";
 import {
   carried,
@@ -117,7 +117,6 @@ import {
   sideTurn,
 } from "./strips.ts";
 import { brightTurn } from "./voicing.ts";
-import { sample } from "./workshop.ts";
 
 interface Grip {
   readonly middle: Point;
@@ -680,7 +679,7 @@ export class Hands {
           const { look } = this.#desk;
           if (look.item !== null) look.item = null;
           else if (look.chosen.notes.length) look.chosen = nothing;
-          else if (!isMaterial(thing) && thing.kind !== "section") sample(this.#desk, thing.id);
+          else if (!isMaterial(thing) && thing.kind !== "section") this.#sample(thing.id);
           this.#desk.refresh();
         },
       };
@@ -731,7 +730,7 @@ export class Hands {
       case "kit":
         return {
           move: () => {},
-          end: () => sample(this.#desk, thing.sounds[pieceAt(thing.sounds.length, out)]!),
+          end: () => this.#sample(thing.sounds[pieceAt(thing.sounds.length, out)]!),
         };
       case "strip":
         return this.#knobs(draft, ring, thing.id, at, this.#strip(thing));
@@ -757,7 +756,7 @@ export class Hands {
       }
       case "wave":
       case "noise":
-        return { move: () => {}, end: () => sample(this.#desk, thing.id) };
+        return { move: () => {}, end: () => this.#sample(thing.id) };
     }
   }
 
@@ -831,11 +830,12 @@ export class Hands {
     };
   }
 
-  #hearNote(thing: Written, row: number, force: number, alter = 0) {
-    if (thing.kind === "beat") return this.#desk.hear(thing.id, [60], force, row);
-    const { song } = this.#desk.book;
-    const { octave } = get(song, source(song, thing).id, "phrase");
-    this.#desk.hear(thing.id, [pitch(song, row, octave) + alter], force);
+  #sample(id: Id) {
+    this.#desk.hear(sampleOf(this.#desk.book.song, id));
+  }
+
+  #hearNote({ id }: Written, row: number, force: number, alter = 0) {
+    this.#desk.hear(noteOn(this.#desk.book.song, id, row, force, alter));
   }
 
   /** The degree or the drum at this distance from the middle. */
@@ -1070,8 +1070,8 @@ export class Hands {
       end: () => {
         draft.keep();
         const row = thing.kind === "beat" ? strike.piece : strike.degree;
-        if (this.#desk.player.state !== "stopped") return;
-        this.#hearNote(thing, row, between(strike.force + louder, 0.05, 1), strike.alter);
+        const force = between(strike.force + louder, 0.05, 1);
+        this.#desk.preview(noteOn(this.#desk.book.song, thing.id, row, force, strike.alter));
       },
     };
   }
@@ -1113,12 +1113,7 @@ export class Hands {
     const already = look.item === index;
     let moved = false;
     look.item = index;
-    const hear = () =>
-      this.#desk.hear(
-        thing.id,
-        chordTones({ ...chord, root }).map((tone) => pitch(kept, tone, thing.octave)),
-        0.7,
-      );
+    const hear = () => this.#desk.hear(chordOn(draft.song, thing.id, index));
     hear();
     return {
       move: (at) => {
@@ -1202,16 +1197,15 @@ export class Hands {
 
   /** Hold the nearest of a ring's knobs. Anywhere else plays a note. */
   #knobs(draft: Draft, ring: Ring, id: Id, from: Point, knobs: readonly Knob[]): Gesture {
-    const { player } = this.#desk;
     const far = (knob: Knob) => apart(on(ring, knob.turn, knob.out), from);
     const held = knobs.reduce((best, each) => far(each) < far(best) ? each : best, knobs[0]!);
-    if (far(held) > 26) return { move: () => {}, end: () => sample(this.#desk, id) };
+    if (far(held) > 26) return { move: () => {}, end: () => this.#sample(id) };
     const turned = winding(ring, on(ring, held.turn, 1));
     return {
       move: (to) => draft.show(held.set(turned(to), where(ring, to).out)),
       end: () => {
         draft.keep();
-        if (player.state === "stopped") sample(this.#desk, id);
+        this.#desk.preview(sampleOf(this.#desk.book.song, id));
       },
     };
   }
@@ -1282,7 +1276,7 @@ export class Hands {
 
   /** Turn a wave's rim to make it go round more times for each note. */
   #speed(draft: Draft, ring: Ring, thing: Wave, from: Point): Gesture {
-    const { player } = this.#desk, { from: kept } = draft, turned = winding(ring, from);
+    const { from: kept } = draft, turned = winding(ring, from);
     return {
       move: (at) =>
         draft.show(changeMaking(kept, thing.id, "wave", {
@@ -1290,7 +1284,7 @@ export class Hands {
         })),
       end: () => {
         draft.keep();
-        if (player.state === "stopped") sample(this.#desk, thing.id);
+        this.#desk.preview(sampleOf(this.#desk.book.song, thing.id));
       },
     };
   }

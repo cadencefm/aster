@@ -932,7 +932,7 @@ Deno.test("a sharp is heard as soon as you choose it, before the melody is in a 
       window.heard = [];
       const send = MessagePort.prototype.postMessage;
       MessagePort.prototype.postMessage = function (message, ...rest) {
-        for (const each of message?.commands ?? []) window.heard.push(...(each.touch?.pitches ?? []));
+        for (const each of message?.commands ?? []) window.heard.push(...(each.notes?.pitches ?? []));
         return send.call(this, message, ...rest);
       };
     })()`);

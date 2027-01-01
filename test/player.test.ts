@@ -7,7 +7,7 @@ import { plan } from "../web/song/plan.ts";
 import { type Playing } from "../web/song/playing.ts";
 import { drawTo } from "../web/song/shape.ts";
 import { addShape, setMove } from "../web/song/shaping.ts";
-import type { Touch } from "../web/sound/messages.ts";
+import type { ByHand } from "../web/song/byhand.ts";
 import { Player } from "../web/sound/player.ts";
 import { same } from "./recordings.ts";
 
@@ -502,14 +502,14 @@ Deno.test("while nothing plays, shapes hold where the page shows them", async ()
     const player = open(), touch = { sound: pad, piece: 0, pitches: [60], seconds: 0.5, through: [] };
     const out = stripOf(song, pad, 0)!.id;
     player.load(song);
-    player.touch({ ...touch, out, force: 0 });
+    player.byHand({ ...touch, out, force: 0 });
     await turn();
     listen(1);
     before(player);
     player.seek(at);
     listen(12);
     assert.equal(player.position, at);
-    player.touch({ ...touch, out, force: 0.8 });
+    player.byHand({ ...touch, out, force: 0.8 });
     return { heard: listen(0.5), lift: player.lifts.get(filter) ?? 0 };
   };
   const play = (player: Player) => {
@@ -537,15 +537,15 @@ Deno.test("while nothing plays, shapes hold where the page shows them", async ()
 
 Deno.test("what you press while the sound is still loading plays once it's there, and only the last of it", async () => {
   const song = firstLight(), kit = song.things.find(({ kind }) => kind === "kit")!.id;
-  const touch = (piece: number): Touch => {
+  const touch = (piece: number): ByHand => {
     const out = stripOf(song, kit, piece)!.id;
     return { sound: kit, piece, pitches: [60], seconds: 0.5, force: 0.8, out, through: [] };
   };
-  const hear = async (...all: Touch[]) => {
+  const hear = async (...all: ByHand[]) => {
     const player = open();
     browser.arrives = null;
     player.load(song);
-    for (const each of all) player.touch(each);
+    for (const each of all) player.byHand(each);
     browser.arrive();
     await turn();
     return listen(0.5);
@@ -598,7 +598,7 @@ Deno.test("what you pressed when the sound couldn't load doesn't play later on",
     browser.arrives = false;
     const out = stripOf(song, pad, 0)!.id;
     if (touched) {
-      player.touch({ sound: pad, piece: 0, pitches: [72], seconds: 2, force: 0.8, out, through: [] });
+      player.byHand({ sound: pad, piece: 0, pitches: [72], seconds: 2, force: 0.8, out, through: [] });
     }
     await turn();
     browser.arrives = true;

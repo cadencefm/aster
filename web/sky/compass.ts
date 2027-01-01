@@ -56,7 +56,7 @@ import {
   stretchAt,
   users,
 } from "../song/model.ts";
-import { chordName, chordNumeral, chordTones, pitch } from "../song/pitch.ts";
+import { chordName, chordNumeral } from "../song/pitch.ts";
 import { type Turn, turned } from "../song/shape.ts";
 import { couldMove, wireTo } from "../song/shaping.ts";
 import { spotsOf } from "../song/visits.ts";
@@ -337,12 +337,6 @@ function material(desk: Desk, thing: Material): Compass {
     act: () => desk.make((song) => another(song, thing.id)),
   };
   return points;
-}
-
-/** Play one chord by itself. */
-export function strum(desk: Desk, chords: Id, item: number): void {
-  const { song } = desk.book, thing = get(song, chords, "chords");
-  desk.hear(chords, chordTones(thing.chords[item]!).map((tone) => pitch(song, tone, thing.octave)), 0.7);
 }
 
 /** What a part could play from a bar onwards. */

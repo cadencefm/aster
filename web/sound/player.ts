@@ -5,7 +5,8 @@ import { isVoicing, type Song, type Thing } from "../song/model.ts";
 import { type Kits, kits } from "../song/patch.ts";
 import { byItself, has, type Playing, within } from "../song/playing.ts";
 import { liftsAt, plan } from "../song/plan.ts";
-import type { Command, Ending, Report, Touch } from "./messages.ts";
+import type { ByHand } from "../song/byhand.ts";
+import type { Command, Ending, Report } from "./messages.ts";
 import { Output } from "./output.ts";
 
 /**
@@ -38,7 +39,7 @@ export class Player {
       if (this.#wanted) this.#onError("The sound is still loading.");
     },
     failed: (why) => {
-      this.#touched = null;
+      this.#pressed = null;
       this.pause();
       this.#onError(why);
     },
@@ -53,7 +54,7 @@ export class Player {
   #wanted = false;
   #loop = true;
   /** What you last played by hand, if the engine hasn't arrived to play it. */
-  #touched: Touch | null = null;
+  #pressed: ByHand | null = null;
   /** Where the song waits while you hear something by itself. */
   #place = 0;
   /**
@@ -90,6 +91,11 @@ export class Player {
 
   get state(): State {
     return this.#wanted ? this.#output.state : "stopped";
+  }
+
+  /** Whether you haven't pressed play since you last stopped it. The browser can keep quiet and it's still playing. */
+  get stopped(): boolean {
+    return !this.#wanted;
   }
 
   /** Whether you can hear it, or are about to. */
@@ -213,10 +219,10 @@ export class Player {
   }
 
   /** Play something by hand. If the engine hasn't come yet, the last thing you pressed plays when it does. */
-  touch(touch: Touch): void {
+  byHand(notes: ByHand): void {
     this.#output.wake();
-    if (this.#output.ready) this.#output.send({ do: "touch", touch });
-    else this.#touched = touch;
+    if (this.#output.ready) this.#output.send({ do: "byHand", notes });
+    else this.#pressed = notes;
   }
 
   #start(what: Playing, from: number): void {
@@ -253,14 +259,14 @@ export class Player {
 
   /** Everything a new engine needs to know. */
   #all(): Command[] {
-    const touch = this.#touched;
-    this.#touched = null;
+    const notes = this.#pressed;
+    this.#pressed = null;
     return [
       { do: "tune", kits: this.#kits },
       { do: "follow", plan: this.#plan, ending: "ring" },
       { do: "loop", loop: this.#loop },
       this.#wanted ? { do: "play", from: this.position } : { do: "move", to: this.position },
-      ...(touch ? [{ do: "touch", touch } as const] : []),
+      ...(notes ? [{ do: "byHand", notes } as const] : []),
     ];
   }
 

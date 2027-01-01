@@ -4,6 +4,7 @@ import {
   find,
   type Id,
   isEffect,
+  isMaterial,
   isPlayed,
   once,
   type Part,
@@ -93,4 +94,13 @@ export function carriersOf(song: Song, id: Id): ReadonlySet<Id> {
     if (thing?.kind === "strip") { for (const sound of thing.hears) carriers.add(sound); }
   }
   return carriers;
+}
+
+/** Everything that plays through a sound, or through any sound that uses a piece. */
+export function playersOf(song: Song, id: Id): Id[] {
+  return [
+    ...new Set(
+      users(song, id).flatMap((user) => isMaterial(find(song, user)!) ? [user] : playersOf(song, user)),
+    ),
+  ];
 }

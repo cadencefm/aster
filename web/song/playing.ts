@@ -35,6 +35,7 @@ import {
   heardIn,
   heardThrough,
   partsThrough,
+  playersOf,
   usual,
   waysOf,
 } from "./ways.ts";
@@ -244,6 +245,12 @@ export function heads(song: Song, playing: Playing, step: number): Heads {
   for (const { material } of materials) enter(material, step);
   if (spot) inside(spot.section, step - spot.start, spot.visit);
   return { all, struck };
+}
+
+/** Whether anything playing at this moment goes through a sound, or through one that uses this piece. */
+export function playsThrough(song: Song, playing: Playing, step: number, id: Id): boolean {
+  const { struck } = heads(song, playing, step);
+  return playersOf(song, id).some((each) => struck.has(each));
 }
 
 /** The visit you're hearing, if what's playing goes round the song and not everything in the sky at once. */

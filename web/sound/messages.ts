@@ -1,19 +1,8 @@
 // What the page and the audio thread say to each other.
-import type { Effect, Id } from "../song/model.ts";
+import type { ByHand } from "../song/byhand.ts";
+import type { Id } from "../song/model.ts";
 import type { Kits } from "../song/patch.ts";
 import type { Plan } from "../song/plan.ts";
-
-/** Notes you play by hand. */
-export interface Touch {
-  readonly sound: string;
-  readonly piece: number;
-  readonly pitches: readonly number[];
-  readonly force: number;
-  readonly seconds: number;
-  /** The strip it comes out on, and what it goes through on the way, as it would in a section. */
-  readonly out: string;
-  readonly through: readonly Effect[];
-}
 
 /**
  * What becomes of a note the song no longer has where you are. It's let go and rings out, the way it does at its
@@ -30,7 +19,7 @@ export type Command =
   | { readonly do: "move"; readonly to: number }
   | { readonly do: "play"; readonly from: number }
   | { readonly do: "pause" }
-  | { readonly do: "touch"; readonly touch: Touch };
+  | { readonly do: "byHand"; readonly notes: ByHand };
 
 /** What the page sends: things to do together, in this order. Or that it has read the last report. */
 export type Message = { readonly number: number; readonly commands: readonly Command[] } | "read";

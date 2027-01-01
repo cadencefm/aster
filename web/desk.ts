@@ -4,6 +4,7 @@ import type { Player } from "./sound/player.ts";
 import type { Id, Song } from "./song/model.ts";
 import type { Layout } from "./sky/layout.ts";
 import type { Look } from "./sky/look.ts";
+import type { ByHand } from "./song/byhand.ts";
 import type { Made } from "./song/things.ts";
 
 /** A ring you could have. Its picture and its preview are both the song you'd get by keeping it. */
@@ -30,7 +31,8 @@ export type Option =
 
 export interface Desk {
   readonly book: Book;
-  readonly player: Player;
+  /** What's playing. To play something by hand, use `hear` or `preview`. */
+  readonly player: Pick<Player, "stopped" | "what" | "position" | "seek">;
   readonly layout: Layout;
   readonly look: Look;
   /** The ring you were at before this one. */
@@ -41,8 +43,10 @@ export interface Desk {
   keep(change: (song: Song) => Song): boolean;
   /** Make something and go to it. */
   make(change: (song: Song) => Made): void;
-  /** Hear a sound, or the one a material plays through, whether or not anything is playing. */
-  hear(id: Id, pitches: readonly number[], force?: number, piece?: number): void;
+  /** Play something by hand, whether or not anything else is playing. */
+  hear(notes: ByHand | undefined): void;
+  /** Hear what you've just changed. While something plays, you hear the change in that. */
+  preview(notes: ByHand | undefined): void;
   /** Try one of the open choices, or none of them. You see and hear it without keeping it. */
   consider(index: number | null): void;
   /** Turn through choices that don't all fit. You try the one that comes to rest in the middle. */

@@ -53,8 +53,8 @@ function touching(patch: Patch, pitch: number, seconds: number): Engine {
     }),
   );
   engine.send({
-    do: "touch",
-    touch: { sound: "s", piece: 0, pitches: [pitch], force: 0.7, seconds, out: "out", through: [] },
+    do: "byHand",
+    notes: { sound: "s", piece: 0, pitches: [pitch], force: 0.7, seconds, out: "out", through: [] },
   });
   return engine;
 }
@@ -391,8 +391,8 @@ Deno.test("trying something else also stops what you played by hand, and nothing
   engine.send(...begin({ s: [pure()] }, song));
   render(engine, rate / 8);
   engine.send({
-    do: "touch",
-    touch: { ...touch, pitches: [72], force: 0.7, seconds: 2, out: "out", through: [] },
+    do: "byHand",
+    notes: { ...touch, pitches: [72], force: 0.7, seconds: 2, out: "out", through: [] },
   });
   render(engine, rate / 8);
   assert.equal(engine.voices, 2);

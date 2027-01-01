@@ -1,0 +1,93 @@
+import assert from "node:assert/strict";
+import { type ByHand, chordOn, noteOn, sampleOf, strikeOn } from "../web/song/byhand.ts";
+import { addEffect, wherePlayed } from "../web/song/effects.ts";
+import { firstLight } from "../web/song/example.ts";
+import { find, get, type Id, isEffect, isPlayed, type Song } from "../web/song/model.ts";
+import { plan } from "../web/song/plan.ts";
+import { playsThrough } from "../web/song/playing.ts";
+import { strikes } from "../web/song/strikes.ts";
+
+const song = firstLight();
+const all = <K extends string>(kind: K) => song.things.filter((each) => each.kind === kind);
+
+/** What the song itself does with a material's notes: how they're played, and the way they go. */
+function inSong(song: Song, id: Id) {
+  const { tracks, cues, lanes } = plan(song, { thing: id });
+  return cues.map(({ track, pitch, force, piece }) => {
+    const { sound, out, through } = tracks[track]!;
+    return { sound, pitch, force, piece, out: out === null ? null : lanes[out]!.id, through };
+  });
+}
+
+/** The same, for notes played by hand. */
+const byHand = ({ pitches, seconds: _, ...rest }: ByHand) => pitches.map((pitch) => ({ ...rest, pitch }));
+
+Deno.test("what's written in a material sounds the same by hand as it does in the song", () => {
+  const played = song.things.filter(isPlayed);
+  assert.ok(played.length > 3);
+  for (const { id, kind } of played) {
+    const wanted = inSong(song, id);
+    for (const strike of strikes(song, id)) {
+      const [note] = byHand(strikeOn(song, id, strike));
+      assert.ok(
+        wanted.some((each) => JSON.stringify(sorted(each)) === JSON.stringify(sorted(note!))),
+        `${kind} ${id}: ${JSON.stringify(note)}`,
+      );
+    }
+  }
+});
+
+const sorted = (each: object) => Object.entries(each).toSorted(([a], [b]) => a.localeCompare(b));
+
+Deno.test("a chord you press has every note it has in the song, as loud", () => {
+  const [chords] = all("chords"), { id } = chords!;
+  get(song, id, "chords").chords.forEach((_, index) => {
+    const written = strikes(song, id).filter(({ note }) => note === index);
+    const { pitches, force } = chordOn(song, id, index);
+    assert.deepEqual(pitches, written.map(({ pitch }) => pitch));
+    assert.ok(pitches.length > 2);
+    assert.deepEqual(new Set(written.map((each) => each.force)), new Set([force]));
+  });
+});
+
+Deno.test("a note in a melody that follows chords is played in the melody's range", () => {
+  const follow = get(song, all("follow")[0]!.id, "follow");
+  const [note] = noteOn(song, follow.id, 0, 0.5).pitches,
+    [sharp] = noteOn(song, follow.id, 0, 0.5, 1).pitches;
+  assert.equal(note, noteOn(song, follow.phrase, 0, 0.5).pitches[0]);
+  assert.equal(sharp, note! + 1);
+});
+
+Deno.test("everything that makes or changes a sound can be heard by itself", () => {
+  const voicing = song.things.filter((each) =>
+    isEffect(each) || ["sound", "kit", "wave", "noise", "filter", "envelope", "strip"].includes(each.kind)
+  );
+  assert.ok(voicing.length > 10);
+  for (const { id, kind } of voicing) {
+    const heard = sampleOf(song, id);
+    assert.ok(heard, `${kind} ${id}`);
+    assert.ok(["sound", "kit"].includes(find(song, heard.sound)!.kind), `${kind} ${id}`);
+    assert.notEqual(heard.out, null, `${kind} ${id} comes out somewhere`);
+  }
+});
+
+Deno.test("a melody plays through its own sound, and not through the one its chords have", () => {
+  const { id, phrase, chords } = get(song, all("follow")[0]!.id, "follow"), playing = { thing: id };
+  const own = get(song, get(song, phrase, "phrase").sound, "sound");
+  const other = get(song, get(song, chords, "chords").sound, "sound");
+  assert.deepEqual([own.id, own.loudness].map((each) => playsThrough(song, playing, 1, each)), [true, true]);
+  assert.deepEqual([other.id, other.loudness].map((each) => playsThrough(song, playing, 1, each)), [
+    false,
+    false,
+  ]);
+  assert.equal(playsThrough(song, { thing: chords }, 1, other.loudness), true, "until the chords play");
+});
+
+Deno.test("by hand, a note goes through what its part goes through", () => {
+  const { id } = get(song, all("follow")[0]!.id, "follow"), { phrase } = get(song, id, "follow");
+  const made = addEffect(song, wherePlayed(song, id));
+  for (const each of [id, phrase]) {
+    assert.deepEqual(noteOn(made.song, each, 0, 0.5).through.map((effect) => effect.id), [made.id]);
+  }
+  assert.deepEqual(sampleOf(made.song, made.id)!.through.map((effect) => effect.id), [made.id]);
+});
