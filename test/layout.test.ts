@@ -427,6 +427,22 @@ Deno.test("on a phone, the whole sky is in the middle of the room there is when 
   assert.ok(2 * r > 0.6 * down, `it's ${2 * r} high, in ${down}`);
 });
 
+Deno.test("on a phone, the whole sky is as big as fits, and nothing in it is behind what's in the corners", () => {
+  for (const [name, window] of Object.entries(phones)) {
+    const under = window.side ? 14 : 84, { layout, song } = settled(firstLight(), { ...window, under });
+    const { scale, of } = layout.orbits!, size = 2 * of.rim! * scale;
+    const room = Math.min(window.width, window.height - window.top - under);
+    assert.ok(size > 0.75 * room, `${name}: it's ${size} in ${room}`);
+    if (!window.side) continue;
+    // The page says what you can do in a corner this big.
+    const left = window.width - 212, top = window.height - 126;
+    for (const { id, name: thing } of song.things) {
+      const { x, y, r, light } = layout.ring(id)!;
+      assert.ok(light < 0.1 || x + r < left || y + r < top, `${name}: ${thing} is behind the words`);
+    }
+  }
+});
+
 Deno.test("on a phone, the room between the bars is bigger when you aren't at a ring", () => {
   const { layout, song, go } = settled(firstLight(), { ...phones.upright, under: 84 });
   const { top, bottom, height } = phones.upright;

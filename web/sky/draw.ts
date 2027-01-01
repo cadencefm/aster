@@ -308,7 +308,7 @@ export class Painter {
     if (verb && mine > 0.6 && share > 0.5 && (pointed || !crowded)) {
       const at = along(path, 0.5), wide = this.#pen.wide(verb);
       // On a short wire there's no room for words between the rings.
-      const room = this.#room(frame, at, wide);
+      const room = between(Math.min(...this.#open(frame).map((ring) => clear(at, wide, ring))) / 3);
       if (room) this.#pen.label(verb, at, room * (mine - 0.6) / 0.4 * Math.min(from.light, to.light));
     }
   }
@@ -796,9 +796,11 @@ export class Painter {
     }
   }
 
-  /** Whether there's room here for words this wide between the rings, from 0 to 1. */
-  #room(frame: Frame, at: Point, wide: number): number {
-    return between(Math.min(...this.#open(frame).map((ring) => clear(at, wide, ring))) / 3);
+  /** Where the core's name goes: under it, or to one side when a ring is there. In a tiny sky there may be no room. */
+  #beside(frame: Frame, { x, y, r }: Ring): Point | undefined {
+    const rings = this.#open(frame), side = r + 8 + CORE_WIDE / 2, over = r + 14;
+    const spots = [{ x, y: y + over }, { x: x - side, y }, { x: x + side, y }, { x, y: y - over }];
+    return spots.find((at) => rings.every((ring) => clear(at, CORE_WIDE, ring) > 1));
   }
 
   /** Everything you can see in the open sky, however small, or beside the ring you're at. */
@@ -821,7 +823,8 @@ export class Painter {
     const c = this.#c, middle = layout.orbits!.middle, inward = song.visits.length > 0;
     const taken: { x: number; y: number; wide: number }[] = [];
     const core = layout.ring(CORE);
-    if (core) taken.push({ x: core.x, y: core.y + core.r + 17, wide: CORE_WIDE });
+    const at = core && this.#beside(frame, core);
+    if (at) taken.push({ ...at, wide: CORE_WIDE });
     // What you're pointing at always gets its name, and the others make way.
     const pointed = (thing: Thing) => Number(thing.id === look.hover);
     // What a ring keeps comes out on its far side, so its own name slides round underneath while that's still faint.
@@ -1480,10 +1483,8 @@ export class Painter {
       this.#pen.hand(ring, moment.turn, open);
     }
     this.#pen.hub(ring, "#f3e7c9", open, song.name, counted(bars, "bar"));
-    if (open < 0.4) {
-      const at = { x: ring.x, y: ring.y + ring.r + 14 }, room = this.#room(frame, at, CORE_WIDE);
-      if (room) this.#pen.text("Core", at, sheer(INK, 0.86 * (1 - open * 2.5) * room), 13, 500, DISPLAY);
-    }
+    const at = open < 0.4 && this.#beside(frame, ring);
+    if (at) this.#pen.text("Core", at, sheer(INK, 0.86 * (1 - open * 2.5)), 13, 500, DISPLAY);
   }
 
   #joining({ look, layout }: Frame) {

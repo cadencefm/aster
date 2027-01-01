@@ -8,9 +8,10 @@ import type { Way } from "../web/sky/fan.ts";
 import { Layout, type Stage } from "../web/sky/layout.ts";
 import { blank, type Moment, nowhere } from "../web/sky/look.ts";
 import type { Ring } from "../web/sky/ring.ts";
+import { andThenEmpty } from "../web/song/edit.ts";
 import { firstLight } from "../web/song/example.ts";
 import { strips } from "../web/song/mixing.ts";
-import { CORE, type Id, type Where } from "../web/song/model.ts";
+import { CORE, type Id, sections, type Where } from "../web/song/model.ts";
 import { changeSettings } from "../web/song/settings.ts";
 import { Sheet } from "./canvas.ts";
 import { TestDesk } from "./desk.ts";
@@ -109,29 +110,37 @@ Deno.test("on a phone, nothing beside the ring you're at has its words over anot
 
 Deno.test("the whole sky is rings and names you can tell apart, in a window of any size", () => {
   const sizes = [[390, 664, upright], [750, 340, sideways], [1024, 700, {}], [1440, 900, {}]] as const;
+  // With more sections, there's one on every side of the core.
+  let longer = song;
+  for (let i = 0; i < 4; i++) longer = andThenEmpty(longer, sections(longer).at(-1)!.id).song;
   for (const [width, height, more] of sizes) {
-    const { sheet, layout, draw } = looking(null, width, height, song, more);
-    draw();
-    const shown = song.things.filter(({ id }) => layout.keeper(id) === undefined);
-    const rings = shown.map(({ id }) => layout.ring(id)!),
-      name = sheet.words.find(({ text }) => text === "Core");
-    // There's room for the core's name on a big screen. On a phone it would be on a section.
-    assert.equal(!!name, width >= 1024, `${width} wide`);
-    for (const { text, x, y, wide, light } of sheet.words) {
-      const named = text === "Core" || shown.some((each) => each.name === text);
-      if (named && light > 0.1) {
-        assert.ok(rings.every((ring) => apartFrom(ring, x, y, wide)), `${text}, ${width} wide`);
+    for (const shown of [song, longer]) {
+      const { sheet, layout, draw } = looking(null, width, height, shown, more);
+      const where = `${width} wide, ${sections(shown).length} sections`;
+      draw();
+      const open = shown.things.filter(({ id }) => layout.keeper(id) === undefined);
+      const rings = open.map(({ id }) => layout.ring(id)!), known = ["Core", ...open.map(({ name }) => name)];
+      const names = sheet.words.filter(({ text, light }) => light > 0.5 && known.includes(text));
+      if (shown === song) {
+        assert.ok(names.some(({ text }) => text === "Core"), `no name for the core, ${where}`);
       }
+      for (const [i, { text, x, y, wide }] of names.entries()) {
+        assert.ok(rings.every((ring) => apartFrom(ring, x, y, wide)), `${text} is on a ring, ${where}`);
+        for (const other of names.slice(i + 1)) {
+          const over = Math.abs(other.x - x) < (other.wide + wide) / 2 && Math.abs(other.y - y) < 12;
+          assert.ok(!over, `${text} is on ${other.text}, ${where}`);
+        }
+      }
+      // A wire ends in a dot on a ring's edge. Rings still look round, however small they are.
+      let dots = 0;
+      for (const { x, y, r } of sheet.circles) {
+        const ring = rings.find((ring) => Math.abs(Math.hypot(x - ring.x, y - ring.y) - ring.r) < 0.01);
+        if (!ring) continue;
+        dots++;
+        assert.ok(r < ring.r / 2, `a dot of ${r} on a ring of ${ring.r}, ${where}`);
+      }
+      assert.ok(dots > 20, `only ${dots} dots, ${where}`);
     }
-    // A wire ends in a dot on a ring's edge. Rings still look round, however small they are.
-    let dots = 0;
-    for (const dot of sheet.circles) {
-      const ring = rings.find((ring) => Math.abs(Math.hypot(dot.x - ring.x, dot.y - ring.y) - ring.r) < 0.01);
-      if (!ring) continue;
-      dots++;
-      assert.ok(dot.r < ring.r / 2, `a dot of ${dot.r} on a ring of ${ring.r}, ${width} wide`);
-    }
-    assert.ok(dots > 20, `only ${dots} dots`);
   }
 });
 

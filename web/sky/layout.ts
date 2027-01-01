@@ -18,7 +18,7 @@ export interface Stage {
   readonly bottom: number;
   /** How much of the bottom is still taken when you aren't at a ring. */
   readonly under: number;
-  /** What's beside a ring takes this much of each side. The whole sky goes behind it. */
+  /** What's beside a ring takes this much of each side, along the bottom. The whole sky only goes past its corners. */
   readonly side: number;
   /** Whether the labels are in a row of their own, which leaves more of the room to the ring you're at. */
   readonly lined: boolean;
@@ -65,6 +65,8 @@ type Rest = { readonly on: Where | null };
 const FAINT = 0.16;
 /** How much of what's gathered round a ring still shows while you're choosing. */
 const HUSHED = 0.12;
+/** The sky is round and what's beside it isn't, so it can be this much wider than the room between. */
+const CORNERS = 80;
 /** How big a ring is when it first matters, when it starts to gather things, and when you've arrived. */
 const NOTICED = 0.3, COMING = 0.42, ARRIVED = 0.8;
 /** What a ring keeps starts to show at this size, and shows fully this much bigger. */
@@ -562,8 +564,9 @@ export class Layout {
   /** A view with everything in it. */
   #everything(): View {
     if (!this.#places.size) return { x: 0, y: 0, zoom: 1 };
-    const { width, height, top, under } = this.#stage;
-    const across = Math.max(width, 40), down = Math.max(height - top - under, 40);
+    const { width, height, top, under, side, lined } = this.#stage;
+    const across = Math.max(side ? width - 2 * side + CORNERS : width, 40),
+      down = Math.max(height - top - under, 40);
     const all = [...this.#places].map(([id, place]) => ({ ...place, home: this.#homes.get(id)! }))
       .filter(({ home }) => home.within === undefined).map(({ x, y, home }) => ({ x, y, r: home.size }));
     const rim = (this.#sky?.orbits.rim ?? 0) * this.#spread.sky;
@@ -576,8 +579,8 @@ export class Layout {
       low = Math.max(low, -high);
       [left, high] = [-right, -low];
     }
-    // Leave space around it, but never more than it gets itself.
-    const beside = (room: number, space: number) => Math.max(room - space, room / 2);
+    // Leave space around it, but never more than it gets itself. A small window has none to spare.
+    const beside = (room: number, space: number) => Math.max(room - (lined ? 32 : space), room / 2);
     const zoom = Math.min(beside(across, 130) / (right - left), beside(down, 90) / (low - high));
     const view = {
       x: (left + right) / 2,
